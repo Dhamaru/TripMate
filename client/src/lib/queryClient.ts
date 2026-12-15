@@ -27,10 +27,16 @@ export function friendlyMessage(status: number, body: string): string {
 export async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
     const text = (await res.text()) || res.statusText;
+    // The session bootstrap probe (/auth/profile) returning 401 when signed
+    // out is expected — don't log it as an error (it masks real issues).
+    const expectedUnauthedProfile =
+      res.status === 401 && /\/api\/v1\/auth\/(profile|user)\b/.test(res.url || "");
     if (res.status === 401) {
-      try {
-        logError("api_unauthorized", { url: res.url, status: res.status, body: text });
-      } catch {}
+      if (!expectedUnauthedProfile) {
+        try {
+          logError("api_unauthorized", { url: res.url, status: res.status, body: text });
+        } catch {}
+      }
     } else {
       try {
         logError("api_error", { url: res.url, status: res.status, body: text });

@@ -10,6 +10,7 @@ import {
   sendAgentTriagePlanEmail,
 } from "../email";
 import { requireAdminSecret } from "../middleware/adminAuth.middleware";
+import { requireAuth } from "../middleware/auth.middleware";
 import { feedbackLimiter } from "../middleware/rateLimit.middleware";
 import { NotFoundError, BadRequestError } from "../errors";
 import { imageFileFilter } from "../middleware/imageUpload";
@@ -77,6 +78,18 @@ router.post("/", feedbackLimiter, upload.array("attachments", 3), async (req, re
         console.error("[Feedback] Submitter confirmation failed:", e),
       );
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Authenticated "my feedback" endpoint (the client/prod callers expect this path).
+router.get("/mine", requireAuth, async (req, res, next) => {
+  try {
+    const userId = (req.user as any)?._id || (req.user as any)?.id;
+    if (!userId) return res.status(401).json({ success: false, error: "Unauthorized" });
+    const items = await FeedbackModel.find({ userId }).sort({ createdAt: -1 }).limit(100).lean();
+    res.json(items);
   } catch (error) {
     next(error);
   }

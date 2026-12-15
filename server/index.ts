@@ -137,6 +137,11 @@ if (config.NODE_ENV !== "production") {
     }),
   );
   app.get("/api/docs.json", (_req, res) => res.json(swaggerSpec));
+} else {
+  // Explicit 404 in prod (also covers /api-docs from older deploys/config drift).
+  app.use(["/api/docs", "/api-docs"], (_req, res) => {
+    res.status(404).json({ success: false, error: "Not found", code: "NOT_FOUND" });
+  });
 }
 
 // 2. Auth Setup (Non-blocking call)
