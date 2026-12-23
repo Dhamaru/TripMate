@@ -33,15 +33,35 @@ export const subscribe = asyncHandler(async (req: Request, res: Response, next: 
   if (!isPushServiceUrl(endpoint)) {
     throw new BadRequestError("Unsupported push service");
   }
-  // Upsert on endpoint: re-subscribing (e.g. the browser silently rotated
-  // the endpoint) updates in place instead of piling up duplicate rows,
-  // and correctly re-points an endpoint that switched to a new account
-  // on a shared device.
-  await PushSubscriptionModel.findOneAndUpdate(
-    { endpoint },
-    { userId, endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } },
-    { upsert: true, new: true },
+  // Atomic: only the owning user may update an existing endpoint; never
+  // reassign an endpoint that belongs to another user.
+  const updated = await PushSubscriptionModel.findOneAndUpdate(
+    { endpoint, userId },
+    { $set: { keys: { p256dh: keys.p256dh, auth: keys.auth } } },
+    { new: true },
   );
+  if (!updated) {
+    try {
+      await PushSubscriptionModel.create({
+        userId,
+        endpoint,
+        keys: { p256dh: keys.p256dh, auth: keys.auth },
+      });
+    } catch (err: any) {
+      if (err?.code === 11000) {
+        // Endpoint exists but not for this user (or lost a same-user race).
+        // Retry same-user update once; otherwise refuse without leaking owner.
+        const raced = await PushSubscriptionModel.findOneAndUpdate(
+          { endpoint, userId },
+          { $set: { keys: { p256dh: keys.p256dh, auth: keys.auth } } },
+          { new: true },
+        );
+        if (!raced) throw new BadRequestError("Could not save push subscription");
+      } else {
+        throw err;
+      }
+    }
+  }
   res.status(201).json({ ok: true });
 });
 

@@ -1,11 +1,23 @@
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
+import { isValidObjectId } from "mongoose";
 import { MasterOrchestrator } from "../agent/multiAgent/MasterOrchestrator";
 import { OrchestratorInput, OrchestratorTrigger } from "../agent/multiAgent/types";
 import logger from "../logger";
 import { AgentJob } from "../models/AgentJob";
+import { requireTripAccessAsync } from "../agent/tools/rbac";
+import { NotFoundError } from "../errors";
 
 const orchestrator = new MasterOrchestrator();
+
+async function assertTripEditorAccessIfPresent(tripId: unknown, userId: string) {
+  if (tripId === undefined || tripId === null || String(tripId).trim() === "") return;
+  if (typeof tripId !== "string" || !isValidObjectId(tripId)) {
+    throw new NotFoundError("Trip not found");
+  }
+  const access = await requireTripAccessAsync(userId, tripId, "editor");
+  if (!access) throw new NotFoundError("Trip not found");
+}
 
 /**
  * Starts a new multi-agent pipeline and immediately returns a jobId
@@ -21,6 +33,9 @@ export const runPipeline = asyncHandler(async (req: Request, res: Response, next
   if (!trigger) {
     return res.status(400).json({ success: false, error: "Trigger is required" });
   }
+
+  // Body userId is ignored; session userId is the only identity source.
+  await assertTripEditorAccessIfPresent(tripId, String(userId));
 
   const input: OrchestratorInput = {
     userId,
@@ -52,6 +67,16 @@ export const streamResults = async (req: Request, res: Response, next: NextFunct
 
     if (!userId) {
       return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    // Body userId is ignored; session userId is the only identity source.
+    // Check access before opening the SSE stream so denial is a normal 404 JSON.
+    if (tripId !== undefined && tripId !== null && String(tripId).trim() !== "") {
+      if (typeof tripId !== "string" || !isValidObjectId(tripId)) {
+        return res.status(404).json({ error: "Trip not found" });
+      }
+      const access = await requireTripAccessAsync(String(userId), tripId, "editor");
+      if (!access) return res.status(404).json({ error: "Trip not found" });
     }
 
     res.setHeader("Content-Type", "text/event-stream");

@@ -142,23 +142,19 @@ export const getCollaborators = asyncHandler(
     const userId = req.user?._id || req.user?.id;
     const { id: tripId } = req.params;
 
-    // Primary owner OR collaborator can view the list
+    // Primary owner OR collaborator can view the list (single access-scoped query).
     const trip = await TripModel.findOne({
       $or: [
         { _id: tripId, userId },
         { _id: tripId, "collaborators.userId": userId },
       ],
-    });
-
-    if (!trip) throw new ForbiddenError("Trip not found or access denied");
-
-    // We use a separate query for population if needed, but for now just return the list
-    // or actually populate it for a better UI experience
-    const tripWithPeeps = await TripModel.findById(tripId).populate({
+    }).populate({
       path: "collaborators.userId",
       select: "firstName lastName email profileImageUrl avatar",
     });
 
-    res.json(tripWithPeeps?.collaborators || []);
+    if (!trip) throw new ForbiddenError("Trip not found or access denied");
+
+    res.json(trip.collaborators || []);
   },
 );

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
+import { isValidObjectId } from "mongoose";
 import { runAgentLoop } from "../agent/agentLoop";
 import { AtlasMemoryService } from "../agent/memory";
 import { AiUtilitiesService } from "../AiUtilitiesService";
@@ -16,6 +17,21 @@ import {
 } from "../agent/pendingActions";
 import { requireTripAccessAsync } from "../agent/tools/rbac";
 import { TripModel } from "@shared/schema";
+
+function isRealTripId(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (trimmed === "general" || trimmed.startsWith("general:")) return false;
+  return true;
+}
+
+async function assertTripViewerAccessIfRealTrip(tripId: unknown, userId: string) {
+  if (!isRealTripId(tripId)) return;
+  if (!isValidObjectId(tripId)) throw new NotFoundError("Trip not found");
+  const access = await requireTripAccessAsync(userId, tripId, "viewer");
+  if (!access) throw new NotFoundError("Trip not found");
+}
 
 // The agent loop builds its own model clients (see agentLoop.ts). This one
 // is only for tool handlers that make their own LLM sub-call (e.g.
@@ -41,6 +57,9 @@ export const chat = asyncHandler(async (req: Request, res: Response, next: NextF
   }
 
   const actualTripId = tripId || clientContext?.currentTripId || clientContext?.tripId;
+  // Real trip ids must be authorized before building context/history or running the agent.
+  // General/no-trip chat is unchanged.
+  await assertTripViewerAccessIfRealTrip(actualTripId, String(userId));
   // See the streaming handler below for why this falls back instead of
   // dropping history entirely when no trip is open.
   const conversationKey = actualTripId || `general:${userId}`;
@@ -102,18 +121,6 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
       return res.status(400).json({ message: "Message is required" });
     }
 
-    // Set SSE headers. X-Accel-Buffering / X-Sourcemap-esque proxy hints matter
-    // here — hosted platforms commonly front the app with an nginx-style proxy
-    // that buffers responses by default, which would defeat token-by-token
-    // streaming entirely (the client would see nothing until the whole
-    // response completes, then get it all at once).
-    res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache, no-transform");
-    res.setHeader("Connection", "keep-alive");
-    res.setHeader("X-Accel-Buffering", "no");
-    req.socket.setNoDelay(true);
-    res.flushHeaders();
-
     const tripIdStr = (tripId || req.query.currentTripId) as string;
     const messageStr = message as string;
     const currentPage = req.query.currentPage as string;
@@ -126,6 +133,28 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
         console.warn("[Agent:Controller] Failed to parse clientContext", e);
       }
     }
+
+    // Real trip ids must be authorized before opening SSE, building context/history, or running the agent.
+    const candidateTripId = tripIdStr || contextObj?.currentTripId || contextObj?.tripId;
+    if (isRealTripId(candidateTripId)) {
+      if (!isValidObjectId(candidateTripId)) {
+        return res.status(404).json({ error: "Trip not found" });
+      }
+      const access = await requireTripAccessAsync(String(userId), candidateTripId, "viewer");
+      if (!access) return res.status(404).json({ error: "Trip not found" });
+    }
+
+    // Set SSE headers. X-Accel-Buffering / X-Sourcemap-esque proxy hints matter
+    // here — hosted platforms commonly front the app with an nginx-style proxy
+    // that buffers responses by default, which would defeat token-by-token
+    // streaming entirely (the client would see nothing until the whole
+    // response completes, then get it all at once).
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    req.socket.setNoDelay(true);
+    res.flushHeaders();
 
     if (currentPage && !contextObj.currentPage) contextObj.currentPage = currentPage;
     if (tripIdStr && !contextObj.currentTripId) contextObj.currentTripId = tripIdStr;
