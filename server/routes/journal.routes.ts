@@ -10,7 +10,7 @@ import {
 } from "../controllers/journal.controller";
 import { requireAuth } from "../middleware/auth.middleware";
 import multer from "multer";
-import { imageFileFilter } from "../middleware/imageUpload";
+import { imageFileFilter, validateUploadedImages } from "../middleware/imageUpload";
 
 const router = Router();
 
@@ -48,14 +48,26 @@ const limitTotalPhotoSize: RequestHandler = (req, res, next) => {
 // prefix, so a router-wide guard answered 401 for every unknown API path.
 router.use("/journal", requireAuth);
 
-router.post("/journal", upload.array("photos", 10), limitTotalPhotoSize, createEntry);
+router.post(
+  "/journal",
+  upload.array("photos", 10),
+  validateUploadedImages,
+  limitTotalPhotoSize,
+  createEntry,
+);
 router.get("/journal", getEntries);
 // Must be registered before /journal/:id, or Express would match "photo"
 // as the :id param.
 router.get("/journal/photo/:filename", getJournalPhoto);
 router.get("/journal/:id", getEntry);
 router.get("/journal/:id/photos/:index", getEntryPhoto);
-router.put("/journal/:id", upload.array("photos", 10), limitTotalPhotoSize, updateEntry);
+router.put(
+  "/journal/:id",
+  upload.array("photos", 10),
+  validateUploadedImages,
+  limitTotalPhotoSize,
+  updateEntry,
+);
 router.delete("/journal/:id", deleteEntry);
 
 export default router;

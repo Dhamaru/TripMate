@@ -3,6 +3,7 @@ import passport from "passport";
 import { Strategy as JwtStrategy, ExtractJwt } from "passport-jwt";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import type { Express, RequestHandler } from "express";
+import type { Algorithm } from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import { storage } from "./storage";
 import { sendWelcomeNotification } from "./welcome";
@@ -31,6 +32,7 @@ export async function setupAuth(app: Express) {
   const jwtOptions = {
     jwtFromRequest: cookieOrBearerExtractor,
     secretOrKey: config.JWT_SECRET,
+    algorithms: ["HS256"] as Algorithm[],
   };
 
   passport.use(

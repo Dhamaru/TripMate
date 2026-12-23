@@ -73,6 +73,7 @@ function hashResetToken(token: string): string {
 
 function signToken(userId: string, sessionId: string, extra: Record<string, unknown> = {}) {
   return jwt.sign({ sub: userId, sid: sessionId, ...extra }, config.JWT_SECRET, {
+    algorithm: "HS256",
     expiresIn: JWT_EXPIRY,
   });
 }
@@ -227,7 +228,9 @@ export const signout = async (req: Request, res: Response, next: NextFunction) =
       // jwt.decode() doesn't check the signature — a forged/tampered cookie
       // with an arbitrary sid would still get its target session revoked.
       // jwt.verify() only proceeds for a token this server actually signed.
-      const decoded = jwt.verify(token, config.JWT_SECRET) as { sid?: string };
+      const decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ["HS256"] }) as {
+        sid?: string;
+      };
       if (decoded?.sid) {
         await SessionModel.updateOne({ sessionId: decoded.sid }, { revoked: true });
         socketService.disconnectSession(decoded.sid);

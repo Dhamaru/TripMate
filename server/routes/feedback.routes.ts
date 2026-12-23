@@ -13,7 +13,7 @@ import { requireAdminSecret } from "../middleware/adminAuth.middleware";
 import { requireAuth } from "../middleware/auth.middleware";
 import { feedbackLimiter } from "../middleware/rateLimit.middleware";
 import { NotFoundError, BadRequestError } from "../errors";
-import { imageFileFilter } from "../middleware/imageUpload";
+import { imageFileFilter, validateUploadedImages } from "../middleware/imageUpload";
 import { FeedbackAttachmentModel } from "../models/FeedbackAttachment";
 import { bump } from "../services/billedQuota";
 import { isValidObjectId } from "mongoose";
@@ -31,57 +31,65 @@ const upload = multer({
   fileFilter: imageFileFilter,
 });
 
-router.post("/", feedbackLimiter, upload.array("attachments", 3), async (req, res, next) => {
-  try {
-    const userId = req.user ? (req.user as any).id || (req.user as any)._id : undefined;
-    // Served through the admin-only proxy below, not the old
-    // unauthenticated /uploads static mount. Nothing in the client ever
-    // reads these back — they exist only for the triage routine/admin
-    // review — so gating behind requireAdminSecret (the same auth the
-    // routine already uses) rather than requireAuth is correct here.
-    // Validate first, so a rejected submission leaves no attachments behind.
-    const feedbackData = insertFeedbackSchema.parse({ ...req.body });
-    const files = (req.files as Express.Multer.File[] | undefined) ?? [];
-    const bytes = files.reduce((n, f) => n + f.size, 0);
-    // Site-wide daily cap on screenshot storage.
-    if (bytes && (await bump("feedback-attachment-bytes", bytes)) > 50 * 1024 * 1024) {
-      throw new BadRequestError(
-        "We can't accept more screenshots today. Please send your feedback without them.",
+router.post(
+  "/",
+  feedbackLimiter,
+  upload.array("attachments", 3),
+  validateUploadedImages,
+  async (req, res, next) => {
+    try {
+      const userId = req.user ? (req.user as any).id || (req.user as any)._id : undefined;
+      // Served through the admin-only proxy below, not the old
+      // unauthenticated /uploads static mount. Nothing in the client ever
+      // reads these back — they exist only for the triage routine/admin
+      // review — so gating behind requireAdminSecret (the same auth the
+      // routine already uses) rather than requireAuth is correct here.
+      // Validate first, so a rejected submission leaves no attachments behind.
+      const feedbackData = insertFeedbackSchema.parse({ ...req.body });
+      const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+      const bytes = files.reduce((n, f) => n + f.size, 0);
+      // Site-wide daily cap on screenshot storage.
+      if (bytes && (await bump("feedback-attachment-bytes", bytes)) > 50 * 1024 * 1024) {
+        throw new BadRequestError(
+          "We can't accept more screenshots today. Please send your feedback without them.",
+        );
+      }
+      const saved = await Promise.all(
+        files.map((f) =>
+          FeedbackAttachmentModel.create({ contentType: f.mimetype, data: f.buffer }),
+        ),
       );
+      const attachments = saved.length
+        ? saved.map((a) => `/api/v1/feedback/attachment/${a._id}`)
+        : undefined;
+
+      const feedback = await storage.createFeedback({
+        ...feedbackData,
+        ...(attachments ? { attachments } : {}),
+        userId,
+      });
+
+      // No email address in logs.
+      console.log(`[Feedback] New ${feedback.type} submitted (${feedback.id})`);
+      res.status(201).json(feedback);
+
+      // Fire-and-forget — don't make the submitter wait on email delivery.
+      // This is the whole point of the feature (knowing when someone
+      // reports something), so both directions matter: notify the site
+      // owner, and confirm receipt to whoever submitted it.
+      setImmediate(() => {
+        sendFeedbackNotificationEmail(feedback).catch((e) =>
+          console.error("[Feedback] Admin notification failed:", e),
+        );
+        sendFeedbackConfirmationEmail(feedback.email, feedback.subject, feedback.type).catch((e) =>
+          console.error("[Feedback] Submitter confirmation failed:", e),
+        );
+      });
+    } catch (error) {
+      next(error);
     }
-    const saved = await Promise.all(
-      files.map((f) => FeedbackAttachmentModel.create({ contentType: f.mimetype, data: f.buffer })),
-    );
-    const attachments = saved.length
-      ? saved.map((a) => `/api/v1/feedback/attachment/${a._id}`)
-      : undefined;
-
-    const feedback = await storage.createFeedback({
-      ...feedbackData,
-      ...(attachments ? { attachments } : {}),
-      userId,
-    });
-
-    // No email address in logs.
-    console.log(`[Feedback] New ${feedback.type} submitted (${feedback.id})`);
-    res.status(201).json(feedback);
-
-    // Fire-and-forget — don't make the submitter wait on email delivery.
-    // This is the whole point of the feature (knowing when someone
-    // reports something), so both directions matter: notify the site
-    // owner, and confirm receipt to whoever submitted it.
-    setImmediate(() => {
-      sendFeedbackNotificationEmail(feedback).catch((e) =>
-        console.error("[Feedback] Admin notification failed:", e),
-      );
-      sendFeedbackConfirmationEmail(feedback.email, feedback.subject, feedback.type).catch((e) =>
-        console.error("[Feedback] Submitter confirmation failed:", e),
-      );
-    });
-  } catch (error) {
-    next(error);
-  }
-});
+  },
+);
 
 // Authenticated "my feedback" endpoint (the client/prod callers expect this path).
 router.get("/mine", requireAuth, async (req, res, next) => {

@@ -30,11 +30,13 @@ router.get("/health", toolsController.health);
  *   get:
  *     tags: [Health]
  *     summary: Atlas AI provider circuit-breaker status — which providers are currently healthy
+ *     security:
+ *       - cookieAuth: []
  *     responses:
  *       200:
  *         description: ok or degraded
  */
-router.get("/atlas/health", toolsController.atlasHealth);
+router.get("/atlas/health", requireAuth, toolsController.atlasHealth);
 
 /**
  * @swagger
