@@ -1,37 +1,28 @@
-// Trip Planner Handler — Full Itinerary Finalization (Task 33)
+// Trip Planner Handler - finalize itinerary (OWNER ONLY per approved matrix, Phase 2A)
 
 import type { ToolResult } from "../../types";
 import { TripModel } from "@shared/schema";
+import { requireTripAccessAsync } from "../rbac";
 
 export async function tripPlannerHandler(args: {
   tripId: string;
-  userId: string;
   itinerary: any[];
-}): Promise<ToolResult> {
+}, contextUserId?: string): Promise<ToolResult> {
   const start = Date.now();
   try {
-    const { tripId, userId, itinerary } = args;
-
+    const tripId = (args.tripId || "").trim();
+    const userId = (contextUserId || "").trim();
+    const itinerary = args.itinerary;
     if (!tripId || !userId || !itinerary) {
-      return {
-        success: false,
-        error: "tripId, userId, and itinerary are required",
-        durationMs: Date.now() - start,
-      };
+      return { success: false, error: "tripId, authenticated userId, and itinerary are required", durationMs: Date.now() - start };
     }
 
-    const doc = await TripModel.findOne({ _id: tripId, userId });
-    if (!doc) {
-      return { success: false, error: "Trip not found", durationMs: Date.now() - start };
-    }
+    const access = await requireTripAccessAsync(userId, tripId, "owner");
+    if (!access) return { success: false, error: "Trip not found or access denied (owner only)", durationMs: Date.now() - start };
+    const doc = access.trip as any;
 
-    // Clean the itinerary structure for Mongoose while PRESERVING every
-    // activity field the model sends (type, cost, entryFee,
-    // duration_minutes, placeName, address, lat/lon, ...). The old
-    // explicit allow-list silently dropped all of those, so Atlas-planned
-    // activities showed $0 in the budget tab and lost their type routing.
     const cleanedItinerary = itinerary.map((day: any, dIdx: number) => ({
-      dayIndex: day.dayIndex ?? dIdx, // Ensure 0-based index
+      dayIndex: day.dayIndex ?? dIdx,
       day: day.day || dIdx + 1,
       activities: (day.activities || []).map((act: any, aIdx: number) => ({
         ...act,
@@ -46,23 +37,10 @@ export async function tripPlannerHandler(args: {
     doc.itinerary = cleanedItinerary;
     doc.status = "planning";
     doc.markModified("itinerary");
-
     await doc.save();
 
-    return {
-      success: true,
-      data: {
-        message: "Trip itinerary finalized and saved successfully.",
-        tripId,
-        daysCount: cleanedItinerary.length,
-      },
-      durationMs: Date.now() - start,
-    };
+    return { success: true, data: { message: "Trip itinerary finalized and saved successfully.", tripId, daysCount: cleanedItinerary.length }, durationMs: Date.now() - start };
   } catch (err: any) {
-    return {
-      success: false,
-      error: err.message || "Trip finalization failed",
-      durationMs: Date.now() - start,
-    };
+    return { success: false, error: err.message || "Trip finalization failed", durationMs: Date.now() - start };
   }
 }

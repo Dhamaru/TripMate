@@ -146,6 +146,7 @@ export interface PendingConfirmation {
   id: string;
   toolName: string;
   summary: string;
+  expiresAt?: string;
 }
 export interface AgentMessage {
   id: string;

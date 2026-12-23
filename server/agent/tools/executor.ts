@@ -21,50 +21,20 @@ import {
   collaboratorToolHandler,
 } from "./handlers";
 
-// Actions that mutate or revoke access/data in a way that's hard to undo.
-// A confirmed:true arg used to be enough to skip this gate — but that flag
-// lives in the LLM's own generated tool-call JSON, not anything a real user
-// produced. A prompt injection (text embedded in trip notes, journal
-// content, anything that ends up in the model's context) could instruct
-// the model to set confirmed:true on its first attempt and nothing would
-// stop it. Gated tools now ALWAYS short-circuit into a pending action
-// (see pendingActions.ts) instead of executing here, regardless of what
-// the model put in args — the only path to actually running them is a
-// separate authenticated HTTP request from a real button click.
-const CONFIRM_REQUIRED: Record<string, (args: Record<string, unknown>) => boolean> = {
-  manage_expense: (args) => args.action === "remove",
-  manage_collaborator: () => true,
-  // Acceptance-review finding, live-reproduced: asked only to add one
-  // activity, Atlas also removed an unrelated one elsewhere on the
-  // itinerary and disclosed it after the fact — a destructive edit outside
-  // the requested scope, already applied. Same gate as an expense removal:
-  // the model can still propose it, but only a real button click executes
-  // it. replace_day/add_activity/swap_activities are left ungated — they're
-  // the normal shape of an asked-for edit, including a legitimate full-day
-  // AI rewrite.
-  modify_itinerary: (args) => args.action === "remove_activity",
-};
-
-function summarizeGatedAction(name: string, args: Record<string, unknown>): string {
-  if (name === "manage_expense") {
-    return `Remove the expense (id: ${args.expenseId ?? "unknown"}) from this trip?`;
-  }
-  if (name === "manage_collaborator") {
-    if (args.action === "add") {
-      return `Add ${args.email ?? "this person"} as a${args.role === "viewer" ? " viewer" : "n editor"} on this trip?`;
-    }
-    return `Remove this collaborator from the trip?`;
-  }
-  if (name === "modify_itinerary" && args.action === "remove_activity") {
-    return `Remove "${args.activityId ?? "this activity"}" from Day ${
-      typeof args.dayIndex === "number" ? (args.dayIndex as number) + 1 : "?"
-    }?`;
-  }
-  return `Confirm this action: ${name}`;
-}
+// Phase 2B: gated destructive tools create a DB-backed pending action
+// (see pendingActions.ts) instead of executing here. A confirmed:true arg is
+// rejected by the strict Zod schemas — the model can never confirm its own
+// action. The ONLY execution path for gated tools is
+// POST /api/v1/agent/confirm-action with a real authenticated button click.
 import OpenAI from "openai";
+import { parseToolArgs } from "./toolSchemas";
 import { getMasterOrchestrator } from "../multiAgent/MasterOrchestrator";
-import { createPendingAction } from "../pendingActions";
+import {
+  buildPendingSummary,
+  createPendingAction,
+  gatedActionForCall,
+} from "../pendingActions";
+import { requireTripAccessAsync } from "./rbac";
 
 export interface ExecutorDeps {
   openai: OpenAI | null;
@@ -134,27 +104,88 @@ export async function executeTool(
 
   console.log(`[Atlas:Tool] ${name} called`, JSON.stringify(args).slice(0, 200));
 
-  const needsConfirm = CONFIRM_REQUIRED[name];
-  if (needsConfirm && needsConfirm(args) && context.userId) {
-    const summary = summarizeGatedAction(name, args);
-    const pending = createPendingAction(context.userId, name, argsJson, summary);
+  // Zod allowlist validation (reject unknown fields, bad types, Mongo operators)
+  let parsedArgs: Record<string, unknown>;
+  try {
+    parsedArgs = parseToolArgs<Record<string, unknown>>(name, args);
+  } catch (err: any) {
     return {
       success: false,
-      error:
-        "Confirmation required: tell the user exactly what this action will do and that they need to confirm it themselves using the button shown — you cannot confirm it for them.",
-      data: { requiresConfirmation: true, pendingActionId: pending.id, summary },
+      error: `Invalid tool arguments: ${err?.message || "validation failed"}`,
       durationMs: Date.now() - start,
     };
   }
 
-  return dispatchTool(name, args, context, deps, start);
+  // Session-only identity: userId comes from authenticated context, never tool args.
+  if (Object.prototype.hasOwnProperty.call(parsedArgs, "userId")) {
+    return {
+      success: false,
+      error: "userId must not be provided in tool args",
+      durationMs: Date.now() - start,
+    };
+  }
+
+  const gated = gatedActionForCall(name, parsedArgs);
+  if (gated) {
+    if (!context.userId) {
+      return {
+        success: false,
+        error: "Authentication required",
+        durationMs: Date.now() - start,
+      };
+    }
+    const tripId = (parsedArgs.tripId as string | undefined) || context.tripId || "";
+    // RBAC/minRole FIRST, before creating a pending action or reading any DB
+    // data for the summary — a viewer must not be able to enqueue a gated
+    // action or learn trip details from its summary.
+    const access = await requireTripAccessAsync(
+      context.userId,
+      tripId,
+      gated.minRole,
+      deps.TripModel,
+    );
+    if (!access) {
+      return {
+        success: false,
+        error: "Trip not found or access denied",
+        durationMs: Date.now() - start,
+      };
+    }
+
+    // Server-generated from validated args + the trip doc we just authorized,
+    // never from model text. Only Zod-parsed args are persisted.
+    const summary = await buildPendingSummary(name, gated.action, parsedArgs, access.trip);
+    const pending = await createPendingAction({
+      userId: context.userId,
+      tripId,
+      toolName: name,
+      action: gated.action,
+      args: parsedArgs,
+      summary,
+    });
+    return {
+      success: false,
+      error:
+        "Confirmation required: tell the user exactly what this action will do and that they need to confirm it themselves using the button shown - you cannot confirm it for them.",
+      data: {
+        requiresConfirmation: true,
+        pendingActionId: pending.id,
+        summary,
+        expiresAt: pending.expiresAt,
+      },
+      durationMs: Date.now() - start,
+    };
+  }
+
+  return dispatchTool(name, parsedArgs, context, deps, start);
 }
 
 /** The actual per-tool dispatch, separated from executeTool so the
  * confirm-action endpoint can invoke a previously-gated tool directly once
  * a real authenticated request (not an LLM tool call) confirms it — that
- * path must skip the CONFIRM_REQUIRED gate above (it already passed an
- * equivalent, stronger check) without re-implementing every case here. */
+ * path INTENTIONALLY bypasses the gating block above only after verifying
+ * session ownership, live RBAC, actionHash and an atomic single-use claim
+ * in server/controllers/agent.controller.ts. */
 export async function dispatchTool(
   name: string,
   args: Record<string, unknown>,
@@ -175,31 +206,21 @@ export async function dispatchTool(
         break;
 
       case "translate_text":
-        result = await translateHandler(
-          args as { text: string; sourceLang?: string; targetLang: string },
-        );
+        result = await translateHandler(args as { text: string; sourceLang?: string; targetLang: string });
         break;
 
       case "search_places":
-        result = await placesHandler(
-          args as { query: string; category?: string; location?: string; maxResults?: number },
-          { aiService: deps.aiService },
-        );
+        result = await placesHandler(args as { query: string; category?: string; location?: string; maxResults?: number }, { aiService: deps.aiService });
         break;
 
       case "get_emergency_info":
-        result = await emergencyHandler(args as { destination: string; infoType?: string }, {
-          aiService: deps.aiService,
-        });
+        result = await emergencyHandler(args as { destination: string; infoType?: string }, { aiService: deps.aiService });
         break;
 
       case "get_travel_hacks": {
         const hackStart = Date.now();
         try {
-          const hacks = await deps.aiService.getTravelHacks(
-            (args as { destination: string }).destination,
-            (args as { travelStyle?: string }).travelStyle,
-          );
+          const hacks = await deps.aiService.getTravelHacks((args as { destination: string }).destination, (args as { travelStyle?: string }).travelStyle);
           result = { success: true, data: hacks, durationMs: Date.now() - hackStart };
         } catch (err: any) {
           result = {
@@ -213,28 +234,16 @@ export async function dispatchTool(
 
       case "generate_packing_list":
         result = await packingHandler(
-          {
-            ...(args as {
-              destination: string;
-              days: number;
-              travelStyle: string;
-              weatherContext?: string;
-              activities?: string[];
-            }),
-            tripId: (args as { tripId?: string }).tripId || context.tripId,
-            userId: context.userId,
-          },
+          { ...(args as any), tripId: (args as any).tripId || context.tripId },
           { openai: deps.openai },
+          context.userId || "",
         );
         break;
 
       case "augment_journal": {
         const augStart = Date.now();
         try {
-          const augmented = await deps.aiService.augmentJournalEntry(
-            (args as { content: string }).content,
-            (args as { destination?: string }).destination,
-          );
+          const augmented = await deps.aiService.augmentJournalEntry((args as { content: string }).content, (args as { destination?: string }).destination);
           result = { success: true, data: augmented, durationMs: Date.now() - augStart };
         } catch (err: any) {
           result = {
@@ -247,13 +256,7 @@ export async function dispatchTool(
       }
 
       case "get_budget_breakdown":
-        result = await budgetHandler(
-          {
-            ...(args as { totalBudget: number; travelStyle: string; currency?: string }),
-            tripId: (args as { tripId?: string }).tripId || context.tripId,
-          },
-          { aiService: deps.aiService },
-        );
+        result = await budgetHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId }, { aiService: deps.aiService });
         break;
 
       case "list_trips":
@@ -263,92 +266,38 @@ export async function dispatchTool(
         break;
 
       case "get_trip_details":
-        result = await tripHandler({
-          tripId: (args as { tripId?: string }).tripId || context.tripId || "",
-          userId: context.userId || "",
-          action: "get",
-        });
+        result = await tripHandler({ tripId: (args as any).tripId || context.tripId || "", action: "get" }, context.userId || "");
         break;
 
       case "finalize_trip_plan":
-        result = await tripPlannerHandler({
-          ...(args as any),
-          tripId: (args as { tripId?: string }).tripId || context.tripId || "",
-          userId: context.userId || "",
-        });
+        result = await tripPlannerHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId || "" }, context.userId || "");
         break;
 
       case "modify_itinerary":
-        result = await modifyItineraryHandler(
-          {
-            tripId: (args as { tripId?: string }).tripId || context.tripId || "",
-            userId: context.userId || "",
-            action: (args as { action: any }).action,
-            dayIndex: (args as { dayIndex: number }).dayIndex,
-            activityId: (args as { activityId?: string }).activityId,
-            activity: (args as { activity?: any }).activity,
-            activities: (args as { activities?: any[] }).activities,
-          },
-          { aiService: deps.aiService, TripModel: deps.TripModel },
-        );
+        result = await modifyItineraryHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId || "" }, context.userId || "", { aiService: deps.aiService, TripModel: deps.TripModel });
         break;
 
       case "get_user_preferences":
-        result = await userPreferencesHandler({
-          userId: context.userId,
-        });
-        break; // Added missing break
-      case "update_user_preferences": // Corrected case placement
-        result = await updateUserPreferencesHandler({
-          ...(args as any),
-          userId: context.userId,
-        });
+        result = await userPreferencesHandler({}, context.userId || "");
+        break;
+      case "update_user_preferences":
+        result = await updateUserPreferencesHandler(args as any, context.userId || "");
         break;
 
       case "manage_packing_list":
-        result = await packingListToolHandler({
-          userId: context.userId || "",
-          tripId: (args as { tripId?: string }).tripId || context.tripId,
-          action: (args as { action: any }).action,
-          itemName: (args as { itemName?: string }).itemName,
-          itemId: (args as { itemId?: string }).itemId,
-          quantity: (args as { quantity?: number }).quantity,
-        });
+        result = await packingListToolHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId }, context.userId || "");
         break;
 
       case "create_journal_entry":
-        result = await journalToolHandler({
-          userId: context.userId || "",
-          tripId: (args as { tripId?: string }).tripId || context.tripId,
-          title: (args as { title: string }).title,
-          content: (args as { content: string }).content,
-          dayIndex: (args as { dayIndex?: number }).dayIndex,
-          location: (args as { location?: string }).location,
-        });
+        result = await journalToolHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId }, context.userId || "");
         break;
 
       case "manage_expense":
-        result = await expenseToolHandler({
-          userId: context.userId || "",
-          tripId: (args as { tripId?: string }).tripId || context.tripId || "",
-          action: (args as { action: any }).action,
-          amount: (args as { amount?: number }).amount,
-          currency: (args as { currency?: string }).currency,
-          category: (args as { category?: string }).category,
-          description: (args as { description?: string }).description,
-          expenseId: (args as { expenseId?: string }).expenseId,
-        });
+        result = await expenseToolHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId || "" }, context.userId || "");
         break;
 
       case "manage_collaborator":
-        result = await collaboratorToolHandler({
-          userId: context.userId || "",
-          tripId: (args as { tripId?: string }).tripId || context.tripId || "",
-          action: (args as { action: any }).action,
-          email: (args as { email?: string }).email,
-          role: (args as { role?: any }).role,
-          collaboratorId: (args as { collaboratorId?: string }).collaboratorId,
-        });
+        result = await collaboratorToolHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId || "" }, context.userId || "");
         break;
 
       case "collaborate_with_agents": {

@@ -42,11 +42,11 @@ describe("Bug 1a -- normalizeActivityTitle (via modifyItineraryHandler)", () => 
     const r = await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "add_activity",
         dayIndex: 0,
         activity: { title: "SRI RUDRA BIRYANI PALACE", type: "restaurant" },
       },
+      "userXYZ",
       { TripModel: TM as any },
     );
     expect(r.success).toBe(true);
@@ -59,11 +59,11 @@ describe("Bug 1a -- normalizeActivityTitle (via modifyItineraryHandler)", () => 
     await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "add_activity",
         dayIndex: 0,
         activity: { title: "KFC", type: "restaurant" },
       },
+      "userXYZ",
       { TripModel: TM as any },
     );
     expect(captured[0].title).toBe("KFC");
@@ -75,11 +75,11 @@ describe("Bug 1a -- normalizeActivityTitle (via modifyItineraryHandler)", () => 
     await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "add_activity",
         dayIndex: 0,
         activity: { title: "The Brewery.", type: "restaurant" },
       },
+      "userXYZ",
       { TripModel: TM as any },
     );
     expect(captured[0].title).toBe("The Brewery");
@@ -91,7 +91,6 @@ describe("Bug 1a -- normalizeActivityTitle (via modifyItineraryHandler)", () => 
     await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "replace_day",
         dayIndex: 0,
         activities: [
@@ -99,6 +98,7 @@ describe("Bug 1a -- normalizeActivityTitle (via modifyItineraryHandler)", () => 
           { title: "City Palace", type: "sightseeing", time: "11:00 AM" },
         ],
       },
+      "userXYZ",
       { TripModel: TM as any },
     );
     expect(captured[0].title).toBe("Amber Fort Jaipur");
@@ -114,12 +114,12 @@ describe("Bug 1a -- normalizeActivityTitle (via modifyItineraryHandler)", () => 
     await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "swap_activities",
         dayIndex: 0,
         activityId: "act1",
         activity: { title: "HAWA MAHAL", placeName: "HAWA MAHAL", type: "sightseeing" },
       },
+      "userXYZ",
       { TripModel: TM as any },
     );
     expect(captured[0].title).toBe("Hawa Mahal");
@@ -134,7 +134,6 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
     await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "add_activity",
         dayIndex: 0,
         activity: {
@@ -144,6 +143,7 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
           type: "sightseeing",
         },
       },
+      "userXYZ",
       { TripModel: TM as any, aiService: { resolveCoordinates: rc } },
     );
     expect(rc).toHaveBeenCalledTimes(1);
@@ -159,11 +159,11 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
     await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "add_activity",
         dayIndex: 0,
         activity: { title: "Jantar Mantar", address: "Gangori Bazar, Jaipur", type: "sightseeing" },
       },
+      "userXYZ",
       { TripModel: TM as any, aiService: { resolveCoordinates: rc } },
     );
     expect(rc).toHaveBeenCalledWith("Jantar Mantar", "Jaipur");
@@ -176,7 +176,6 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
     await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "swap_activities",
         dayIndex: 0,
         activityId: "act1",
@@ -187,6 +186,7 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
           type: "sightseeing",
         },
       },
+      "userXYZ",
       { TripModel: TM as any, aiService: { resolveCoordinates: rc } },
     );
     expect(rc).toHaveBeenCalledWith("Hawa Mahal", "Jaipur");
@@ -198,7 +198,6 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
     await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "replace_day",
         dayIndex: 0,
         activities: [
@@ -206,6 +205,7 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
           { title: "City Palace", type: "sightseeing", time: "11:00 AM" },
         ],
       },
+      "userXYZ",
       { TripModel: TM as any, aiService: { resolveCoordinates: rc } },
     );
     expect(rc).toHaveBeenCalledTimes(2);
@@ -219,7 +219,6 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
     await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "add_activity",
         dayIndex: 0,
         activity: {
@@ -229,6 +228,7 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
           type: "sightseeing",
         },
       },
+      "userXYZ",
       { TripModel: TM as any, aiService: { resolveCoordinates: rc } },
     );
     expect(rc).not.toHaveBeenCalled();
@@ -241,11 +241,11 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
     await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "add_activity",
         dayIndex: 0,
         activity: { title: "Jantar Mantar", type: "sightseeing" },
       },
+      "userXYZ",
       { TripModel: TM as any, aiService: { resolveCoordinates: rc } },
     );
     expect(captured[0].latitude).toBe(26.9124);
@@ -258,11 +258,11 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
     const r = await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
-        userId: "userXYZ",
         action: "add_activity",
         dayIndex: 0,
         activity: { title: "Some Place", type: "sightseeing" },
       },
+      "userXYZ",
       { TripModel: TM as any, aiService: { resolveCoordinates: rc } },
     );
     expect(r.success).toBe(true);
@@ -316,7 +316,7 @@ describe("Bug 2 -- tripHandler get: cuisine/dietary preference surfacing", () =>
       cuisinePreferences: ["South Indian"],
       dietaryPreferences: ["Vegetarian"],
     });
-    const r = await tripHandler({ tripId: String(trip._id), userId, action: "get" });
+    const r = await tripHandler({ tripId: String(trip._id), action: "get" }, userId);
     expect(r.success).toBe(true);
     expect("cuisinePreferences" in (r.data as any)).toBe(true);
     expect("dietaryPreferences" in (r.data as any)).toBe(true);
@@ -327,7 +327,7 @@ describe("Bug 2 -- tripHandler get: cuisine/dietary preference surfacing", () =>
       cuisinePreferences: ["South Indian", "Seafood"],
       dietaryPreferences: ["Vegetarian"],
     });
-    const r = await tripHandler({ tripId: String(trip._id), userId, action: "get" });
+    const r = await tripHandler({ tripId: String(trip._id), action: "get" }, userId);
     expect(r.success).toBe(true);
     expect(r.data.cuisinePreferences).toEqual(["South Indian", "Seafood"]);
     expect(r.data.dietaryPreferences).toEqual(["Vegetarian"]);
@@ -341,7 +341,7 @@ describe("Bug 2 -- tripHandler get: cuisine/dietary preference surfacing", () =>
       { _id: tripDoc._id },
       { $unset: { cuisinePreferences: "", dietaryPreferences: "" } },
     );
-    const r = await tripHandler({ tripId: String(tripDoc._id), userId, action: "get" });
+    const r = await tripHandler({ tripId: String(tripDoc._id), action: "get" }, userId);
     expect(r.success).toBe(true);
     expect(r.data.cuisinePreferences).toEqual(["Italian", "Mexican"]);
     expect(r.data.dietaryPreferences).toEqual(["Gluten-free"]);
@@ -349,7 +349,7 @@ describe("Bug 2 -- tripHandler get: cuisine/dietary preference surfacing", () =>
 
   it("NO fallback when trip has only dietaryPreferences (cuisinePreferences stays [])", async () => {
     const trip = await mkTrip({ cuisinePreferences: [], dietaryPreferences: ["Vegetarian"] });
-    const r = await tripHandler({ tripId: String(trip._id), userId, action: "get" });
+    const r = await tripHandler({ tripId: String(trip._id), action: "get" }, userId);
     expect(r.success).toBe(true);
     expect(r.data.dietaryPreferences).toEqual(["Vegetarian"]);
     expect(r.data.cuisinePreferences).toEqual([]);
@@ -381,7 +381,7 @@ describe("Bug 2 -- tripHandler get: cuisine/dietary preference surfacing", () =>
       status: "planning",
       itinerary: [],
     });
-    const r = await tripHandler({ tripId: String(trip._id), userId: bId, action: "get" });
+    const r = await tripHandler({ tripId: String(trip._id), action: "get" }, bId);
     expect(r.success).toBe(true);
     expect(Array.isArray(r.data.cuisinePreferences)).toBe(true);
     expect(Array.isArray(r.data.dietaryPreferences)).toBe(true);

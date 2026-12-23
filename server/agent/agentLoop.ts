@@ -28,42 +28,9 @@ const MAX_ITERATIONS = 6;
 // request into the no-tools fallback. Two Gemini model slots so the
 // existing per-index retry/circuit-breaker logic still has somewhere to
 // fall; both hit the same key + endpoint.
-// --- history of the retired free chain, kept for context ---
-// Verified live against NVIDIA's actual /v1/chat/completions (2026-08-12)
-// under both a realistic full-size prompt AND a real tool-calling request,
-// not just a trivial ping — two rounds of model swaps needed correcting:
-//   - 'meta/llama-3.3-70b-instruct': hangs to timeout under real load on
-//     BOTH NVIDIA keys, not just one — it's the model, not the key.
-//   - 'meta/llama-3.1-70b-instruct': answers fast but is unreliable for
-//     tool-calling — confirmed hallucinating an unprompted get_weather call
-//     on a plain "Hi", and separately observed leaking raw tool-routing
-//     text ("No function call is needed for this prompt.") as its reply.
-//     Fast is worthless if the answers are wrong; pulled from the chain.
-//   - 'deepseek-ai/deepseek-v4-flash' (no suffix) 410s — NVIDIA renamed it
-//     to 'deepseek-ai/deepseek-v4-flash-0731'; it was never actually
-//     retired, our config just had a stale id.
-// deepseek-v4-flash-0731 is the only NVIDIA model confirmed both fast
-// (9-11s under load) AND correct (clean greeting, no hallucinated tool
-// calls) on either key, so it fills both NVIDIA slots. No billing change —
-// this only corrects which models our own config points at.
-// Groq removed every Llama model from their catalog (confirmed live via
-// GET /v1/models — llama-3.3-70b-versatile now 404s "does not exist").
-// openai/gpt-oss-120b verified live with the real system prompt + full
-// tool schema before swapping in: correctly calls tools when needed
-// (weather, currency, list_trips with the "my trips" rule present) and
-// correctly does NOT call a tool for plain questions/greetings.
-// OpenRouter added as a fourth, independent free-tier pool — Groq's 12k
-// TPM/60s ceiling and NVIDIA's shared capacity are the two things that
-// have caused the majority of real production failures this session, and
-// OpenRouter's free models draw from a completely separate quota, so
-// putting it first gives requests a real chance to avoid both. Verified
-// live before wiring in: minimax/minimax-m2.7:free correctly calls tools
-// for real requests, doesn't hallucinate a tool call on a plain greeting,
-// AND (unlike several other free candidates tried, including a 120B
-// NVIDIA model on the same OpenRouter pool) correctly follows an explicit
-// system-prompt rule ("call list_trips when asked about my trips") rather
-// than silently ignoring it — the exact failure class that has bitten
-// this fallback chain before.
+// Retired free-provider chain (OpenRouter/Groq/NVIDIA) removed 2026-09-11.
+// Atlas runs on Gemini only (AI Studio key) via OpenAI-compatible endpoint.
+// Two slots keep the existing per-index retry/circuit-breaker logic intact.
 const GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
 export const MODELS = ["gemini-3.6-flash", "gemini-flash-latest"];
 export const MODEL_BASE_URLS = [GEMINI_OPENAI_BASE_URL, GEMINI_OPENAI_BASE_URL];
@@ -193,8 +160,9 @@ export async function runAgentLoop(
   let totalTokens = 0;
   let finalText = "";
   let currentFeasibilityScore: number | undefined = undefined;
-  let pendingConfirmation: { id: string; toolName: string; summary: string } | undefined =
-    undefined;
+  let pendingConfirmation:
+    | { id: string; toolName: string; summary: string; expiresAt?: Date }
+    | undefined = undefined;
   const mutations: Mutation[] = [];
   const groundingSignals = { mentions: 0, verified: 0 };
   let lastIteration = 0;
@@ -477,9 +445,14 @@ export async function runAgentLoop(
             }
           } else if ((toolResult.data as any)?.requiresConfirmation) {
             // Surfaced to the client so it can render a real
-            // confirm button — see server/agent/pendingActions.ts.
+            // confirm/reject buttons — see server/agent/pendingActions.ts.
             const d = toolResult.data as any;
-            pendingConfirmation = { id: d.pendingActionId, toolName, summary: d.summary };
+            pendingConfirmation = {
+              id: d.pendingActionId,
+              toolName,
+              summary: d.summary,
+              expiresAt: d.expiresAt,
+            };
           } else if (toolResult.error?.includes("infeasible")) {
             // FEASIBILITY FAILURE: Provide a strong system hint for self-correction
             const corrections = (toolResult.data as any)?.corrections || [];
@@ -603,6 +576,17 @@ export async function runAgentLoop(
       if (data?.mutations) {
         mutations.push(...data.mutations);
       }
+    } else if ((toolResult.data as any)?.requiresConfirmation) {
+      // The gated recovery call created a DB pending action instead of
+      // executing; surface it so the user gets the confirm/reject buttons
+      // rather than an orphaned pending row that silently expires.
+      const d = toolResult.data as any;
+      pendingConfirmation = {
+        id: d.pendingActionId,
+        toolName: "modify_itinerary",
+        summary: d.summary,
+        expiresAt: d.expiresAt,
+      };
     } else {
       console.error("[Atlas:Recovery] Fallback execution failed:", toolResult.error);
     }

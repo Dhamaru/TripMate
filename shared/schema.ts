@@ -1065,11 +1065,21 @@ export const AiFallbackEventModel: Model<IAiFallbackEvent> = mongoose.model<IAiF
 
 export async function connectMongo(uri: string) {
   if (mongoose.connection.readyState === 1) return;
+
+  const dbName = process.env.MONGODB_DB_NAME || "tripmate";
+
+  // Fail closed: in non-production environments, refuse to connect to the
+  // production database name "tripmate" to prevent accidental reads/writes
+  // to prod from local/dev/preview servers.
+  if (process.env.NODE_ENV !== "production" && dbName === "tripmate") {
+    throw new Error(
+      `CRITICAL: MONGODB_DB_NAME cannot be "tripmate" in ${process.env.NODE_ENV} environment. ` +
+        `Set MONGODB_DB_NAME to an explicit non-production name (e.g. tripmate_dev, tripmate_test).`,
+    );
+  }
+
   await mongoose.connect(uri, {
-    // MONGODB_DB_NAME lets a local/QA server (the persona swarm) use its own
-    // database on the same cluster — hardcoding "tripmate" meant every local
-    // run read and wrote production data.
-    dbName: process.env.MONGODB_DB_NAME || "tripmate",
+    dbName,
     serverSelectionTimeoutMS: 5000, // 5 seconds timeout
     connectTimeoutMS: 10000,
   });

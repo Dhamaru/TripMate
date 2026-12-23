@@ -1,21 +1,24 @@
-// Update User Preferences Handler — saves profile updates from Atlas
+// Update User Preferences Handler - session/context user only.
 
 import type { ToolResult } from '../../types';
 import { UserModel } from '@shared/schema';
 
 export async function updateUserPreferencesHandler(args: { 
-    userId: string;
+    userId?: string;
     homeCity?: string;
     dietaryPreferences?: string[];
     preferredTransport?: string;
     interests?: string[];
     name?: string;
-}): Promise<ToolResult> {
+}, contextUserId?: string): Promise<ToolResult> {
     const start = Date.now();
     try {
-        const userId = (args.userId || '').trim();
+        const userId = (contextUserId || '').trim();
         if (!userId) {
-            return { success: false, error: 'userId is required', durationMs: Date.now() - start };
+            return { success: false, error: 'Authenticated userId is required', durationMs: Date.now() - start };
+        }
+        if (args?.userId && String(args.userId).trim() && String(args.userId).trim() !== userId) {
+            return { success: false, error: 'userId mismatch', durationMs: Date.now() - start };
         }
 
         const updateData: any = {};

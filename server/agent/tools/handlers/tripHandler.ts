@@ -2,31 +2,31 @@
 
 import type { ToolResult } from "../../types";
 import { TripModel, UserModel } from "@shared/schema";
+import { requireTripAccessAsync } from "../rbac";
 
 export async function tripHandler(args: {
   tripId: string;
-  userId: string;
-  action?: string;
-  dayIndex?: number;
-  updatedActivities?: any[];
-}): Promise<ToolResult> {
+  action?: "get";
+}, contextUserId?: string): Promise<ToolResult> {
   const start = Date.now();
   try {
     const tripId = (args.tripId || "").trim();
-    const userId = (args.userId || "").trim();
+    const userId = (contextUserId || "").trim();
 
     if (!tripId || !userId) {
       return {
         success: false,
-        error: "tripId and userId are required",
+        error: "tripId and authenticated userId are required",
         durationMs: Date.now() - start,
       };
     }
 
-    const doc = await TripModel.findOne({ _id: tripId, userId });
-    if (!doc) {
-      return { success: false, error: "Trip not found", durationMs: Date.now() - start };
+    // get_trip_details only. "update_day" was dead (no tool definition, no executor dispatch, no callers).
+    const access = await requireTripAccessAsync(userId, tripId, "viewer", TripModel);
+    if (!access) {
+      return { success: false, error: "Trip not found or access denied", durationMs: Date.now() - start };
     }
+    const doc = access.trip as any;
 
     // Default action: just return trip details
     if (!args.action || args.action === "get") {
@@ -81,61 +81,6 @@ export async function tripHandler(args: {
           costBreakdown: doc.costBreakdown,
           cuisinePreferences: cuisinePreferences || [],
           dietaryPreferences: dietaryPreferences || [],
-        },
-        durationMs: Date.now() - start,
-      };
-    }
-
-    // Update a single day's activities
-    if (
-      args.action === "update_day" &&
-      typeof args.dayIndex === "number" &&
-      args.updatedActivities
-    ) {
-      const itinerary = JSON.parse(JSON.stringify(doc.itinerary || []));
-      const dayIndex = args.dayIndex;
-
-      if (dayIndex < 0 || dayIndex >= itinerary.length) {
-        return {
-          success: false,
-          error: `Invalid dayIndex: ${dayIndex}. Trip has ${itinerary.length} days.`,
-          durationMs: Date.now() - start,
-        };
-      }
-
-      // Validate chronological order of activities by time
-      const activities = args.updatedActivities.map((act: any, i: number) => ({
-        id: act.id || Math.random().toString(36).substring(7),
-        time: act.time || `${String(8 + i).padStart(2, "0")}:00 AM`,
-        title: act.title || "Activity",
-        ...act,
-      }));
-
-      // Sort by time for chronological order
-      activities.sort((a: any, b: any) => {
-        const parseTime = (t: string): number => {
-          const match = t.match(/(\d+):(\d+)\s*(AM|PM)?/i);
-          if (!match) return 0;
-          let h = parseInt(match[1], 10);
-          const m = parseInt(match[2], 10);
-          if (match[3]?.toUpperCase() === "PM" && h !== 12) h += 12;
-          if (match[3]?.toUpperCase() === "AM" && h === 12) h = 0;
-          return h * 60 + m;
-        };
-        return parseTime(a.time) - parseTime(b.time);
-      });
-
-      itinerary[dayIndex] = { ...itinerary[dayIndex], activities };
-      doc.itinerary = itinerary;
-      doc.markModified("itinerary");
-      await doc.save();
-
-      return {
-        success: true,
-        data: {
-          message: `Day ${dayIndex + 1} updated with ${activities.length} activities (chronologically sorted)`,
-          dayIndex,
-          activities,
         },
         durationMs: Date.now() - start,
       };
