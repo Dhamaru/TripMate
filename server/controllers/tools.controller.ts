@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { snapWikimediaThumb } from "@shared/wikimediaThumb";
 import { config } from "../config";
-import { BadRequestError, NotFoundError } from "../errors";
+import { BadRequestError, NotFoundError, TooManyRequestsError } from "../errors";
 import mongoose from "mongoose";
 import { AiUtilitiesService } from "../AiUtilitiesService";
 import { TripModel, UserModel } from "@shared/schema";
@@ -113,6 +113,11 @@ function nearlySame(a: string, b: string) {
 // response, getDestinationImage relies on it (rebuilding if stale/cold) to
 // resolve a destination name back to its real upstream URL.
 async function buildTopDestinations() {
+  // Cache validity must not depend on how many destinations were found: a
+  // fresh deploy (or a run where every stored image was broken) produces an
+  // empty list, and requiring a non-empty map meant the two public,
+  // unauthenticated endpoints re-ran a User scan + trips aggregation on
+  // EVERY request instead of once per TTL.
   if (topDestinationsCache && topDestinationsCache.expiresAt > Date.now()) {
     return topDestinationsCache.data;
   }
@@ -244,17 +249,39 @@ async function fallbackImageUrl(destination: string): Promise<string | null> {
 // bytes here means a reload doesn't re-download them (Google Photos is billed)
 // or count against the per-visitor image limit (see the route).
 const DEST_IMAGE_TTL_MS = 24 * 60 * 60 * 1000;
+const DEST_IMAGE_FAIL_TTL_MS = 5 * 60 * 1000; // negative-cache: don't hammer upstream/rate-limit on repeated misses
 const destinationImageBytes = new Map<string, { body: Buffer; type: string; at: number }>();
+const destinationImageFailures = new Map<string, number>(); // key -> retry-after timestamp
+
+// Keeps the negative cache bounded even though keys are server-derived
+// destination names (they can only be added after a successful lookup).
+function rememberImageFailure(key: string, ttlMs: number) {
+  if (destinationImageFailures.size >= 200) {
+    const now = Date.now();
+    for (const [k, until] of destinationImageFailures) {
+      if (until <= now) destinationImageFailures.delete(k);
+    }
+  }
+  destinationImageFailures.set(key, Date.now() + ttlMs);
+}
 
 export function serveCachedDestinationImage(req: Request, res: Response, next: NextFunction) {
   const key = String(req.query.d || "")
     .trim()
     .toLowerCase();
   const hit = destinationImageBytes.get(key);
-  if (!hit || Date.now() - hit.at > DEST_IMAGE_TTL_MS) return next();
-  res.setHeader("Content-Type", hit.type);
-  res.setHeader("Cache-Control", "public, max-age=86400");
-  res.send(hit.body);
+  if (hit && Date.now() - hit.at <= DEST_IMAGE_TTL_MS) {
+    res.setHeader("Content-Type", hit.type);
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    return res.send(hit.body);
+  }
+  const failedUntil = destinationImageFailures.get(key);
+  if (failedUntil && failedUntil > Date.now()) {
+    res.setHeader("Cache-Control", "public, max-age=60");
+    return res.status(404).json({ error: "Image temporarily unavailable" });
+  }
+  if (failedUntil) destinationImageFailures.delete(key);
+  return next();
 }
 
 export const getDestinationImage = asyncHandler(
@@ -325,11 +352,13 @@ export const getDestinationImage = asyncHandler(
     // a destination; timeouts, quota refusals and network errors may clear.
     let definiteMiss = false;
     let softMiss = false;
+    let quotaDenied = false;
     const fetchImage = async (url: string): Promise<globalThis.Response | null> => {
       if (
         new URL(url).hostname === "maps.googleapis.com" &&
         !(await takeGoogleQuota(req.user as any))
       ) {
+        quotaDenied = true;
         softMiss = true;
         return null;
       }
@@ -355,6 +384,16 @@ export const getDestinationImage = asyncHandler(
         brokenDestinationImages.add(destination.trim().toLowerCase());
         topDestinationsCache = null;
       }
+      // Per-user/per-visitor daily quota, not an upstream failure: caching it
+      // globally would hide this destination's image from every OTHER visitor
+      // for minutes because one visitor ran out.
+      if (quotaDenied) {
+        throw new TooManyRequestsError("Image quota reached — try again later");
+      }
+      // Negative-cache failures so reloads don't burn the rate-limit budget or
+      // hammer upstream. Short TTL for soft/transient misses, longer for definite.
+      const failTtl = definiteMiss && !softMiss ? 30 * 60 * 1000 : DEST_IMAGE_FAIL_TTL_MS;
+      rememberImageFailure(destination.trim().toLowerCase(), failTtl);
       throw new BadRequestError("Failed to fetch image");
     }
     const contentType = response.headers.get("content-type")!;
@@ -366,6 +405,7 @@ export const getDestinationImage = asyncHandler(
       destinationImageBytes.delete(destinationImageBytes.keys().next().value!);
     }
     destinationImageBytes.set(destination, { body: buffer, type: contentType, at: Date.now() });
+    destinationImageFailures.delete(destination.trim().toLowerCase());
     res.setHeader("Content-Type", contentType);
     // Public + long-lived: this is the same handful of images served
     // identically to every visitor, not per-user content.
