@@ -1,6 +1,14 @@
 /** @vitest-environment node */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
+function jpegBuffer(size: number): Buffer {
+  const buf = Buffer.alloc(size, 1);
+  buf[0] = 0xff;
+  buf[1] = 0xd8;
+  buf[2] = 0xff;
+  return buf;
+}
+
 vi.mock("../../server/config", async (orig) => {
   const mod: any = await orig();
   return {
@@ -122,7 +130,7 @@ describe("audit fixes: journal photos", () => {
 
   it("answers 413 when new photos together are too large", async () => {
     const s = await request(app).post("/api/v1/auth/signup").send(createUser());
-    const big = Buffer.alloc(2.9 * 1024 * 1024, 1);
+    const big = jpegBuffer(2.9 * 1024 * 1024); // valid JPEG signature, exact size preserved
     let req = request(app)
       .post("/api/v1/journal")
       .set({ Authorization: `Bearer ${s.body.token}` })
