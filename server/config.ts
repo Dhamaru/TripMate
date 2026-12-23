@@ -88,7 +88,7 @@ const processEnv = {
 const _config = envSchema.parse(processEnv);
 
 const derivedConfig = {
-  CSRF_ENABLED: _config.CSRF_ENABLED ?? _config.NODE_ENV === "production",
+  CSRF_ENABLED: _config.CSRF_ENABLED ?? _config.NODE_ENV !== "test",
 };
 
 // Transition placeholders to mandatory for production. Checks the RAW env

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
+import { isValidObjectId } from "mongoose";
 import { runAgentLoop } from "../agent/agentLoop";
 import { AtlasMemoryService } from "../agent/memory";
 import { AiUtilitiesService } from "../AiUtilitiesService";
@@ -7,7 +8,30 @@ import { UnauthorizedError, NotFoundError } from "../errors";
 import { config } from "../config";
 import OpenAI from "openai";
 import { dispatchTool } from "../agent/tools/executor";
-import { consumePendingAction } from "../agent/pendingActions";
+import {
+  claimPendingAction,
+  GENERIC_PENDING_ERROR,
+  loadVerifiedPending,
+  minRoleForPending,
+  rejectPendingAction,
+} from "../agent/pendingActions";
+import { requireTripAccessAsync } from "../agent/tools/rbac";
+import { TripModel } from "@shared/schema";
+
+function isRealTripId(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (trimmed === "general" || trimmed.startsWith("general:")) return false;
+  return true;
+}
+
+async function assertTripViewerAccessIfRealTrip(tripId: unknown, userId: string) {
+  if (!isRealTripId(tripId)) return;
+  if (!isValidObjectId(tripId)) throw new NotFoundError("Trip not found");
+  const access = await requireTripAccessAsync(userId, tripId, "viewer");
+  if (!access) throw new NotFoundError("Trip not found");
+}
 
 // The agent loop builds its own model clients (see agentLoop.ts). This one
 // is only for tool handlers that make their own LLM sub-call (e.g.
@@ -33,6 +57,9 @@ export const chat = asyncHandler(async (req: Request, res: Response, next: NextF
   }
 
   const actualTripId = tripId || clientContext?.currentTripId || clientContext?.tripId;
+  // Real trip ids must be authorized before building context/history or running the agent.
+  // General/no-trip chat is unchanged.
+  await assertTripViewerAccessIfRealTrip(actualTripId, String(userId));
   // See the streaming handler below for why this falls back instead of
   // dropping history entirely when no trip is open.
   const conversationKey = actualTripId || `general:${userId}`;
@@ -94,18 +121,6 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
       return res.status(400).json({ message: "Message is required" });
     }
 
-    // Set SSE headers. X-Accel-Buffering / X-Sourcemap-esque proxy hints matter
-    // here — hosted platforms commonly front the app with an nginx-style proxy
-    // that buffers responses by default, which would defeat token-by-token
-    // streaming entirely (the client would see nothing until the whole
-    // response completes, then get it all at once).
-    res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache, no-transform");
-    res.setHeader("Connection", "keep-alive");
-    res.setHeader("X-Accel-Buffering", "no");
-    req.socket.setNoDelay(true);
-    res.flushHeaders();
-
     const tripIdStr = (tripId || req.query.currentTripId) as string;
     const messageStr = message as string;
     const currentPage = req.query.currentPage as string;
@@ -118,6 +133,28 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
         console.warn("[Agent:Controller] Failed to parse clientContext", e);
       }
     }
+
+    // Real trip ids must be authorized before opening SSE, building context/history, or running the agent.
+    const candidateTripId = tripIdStr || contextObj?.currentTripId || contextObj?.tripId;
+    if (isRealTripId(candidateTripId)) {
+      if (!isValidObjectId(candidateTripId)) {
+        return res.status(404).json({ error: "Trip not found" });
+      }
+      const access = await requireTripAccessAsync(String(userId), candidateTripId, "viewer");
+      if (!access) return res.status(404).json({ error: "Trip not found" });
+    }
+
+    // Set SSE headers. X-Accel-Buffering / X-Sourcemap-esque proxy hints matter
+    // here — hosted platforms commonly front the app with an nginx-style proxy
+    // that buffers responses by default, which would defeat token-by-token
+    // streaming entirely (the client would see nothing until the whole
+    // response completes, then get it all at once).
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    req.socket.setNoDelay(true);
+    res.flushHeaders();
 
     if (currentPage && !contextObj.currentPage) contextObj.currentPage = currentPage;
     if (tripIdStr && !contextObj.currentTripId) contextObj.currentTripId = tripIdStr;
@@ -241,32 +278,66 @@ export const clearHistory = asyncHandler(
 );
 
 // Executes a tool call Atlas previously gated behind confirmation (see
-// server/agent/tools/executor.ts's CONFIRM_REQUIRED / pendingActions.ts).
-// This is the ONLY path that can run those tools — the chat/stream
-// handlers above never execute them directly, no matter what the model's
-// tool-call arguments say. Real confirmation is this authenticated request
-// itself, from whoever is looking at the confirmation button in their own
-// browser, not anything the LLM can generate on its own.
+// server/agent/tools/executor.ts and server/agent/pendingActions.ts).
+// This is the ONLY path that can run those tools — the chat/stream handlers
+// above never execute them directly, no matter what the model's tool-call
+// arguments say. Real confirmation is this authenticated request itself,
+// from whoever clicked the confirmation button in their own browser.
 export const confirmAction = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
     const userId = req.user?._id || req.user?.id;
     if (!userId) throw new UnauthorizedError();
 
-    const { id } = req.params;
-    const pending = consumePendingAction(id, userId);
-    if (!pending) throw new NotFoundError("This confirmation has expired or was already used");
+    const { pendingActionId } = req.body;
 
-    const args = JSON.parse(pending.argsJson);
+    // Verify in order: exists, owned by session user, status=pending, not
+    // expired (checked in code, not only by the TTL index), actionHash
+    // matches stored args. Every failure returns the same generic error so
+    // another user's pending action or its summary can never leak.
+    const pending = await loadVerifiedPending(pendingActionId, userId);
+    if (!pending) throw new NotFoundError(GENERIC_PENDING_ERROR);
+
+    // RBAC is re-checked at confirm time — the user's role may have been
+    // revoked (editor -> viewer, owner -> removed) since the pending was made.
+    const minRole = minRoleForPending(pending.toolName, pending.action);
+    if (!minRole) throw new NotFoundError(GENERIC_PENDING_ERROR);
+    const access = await requireTripAccessAsync(userId, pending.tripId, minRole, TripModel);
+    if (!access) throw new NotFoundError(GENERIC_PENDING_ERROR);
+
+    // Atomic single-use claim BEFORE executing: double-click, replay, or a
+    // concurrent request cannot run the same pending action twice.
+    const claimed = await claimPendingAction(pending);
+    if (!claimed) throw new NotFoundError(GENERIC_PENDING_ERROR);
+
+    // INTENTIONAL GATE BYPASS: dispatchTool skips executeTool's confirmation
+    // gate ONLY on this path, because the checks above are strictly stronger:
+    // real authenticated session + ownership + live RBAC + actionHash +
+    // single-use claim from a real button click. Args are the Zod-parsed
+    // args persisted by the executor, never raw model output.
     const result = await dispatchTool(
       pending.toolName,
-      args,
-      { userId },
+      pending.args as Record<string, unknown>,
+      { userId, tripId: pending.tripId },
       {
         openai: emptyOpenai,
         aiService: aiService as any,
+        TripModel,
       },
     );
 
     res.json(result);
+  },
+);
+
+export const rejectAction = asyncHandler(
+  async (req: Request, res: Response, next: NextFunction) => {
+    const userId = req.user?._id || req.user?.id;
+    if (!userId) throw new UnauthorizedError();
+
+    const { pendingActionId } = req.body;
+    const rejected = await rejectPendingAction(pendingActionId, userId);
+    if (!rejected) throw new NotFoundError(GENERIC_PENDING_ERROR);
+
+    res.json({ success: true });
   },
 );

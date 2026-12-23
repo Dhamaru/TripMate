@@ -133,6 +133,8 @@ interface AgentStore {
   // loading state instead of flashing "no messages yet" for a beat while
   // switching trips or on first mount.
   isHistoryLoading: boolean;
+  // Phase 2B: disables confirm/reject buttons while a server request is in flight.
+  pendingActionBusy: Record<string, boolean>;
   toggleChat: () => void;
   setContext: (context: AgentContext) => void;
   loadConversation: () => Promise<void>;
@@ -141,6 +143,62 @@ interface AgentStore {
   clearConversation: () => void;
   handleStructuredData: (data: AgentStructuredData) => void;
   confirmPendingAction: (messageId: string, pendingActionId: string) => Promise<void>;
+  rejectPendingAction: (messageId: string, pendingActionId: string) => Promise<void>;
+}
+
+// Phase 2B: both confirm and reject send ONLY { pendingActionId } — never tool
+// args, userId, tripId, or a confirmed flag.
+async function resolvePendingAction(
+  endpoint: "confirm-action" | "reject-action",
+  messageId: string,
+  pendingActionId: string,
+  set: (partial: (state: AgentStore) => Partial<AgentStore>) => void,
+) {
+  set((state) => ({
+    pendingActionBusy: { ...state.pendingActionBusy, [pendingActionId]: true },
+  }));
+  try {
+    const result: any = await apiRequestJson("POST", `/api/v1/agent/${endpoint}`, {
+      pendingActionId,
+    });
+    const note =
+      endpoint === "confirm-action"
+        ? result?.success
+          ? `\n\n✅ ${result?.data?.message || "Done."}`
+          : `\n\n⚠️ ${result?.error || "Could not complete this action."}`
+        : "\n\nAction declined.";
+    set((state) => ({
+      pendingActionBusy: { ...state.pendingActionBusy, [pendingActionId]: false },
+      messages: state.messages.map((m) =>
+        m.id === messageId
+          ? {
+              ...m,
+              pendingConfirmation:
+                endpoint === "reject-action" || result?.success
+                  ? undefined
+                  : m.pendingConfirmation,
+              content: m.content + note,
+            }
+          : m,
+      ),
+    }));
+  } catch (e: any) {
+    const msg = e?.message || "Could not complete this action.";
+    set((state) => ({
+      pendingActionBusy: { ...state.pendingActionBusy, [pendingActionId]: false },
+      messages: state.messages.map((m) =>
+        m.id === messageId
+          ? {
+              ...m,
+              // A 404/410 means the pending is invalid, expired, or already used.
+              pendingConfirmation:
+                e?.status === 404 || e?.status === 410 ? undefined : m.pendingConfirmation,
+              content: m.content + `\n\n⚠️ ${msg}`,
+            }
+          : m,
+      ),
+    }));
+  }
 }
 
 export const useAgentStore = create<AgentStore>((set, get) => ({
@@ -154,6 +212,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   activeStreamCleanup: null,
   isHistoryLoading: false,
+  pendingActionBusy: {},
   toggleChat: () =>
     set((state) => {
       const closing = state.isChatOpen;
@@ -400,36 +459,12 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     // broadcastMutation call, fixed separately).
   },
 
-  // The only place a gated tool (manage_expense remove, manage_collaborator)
-  // actually runs — triggered by a real button click here, not anything
-  // the model said. See server/agent/pendingActions.ts for why this can't
-  // just be "confirmed: true" in the chat message.
-  confirmPendingAction: async (messageId, pendingActionId) => {
-    set((state) => ({
-      messages: state.messages.map((m) =>
-        m.id === messageId ? { ...m, pendingConfirmation: undefined } : m,
-      ),
-    }));
-    try {
-      const result: any = await apiRequestJson(
-        "POST",
-        `/api/v1/agent/confirm-action/${pendingActionId}`,
-      );
-      const note = result?.success
-        ? `\n\n✅ ${result?.data?.message || "Done."}`
-        : `\n\n⚠️ ${result?.error || "Could not complete this action."}`;
-      set((state) => ({
-        messages: state.messages.map((m) =>
-          m.id === messageId ? { ...m, content: m.content + note } : m,
-        ),
-      }));
-    } catch (e: any) {
-      const msg = e?.message || "Could not complete this action.";
-      set((state) => ({
-        messages: state.messages.map((m) =>
-          m.id === messageId ? { ...m, content: m.content + `\n\n⚠️ ${msg}` } : m,
-        ),
-      }));
-    }
-  },
+  // The only place a gated tool actually runs — triggered by a real button
+  // click here, not anything the model said. See server/agent/pendingActions.ts
+  // for why this can't just be "confirmed: true" in the chat message.
+  confirmPendingAction: async (messageId, pendingActionId) =>
+    resolvePendingAction("confirm-action", messageId, pendingActionId, set),
+
+  rejectPendingAction: async (messageId, pendingActionId) =>
+    resolvePendingAction("reject-action", messageId, pendingActionId, set),
 }));

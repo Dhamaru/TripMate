@@ -11,6 +11,20 @@ import {
 } from "@shared/schema";
 
 async function seed() {
+  // Guard: refuse to seed into the production database unless explicitly allowed.
+  if (config.MONGODB_DB_NAME === "tripmate") {
+    if (config.NODE_ENV === "production" && process.env.ALLOW_PROD_DB_DESTRUCTIVE === "true") {
+      console.warn(
+        "[db:seed] WARNING: Seeding into production database 'tripmate'. Set ALLOW_PROD_DB_DESTRUCTIVE=true to confirm.",
+      );
+    } else if (config.NODE_ENV !== "production") {
+      console.error(
+        "[db:seed] Refusing to seed into production database 'tripmate' in ${config.NODE_ENV} environment. Set ALLOW_PROD_DB_DESTRUCTIVE=true and NODE_ENV=production to override.",
+      );
+      process.exit(1);
+    }
+  }
+  // Existing production guard
   if (config.NODE_ENV === "production" && process.env.FORCE_DB_SEED !== "1") {
     console.error(
       "[db:seed] Refusing to run with NODE_ENV=production. Set FORCE_DB_SEED=1 to override.",

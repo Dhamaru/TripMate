@@ -127,12 +127,13 @@ All routes require auth.
 
 All routes require auth.
 
-| Method      | Path                  | Description                                    |
-| ----------- | --------------------- | ---------------------------------------------- |
-| POST        | `/chat`               | **AI:** send a message                         |
-| GET         | `/chat/stream`        | **AI:** SSE response stream (same-origin only) |
-| GET, DELETE | `/history/:tripId`    | Read or clear a conversation                   |
-| POST        | `/confirm-action/:id` | Confirm a pending destructive action           |
+| Method      | Path               | Description                                                        |
+| ----------- | ------------------ | ------------------------------------------------------------------ |
+| POST        | `/chat`            | **AI:** send a message                                             |
+| GET         | `/chat/stream`     | **AI:** SSE response stream (same-origin only)                    |
+| GET, DELETE | `/history/:tripId` | Read or clear a conversation                                       |
+| POST        | `/confirm-action`   | Confirm a pending destructive action (body: `{ pendingActionId }`) |
+| POST        | `/reject-action`    | Reject a pending destructive action (body: `{ pendingActionId }`)  |
 
 ## Orchestrator: `/orchestrator`
 
@@ -192,7 +193,7 @@ These are mounted directly on `/api/v1` and also on `/api/tools`, so it's `/api/
 | Method | Path                                                      | Auth     | Description                                         |
 | ------ | --------------------------------------------------------- | -------- | --------------------------------------------------- |
 | GET    | `/health`, `/ping`, `/liveness`, `/readiness`, `/version` | None     | Service health checks                               |
-| GET    | `/atlas/health`                                           | None     | Atlas health                                        |
+| GET    | `/atlas/health`                                           | Required | Atlas health                                        |
 | GET    | `/public/stats`                                           | None     | Landing page stats, excluding QA and guest accounts |
 | GET    | `/public/top-destinations`                                | None     | Landing page destinations                           |
 | GET    | `/public/destination-image`                               | None     | Destination image                                   |

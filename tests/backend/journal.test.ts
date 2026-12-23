@@ -1,5 +1,13 @@
 /** @vitest-environment node */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+
+function jpegBuffer(size: number): Buffer {
+  const buf = Buffer.alloc(size, 1);
+  buf[0] = 0xff;
+  buf[1] = 0xd8;
+  buf[2] = 0xff;
+  return buf;
+}
 import request from "supertest";
 import { app } from "../../server/index";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
@@ -56,7 +64,7 @@ describe("Journal API", () => {
   // A phone photo is ~1MB+ as base64; echoing it back in a form field hit
   // multer's 1MB field limit and every edit of such an entry returned 500.
   it("edits an entry with a large photo, keeping it by position", async () => {
-    const photo = Buffer.alloc(1.5 * 1024 * 1024, 1);
+    const photo = jpegBuffer(1.5 * 1024 * 1024); // valid JPEG signature, exact size preserved
     const created = await request(app)
       .post("/api/v1/journal")
       .set("Authorization", `Bearer ${token}`)
@@ -97,7 +105,7 @@ describe("Journal API", () => {
       .field("tripId", tripId)
       .field("title", "Beach")
       .field("content", "Sand")
-      .attach("photos", Buffer.alloc(10, 1), { filename: "a.jpg", contentType: "image/jpeg" });
+      .attach("photos", jpegBuffer(12), { filename: "a.jpg", contentType: "image/jpeg" }); // min 12 bytes for signature validator
     const url = `/api/v1/journal/${created.body.id || created.body._id}`;
 
     const stale = await request(app)

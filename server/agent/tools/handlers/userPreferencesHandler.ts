@@ -1,23 +1,24 @@
-// User Preferences Handler — queries User model + last 5 trips
+// User Preferences Handler - session/context user only.
 
 import type { ToolResult } from '../../types';
 import { UserModel, TripModel } from '@shared/schema';
 
-export async function userPreferencesHandler(args: { userId: string }): Promise<ToolResult> {
+export async function userPreferencesHandler(args: { userId?: string }, contextUserId?: string): Promise<ToolResult> {
     const start = Date.now();
     try {
-        const userId = (args.userId || '').trim();
+        const userId = (contextUserId || '').trim();
         if (!userId) {
-            return { success: false, error: 'userId is required', durationMs: Date.now() - start };
+            return { success: false, error: 'Authenticated userId is required', durationMs: Date.now() - start };
+        }
+        if (args?.userId && String(args.userId).trim() && String(args.userId).trim() !== userId) {
+            return { success: false, error: 'userId mismatch', durationMs: Date.now() - start };
         }
 
-        // Fetch user profile
         const user = await UserModel.findById(userId).lean().exec();
         if (!user) {
             return { success: false, error: 'User not found', durationMs: Date.now() - start };
         }
 
-        // Fetch last 5 trip destinations
         const recentTrips = await TripModel.find({ userId })
             .sort({ createdAt: -1 })
             .limit(5)
@@ -34,7 +35,6 @@ export async function userPreferencesHandler(args: { userId: string }): Promise<
             status: t.status,
         }));
 
-        // Derive preferred travel style from most common
         const styleCounts: Record<string, number> = {};
         for (const trip of recentTrips) {
             const style = (trip as any).travelStyle || 'standard';

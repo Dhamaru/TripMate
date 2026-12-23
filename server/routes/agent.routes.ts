@@ -5,12 +5,13 @@ import {
   getHistory,
   clearHistory,
   confirmAction,
+  rejectAction,
 } from "../controllers/agent.controller";
 import { requireAuth } from "../middleware/auth.middleware";
 import { aiLimiter } from "../middleware/rateLimit.middleware";
 import { requireSameOriginFetch } from "../middleware/csrf.middleware";
 import { validate } from "../middleware/validate";
-import { agentMessageSchema } from "../schemas/agent.schemas";
+import { agentMessageSchema, confirmActionSchema, rejectActionSchema } from "../schemas/agent.schemas";
 
 const router = Router();
 
@@ -98,23 +99,68 @@ router.delete("/history/:tripId", requireAuth, clearHistory);
 
 /**
  * @swagger
- * /agent/confirm-action/{id}:
+ * /agent/confirm-action:
  *   post:
  *     tags: [Agent]
  *     summary: Execute a tool call Atlas held back pending user confirmation
  *     security:
  *       - cookieAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [pendingActionId]
+ *             additionalProperties: false
+ *             properties:
+ *               pendingActionId: { type: string }
  *     responses:
  *       200:
  *         description: ToolResult of the confirmed action
  *       404:
- *         description: Confirmation expired, already used, or not owned by the requester
+ *         description: Confirmation invalid, expired, already used, or not owned by the requester
  */
-router.post("/confirm-action/:id", requireAuth, aiLimiter, confirmAction);
+router.post(
+  "/confirm-action",
+  requireSameOriginFetch,
+  requireAuth,
+  aiLimiter,
+  validate(confirmActionSchema),
+  confirmAction,
+);
+
+/**
+ * @swagger
+ * /agent/reject-action:
+ *   post:
+ *     tags: [Agent]
+ *     summary: Reject a pending destructive action without executing it
+ *     security:
+ *       - cookieAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [pendingActionId]
+ *             additionalProperties: false
+ *             properties:
+ *               pendingActionId: { type: string }
+ *     responses:
+ *       200:
+ *         description: '{ success: true }'
+ *       404:
+ *         description: Confirmation invalid, expired, already used, or not owned by the requester
+ */
+router.post(
+  "/reject-action",
+  requireSameOriginFetch,
+  requireAuth,
+  aiLimiter,
+  validate(rejectActionSchema),
+  rejectAction,
+);
 
 export default router;

@@ -60,7 +60,10 @@ export class SocketService {
         return next();
       }
       try {
-        const decoded = jwt.verify(token, config.JWT_SECRET) as { sub: string; sid?: string };
+        const decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ["HS256"] }) as {
+          sub: string;
+          sid?: string;
+        };
         // requireAuth/optionalAuth both check SessionModel for
         // revocation on every HTTP request — a socket connection
         // skipped that entirely, so a signed-out or revoked session's

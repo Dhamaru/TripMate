@@ -7,6 +7,7 @@ import { nanoid } from "nanoid";
 import { FeasibilityModeler } from "../../../services/FeasibilityModeler";
 import { socketService } from "../../../services/SocketService";
 import { notifyTripParticipants } from "../../../notifications";
+import { requireTripAccessAsync } from "../rbac";
 
 // Atlas's own tool-call arguments sometimes come back shouting-case
 // ("SRI RUDRA BIRYANI PALACE") or with stray trailing punctuation ("The
@@ -59,37 +60,36 @@ async function tryResolveCoords(act: any, destination: string, aiService?: any):
 export async function modifyItineraryHandler(
   args: {
     tripId: string;
-    userId: string;
     action: "replace_day" | "add_activity" | "remove_activity" | "swap_activities";
     dayIndex: number;
     activityId?: string;
     activity?: any;
     activities?: any[];
   },
+  contextUserId?: string,
   deps?: { aiService?: any; TripModel?: any },
 ): Promise<ToolResult> {
   const start = Date.now();
   try {
     const tripId = (args.tripId || "").trim();
-    const userId = (args.userId || "").trim();
+    const userId = (contextUserId || "").trim();
 
     if (!tripId || !userId) {
       return {
         success: false,
-        error: "tripId and userId are required",
+        error: "tripId and authenticated userId are required",
         durationMs: Date.now() - start,
       };
     }
 
     const Model = deps?.TripModel || TripModel;
-    const accessFilter = {
-      _id: tripId,
-      $or: [{ userId }, { collaborators: { $elemMatch: { userId, role: "editor" } } }],
-    };
-    const doc = await Model.findOne(accessFilter);
-    if (!doc) {
-      return { success: false, error: "Trip not found", durationMs: Date.now() - start };
+    // Phase 2A: shared RBAC helper (minRole editor). Supports injected model for tests.
+    const access = await requireTripAccessAsync(userId, tripId, "editor", Model);
+    if (!access) {
+      return { success: false, error: "Trip not found or access denied", durationMs: Date.now() - start };
     }
+    const doc = access.trip as any;
+    const accessFilter = { _id: tripId };
 
     const lastUpdatedAt = doc.updatedAt;
     const itinerary = JSON.parse(JSON.stringify(doc.itinerary || []));

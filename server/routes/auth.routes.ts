@@ -22,7 +22,7 @@ import passport from "passport";
 import { config as appConfig } from "../config";
 import multer from "multer";
 import { UserModel, SessionModel } from "@shared/schema";
-import { imageFileFilter } from "../middleware/imageUpload";
+import { imageFileFilter, validateUploadedImages } from "../middleware/imageUpload";
 import { socketService } from "../services/SocketService";
 
 const router = Router();
@@ -139,7 +139,13 @@ router.get("/profile", requireAuth, authController.getProfile); // Compatibility
 router.put("/profile", requireAuth, authController.updateProfile); // Compatibility
 
 // Avatar upload
-router.post("/user/avatar", requireAuth, upload.single("image"), authController.uploadAvatar);
+router.post(
+  "/user/avatar",
+  requireAuth,
+  upload.single("image"),
+  validateUploadedImages,
+  authController.uploadAvatar,
+);
 
 // Google disconnect
 router.post("/google/disconnect", requireAuth, async (req, res, next) => {
