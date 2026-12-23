@@ -185,11 +185,18 @@ See [`API.md`](API.md) for the endpoint reference, grouped by router.
 
 ---
 
+### 4.3 Security invariants (summary)
+
+- Canonical list: `CONTEXT.md` → "Security invariants (do not break)". Keep this summary aligned; do not duplicate full rules elsewhere.
+- Trip-scoped routes/tools/socket actions enforce server-side RBAC (viewer read-only; editor/owner mutations explicit; owner-only where coded).
+- Atlas destructive actions never trust model `confirmed:true`; server verifies DB-backed pending action (owner, pending, unexpired, hash match, RBAC, atomic single-use) before dispatch.
+- Zod allowlists strip/reject unknown keys; upload magic-byte signatures validated before storage; CSRF on by default except `NODE_ENV=test` (Bearer exempt); JWT HS256 + session revocation enforced.
+
 ## 5. AI Systems
 
 Three separate systems:
 
-1. **Atlas chat** (`server/agent/agentLoop.ts`) — conversational tool-using agent behind `/api/v1/agent/chat`. Runs on two Gemini model slots, with a circuit breaker (`providerHealth.ts`) and per-slot token-budget admission control. Executes tools via `tools/executor.ts` (20 tools), gating destructive ones (expense removal, collaborator changes) behind a `CONFIRM_REQUIRED` step, confirmed through `POST /agent/confirm-action/:id`.
+1. **Atlas chat** (`server/agent/agentLoop.ts`) — conversational tool-using agent behind `/api/v1/agent/chat`. Runs on two Gemini model slots, with a circuit breaker (`providerHealth.ts`) and per-slot token-budget admission control. Executes tools via `tools/executor.ts` (20 tools), gating destructive ones (expense removal, collaborator changes, itinerary activity removal, trip finalization) behind a DB-backed pending action (`server/models/PendingAgentAction.ts`, single-use, 10m TTL), confirmed through `POST /api/v1/agent/confirm-action` or declined through `POST /api/v1/agent/reject-action` with `{ pendingActionId }` (authenticated, same-origin, server-verified).
 2. **MultiAgentOrchestrator** (`server/services/MultiAgentOrchestrator.ts`) — the itinerary generation pipeline. Called by `AiUtilitiesService.planTrip`, which serves `POST /trips/generate-itinerary` and `POST /planTrip`. It does not create `AgentJob` records.
 3. **MasterOrchestrator** (`server/agent/multiAgent/MasterOrchestrator.ts`) — dispatches domain agents by trigger and tracks each run as an `AgentJob`. Called by `/orchestrator/*`, packing generation (`packing.controller.ts`) and Atlas's `collaborate_with_agents` tool.
 

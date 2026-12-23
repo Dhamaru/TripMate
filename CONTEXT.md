@@ -7,6 +7,18 @@ learns something non-obvious. Full docs (`docs/ARCHITECTURE.md`, `docs/API.md`,
 `docs/AGENT_PROMPTS.md`, `README.md`) are the source of truth for anything not
 covered here — only go read them if this file doesn't answer the question.
 
+## Security invariants (do not break)
+
+- **Trip access is mandatory:** every trip-scoped route, Atlas tool, and socket action must enforce access/role checks (server-side) before read/mutation. Never trust client-supplied `userId` as authority; use session identity (`contextUserId` / `req.user`) and RBAC (`server/agent/tools/rbac.ts`, role matrix owner/editor/viewer).
+- **Role boundaries:** viewer is read-only. Editor may do editor-scoped mutations. Owner-only where coded: collaborator add/remove and trip finalization (`manage_collaborator`, `finalize_trip_plan`); destructive gated actions require the rule's minimum role.
+- **Atlas confirmations are server-verified:** destructive Atlas actions create a DB-backed pending action (single-use, 10m TTL) and execute only via authenticated same-origin `POST /api/v1/agent/confirm-action` / `reject-action` with `{pendingActionId}`. The model's `confirmed:true`/args are never authority; invalid/expired/used/wrong-owner/not-found failures return generic 404.
+- **Validation/shape safety:** Zod schemas strip/reject unknown keys (`server/middleware/validate.ts`); Atlas tool args use strict allowlists.
+- **Uploads:** validate image magic bytes before storage/data-URI creation (JPEG/PNG/GIF/WEBP); do not trust MIME/extension alone.
+- **CSRF/auth:** CSRF token required by default for cookie-auth mutating requests (except `NODE_ENV=test`); `CSRF_ENABLED=false` is explicit opt-out. Bearer-auth requests are exempt from CSRF token check. JWT is HS256-pinned and session revocation is enforced.
+- **DB isolation:** non-production must not use prod DB name `tripmate` (fail-closed). Destructive DB scripts require explicit prod confirmation flags.
+
+Status: security priorities 1-4 committed (`6084e99`, `1d7e73e`, `3135384`, `06f94e3`); clean `tsc --noEmit` + 5 security/backend test files (78 tests) verified.
+
 ## Stack (one line)
 
 React 18 + Express 4 + MongoDB/Mongoose + Socket.io. Every AI call in this
