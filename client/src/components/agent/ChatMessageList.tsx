@@ -1,9 +1,22 @@
 // Task 7 — Chat message list with auto-scroll
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAgentStore } from "../../store";
 import { ToolCallBadge } from "./ToolCallBadge";
 import { TypingIndicator } from "./TypingIndicator";
 import { MarkdownContent } from "./MarkdownContent";
+
+const TRIP_STARTERS = [
+  "What's the weather like for my trip?",
+  "Build me a packing list for this trip and save it",
+  "How is my budget looking?",
+  "Suggest a few things to do at my destination",
+];
+const GENERIC_STARTERS = [
+  "Help me plan a 3-day trip",
+  "What should I pack for a beach vacation?",
+  "Convert 100 USD to EUR",
+  "Suggest a weekend itinerary for Tokyo",
+];
 
 export function ChatMessageList() {
   const {
@@ -25,6 +38,13 @@ export function ChatMessageList() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
+
+  const lastMessage = messages[messages.length - 1];
+  const showTyping =
+    isLoading &&
+    (messages.length === 0 ||
+      lastMessage.role === "user" ||
+      (lastMessage.isStreaming === true && lastMessage.content === ""));
 
   // Re-render periodically while a pending confirmation is visible so its
   // buttons become disabled as soon as the server's 10-minute expiry passes.
@@ -65,20 +85,21 @@ export function ChatMessageList() {
               Tip: Atlas gives its best answers once you've got a trip going — create one first so
               weather, budgets, and packing lists have somewhere to attach.
             </p>
-          )} {!context.currentTripId && (
-            <div className="flex flex-col gap-1.5 w-full max-w-[280px] mt-3">
-              {(context.currentTripId ? TRIP_STARTERS : GENERIC_STARTERS).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => void streamMessage(s)}
-                  className="text-left text-xs px-3 py-2 rounded-lg border border-border bg-card hover:border-[var(--explorer-blue)] hover:text-[var(--ink-blue-text)] text-muted-foreground transition-colors"
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          ))}
+          )}
+          <div className="flex flex-col gap-1.5 w-full max-w-[280px] mt-3">
+            {(context.currentTripId ? TRIP_STARTERS : GENERIC_STARTERS).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => void streamMessage(s)}
+                className="text-left text-xs px-3 py-2 rounded-lg border border-border bg-card hover:border-[var(--explorer-blue)] hover:text-[var(--ink-blue-text)] text-muted-foreground transition-colors"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {messages.map((msg) =>
         msg.isStreaming && msg.content === "" ? null : (
           <div
@@ -153,12 +174,13 @@ export function ChatMessageList() {
                       )}
                     </div>
                   );
-                })()}
-              ))}
+                })()
+              )}
             </div>
           </div>
         ),
-      )} {!showTyping && <TypingIndicator />}
+      )}
+      {showTyping && <TypingIndicator />}
       <div ref={bottomRef} aria-hidden="true" />
     </div>
   );
