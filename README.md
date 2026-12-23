@@ -31,7 +31,14 @@ npm run dev
 # Backend:  http://localhost:5000
 ```
 
-> **Warning:** `MONGODB_DB_NAME` defaults to `tripmate`, the production database name. If `MONGODB_URI` points at the production cluster, a local server, `db:seed` and `db:clear` can all change production data unless you set `MONGODB_DB_NAME` to something else.
+> **Fail-closed DB isolation:** The server will refuse to start if `NODE_ENV` is
+> development/test/preview and `MONGODB_DB_NAME` is `tripmate` (the production
+> database name). Set `MONGODB_DB_NAME` to an explicit non-production name
+> (e.g. `tripmate_dev`, `tripmate_test`) before running locally.
+>
+> `npm run db:seed` and `npm run db:clear` have the same guard: they will
+> refuse to run against `tripmate` unless `NODE_ENV=production` AND
+> `ALLOW_PROD_DB_DESTRUCTIVE=true` is explicitly set. Default is refuse.
 
 ## Environment Variables
 
@@ -43,7 +50,7 @@ npm run dev
 | `GEMINI_API_KEY`  | ✅          | AI-Studio-issued key — powers Atlas chat, the trip-planning multi-agent pipeline, and every AI utility (weather/travel-hacks/journal/translation). Every other LLM provider this app tried (OpenAI, NVIDIA, Groq, OpenRouter) has been removed. |
 | `GOOGLE_API_KEY`  | Recommended | Places search, Maps, Cloud Translation — a plain Cloud Console key works for this (unlike `GEMINI_API_KEY`)                                                                                                                                     |
 | `NODE_ENV`        | ✅          | `development`, `production`, or `test`                                                                                                                                                                                                          |
-| `MONGODB_DB_NAME` | Dev: ✅     | Database name. Defaults to `tripmate` (production), so set it for local work                                                                                                                                                                    |
+| `MONGODB_DB_NAME` | Dev: ✅         | **Must be explicitly set.** Use a non-production name (e.g. `tripmate_dev`, `tripmate_test`). The server refuses to start if this is `tripmate` in development/test/preview.                                                                 |
 | `VITE_API_URL`    | Optional    | Frontend API base. Leave unset for a same-origin deploy                                                                                                                                                                                         |
 
 See `server/config.ts` for the complete, authoritative list (SMTP, admin/feedback-routine secrets, rate-limit tuning, etc.) — this table covers what you need for local dev, not every optional var.
@@ -65,7 +72,7 @@ Copy `.env.example` to `.env` and fill in the values you need � it lists every v
 | `npm run test:coverage`     | Tests with coverage report                                                                                                                |
 | `npm run test:e2e`         | Playwright end-to-end suite (runs against a live server; not part of `npm test`)                                                                 |
 | `npm run db:seed`           | Seed database with test data                                                                                                              |
-| `npm run db:clear`          | **Destructive** — wipes the entire database. Never run against a shared/production `MONGODB_URI`.                                         |
+| `npm run db:clear`          | **Destructive** — wipes the entire database. Never run against a shared/production `MONGODB_URI`. Set `ALLOW_PROD_DB_DESTRUCTIVE=true` and `NODE_ENV=production` to confirm. |
 | `npm run atlas:golden-eval` | Runs real end-to-end checks against Atlas against a live `BASE_URL` (defaults to localhost) — hits real LLM/network providers, not mocked |
 
 ## Architecture
