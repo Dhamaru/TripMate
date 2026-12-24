@@ -15,21 +15,18 @@ export function topThree(spots: Spot[]): Spot[] {
     .slice(0, 3);
 }
 
-interface OverviewProps {
+interface VotePromptProps {
   total: number;
   left: number;
-  top: Spot[];
   onJump: () => void;
   statusRef?: RefObject<HTMLElement>;
-  /** Who's in. */
-  children: ReactNode;
 }
 
-/** What needs you, what's winning, who's in. */
-export function Overview({ total, left, top, onJump, statusRef, children }: OverviewProps) {
+/** What needs you, and the way to it. */
+export function VotePrompt({ total, left, onJump, statusRef }: VotePromptProps) {
   return (
-    <div className="brief">
-      <section className="brief-vote" ref={statusRef} aria-labelledby="brief-vote">
+    <section className="brief-vote" ref={statusRef} aria-labelledby="brief-vote">
+      <div>
         <h2 id="brief-vote" className="brief-lead">
           {total === 0
             ? "Nothing to vote on yet"
@@ -43,12 +40,20 @@ export function Overview({ total, left, top, onJump, statusRef, children }: Over
             {left === 0 ? "All voted. Change yours any time." : `${total - left} of ${total} voted`}
           </p>
         )}
-        {left > 0 && (
-          <button type="button" className="btn btn-main" onClick={onJump} data-testid="vote-jump">
-            {left === total ? "Start voting" : "Go to the next one"}
-          </button>
-        )}
-      </section>
+      </div>
+      {left > 0 && (
+        <button type="button" className="btn btn-main" onClick={onJump} data-testid="vote-jump">
+          {left === total ? "Start voting" : "Next spot"}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** What's winning, and who's in. */
+export function TripBrief({ top, children }: { top: Spot[]; children: ReactNode }) {
+  return (
+    <div className="brief">
       {top.length > 0 && (
         <section aria-labelledby="brief-top" data-testid="top-picks">
           <h2 id="brief-top">Top picks</h2>
@@ -67,7 +72,7 @@ export function Overview({ total, left, top, onJump, statusRef, children }: Over
           </ol>
         </section>
       )}
-      <section aria-labelledby="brief-crew">
+      <section aria-labelledby="brief-crew" data-testid="who-is-in">
         <h2 id="brief-crew">Who's in</h2>
         {children}
       </section>

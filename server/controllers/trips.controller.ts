@@ -254,18 +254,27 @@ export const getTrip = asyncHandler(async (req: Request, res: Response, next: Ne
     setImmediate(() => refreshTransitEstimate(String(trip.id)));
   }
 
+  // First name only, the same thing the invite page shows before joining.
+  const organiser =
+    String(trip.userId) === String(userId)
+      ? null
+      : await UserModel.findById(trip.userId).select("firstName").lean();
+  const organiserName = organiser?.firstName?.trim().split(/\s+/)[0].slice(0, 24);
+  const named = organiserName ? { organiserName } : {};
+
   const isRoomGuest = Boolean((req.user as any)?.isRoomGuest);
   if (shouldSanitizeTripForUser(trip, userId ? String(userId) : undefined, isRoomGuest)) {
-    res.json(sanitizeTripForGuest(trip, userId ? String(userId) : undefined));
+    res.json({ ...sanitizeTripForGuest(trip, userId ? String(userId) : undefined), ...named });
     return;
   }
 
-  res.json(
-    attachMyVoteToTrip(
+  res.json({
+    ...attachMyVoteToTrip(
       stripOwnerInviteFields(trip, userId ? String(userId) : undefined),
       userId ? String(userId) : undefined,
     ),
-  );
+    ...named,
+  });
 });
 
 // Trip fields an owner/editor is allowed to change through this route.

@@ -26,6 +26,8 @@ import {
 interface CollaboratorManagerProps {
   tripId: string;
   ownerId: string;
+  /** False only when the trip is known to have no live invite link. */
+  hasInviteLink?: boolean;
 }
 
 // Every model's toJSON (shared/schema.ts baseToJSON) rewrites _id -> id, so
@@ -38,14 +40,18 @@ function getCollaboratorUserId(col: any): string {
   return String(col?.userId?.id || col?.userId?._id || col?.userId || "");
 }
 
-export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProps) {
+export function CollaboratorManager({
+  tripId,
+  ownerId,
+  hasInviteLink = true,
+}: CollaboratorManagerProps) {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"editor" | "viewer">("viewer");
   const [isOpen, setIsOpen] = useState(false);
-  const [showResetPrompt, setShowResetPrompt] = useState(false);
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
 
   const isOwner = user?.id === ownerId || (user as any)?._id === ownerId;
   const myId = String(user?.id ?? (user as any)?._id ?? "");
@@ -92,16 +98,20 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
   });
 
   const removeMutation = useMutation({
-    mutationFn: (collaboratorId: string) =>
+    mutationFn: ({ id: collaboratorId }: { id: string; resetLink?: boolean }) =>
       apiRequestJson("DELETE", `/api/v1/trips/${tripId}/collaborators/${collaboratorId}`),
-    onSuccess: (_data, collaboratorId) => {
+    onSuccess: (_data, { id: collaboratorId, resetLink }) => {
       if (!isOwner && collaboratorId === myId) {
         toast({ title: "You left the trip" });
         navigate("/app/trips");
         return;
       }
       queryClient.invalidateQueries({ queryKey: ["trips", tripId, "collaborators"] });
-      if (isOwner) setShowResetPrompt(true);
+      setRemoving(null);
+      if (resetLink) {
+        inviteMutation.mutate(true);
+        return;
+      }
       toast({
         title: "Removed from the trip",
         description: "They can no longer see it.",
@@ -122,11 +132,10 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
     onSuccess: async (data, rotate) => {
       const url = `${window.location.origin}/join/${data.inviteToken}`;
       await navigator.clipboard?.writeText(url).catch(() => {});
-      setShowResetPrompt(false);
       toast({
         title: rotate ? "Invite link reset" : "Invite link copied",
         description: rotate
-          ? "The old one no longer works. The new one is copied."
+          ? "The old one no longer works, so nobody can use it to come back. The new one is copied."
           : "Paste it in your group chat.",
       });
     },
@@ -145,6 +154,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
     addMutation.mutate({ email, role });
   };
 
+  const linkIsLive = hasInviteLink || Boolean(inviteMutation.data);
   const link =
     inviteMutation.data && `${window.location.origin}/join/${inviteMutation.data.inviteToken}`;
 
@@ -165,22 +175,33 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
           </DialogDescription>
         </DialogHeader>
 
-        {isOwner && showResetPrompt && (
-          <div className="border-y-4 border-foreground py-4" data-testid="reset-invite-prompt">
-            <p className="mb-3 font-semibold">
-              They still have the old link. Reset it so they can't come back?
+        {isOwner && removing && (
+          <div className="border-y-4 border-foreground py-4" data-testid="remove-member">
+            <h3>Remove {removing.name}?</h3>
+            <p className="mb-3 mt-1">
+              They lose access now and their votes come off.
+              {linkIsLive &&
+                " The current invite link still lets them rejoin. Reset it to keep them out; friends who haven't joined yet will need the new link."}
             </p>
             <div className="flex flex-wrap gap-2">
+              {linkIsLive && (
+                <Button
+                  variant="outline"
+                  disabled={removeMutation.isPending}
+                  onClick={() => removeMutation.mutate({ id: removing.id, resetLink: true })}
+                >
+                  Remove and reset invite link
+                </Button>
+              )}
               <Button
-                size="sm"
                 variant="outline"
-                disabled={inviteMutation.isPending}
-                onClick={() => inviteMutation.mutate(true)}
+                disabled={removeMutation.isPending}
+                onClick={() => removeMutation.mutate({ id: removing.id })}
               >
-                Reset the link
+                {linkIsLive ? "Only remove" : "Remove"}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setShowResetPrompt(false)}>
-                Keep it
+              <Button variant="ghost" onClick={() => setRemoving(null)}>
+                Cancel
               </Button>
             </div>
           </div>
@@ -281,14 +302,16 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
                       <Button
                         variant="ghost"
                         size="sm"
-                        aria-label={isOwner ? "Remove from trip" : "Leave this trip"}
+                        aria-label={
+                          isOwner ? `Remove ${col.userId?.firstName || "Guest"}` : "Leave this trip"
+                        }
                         onClick={() => {
-                          if (
-                            !isOwner &&
-                            !window.confirm("Leave this trip? You'll lose access to it.")
-                          )
+                          if (isOwner) {
+                            setRemoving({ id: colId, name: col.userId?.firstName || "this guest" });
                             return;
-                          removeMutation.mutate(colId);
+                          }
+                          if (window.confirm("Leave this trip? You'll lose access to it."))
+                            removeMutation.mutate({ id: colId });
                         }}
                         disabled={removeMutation.isPending}
                       >

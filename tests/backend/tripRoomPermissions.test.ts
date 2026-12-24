@@ -191,6 +191,23 @@ describe("Trip Room Permissions, Sanitization & Member Removal", () => {
       assertSanitizedTrip(res.body);
     });
 
+    it("tells members the organiser's first name, and nothing else about them", async () => {
+      const { tripId, ownerId, ownerToken, roomGuestToken, googleInviteToken } =
+        await seedTripWithMembers();
+      for (const token of [roomGuestToken, googleInviteToken]) {
+        const res = await request(app)
+          .get(`/api/v1/trips/${tripId}`)
+          .set("Authorization", `Bearer ${token}`);
+        expect(res.body.organiserName).toBe("Owner");
+        expect(JSON.stringify(res.body)).not.toContain(ownerId);
+        assertSanitizedTrip(res.body);
+      }
+      const own = await request(app)
+        .get(`/api/v1/trips/${tripId}`)
+        .set("Authorization", `Bearer ${ownerToken}`);
+      expect(own.body.organiserName).toBeUndefined();
+    });
+
     it("sanitizes GET /api/v1/trips for a room guest", async () => {
       const { roomGuestToken } = await seedTripWithMembers();
       const res = await request(app)

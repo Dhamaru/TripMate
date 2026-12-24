@@ -109,6 +109,8 @@ export interface Trip {
   _id?: string;
   updatedAt?: string;
   userId: string;
+  /** The organiser's first name; sent to everyone but the organiser. */
+  organiserName?: string;
   origin?: string;
   destination: string;
   startDate: string | Date;

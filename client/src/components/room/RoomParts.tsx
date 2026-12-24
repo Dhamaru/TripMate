@@ -204,11 +204,12 @@ export function SpotTime({ time }: { time?: string }) {
 }
 
 /** What the group thinks of a spot: everyone in, minus everyone skipping. */
-export function Score({ net, voted }: { net: number; voted: boolean }) {
+export function Score({ net, voted, detail }: { net: number; voted: boolean; detail?: ReactNode }) {
   return (
     <p className={`score${net ? "" : " score-none"}`}>
       <b>{net > 0 ? `+${net}` : net < 0 ? `\u2212${-net}` : "0"}</b>
       <small>{voted ? "score" : "no votes"}</small>
+      {detail}
     </p>
   );
 }
@@ -216,7 +217,7 @@ export function Score({ net, voted }: { net: number; voted: boolean }) {
 export const initial = (name: string) => (Array.from(name.trim())[0] || "?").toUpperCase();
 
 interface CrewProps {
-  people: Array<{ name: string; here?: boolean }>;
+  people: Array<{ name: string; here?: boolean; me?: boolean }>;
   /** The visitor's own tile; an empty string shows the open seat. */
   you?: string;
 }
@@ -227,38 +228,40 @@ const MAX_TILES = 6;
 export function Crew({ people, you }: CrewProps) {
   const shown = people.length > MAX_TILES ? people.slice(0, MAX_TILES - 1) : people;
   const more = people.length - shown.length;
+  const here = people.filter((p) => p.here && !p.me).map((p) => p.name);
   return (
-    <ul className="crew" aria-label="Who's in">
-      {shown.map(({ name, here }, i) => (
-        <li key={i}>
-          <span className="crew-tile" aria-hidden="true">
-            {initial(name)}
-          </span>
-          <span className="crew-name">{name}</span>
-          {here && (
-            <span className="crew-here">
-              <span className="sr-only">here now</span>
+    <>
+      <ul className="crew" aria-label="Who's in">
+        {shown.map(({ name }, i) => (
+          <li key={i}>
+            <span className="crew-tile" aria-hidden="true">
+              {initial(name)}
             </span>
-          )}
-        </li>
-      ))}
-      {more > 0 && (
-        <li>
-          <span className="crew-tile crew-more" aria-hidden="true">
-            +{more}
-          </span>
-          <span className="crew-name">more</span>
-        </li>
-      )}
-      {you !== undefined && (
-        <li>
-          <span className={`crew-tile ${you.trim() ? "crew-you" : "crew-seat"}`} aria-hidden="true">
-            {you.trim() ? initial(you) : ""}
-          </span>
-          <span className="crew-name">You</span>
-        </li>
-      )}
-    </ul>
+            <span className="crew-name">{name}</span>
+          </li>
+        ))}
+        {more > 0 && (
+          <li>
+            <span className="crew-tile crew-more" aria-hidden="true">
+              +{more}
+            </span>
+            <span className="crew-name">more</span>
+          </li>
+        )}
+        {you !== undefined && (
+          <li>
+            <span
+              className={`crew-tile ${you.trim() ? "crew-you" : "crew-seat"}`}
+              aria-hidden="true"
+            >
+              {you.trim() ? initial(you) : ""}
+            </span>
+            <span className="crew-name">You</span>
+          </li>
+        )}
+      </ul>
+      {here.length > 0 && <p className="crew-here">Here now: {here.join(", ")}</p>}
+    </>
   );
 }
 

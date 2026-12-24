@@ -117,7 +117,13 @@ export default function TripDetail() {
   const isInviteViewer = isRoomGuest || (trip as any)?.myRole === "viewer";
   const people = useCrew(
     id || "",
-    { id: currentUserId, name: user?.firstName || "You", here: true, isOwner },
+    {
+      id: currentUserId,
+      name: user?.firstName || "You",
+      here: true,
+      isOwner,
+      host: trip?.organiserName,
+    },
     presenceMembers,
   );
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -1235,7 +1241,13 @@ export default function TripDetail() {
         </p>
         {!isEditing && (
           <div className="stage-actions">
-            {id && <CollaboratorManager tripId={id} ownerId={trip.userId} />}
+            {id && (
+              <CollaboratorManager
+                tripId={id}
+                ownerId={trip.userId}
+                hasInviteLink={(trip as any).inviteEnabled !== false}
+              />
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button type="button" className="btn" data-testid="button-trip-more">

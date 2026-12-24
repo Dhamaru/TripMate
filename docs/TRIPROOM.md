@@ -69,9 +69,13 @@ Stage 5
 - [x] Atlas panel
 
 Second pass: scroll hero and overview. Tick only after the owner approves.
-- [ ] Join (built)
+- [x] Join
 - [ ] Guest room (built)
 - [ ] Trip overview
 - [ ] Sign in and sign up
 - [ ] Landing hold progress
 - [ ] Heading sizes on every other screen
+
+## KNOWN LIMITS
+- A guest is a cookie on one device. Clearing cookies or switching device lets the same person join again as a new guest and vote a second time. Signing in with an account avoids it.
+- A removed guest can rejoin while the invite link is live. Removing someone offers to reset the link in the same step.

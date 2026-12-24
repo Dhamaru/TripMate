@@ -37,7 +37,7 @@ const trip: any = {
 let voteOk = true;
 const votes: any[] = [];
 
-function renderRoom() {
+function renderRoom(presence = [{ userId: "u9", userName: "Ananya Demo", lastSeen: 0 }]) {
   globalThis.fetch = vi.fn(async (url: any, init: any) => {
     const path = String(url);
     if (path.includes("/itinerary/vote")) {
@@ -57,10 +57,7 @@ function renderRoom() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <GuestRoomView
-        trip={trip}
-        presenceMembers={[{ userId: "u9", userName: "Ananya Demo", lastSeen: 0 }]}
-      />
+      <GuestRoomView trip={trip} presenceMembers={presence} />
     </QueryClientProvider>,
   );
 }
@@ -77,6 +74,28 @@ describe("guest room", () => {
     expect(await screen.findByText("Kabir")).toBeInTheDocument();
     expect(screen.getByText("Ananya")).toBeInTheDocument();
     expect(screen.queryByText("Guest")).not.toBeInTheDocument();
+  });
+
+  it("names the organiser on a phone that has never seen them", async () => {
+    trip.organiserName = "Zara";
+    renderRoom([]);
+    expect(await screen.findByText("Zara")).toBeInTheDocument();
+    delete trip.organiserName;
+  });
+
+  it("shows one vote number per spot, and the plan before top picks and who's in", () => {
+    renderRoom();
+    const row = screen.getByTestId("ticket-early");
+    const seen = row.cloneNode(true) as HTMLElement;
+    seen.querySelectorAll(".sr-only, .spot-time").forEach((el) => el.remove());
+    expect(seen.textContent!.match(/\d+/g)).toEqual(["1"]);
+
+    const order = ["vote-progress", "ticket-early", "top-picks", "who-is-in"].map((id) =>
+      screen.getByTestId(id),
+    );
+    order.slice(1).forEach((el, i) => {
+      expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
   });
 
   it("orders spots by clock time and votes on the right one", async () => {

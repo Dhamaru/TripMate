@@ -32,6 +32,8 @@ const prefersStill = () =>
 
 interface ScrollHeroProps {
   destination?: string;
+  /** A shorter opening on phones, when there's work to do right below it. */
+  compact?: boolean;
   /** Lines under the name. */
   children?: ReactNode;
   /** Left of the bar, before the name. */
@@ -45,7 +47,7 @@ interface ScrollHeroProps {
  * backdrop and the name shrinks into the bar. The page carries the name up to
  * the bar by itself, so the name only has to scale on the way.
  */
-export function ScrollHero({ destination = "", children, lead, action }: ScrollHeroProps) {
+export function ScrollHero({ destination = "", compact, children, lead, action }: ScrollHeroProps) {
   const [place, ...region] = destination.split(",").map((s) => s.trim());
   const photo = destinationPhoto(destination);
   const { size, stretch } = fitLine(place || " ");
@@ -114,6 +116,8 @@ export function ScrollHero({ destination = "", children, lead, action }: ScrollH
             ],
           }),
           run("ink", { opacity: [1, 1, 0] }, swap),
+          // The lines under the name are gone before they'd slide behind the bar.
+          run("lines", { opacity: [1, 1, 0, 0] }, [0, 0.7, 0.95, 1]),
           run("mini", { opacity: [0, 0, 1] }, swap),
           run("mark", { opacity: [1, 0, 0] }, [0, 0.6, 1]),
           run("fill", { opacity: [0, 0, 1] }, [0, 0.6, 1]),
@@ -144,7 +148,7 @@ export function ScrollHero({ destination = "", children, lead, action }: ScrollH
   return (
     <div
       ref={root}
-      className={`hero${photo ? "" : " hero-poster"}${still ? " hero-still" : ""}`}
+      className={`hero${photo ? "" : " hero-poster"}${compact ? " hero-compact" : ""}${still ? " hero-still" : ""}`}
       style={
         {
           "--one": `${size}cqi`,
@@ -183,18 +187,20 @@ export function ScrollHero({ destination = "", children, lead, action }: ScrollH
         <h1 data-hero="name">
           <span data-hero="ink">{place}</span>
         </h1>
-        {region.length > 0 && <p className="stage-region">{region.join(", ")}</p>}
-        {children}
-        {photo && (
-          <p className="stage-credit">
-            <a href={photo.sourceUrl} target="_blank" rel="noreferrer">
-              Photo by {photo.author}
-            </a>
-            <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
-              {photo.license}, cropped
-            </a>
-          </p>
-        )}
+        <div data-hero="lines">
+          {region.length > 0 && <p className="stage-region">{region.join(", ")}</p>}
+          {children}
+          {photo && (
+            <p className="stage-credit">
+              <a href={photo.sourceUrl} target="_blank" rel="noreferrer">
+                Photo by {photo.author}
+              </a>
+              <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
+                {photo.license}, cropped
+              </a>
+            </p>
+          )}
+        </div>
       </header>
     </div>
   );

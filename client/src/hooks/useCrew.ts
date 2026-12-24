@@ -8,6 +8,8 @@ interface Me {
   name: string;
   here?: boolean;
   isOwner?: boolean;
+  /** The trip's organiserName, when the page has loaded the trip. */
+  host?: string;
 }
 
 /** Everyone on a trip by first name, you first. The trip itself only has ids. */
@@ -22,11 +24,11 @@ export function useCrew(tripId: string, me: Me, presence: PresenceMember[] = [])
   const here = new Set(presence.map((m) => m.userId));
   const known = new Set([...(members ?? []).map(idOf), String(me.id)]);
   // The owner isn't in that list. If they're here now presence names them,
-  // otherwise use the name from the invite this device opened.
+  // otherwise use the name that came with the trip or the invite.
   const owner = me.isOwner ? undefined : members && presence.find((m) => !known.has(m.userId));
-  const host = me.isOwner ? "" : owner?.userName.split(/\s+/)[0] || recallHost(tripId);
+  const host = me.isOwner ? "" : owner?.userName.split(/\s+/)[0] || me.host || recallHost(tripId);
   return [
-    { name: me.name, here: me.here },
+    { name: me.name, here: me.here, me: true },
     ...(host ? [{ name: host, here: Boolean(owner) }] : []),
     ...others.map((c) => ({
       name: String(c.userId?.firstName || "Guest"),

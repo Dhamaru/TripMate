@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
-import { DayStrip, Overview, topThree } from "@/components/room/Overview";
+import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
   Crew,
@@ -149,11 +149,16 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
     return () => seen.disconnect();
   }, [dayCount]);
 
-  const people = useCrew(tripId, { id: user?.id, name: me, here: isOnline }, presenceMembers);
+  const people = useCrew(
+    tripId,
+    { id: user?.id, name: me, here: isOnline, host: trip.organiserName },
+    presenceMembers,
+  );
 
   return (
     <div className="room" data-testid="guest-room-view">
       <ScrollHero
+        compact
         destination={trip.destination}
         lead={
           (user as any)?.isRoomGuest ? undefined : (
@@ -189,10 +194,8 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
         )}
 
         <div className="room-split">
-          <Overview total={spots.length} left={left} top={top} onJump={jump} statusRef={status}>
-            <Crew people={people} />
-          </Overview>
-          <div>
+          <VotePrompt total={spots.length} left={left} onJump={jump} statusRef={status} />
+          <div className="room-plan">
             {spots.length > 0 && (
               <DayStrip
                 current={currentDay}
@@ -228,13 +231,18 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
                               {act.title && act.placeName && (
                                 <p className="spot-place">{act.placeName}</p>
                               )}
-                              {words && (
-                                <p className="spot-votes" data-testid={`vote-count-${id}`}>
-                                  {words}
-                                </p>
-                              )}
                             </div>
-                            <Score net={net} voted={voted} />
+                            <Score
+                              net={net}
+                              voted={voted}
+                              detail={
+                                words && (
+                                  <span className="sr-only" data-testid={`vote-count-${id}`}>
+                                    {words}
+                                  </span>
+                                )
+                              }
+                            />
                             <div
                               className="spot-actions"
                               role="group"
@@ -301,6 +309,9 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
               )}
             </section>
           </div>
+          <TripBrief top={top}>
+            <Crew people={people} />
+          </TripBrief>
         </div>
         <p className="sr-only" aria-live="polite">
           {announce}

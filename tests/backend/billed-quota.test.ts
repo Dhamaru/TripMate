@@ -17,6 +17,7 @@ vi.mock("../../server/config", async (orig) => {
 
 import request from "supertest";
 import { http, HttpResponse } from "msw";
+import { TripModel } from "@shared/schema";
 import { app } from "../../server/index";
 import { server } from "../mocks/server";
 import { connectDB, closeDB } from "../helpers/db";
@@ -71,7 +72,11 @@ describe("daily quota on billed Google calls", () => {
       .set(auth)
       .send({ ...createTrip(s.body.user.id), destination: "Zzqx Valley" });
     const id = trip.body.id;
-    await new Promise((r) => setTimeout(r, 300)); // background first fetch
+    // The first fetch runs in the background; it's done once the photo is saved.
+    await vi.waitFor(
+      async () => expect((await TripModel.findById(id).lean())?.imageUrl).toBeTruthy(),
+      { timeout: 4000 },
+    );
     const before = textSearches;
     expect(before).toBeGreaterThan(0); // the first fetch really searched
     for (let i = 0; i < 4; i++) {
