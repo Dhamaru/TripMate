@@ -33,15 +33,15 @@ describe("cross-cutting fixes", () => {
     expect(res.headers["ratelimit-limit"]).toBeUndefined();
   });
 
-  it('counts "Goa" and "Goa, India" as one destination', async () => {
+  it('counts "Hampi" and "Hampi, India" as one destination', async () => {
     const img = "https://upload.wikimedia.org/x.jpg";
     await TripModel.create([
-      { userId: "real-1", destination: "Goa", days: 1, groupSize: 1, imageUrl: img },
-      { userId: "real-2", destination: "Goa, India", days: 1, groupSize: 1, imageUrl: img },
+      { userId: "real-1", destination: "Hampi", days: 1, groupSize: 1, imageUrl: img },
+      { userId: "real-2", destination: "Hampi, India", days: 1, groupSize: 1, imageUrl: img },
     ]);
     const res = await request(app).get("/api/v1/public/top-destinations");
-    const goa = (res.body.destinations || []).filter((d: any) => /^goa/i.test(d.destination));
-    expect(goa).toHaveLength(1);
-    expect(goa[0].tripCount).toBe(2);
+    const hampi = (res.body.destinations || []).filter((d: any) => /^hampi/i.test(d.destination));
+    expect(hampi).toHaveLength(1);
+    expect(hampi[0].tripCount).toBe(2);
   });
 });

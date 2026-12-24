@@ -57,7 +57,8 @@ describe("daily quota on billed Google calls", () => {
           status: "OK",
           results: [1, 2, 3].map((i) => ({
             name: `Spot ${i}`,
-            photos: [{ photo_reference: `ref${i}` }],
+            place_id: `ChIJplace000${i}`,
+            photos: [{ photo_reference: `ref${i}`, width: 2000, height: 1200 }],
           })),
         });
       }),

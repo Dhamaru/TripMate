@@ -55,6 +55,10 @@
   );
 }
 /* No licensed photo: the name becomes a poster, printed in reverse of the page. */
+/* A photo we didn't choose may have a white sky behind the name. */
+.stage-any:has(.stage-photo)::after {
+  background: linear-gradient(to top, rgb(18 16 14 / 0.94), rgb(18 16 14 / 0.65) 34%);
+}
 html:not(.light) .stage-poster {
   --ground: #f6f0e6;
   --text: #12100e;

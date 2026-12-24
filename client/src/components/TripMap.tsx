@@ -13,8 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { NamePromptDialog } from "@/components/ui/NamePromptDialog";
 import { Slider } from "@/components/ui/slider";
 import { nextAvailableTime } from "@/lib/time";
-import { useLiveLocation } from "@/hooks/useLiveLocation";
-import { distanceToPolylineMeters, haversineMeters } from "@/lib/geo";
+import { directionsUrl } from "@/lib/directions";
 
 // OpenTopoMap -- no API key, no signup. Third tile provider tried live: raw
 // OSM 403-blocked non-browser production traffic; MapTiler's key kept
@@ -143,23 +142,6 @@ export function TripMap({
   const [showPaths, setShowPaths] = useState(true);
   const { toast } = useToast();
   const [reportDensity, setReportDensity] = useState(5);
-
-  // ── Live navigation: next-activity leg, off-route alert, live ETA ──────
-  const navLayerRef = useRef<L.LayerGroup | null>(null);
-  const [showLiveNav, setShowLiveNav] = useState(false);
-  const { coords: liveCoords, error: liveLocationError } = useLiveLocation(showLiveNav);
-  const [liveEta, setLiveEta] = useState<{ km: number; min: number } | null>(null);
-  const wasOffRouteRef = useRef(false);
-  const lastRouteFetchRef = useRef<{ origin: { lat: number; lon: number }; at: number } | null>(
-    null,
-  );
-  const liveMarkerRef = useRef<L.CircleMarker | null>(null);
-  const routeLineLayersRef = useRef<L.Polyline[]>([]);
-  // The route to check live position drift against — deliberately the LAST
-  // fetched route, not the one about to be recomputed FROM the current
-  // position (which would always start exactly on it, making an off-route
-  // check against it a no-op).
-  const primaryRouteRef = useRef<[number, number][] | null>(null);
 
   // Same "today's day, next activity by time" logic as TripDetail.tsx's
   // "Today" overview panel — only an active trip has a meaningful "next
@@ -418,9 +400,6 @@ export function TripMap({
       const pathLayer = L.layerGroup().addTo(map);
       pathLayerRef.current = pathLayer;
 
-      const navLayer = L.layerGroup().addTo(map);
-      navLayerRef.current = navLayer;
-
       // Map Click Handler for Adding Locations - REMOVED per user request
       // map.on('click', async (e) => { ... });
 
@@ -649,108 +628,6 @@ export function TripMap({
     };
   }, [showPaths, itinerary, coords]);
 
-  // Live navigation leg — the route from wherever the user actually is
-  // right now to their next scheduled activity, drawn distinct from the
-  // static day paths above. Recomputed only on meaningful movement (150m)
-  // or after a stale interval (25s), not on every GPS tick — the public
-  // OSRM demo server this app already relies on for day paths has no SLA
-  // for being hammered every few seconds.
-  useEffect(() => {
-    if (!navLayerRef.current) return;
-
-    if (!showLiveNav || !liveCoords || !nextActivity) {
-      navLayerRef.current.clearLayers();
-      liveMarkerRef.current = null;
-      routeLineLayersRef.current = [];
-      primaryRouteRef.current = null;
-      lastRouteFetchRef.current = null;
-      setLiveEta(null);
-      wasOffRouteRef.current = false;
-      return;
-    }
-
-    // Update (or create) the live position marker in place — this effect
-    // reruns on every GPS tick, and clearing+redrawing the whole nav layer
-    // every time would make the just-drawn route flicker away between the
-    // much rarer refetches below.
-    if (liveMarkerRef.current) {
-      liveMarkerRef.current.setLatLng([liveCoords.lat, liveCoords.lon]);
-    } else {
-      liveMarkerRef.current = L.circleMarker([liveCoords.lat, liveCoords.lon], {
-        radius: 7,
-        color: "#ffffff",
-        weight: 2,
-        fillColor: "#cf1d17",
-        fillOpacity: 1,
-      })
-        .bindTooltip("You are here", { direction: "top" })
-        .addTo(navLayerRef.current);
-    }
-
-    // Check drift against the LAST fetched route, not one about to be
-    // recomputed from this same position (which would trivially start on
-    // it, making that comparison a no-op every time).
-    if (primaryRouteRef.current) {
-      const offRoute = distanceToPolylineMeters(liveCoords, primaryRouteRef.current) > 100;
-      if (offRoute && !wasOffRouteRef.current) {
-        toast({
-          title: "You're off the route",
-          description: `You've drifted from the route to ${nextActivity.label}.`,
-          variant: "destructive",
-        });
-      }
-      wasOffRouteRef.current = offRoute;
-    }
-
-    const last = lastRouteFetchRef.current;
-    const movedEnoughOrStale =
-      !last || Date.now() - last.at > 25_000 || haversineMeters(liveCoords, last.origin) > 150;
-    if (!movedEnoughOrStale) return;
-    lastRouteFetchRef.current = { origin: liveCoords, at: Date.now() };
-
-    let cancelled = false;
-    const waypoints = `${liveCoords.lon},${liveCoords.lat};${nextActivity.lon},${nextActivity.lat}`;
-    fetch(
-      `https://router.project-osrm.org/route/v1/driving/${waypoints}?overview=full&geometries=geojson&alternatives=true`,
-    )
-      .then((res) => res.json())
-      .then((json) => {
-        if (cancelled || !navLayerRef.current) return;
-        const routes = json?.routes ?? [];
-        if (!routes.length) return;
-
-        routeLineLayersRef.current.forEach((l) => navLayerRef.current!.removeLayer(l));
-        routeLineLayersRef.current = [];
-        routes.forEach((r: any, i: number) => {
-          const line: [number, number][] =
-            r.geometry?.coordinates?.map(([lng, lat]: [number, number]) => [lat, lng]) ?? [];
-          if (!line.length) return;
-          const poly = L.polyline(line, {
-            color: i === 0 ? "#cf1d17" : "#80766b",
-            weight: i === 0 ? 5 : 3,
-            opacity: i === 0 ? 0.85 : 0.5,
-            dashArray: i === 0 ? undefined : "4, 6",
-          }).addTo(navLayerRef.current!);
-          routeLineLayersRef.current.push(poly);
-        });
-
-        const primary = routes[0];
-        setLiveEta({
-          km: primary.distance / 1000,
-          min: Math.round(primary.duration / 60),
-        });
-        primaryRouteRef.current =
-          primary.geometry?.coordinates?.map(([lng, lat]: [number, number]) => [lat, lng]) ?? null;
-      })
-      .catch(() => {
-        /* leave last-known route/marker on the map, no need to alarm the user over one failed refetch */
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [showLiveNav, liveCoords, nextActivity, toast]);
-
   const findPlace = async (q: string) => {
     try {
       const res = await fetch(`/api/v1/geocode?q=${encodeURIComponent(q)}`);
@@ -833,14 +710,6 @@ export function TripMap({
             {loading ? "Loading the map" : "We couldn't place this on the map"}
           </p>
         )}
-        {showLiveNav && liveEta && nextActivity && (
-          <div className="absolute bottom-6 left-3 z-[500] bg-foreground px-4 py-2 text-background">
-            <p className="num text-3xl">
-              {liveEta.min} min, {liveEta.km.toFixed(1)} km
-            </p>
-            <p>to {nextActivity.label}</p>
-          </div>
-        )}
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
@@ -865,23 +734,14 @@ export function TripMap({
           Crowds
         </button>
         {nextActivity && (
-          <button
-            type="button"
+          <a
             className="btn btn-sm"
-            aria-pressed={showLiveNav}
-            onClick={() => {
-              setShowLiveNav((v) => !v);
-              if (liveLocationError) {
-                toast({
-                  title: "We can't see where you are",
-                  description: liveLocationError,
-                  variant: "destructive",
-                });
-              }
-            }}
+            href={directionsUrl(nextActivity)}
+            target="_blank"
+            rel="noreferrer"
           >
-            Guide me to {nextActivity.label}
-          </button>
+            Directions to {nextActivity.label}
+          </a>
         )}
         <Popover>
           <PopoverTrigger asChild>

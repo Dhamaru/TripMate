@@ -31,6 +31,18 @@ export const weatherSource = (weather: any): string =>
     (weather?.current && weather.source) as string
   ] ?? "";
 
+/** The forecast for the days of the trip it reaches, or none. */
+export function tripForecast(trip: Trip, weather: any) {
+  if (!weatherSource(weather) || !trip.startDate) return [];
+  const start = String(trip.startDate).slice(0, 10);
+  const last = new Date(start);
+  last.setUTCDate(last.getUTCDate() + Math.max(1, trip.days || 1) - 1);
+  const end = trip.endDate ? String(trip.endDate).slice(0, 10) : last.toISOString().slice(0, 10);
+  return ((weather.forecast ?? []) as any[]).filter(
+    (d) => d.date && d.date >= start && d.date <= end,
+  );
+}
+
 const FAR_KM = 25;
 
 /** Where each day's stops are, and how far that is from the day before. Straight from the plan. */
@@ -116,6 +128,7 @@ export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
   const sos = COUNTRY_SOS[code];
   const measured = weatherSource(weather);
   const live = measured ? weather.current : null;
+  const ahead = tripForecast(trip, weather);
   const days = areasByDay(trip);
   const looking = finding ? "Looking up the country" : code ? "" : "Waiting on the country.";
 
@@ -218,12 +231,41 @@ export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
           </Item>
 
           <Item title="Weather" source={measured || "OpenWeather or Open-Meteo"}>
-            <p data-testid="ready-weather">
-              {live
-                ? `${Math.round(live.temperature)}°C now, ${String(live.condition).toLowerCase()}.`
-                : "No live reading right now."}{" "}
-              Check again just before you leave.
-            </p>
+            {ahead.length > 0 ? (
+              <>
+                <ul className="ready-days ready-dates" data-testid="ready-weather">
+                  {ahead.map((d) => (
+                    <li key={d.date}>
+                      <strong>
+                        {new Date(d.date).toLocaleDateString("en-IN", {
+                          weekday: "short",
+                          day: "numeric",
+                          month: "short",
+                          timeZone: "UTC",
+                        })}
+                      </strong>
+                      <span>
+                        {Math.round(d.low)} to {Math.round(d.high)}°C,{" "}
+                        {String(d.condition).toLowerCase()}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  {ahead.length < (trip.days || 1)
+                    ? "The forecast doesn't reach the rest of your trip yet."
+                    : "Forecasts change. Check again just before you leave."}
+                </p>
+              </>
+            ) : (
+              <p data-testid="ready-weather">
+                {live
+                  ? `${Math.round(live.temperature)}°C, ${String(live.condition).toLowerCase()} there today. ` +
+                    "That's today's weather, not a forecast for your trip."
+                  : "No live reading right now."}{" "}
+                Check again a few days before you leave.
+              </p>
+            )}
             <Link href="/app/weather" className="link">
               See the forecast
             </Link>

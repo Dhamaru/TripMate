@@ -17,6 +17,7 @@ import {
   exportRegionToImage,
   saveBlobToDevice,
 } from "@/lib/offlineTiles";
+import { directionsUrl } from "@/lib/directions";
 import { apiRequest } from "@/lib/queryClient";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import L from "leaflet";
@@ -26,7 +27,10 @@ import "./maps.css";
 const REGION_RADIUS_DEG = 0.05; // ~5.5km — matches the padding used in openOfflineMap's bounds
 const REGION_ZOOM_MIN = 12;
 const REGION_ZOOM_MAX = 15;
-const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000; // 30 days, matches the UI's "auto-expire" copy
+// Offline maps are parked: no new downloads or exports, but maps people already
+// have stay on the device, open, and can be deleted. See docs/TRIPROOM.md.
+const CAN_DOWNLOAD: boolean = false;
+const STALE_AFTER_MS = CAN_DOWNLOAD ? 30 * 24 * 60 * 60 * 1000 : Infinity;
 // OpenTopoMap — no API key, no signup. Third tile provider tried live:
 // raw OSM 403-blocked non-browser production traffic; MapTiler's key kept
 // rejecting as invalid; CARTO's anonymous endpoint turned out to require a
@@ -125,8 +129,6 @@ const marker = (kind: "place" | "pin" | "me") =>
     popupAnchor: [0, -10],
   });
 
-const metres = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
-
 export function OfflineMaps() {
   const [activeTab, setActiveTab] = useState<"explore" | "navigation" | "saved">("explore");
   // The map initializes at a world view (zoom 2) while waiting on
@@ -190,7 +192,7 @@ export function OfflineMaps() {
           if (!hit) {
             toast({
               title: "This map was cleared from your device",
-              description: "Download it again when you're online.",
+              description: "Your browser removed it to free up space.",
               variant: "destructive",
             });
           }
@@ -366,9 +368,7 @@ export function OfflineMaps() {
   const [pageSize] = useState(20);
   const [total, setTotal] = useState(0);
 
-  // Navigation State
-  const [isNavigating, setIsNavigating] = useState(false);
-  const [userLocation, setUserLocation] = useState<{ lat: number; lon: number } | null>(null);
+  // Directions
   const [selectedPlace, setSelectedPlace] = useState<{
     lat: number;
     lon: number;
@@ -381,24 +381,6 @@ export function OfflineMaps() {
   const [navDestLoading, setNavDestLoading] = useState(false);
   const [showNavDestSuggestions, setShowNavDestSuggestions] = useState(false);
   const navDestDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Turn-by-turn state — populated by computeRoute() below. distanceKm/etaMin
-  // are the REMAINING distance/time from wherever the last route fetch
-  // started (current GPS position while live-tracking, not the original
-  // start point), so they read correctly as "time left" rather than
-  // "original trip time" once the user has been moving for a while.
-  const routeAbortRef = useRef<AbortController | null>(null);
-  const [routeSteps, setRouteSteps] = useState<Array<{ instruction: string; distanceM: number }>>(
-    [],
-  );
-  const [routeDistanceKm, setRouteDistanceKm] = useState<number | null>(null);
-  const [routeEtaMin, setRouteEtaMin] = useState<number | null>(null);
-  const [routeArrived, setRouteArrived] = useState(false);
-  // Throttles the live-recompute effect below — re-fetching OSRM on every
-  // single GPS tick (can fire multiple times/sec) would hammer the public
-  // OSRM demo server for no real benefit; a human's ETA doesn't need
-  // sub-10-second precision.
-  const lastRouteFetchAtRef = useRef(0);
-
   // Filters
   const [filters, setFilters] = useState({
     food: true,
@@ -412,10 +394,8 @@ export function OfflineMaps() {
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
   const userMarkerRef = useRef<L.Marker | null>(null);
-  const routePolylineRef = useRef<L.Polyline | null>(null);
   const pinMarkersRef = useRef<L.Marker[]>([]);
   const placesAbortRef = useRef<AbortController | null>(null);
-  const watchIdRef = useRef<number | null>(null);
   // Guards the auto-fit-to-pins below to run at most once per session —
   // otherwise saving a new pin (which also updates customPins) would yank
   // the view away from wherever the user just navigated to.
@@ -608,7 +588,6 @@ export function OfflineMaps() {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
       }
-      if (watchIdRef.current) navigator.geolocation.clearWatch(watchIdRef.current);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -637,113 +616,6 @@ export function OfflineMaps() {
     makeTileLayer(map);
   }, [mapStyle]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Live Navigation Logic
-  useEffect(() => {
-    if (isNavigating) {
-      if (!navigator.geolocation) {
-        toast({ title: "This browser can't share your location", variant: "destructive" });
-        setIsNavigating(false);
-        return;
-      }
-
-      let hasWarnedThisSession = false;
-
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        (pos) => {
-          const { latitude, longitude, heading } = pos.coords;
-          const map = mapInstanceRef.current;
-
-          setUserLocation({ lat: latitude, lon: longitude });
-
-          if (map) {
-            // Update User Marker
-            if (userMarkerRef.current) userMarkerRef.current.remove();
-
-            const arrowHtml = `<span class="map-arrow" style="transform: rotate(${Number(heading) || 0}deg)"></span>`;
-
-            const navIcon = L.divIcon({
-              className: "",
-              html: arrowHtml,
-              iconSize: [20, 20],
-              iconAnchor: [10, 10],
-            });
-
-            userMarkerRef.current = L.marker([latitude, longitude], { icon: navIcon }).addTo(map);
-
-            // Auto Follow
-            map.flyTo([latitude, longitude], 17, { animate: true, duration: 0.5 });
-          }
-        },
-        (err) => {
-          console.error(err);
-          // Show the user one toast per tracking session (permission denied,
-          // GPS unavailable, etc) instead of either spamming on every retry
-          // or — the previous behavior — never surfacing the error at all.
-          if (!hasWarnedThisSession) {
-            hasWarnedThisSession = true;
-            toast({
-              title: "Can't find you",
-              description:
-                err.code === err.PERMISSION_DENIED
-                  ? "Allow location for this site in your browser, then try again."
-                  : "Still trying.",
-              variant: "destructive",
-            });
-          }
-        },
-        { enableHighAccuracy: true, maximumAge: 1000 },
-      );
-    } else {
-      if (watchIdRef.current) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
-        watchIdRef.current = null;
-      }
-      // Revert the nav-arrow marker back to a normal pin at the last known position.
-      const map = mapInstanceRef.current;
-      if (userMarkerRef.current) {
-        const { lat, lng } = userMarkerRef.current.getLatLng();
-        userMarkerRef.current.remove();
-        userMarkerRef.current = map
-          ? L.marker([lat, lng], { icon: marker("me") })
-              .addTo(map)
-              .bindPopup("You are here")
-          : null;
-      }
-    }
-  }, [isNavigating]);
-
-  // Live turn-by-turn: recompute the route from wherever the user currently
-  // is every time live tracking reports a new GPS position, so the
-  // instruction/remaining-distance/ETA panel actually updates while moving
-  // instead of showing whatever "Get Route" calculated once at the start.
-  // Throttled to at most once per 8s (a GPS watch can fire far more often
-  // than that) and skipped once already arrived, so it doesn't keep pinging
-  // OSRM after the trip is effectively over.
-  useEffect(() => {
-    if (!isNavigating || !selectedPlace || !userLocation || routeArrived) return;
-    const now = Date.now();
-    if (now - lastRouteFetchAtRef.current < 8000) return;
-    lastRouteFetchAtRef.current = now;
-    // Aborted on cleanup so a fetch still in flight when tracking stops (or
-    // the component unmounts) can't land its response afterward and apply
-    // stale distance/ETA/step-list state for a navigation session that's
-    // already over.
-    // Only a newer reroute (at most every 8s) or stopping cancels it; a GPS
-    // tick on its own must not, or slow connections never get an update.
-    routeAbortRef.current?.abort();
-    const controller = new AbortController();
-    routeAbortRef.current = controller;
-    computeRoute(userLocation, selectedPlace, { silent: true, signal: controller.signal });
-    // computeRoute is defined in the same render scope and doesn't need to
-    // be a dep -- it closes over routePolylineRef/toast which are stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNavigating, userLocation, selectedPlace, routeArrived]);
-
-  useEffect(() => {
-    if (!isNavigating || routeArrived) routeAbortRef.current?.abort();
-  }, [isNavigating, routeArrived]);
-  useEffect(() => () => routeAbortRef.current?.abort(), []);
-
   const fetchNavDestSuggestions = (query: string) => {
     if (navDestDebounceRef.current) clearTimeout(navDestDebounceRef.current);
     if (query.trim().length < 3) {
@@ -758,16 +630,9 @@ export function OfflineMaps() {
         // toward the user's actual location — otherwise a common chain name
         // like "D-Mart" or "Domino's" returns branches from anywhere in the
         // country in no particular order, no more useful than the nearest
-        // one. Falls back to wherever the map is currently centered (which
-        // itself starts at the user's location on load) if geolocation
-        // hasn't set userLocation yet.
-        const bias =
-          userLocation ||
-          (() => {
-            const c = mapInstanceRef.current?.getCenter();
-            return c ? { lat: c.lat, lon: c.lng } : null;
-          })();
-        const biasParam = bias ? `&lat=${bias.lat}&lon=${bias.lon}` : "";
+        // one. The map starts at the user's location.
+        const bias = mapInstanceRef.current?.getCenter();
+        const biasParam = bias ? `&lat=${bias.lat}&lon=${bias.lng}` : "";
         const r = await fetch(`/api/v1/geocode?q=${encodeURIComponent(query.trim())}${biasParam}`);
         const data = await r.json();
         setNavDestSuggestions(Array.isArray(data) ? data : []);
@@ -804,9 +669,6 @@ export function OfflineMaps() {
     return { lat, lon, name };
   };
 
-  // One-shot location fetch for "Get Route" when live tracking isn't already
-  // on — users shouldn't have to enable continuous tracking just to see a
-  // single route.
   function getCurrentLocationOnce(): Promise<{ lat: number; lon: number }> {
     if (!navigator.geolocation) return Promise.reject(new Error("Geolocation not supported"));
     const attempt = (opts: PositionOptions) =>
@@ -826,167 +688,12 @@ export function OfflineMaps() {
     );
   }
 
-  // OSRM's maneuver type/modifier -> a real instruction sentence. OSRM
-  // itself only returns structured maneuver data (type/modifier/road name),
-  // not prose -- every turn-by-turn UI built on it does this translation
-  // step itself. Covers the maneuver types OSRM actually emits for driving
-  // routes; anything unrecognized falls back to a generic "Continue" rather
-  // than showing raw OSRM enum strings to the user.
-  function formatManeuver(step: any): string {
-    const m = step?.maneuver;
-    const road = step?.name && String(step.name).trim() ? ` onto ${step.name}` : "";
-    if (!m) return "Continue";
-    switch (m.type) {
-      case "depart":
-        return `Head ${m.modifier || "out"}${road}`;
-      case "arrive":
-        return "Arrive at your destination";
-      case "roundabout":
-      case "rotary":
-        return `At the roundabout, take exit ${m.exit || 1}${road}`;
-      case "merge":
-        return `Merge ${m.modifier || ""}${road}`.trim();
-      case "fork":
-        return `Keep ${m.modifier || "straight"}${road}`;
-      case "end of road":
-        return `Turn ${m.modifier || ""}${road}`.trim();
-      case "new name":
-        return `Continue${road}`;
-      case "continue":
-        return `Continue ${m.modifier || "straight"}${road}`;
-      case "turn":
-      default:
-        if (m.modifier) return `Turn ${m.modifier}${road}`;
-        return `Continue${road}`;
-    }
-  }
-
-  // Shared by the "Get Route" button (fresh search, fits the map to the
-  // whole route) and the live-tracking recompute effect below (recalculates
-  // from wherever the user currently is, without yanking the map view or
-  // spamming a toast every time). Recomputing from the CURRENT position on
-  // every call — rather than tracking progress along the original route —
-  // is deliberately simple: it doubles as automatic off-route recalculation
-  // for free, at the cost of an OSRM call per update (already throttled by
-  // the caller).
-  async function computeRoute(
-    from: { lat: number; lon: number },
-    to: { lat: number; lon: number },
-    opts: { silent: boolean; signal?: AbortSignal },
-  ) {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-    try {
-      const url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson&steps=true`;
-      const res = await fetch(url, { signal: opts.signal });
-      const json = await res.json();
-      const route = json?.routes?.[0];
-      const coords: [number, number][] =
-        route?.geometry?.coordinates?.map(
-          ([lng, lat]: [number, number]) => [lat, lng] as [number, number],
-        ) ?? [];
-      if (!coords.length) throw new Error("No route found");
-
-      if (routePolylineRef.current) routePolylineRef.current.remove();
-      routePolylineRef.current = L.polyline(coords, { className: "map-route", weight: 5 }).addTo(
-        map,
-      );
-
-      const distKm = route.distance / 1000;
-      const mins = route.duration / 60;
-      setRouteDistanceKm(distKm);
-      setRouteEtaMin(mins);
-      // Arrived once within 30m of the destination -- OSRM's own remaining
-      // distance already accounts for road geometry, not straight-line, so
-      // this stays accurate even on a winding approach road.
-      setRouteArrived(route.distance < 30);
-
-      const steps = (route?.legs?.[0]?.steps ?? []).map((s: any) => ({
-        instruction: formatManeuver(s),
-        distanceM: s.distance,
-      }));
-      setRouteSteps(steps);
-
-      if (!opts.silent) {
-        map.fitBounds(L.latLngBounds(coords));
-      }
-    } catch {
-      if (!opts.silent) {
-        toast({
-          title: "No route found",
-          description: "Check your connection, or try a place you can drive to.",
-          variant: "destructive",
-        });
-      }
-      // Silent (live) recompute failures stay quiet -- a single dropped GPS
-      // tick or a flaky OSRM response shouldn't interrupt navigation with a
-      // toast; the panel just keeps showing the last-known numbers until
-      // the next successful tick.
-    }
-  }
-
-  // Routing via OSRM (open-source, no API key needed)
-  const handleCalculateRoute = async (to = selectedPlace) => {
-    if (!to) {
-      toast({
-        title: "Where to?",
-        description: "Type a place first.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    let location = userLocation;
-    if (!location) {
-      try {
-        location = await getCurrentLocationOnce();
-        setUserLocation(location);
-      } catch {
-        toast({
-          title: "Can't find you",
-          description: "Allow location for this site, so we know where to start.",
-          variant: "destructive",
-        });
-        return;
-      }
-    }
-
-    setRouteArrived(false);
-    await computeRoute(location, to, { silent: false });
-  };
-
-  /** Enter or the button: use the picked place, else the best match for the text. */
-  const getDirections = async () => {
+  /** Google Maps does the turns; it knows traffic and works while you drive. */
+  const openDirections = () => {
     const typed = navDestInput.trim();
-    if (!typed || (selectedPlace && typed === selectedPlace.name)) return handleCalculateRoute();
-    if (navDestSuggestions[0])
-      return handleCalculateRoute(selectNavDestSuggestion(navDestSuggestions[0]));
-    try {
-      const r = await fetch(`/api/v1/geocode?q=${encodeURIComponent(typed)}`);
-      const found = await r.json();
-      if (Array.isArray(found) && found[0])
-        return handleCalculateRoute(selectNavDestSuggestion(found[0]));
-      toast({ title: `Nothing found for ${typed}`, description: "Try a bigger place nearby." });
-    } catch {
-      toast({
-        title: "Search didn't work",
-        description: "Check your connection and try again.",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const clearRoute = () => {
-    routePolylineRef.current?.remove();
-    routePolylineRef.current = null;
-    markerRef.current?.remove();
-    markerRef.current = null;
-    setSelectedPlace(null);
-    setNavDestInput("");
-    setRouteSteps([]);
-    setRouteDistanceKm(null);
-    setRouteEtaMin(null);
-    setRouteArrived(false);
+    if (!typed) return document.getElementById("maps-to")?.focus();
+    const to = selectedPlace && typed === selectedPlace.name ? selectedPlace : typed;
+    window.open(directionsUrl(to), "_blank", "noopener,noreferrer");
   };
 
   const findMe = () =>
@@ -1000,8 +707,6 @@ export function OfflineMaps() {
           .addTo(map)
           .bindPopup("You are here")
           .openPopup();
-        // Directions start from here without asking a second time.
-        setUserLocation({ lat, lon });
       })
       .catch(() => {
         toast({
@@ -1295,7 +1000,6 @@ export function OfflineMaps() {
     ["hotel", "Hotels"],
     ["sights", "Sights"],
   ] as const;
-  const next = routeSteps[1];
 
   return (
     <div className="maps">
@@ -1395,7 +1099,7 @@ export function OfflineMaps() {
             )}
             {!placesSearched && !placesLoading && (
               <p className="text-muted-foreground">
-                Find a place, save its area, then download it before you lose signal.
+                Find a place to see it on the map, or drop a pin in Saved to keep a spot.
               </p>
             )}
             <ul className="rows">
@@ -1409,9 +1113,11 @@ export function OfflineMaps() {
                       <Button size="sm" variant="outline" onClick={() => viewPlaceOnMap(p)}>
                         Show
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => addPlaceAsRegion(p)}>
-                        Save area
-                      </Button>
+                      {CAN_DOWNLOAD && (
+                        <Button size="sm" variant="outline" onClick={() => addPlaceAsRegion(p)}>
+                          Save area
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </li>
@@ -1426,7 +1132,7 @@ export function OfflineMaps() {
               className="grid gap-3"
               onSubmit={(e) => {
                 e.preventDefault();
-                getDirections();
+                openDirections();
               }}
             >
               <Field id="maps-to" label="Where to?">
@@ -1454,73 +1160,25 @@ export function OfflineMaps() {
                   ))}
                 </ul>
               )}
-              <div className="flex flex-wrap gap-2.5">
-                <Button type="submit">Get directions</Button>
-                {(selectedPlace || routeSteps.length > 0) && (
-                  <Button variant="outline" onClick={clearRoute}>
-                    Clear
-                  </Button>
-                )}
+              <div>
+                <Button type="submit">Open in Google Maps</Button>
               </div>
-            </form>
-
-            {routeSteps.length > 0 && (
-              <div className="maps-route">
-                {routeArrived ? (
-                  <h2 role="status">You've arrived</h2>
-                ) : (
-                  <>
-                    <p className="maps-left">
-                      <strong>{Math.max(1, Math.round(routeEtaMin ?? 0))}</strong> min
-                      <strong>{(routeDistanceKm ?? 0).toFixed(1)}</strong> km
-                    </p>
-                    {/* The route restarts from where you are, so step 0 is always
-                        "Head ..."; the next turn is what matters. */}
-                    <p className="font-semibold" aria-live="polite">
-                      {next
-                        ? `In ${metres(routeSteps[0].distanceM)}: ${next.instruction}`
-                        : routeSteps[0].instruction}
-                    </p>
-                    <ol className="rows">
-                      {routeSteps.slice(2).map((s, i) => (
-                        <li key={i} className="flex justify-between gap-4 py-2.5">
-                          {s.instruction}
-                          <span className="flex-none text-muted-foreground">
-                            {s.distanceM > 0 && metres(s.distanceM)}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  </>
-                )}
-              </div>
-            )}
-
-            <div className="maps-follow">
-              <Button
-                variant="outline"
-                aria-pressed={isNavigating}
-                onClick={() => setIsNavigating(!isNavigating)}
-              >
-                {isNavigating ? "Stop following me" : "Follow me"}
-              </Button>
-              <p>
-                {isNavigating
-                  ? "The map moves with you and directions update as you go."
-                  : "Keeps the map on you while you travel. Driving directions only."}
+              <p className="text-muted-foreground">
+                Directions open in Google Maps, in a new tab or its app.
               </p>
-            </div>
+            </form>
           </section>
         )}
 
         {activeTab === "saved" && (
           <section className="maps-section">
-            <h2>Offline maps</h2>
-            {mapRegions.length === 0 ? (
+            {(CAN_DOWNLOAD || mapRegions.length > 0) && <h2>Offline maps</h2>}
+            {CAN_DOWNLOAD && mapRegions.length === 0 && (
               <p className="text-muted-foreground">
                 None yet. Search for a place and choose Save area.
               </p>
-            ) : (
+            )}
+            {mapRegions.length > 0 && (
               <>
                 <ul className="rows">
                   {mapRegions.map((r) => (
@@ -1531,7 +1189,9 @@ export function OfflineMaps() {
                           <p className="text-muted-foreground">
                             {r.downloaded
                               ? `${formatBytes(r.bytes)} on this device`
-                              : `About ${formatBytes(estimateRegionBytes())} to download`}
+                              : CAN_DOWNLOAD
+                                ? `About ${formatBytes(estimateRegionBytes())} to download`
+                                : "Never downloaded"}
                           </p>
                         </div>
                         <ConfirmDeleteButton
@@ -1552,38 +1212,44 @@ export function OfflineMaps() {
                           <Button size="sm" variant="outline" onClick={() => openOfflineMap(r)}>
                             Open
                           </Button>
+                          {CAN_DOWNLOAD && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={exportingId === r.id}
+                              onClick={() => exportRegion(r.id)}
+                            >
+                              {exportingId === r.id
+                                ? `Saving, ${exportProgress}%`
+                                : "Save as a picture"}
+                            </Button>
+                          )}
+                        </div>
+                      ) : (
+                        CAN_DOWNLOAD && (
                           <Button
                             size="sm"
                             variant="outline"
-                            disabled={exportingId === r.id}
-                            onClick={() => exportRegion(r.id)}
+                            className="mt-3"
+                            onClick={() => downloadMap(r.id)}
                           >
-                            {exportingId === r.id
-                              ? `Saving, ${exportProgress}%`
-                              : "Save as a picture"}
+                            Download
                           </Button>
-                        </div>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="mt-3"
-                          onClick={() => downloadMap(r.id)}
-                        >
-                          Download
-                        </Button>
+                        )
                       )}
                     </li>
                   ))}
                 </ul>
                 <p className="text-muted-foreground">
-                  {formatBytes(totalSize)} of 2 GB used. Maps delete themselves 30 days after you
-                  download them.
+                  {formatBytes(totalSize)} on this device.{" "}
+                  {CAN_DOWNLOAD
+                    ? "Maps delete themselves 30 days after you download them."
+                    : "These keep working without signal. New downloads are paused."}
                 </p>
               </>
             )}
 
-            <h2 className="mt-6">Pins</h2>
+            <h2 className={mapRegions.length > 0 ? "mt-6" : undefined}>Pins</h2>
             <p className="text-muted-foreground">
               {customPins.length === 0 && "None yet. "}
               Move the map until the cross is on your spot.

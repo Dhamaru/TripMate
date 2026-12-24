@@ -417,6 +417,9 @@ html:has(.trip-page) {
   display: grid;
   grid-template-columns: 3.5rem minmax(0, 1fr);
 }
+.ready-dates li {
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+}
 .ready-days em {
   display: block;
   font-style: normal;

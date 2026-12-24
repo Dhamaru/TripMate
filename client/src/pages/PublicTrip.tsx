@@ -10,6 +10,8 @@ import {
   sortByTime,
   tripDates,
 } from "@/components/room/RoomParts";
+import { useTripPhoto } from "@/lib/tripPhoto";
+import type { ImageCredit } from "@/types/api.types";
 
 // Read-only copy behind a share link: no account, no edit controls. The server
 // allowlists what it sends (see trips.controller.ts).
@@ -20,6 +22,9 @@ interface PublicTrip {
   endDate?: string;
   groupSize: number;
   travelStyle: string;
+  imageUrl?: string;
+  imageCaption?: string;
+  imageCredit?: ImageCredit;
   itinerary?: Array<{
     day?: number;
     dayIndex?: number;
@@ -38,6 +43,8 @@ export default function PublicTripPage() {
     queryKey: [`/api/v1/trips/public/${shareId}`],
     retry: false,
   });
+
+  const image = useTripPhoto(trip?.destination, trip);
 
   if (isLoading) return <RoomLoading label="Opening the trip" testId="shared-loading" />;
   if (error && (error as any)?.status !== 404) {
@@ -74,7 +81,7 @@ export default function PublicTripPage() {
   const group = trip.groupSize === 1 ? "Going solo" : `${trip.groupSize} travellers`;
   return (
     <Room data-testid="shared-trip">
-      <Stage destination={trip.destination}>
+      <Stage destination={trip.destination} image={image}>
         <p className="stage-line">
           {tripDates(trip.days, trip.startDate, trip.endDate)}
           <span>

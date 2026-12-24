@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { TripPhoto } from "@/lib/tripPhoto";
 import { destinationPhoto } from "@/lib/destinationPhoto";
 import { PhotoCredit, ThemeToggle, fitLine } from "./RoomParts";
 import "./hero.css";
@@ -37,6 +38,8 @@ interface ScrollHeroProps {
   /** Under the app's own header, which already has the logo and theme switch. */
   inApp?: boolean;
   titleTestId?: string;
+  /** From `useTripPhoto`, for a trip. Without it only our own photos show. */
+  image?: TripPhoto;
 }
 
 /**
@@ -52,9 +55,10 @@ export function ScrollHero({
   action,
   inApp,
   titleTestId,
+  image,
 }: ScrollHeroProps) {
   const [place, ...region] = destination.split(",").map((s) => s.trim());
-  const photo = destinationPhoto(destination);
+  const photo = image ? image.photo : destinationPhoto(destination);
   const { size, stretch } = fitLine(place || " ");
   // With no photo, a short name is stretched upwards to fill the poster.
   const tall = photo ? 1 : Math.min(2, Math.max(1, 44 / size));
@@ -175,6 +179,7 @@ export function ScrollHero({
             sizes="100vw"
             alt={photo.alt}
             style={{ objectPosition: photo.focus }}
+            onError={image?.onError}
           />
           <span data-hero="dim" />
         </div>

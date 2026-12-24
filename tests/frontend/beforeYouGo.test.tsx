@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BeforeYouGo, areasByDay } from "@/components/trip/BeforeYouGo";
+import { BeforeYouGo, tripForecast, areasByDay } from "@/components/trip/BeforeYouGo";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 
 vi.mock("@/lib/homeCurrency", () => ({ guessHomeCurrency: vi.fn(() => "INR") }));
@@ -93,7 +93,7 @@ describe("Before you go", () => {
     open();
     expect(await screen.findByTestId("ready-lookup-failed")).toBeInTheDocument();
     expect(screen.getByTestId("ready-money")).not.toHaveTextContent("don't have");
-    expect(screen.getByTestId("ready-weather")).toHaveTextContent("24°C now, clouds");
+    expect(screen.getByTestId("ready-weather")).toHaveTextContent("24°C, clouds there today");
 
     country = { country_code: "in" };
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -103,13 +103,37 @@ describe("Before you go", () => {
     expect(screen.queryByTestId("ready-lookup-failed")).toBeNull();
   });
 
+  it("shows the forecast only for trip days it reaches, and says when today's weather isn't one", () => {
+    const weather = {
+      source: "openweather",
+      current: { temperature: 29, condition: "Clear" },
+      forecast: [
+        { date: "2027-01-10", low: 20, high: 30, condition: "Clear" },
+        { date: "2027-01-11", low: 21, high: 31, condition: "Rain" },
+        { day: "Tue", low: 1, high: 2, condition: "Snow" }, // an undated guess
+      ],
+    };
+    const on = (startDate: string | undefined, days: number, source = "openweather") =>
+      tripForecast({ startDate, days } as any, { ...weather, source }).map((d) => d.date);
+    expect(on("2027-01-11T00:00:00.000Z", 3)).toEqual(["2027-01-11"]);
+    expect(on("2027-01-09T00:00:00.000Z", 2)).toEqual(["2027-01-10"]);
+    expect(on("2027-02-01T00:00:00.000Z", 3)).toEqual([]);
+    expect(on(undefined, 3)).toEqual([]);
+    expect(on("2027-01-11T00:00:00.000Z", 3, "ai")).toEqual([]); // a model's guess
+    show("Goa", weather);
+    open();
+    expect(screen.getByTestId("ready-weather")).toHaveTextContent(
+      "That's today's weather, not a forecast for your trip.",
+    );
+  });
+
   it("lists the areas by day, and opens the hotel search", () => {
     const onShowHotels = show("Goa", {
       source: "openweather",
       current: { temperature: 29.6, condition: "Clear" },
     });
     open();
-    expect(screen.getByTestId("ready-weather")).toHaveTextContent("30°C now, clear");
+    expect(screen.getByTestId("ready-weather")).toHaveTextContent("30°C, clear there today");
     expect(screen.getByTestId("ready-areas")).toHaveTextContent("Day 1Panaji, Agonda");
     fireEvent.click(screen.getByTestId("ready-hotels"));
     expect(onShowHotels).toHaveBeenCalled();

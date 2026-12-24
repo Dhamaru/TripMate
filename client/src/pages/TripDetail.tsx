@@ -10,6 +10,7 @@ import { CollaboratorManager } from "@/components/collaboration/CollaboratorMana
 import { RecapPanel } from "@/components/journal/RecapPanel";
 import { usePresence } from "@/hooks/usePresence";
 import { TripStatusBadge } from "@/components/trip/TripStatusBadge";
+import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
 import { BeforeYouGo, weatherSource } from "@/components/trip/BeforeYouGo";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { useSocket } from "@/hooks/useSocket";
@@ -512,12 +513,13 @@ export default function TripDetail() {
   // trip (not the route id, which can be undefined while leaving the page:
   // live "POST /trips/undefined/image" 500s), and not re-run on every trip
   // update: the endpoint can fall back to billed Google Places.
+  const image = useTripPhoto(trip?.destination, trip ?? undefined);
   const imageRequestedFor = useRef<string | null>(null);
   const tripKey = trip
     ? String((trip as { id?: string; _id?: string }).id ?? (trip as { _id?: string })._id ?? "")
     : "";
   useEffect(() => {
-    if (!tripKey || trip?.imageUrl || !isAuthenticated) return;
+    if (!tripKey || !trip || !needsPhoto(trip) || !isAuthenticated) return;
     if (imageRequestedFor.current === tripKey) return;
     imageRequestedFor.current = tripKey;
     apiRequest("POST", `/api/v1/trips/${tripKey}/image`)
@@ -532,11 +534,16 @@ export default function TripDetail() {
             )
           : "";
         if (data?.imageUrl && latest && latestKey === tripKey) {
-          setCurrentTrip({ ...latest, imageUrl: data.imageUrl, imageCaption: data.imageCaption });
+          setCurrentTrip({
+            ...latest,
+            imageUrl: data.imageUrl,
+            imageCaption: data.imageCaption,
+            imageCredit: data.imageCredit,
+          });
         }
       })
       .catch(() => {});
-  }, [tripKey, trip?.imageUrl, isAuthenticated, setCurrentTrip]);
+  }, [tripKey, trip, isAuthenticated, setCurrentTrip]);
 
   // Only this trip's entries: the whole journal (every trip, with photos)
   // used to be fetched and filtered here. Key stays under "/api/v1/journal"
@@ -1271,6 +1278,7 @@ export default function TripDetail() {
       <ScrollHero
         compact
         inApp
+        image={image}
         destination={trip.destination}
         titleTestId="trip-title"
         lead={

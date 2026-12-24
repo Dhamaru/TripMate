@@ -17,6 +17,7 @@ import { useCrew } from "@/hooks/useCrew";
 import { useToast } from "@/hooks/use-toast";
 import { getCurrencySymbol } from "@/lib/currency";
 import { splitByCurrency } from "@/lib/expenseTotals";
+import { useTripPhoto } from "@/lib/tripPhoto";
 import { logError } from "@/lib/logger";
 import { apiRequest } from "@/lib/queryClient";
 import { useAgentStore, useAuthStore, useTripStore } from "@/store";
@@ -31,12 +32,12 @@ const FIRST_STEPS = [
   },
   {
     title: "Pack for the weather",
-    body: "A list that knows where you're going, with a 7-day forecast beside it.",
+    body: "A list that knows where you're going, with the forecast beside it.",
     href: "/app/packing",
   },
   {
-    title: "Save a map",
-    body: "Download an area before you leave and use it without signal.",
+    title: "Find your way",
+    body: "Look places up on the map and drop pins on the ones you like.",
     href: "/app/maps",
   },
   {
@@ -187,6 +188,7 @@ export default function Home() {
       .sort((a, b) => toDate(a.startDate)!.getTime() - toDate(b.startDate)!.getTime());
     return trips.find((t) => t.status === "active") ?? upcoming[0] ?? trips[0];
   }, [trips]);
+  const image = useTripPhoto(trip?.destination, trip ?? undefined);
 
   // Today's day when you're on the trip, otherwise the first one.
   const dayAt = useMemo(() => {
@@ -253,7 +255,7 @@ export default function Home() {
 
   return (
     <Room>
-      <Stage destination={trip.destination} top={null} heading="h2">
+      <Stage destination={trip.destination} top={null} heading="h2" image={image}>
         <p className="stage-line">
           {when || "No dates yet"}
           <span>{tripDates(trip.days, trip.startDate, trip.endDate)}</span>
@@ -321,7 +323,7 @@ export default function Home() {
               Packing list
             </Link>
             <Link href="/app/maps" className="btn">
-              Save a map
+              Maps
             </Link>
             <button
               type="button"

@@ -197,12 +197,21 @@ export interface ICollaborator {
   joinedAt: Date;
 }
 
+/** Who took a trip's photo and on what terms. Set by the server only. */
+export interface ImageCredit {
+  author: string;
+  license: string;
+  licenseUrl?: string;
+  sourceUrl: string;
+}
+
 export interface ITrip extends Document {
   userId: string;
   origin?: string;
   destination: string;
   imageUrl?: string;
   imageCaption?: string;
+  imageCredit?: ImageCredit;
   currency?: string;
   budget?: number;
   days: number;
@@ -267,6 +276,12 @@ const tripSchema = new Schema<ITrip>(
     destination: { type: String, required: true },
     imageUrl: { type: String },
     imageCaption: { type: String },
+    imageCredit: {
+      type: new Schema<ImageCredit>(
+        { author: String, license: String, licenseUrl: String, sourceUrl: String },
+        { _id: false },
+      ),
+    },
     currency: { type: String, default: "INR" },
     budget: { type: Number, min: 0 },
     days: { type: Number, required: true, min: 1 },

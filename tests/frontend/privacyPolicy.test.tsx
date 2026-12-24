@@ -13,6 +13,7 @@ vi.mock("wouter", () => ({
 const SERVICES: Record<string, string> = {
   "generativelanguage.googleapis.com": "Gemini",
   "maps.googleapis.com": "Google Places",
+  "www.google.com": "Google Maps",
   "translation.googleapis.com": "Google Translate",
   "api.openweathermap.org": "OpenWeather",
   "tile.openweathermap.org": "OpenWeather",

@@ -132,6 +132,7 @@ export function sanitizeTripForGuest(trip: any, viewerUserId?: string | null): a
     currency: plain.currency,
     ...(plain.imageUrl ? { imageUrl: plain.imageUrl } : {}),
     ...(plain.imageCaption ? { imageCaption: plain.imageCaption } : {}),
+    ...(plain.imageCredit ? { imageCredit: plain.imageCredit } : {}),
     status: plain.status,
     myRole: "viewer",
     itinerary: sanitizeItineraryForGuest(plain.itinerary, viewerUserId),

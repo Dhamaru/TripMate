@@ -8,7 +8,7 @@ type Topic = "start" | "offline" | "sharing";
 
 const TOPICS: { id: Topic; title: string; blurb: string }[] = [
   { id: "start", title: "Getting started", blurb: "Accounts, planning and finding your way." },
-  { id: "offline", title: "Offline maps", blurb: "Saving areas and travelling without signal." },
+  { id: "offline", title: "Without signal", blurb: "What works when you're offline." },
   { id: "sharing", title: "Trips and sharing", blurb: "Inviting people, links and budgets." },
 ];
 
@@ -31,12 +31,12 @@ const FAQS: { topic: Topic; q: string; a: string }[] = [
   {
     topic: "offline",
     q: "Can I use TripMate offline?",
-    a: "Yes. In Maps, download the area you need before you lose signal. Trips you've opened recently also stay readable offline.",
+    a: "Partly. A trip you've opened online stays readable on that phone for 7 days. Voting, editing and maps need a connection.",
   },
   {
     topic: "offline",
-    q: "My downloaded map is blank offline. What happened?",
-    a: "The download may not have finished, or your browser cleared its storage. Reconnect, open Maps and download the region again.",
+    q: "Where are the maps I downloaded?",
+    a: "In Maps, under Saved. They still open without signal. New downloads are paused for now.",
   },
   {
     topic: "sharing",

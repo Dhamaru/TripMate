@@ -582,42 +582,20 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
             byDate[d].low = Math.min(byDate[d].low, tMin);
           }
         }
-        const now = new Date();
-        const forecast: Array<{
-          day: string;
-          high: number;
-          low: number;
-          condition: string;
-          icon?: string;
-        }> = [];
-        for (let i = 0; i < 7; i++) {
-          const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)
-            .toISOString()
-            .slice(0, 10);
-          const label = new Date(
-            now.getFullYear(),
-            now.getMonth(),
-            now.getDate() + i,
-          ).toLocaleDateString("en-US", { weekday: "short" });
-          const entry = byDate[d];
-          if (entry) {
-            forecast.push({
-              day: label,
-              high: Math.round(entry.high),
-              low: Math.round(entry.low),
-              condition: entry.main,
-              icon: iconMap[entry.main] || "fas fa-cloud",
-            });
-          } else {
-            forecast.push({
-              day: label,
-              high: current.temperature,
-              low: Math.max(0, current.temperature - 5),
-              condition: current.condition,
-              icon: current.icon,
-            });
-          }
-        }
+        // Only days OpenWeather really forecast (about 5). Padding the week
+        // with today's temperature showed an invented forecast.
+        const forecast = Object.keys(byDate)
+          .filter(Boolean)
+          .sort()
+          .slice(0, 7)
+          .map((date) => ({
+            date,
+            day: new Date(date).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }),
+            high: Math.round(byDate[date].high),
+            low: Math.round(byDate[date].low),
+            condition: byDate[date].main,
+            icon: iconMap[byDate[date].main] || "fas fa-cloud",
+          }));
         const recommendations: string[] = [];
         if (current.temperature >= 30) recommendations.push("Stay hydrated");
         if (current.condition.includes("Rain")) recommendations.push("Carry a raincoat");
@@ -766,6 +744,9 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
                 now2.getDate() + i,
               ).toLocaleDateString("en-US", { weekday: "short" });
               return {
+                ...(daily.time?.[i] && daily.temperature_2m_max?.[i] != null
+                  ? { date: String(daily.time[i]) }
+                  : {}),
                 day: dayLabel,
                 high: hi,
                 low: lo,

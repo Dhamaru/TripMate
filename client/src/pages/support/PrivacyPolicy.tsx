@@ -79,17 +79,21 @@ const CLAUSES: Clause[] = [
           <li>
             <strong>Gemini</strong> writes the replies when you chat with Atlas, ask for a plan,
             import one, or ask for a packing list, budget advice or help with a journal entry. It
-            gets what you typed and what the answer needs: your trip, including its budget,
-            expenses and notes, your name, your home city, food needs, interests and recent trips.
-            It can also fill in for the weather and translation services below. We don't send it
-            your email address, password or photos.
+            gets what you typed and what the answer needs: your trip, including its budget, expenses
+            and notes, your name, your home city, food needs, interests and recent trips. It can
+            also fill in for the weather and translation services below. We don't send it your email
+            address, password or photos.
           </li>
           <li>
             <strong>Google Places</strong> gets the places you search for, and your location when
-            you look for somewhere nearby.
+            you look for somewhere nearby. It gets your destination when we need a photo of it.
           </li>
           <li>
             <strong>Google Translate</strong> gets the phrases you translate.
+          </li>
+          <li>
+            <strong>Google Maps</strong> opens when you tap a directions link. It gets the place
+            you're going to, and what your browser or its app sends it.
           </li>
         </ul>
         <p>Leave out of notes and chats anything you wouldn't want sent there.</p>
@@ -106,11 +110,13 @@ const CLAUSES: Clause[] = [
         </li>
         <li>
           <strong>Finding places:</strong> OpenStreetMap and Photon get place names and locations.
-          Wikipedia gets place names, to find photos.
+          Wikipedia gets place names, to find photos, and your browser loads those photos from
+          Wikimedia.
         </li>
         <li>
-          <strong>Maps:</strong> your browser loads map pictures from OpenTopoMap and route lines
-          from OSRM. They see your IP address and the area or stops on the map.
+          <strong>Maps:</strong> your browser loads map pictures from OpenTopoMap, or Esri if you
+          pick Streets, and route lines from OSRM. They see your IP address and the area or stops on
+          the map.
         </li>
         <li>
           <strong>Money and phrases:</strong> Frankfurter gets the currencies you compare. MyMemory

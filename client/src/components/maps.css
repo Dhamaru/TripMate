@@ -129,30 +129,6 @@
 .maps-guesses button:hover {
   background: var(--raise);
 }
-.maps-left {
-  margin-bottom: 0.75rem;
-}
-.maps-left strong {
-  margin-right: 0.125rem;
-  font: 400 4.5rem/0.9 var(--tall);
-}
-.maps-left strong + strong {
-  margin-left: 1rem;
-}
-.maps-route .rows {
-  margin-top: 1rem;
-}
-.maps-follow {
-  display: grid;
-  justify-items: start;
-  gap: 0.625rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--hair);
-}
-.maps-follow p {
-  color: var(--soft);
-}
-
 .map-dot {
   display: block;
   width: 24px;
@@ -170,20 +146,6 @@
   border-color: #12100e;
   box-shadow: 0 0 0 2px #f6f0e6;
 }
-.map-arrow {
-  display: block;
-  width: 0;
-  height: 0;
-  border: solid transparent;
-  border-width: 0 10px 22px;
-  border-bottom-color: var(--text);
-  filter: drop-shadow(0 0 2px var(--ground));
-}
-.map-route {
-  stroke: var(--text);
-  filter: drop-shadow(0 0 2px var(--ground));
-}
-
 @media (min-width: 768px) {
   .maps {
     display: grid;

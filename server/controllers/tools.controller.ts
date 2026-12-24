@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
+import { HAND_PICKED } from "@shared/handPicked";
 import { snapWikimediaThumb } from "@shared/wikimediaThumb";
+import { placePhoto } from "../services/tripPhoto";
 import { config } from "../config";
 import { BadRequestError, NotFoundError, TooManyRequestsError } from "../errors";
 import mongoose from "mongoose";
@@ -82,7 +84,9 @@ const JUNK_DESTINATION_RE = /\b(test|spoof|sample|dummy|lorem|asdf|qwerty)\b/i;
 
 // Only images our own pipeline produced (Places via our proxy, Wikimedia);
 // a trip's imageUrl is user-editable and must not reach the public page.
-const OWN_IMAGE_RE = /^(\/api\/v1\/places\/photo\?|https:\/\/upload\.wikimedia\.org\/)/;
+// Hand-picked places need no stored photo.
+const HAND_PICKED_RE = new RegExp(`(^|\\P{L})(${HAND_PICKED.join("|")})(?!\\p{L})`, "iu");
+const OWN_IMAGE_RE = /^(\/api\/v1\/places\/photo\?|https:\/\/(upload|thumb)\.wikimedia\.org\/)/;
 // Destinations whose image failed to load; left off the showcase until the
 // next restart rather than showing a broken tile to every visitor.
 const brokenDestinationImages = new Set<string>();
@@ -132,7 +136,7 @@ async function buildTopDestinations() {
       $match: {
         userId: { $nin: excludedUserIds },
         isDraft: { $ne: true },
-        imageUrl: { $regex: OWN_IMAGE_RE },
+        $or: [{ imageUrl: { $regex: OWN_IMAGE_RE } }, { destination: HAND_PICKED_RE }],
       },
     },
     {
@@ -184,7 +188,7 @@ async function buildTopDestinations() {
 
   destinationImageUrls.clear();
   const results = shown.slice(0, 10).map((r) => {
-    destinationImageUrls.set(r.destination.trim().toLowerCase(), r.imageUrl);
+    if (r.imageUrl) destinationImageUrls.set(r.destination.trim().toLowerCase(), r.imageUrl);
     return {
       destination: displayName(r.destination),
       tripCount: r.tripCount,
@@ -323,6 +327,15 @@ export const getDestinationImage = asyncHandler(
     let target: URL;
     if (rawUrl.startsWith("/api/v1/places/photo")) {
       const params = new URLSearchParams(rawUrl.split("?")[1] || "");
+      const placeId = params.get("placeId");
+      if (placeId) {
+        const photo = await placePhoto(placeId, req.user as any);
+        if (!photo) throw new NotFoundError("No photo for this place");
+        res.setHeader("Content-Type", photo.type);
+        res.setHeader("Cache-Control", "public, max-age=3600");
+        res.send(photo.body);
+        return;
+      }
       const ref = params.get("ref");
       if (!ref) throw new BadRequestError("Stored image URL is malformed");
       const w = Math.min(1600, Math.max(1, parseInt(params.get("w") || "400", 10) || 400));

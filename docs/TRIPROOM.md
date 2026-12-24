@@ -77,8 +77,8 @@ Second pass: scroll hero and overview. Tick only after the owner approves.
 - [x] Heading sizes on every other screen
 
 After those screens, in this order:
-- [ ] Photos: hand-picked, then Wikipedia, then Google Places, then poster. Landscape, 1200px or wider for banners, credit shown. Save the Google place ID, not the photo reference.
-- [ ] Maps: hide offline download and export, keep saved data. Replace in-app turn-by-turn with a Google Maps directions link.
+- [x] Photos: hand-picked, then Wikipedia, then Google Places, then poster. Landscape, 1200px or wider for banners, credit shown. Save the Google place ID, not the photo reference.
+- [x] Maps: hide offline download and export, keep saved data. Replace in-app turn-by-turn with a Google Maps directions link.
 - [ ] Decision Record: solo and family added, Trip Rooms metric unchanged, offline maps parked.
 
 ## BROWSER TEST

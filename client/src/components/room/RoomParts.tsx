@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/components/layout/ThemeProvider";
+import type { TripPhoto } from "@/lib/tripPhoto";
 import { destinationPhoto, type DestinationPhoto } from "@/lib/destinationPhoto";
 import { parseTimeToMinutes } from "@/lib/time";
 import "./room.css";
@@ -109,9 +110,13 @@ export function PhotoCredit({ photo }: { photo: DestinationPhoto }) {
       <a href={photo.sourceUrl} target="_blank" rel="noreferrer">
         Photo: {photo.author}
       </a>
-      <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
-        {photo.license}, cropped
-      </a>
+      {photo.licenseUrl ? (
+        <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
+          {photo.license}, cropped
+        </a>
+      ) : (
+        <span>{photo.license}, cropped</span>
+      )}
     </p>
   );
 }
@@ -124,6 +129,8 @@ interface StageProps {
   top?: ReactNode;
   heading?: "h1" | "h2";
   titleTestId?: string;
+  /** From `useTripPhoto`, for a trip. Without it only our own photos show. */
+  image?: TripPhoto;
 }
 
 /** Photo with credit when we hold a licensed one, otherwise a type poster. */
@@ -134,11 +141,14 @@ export function Stage({
   top,
   heading = "h1",
   titleTestId,
+  image,
 }: StageProps) {
   const [place, ...region] = destination.split(",").map((s) => s.trim());
-  const photo = destinationPhoto(destination);
+  const photo = image ? image.photo : destinationPhoto(destination);
   return (
-    <header className={`stage${compact ? " stage-compact" : ""}${photo ? "" : " stage-poster"}`}>
+    <header
+      className={`stage${compact ? " stage-compact" : ""}${photo ? "" : " stage-poster"}${image ? " stage-any" : ""}`}
+    >
       {photo && (
         <img
           className="stage-photo"
@@ -147,6 +157,7 @@ export function Stage({
           sizes="(min-width: 900px) 50vw, 100vw"
           alt={photo.alt}
           style={{ objectPosition: photo.focus }}
+          onError={image?.onError}
         />
       )}
       <div className="stage-top">

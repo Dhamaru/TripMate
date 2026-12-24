@@ -1,3 +1,4 @@
+import { handPicked, type HAND_PICKED } from "@shared/handPicked";
 import goaLg from "@/assets/destinations/goa-lg.webp";
 import goaSm from "@/assets/destinations/goa-sm.webp";
 import jaipurLg from "@/assets/destinations/jaipur-lg.webp";
@@ -16,14 +17,13 @@ export interface DestinationPhoto {
   veil: number;
   author: string;
   license: string;
-  licenseUrl: string;
+  licenseUrl?: string;
   sourceUrl: string;
 }
 
-// Only photos whose author and licence we know go in here. The image URLs
-// stored on trips (Places, Wikipedia page images) carry neither, so they are
-// deliberately not used where a credit is required.
-const PHOTOS: Record<string, DestinationPhoto> = {
+// Only photos whose author and licence we know go in here. Other places use
+// the photo the server found, with its credit: see lib/tripPhoto.
+const PHOTOS: Record<(typeof HAND_PICKED)[number], DestinationPhoto> = {
   goa: {
     lg: goaLg,
     sm: goaSm,
@@ -63,7 +63,6 @@ const PHOTOS: Record<string, DestinationPhoto> = {
 
 /** "Goa, India" and "North Goa" both find Goa; "Goalpara" doesn't. */
 export function destinationPhoto(destination?: string): DestinationPhoto | null {
-  const words = (destination || "").toLowerCase().split(/[^\p{L}]+/u);
-  const key = Object.keys(PHOTOS).find((k) => words.includes(k));
+  const key = handPicked(destination);
   return key ? PHOTOS[key] : null;
 }

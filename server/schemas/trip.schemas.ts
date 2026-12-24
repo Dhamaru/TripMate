@@ -105,8 +105,6 @@ export const updateTripSchema = z.object({
     .object({
       origin: z.string().max(200),
       destination: z.string().min(1).max(200),
-      imageUrl: z.string().max(5000),
-      imageCaption: z.string().max(500),
       currency: z.string().max(10),
       budget: z.coerce.number().min(0),
       days: z.coerce.number().int().min(1).max(365),

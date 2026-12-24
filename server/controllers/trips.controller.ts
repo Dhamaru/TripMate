@@ -26,6 +26,8 @@ import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
 import { nominatimSearch, refreshTransitEstimate } from "../services/transitEstimate";
 import { googleFetch, type QuotaUser } from "../services/billedQuota";
+import { googlePhoto, wikipediaPhoto } from "../services/tripPhoto";
+import { handPicked } from "@shared/handPicked";
 import { config } from "../config";
 import { insertTripSchema } from "@shared/schema";
 import { nanoid } from "nanoid";
@@ -130,7 +132,7 @@ export const getTrips = asyncHandler(async (req: Request, res: Response, next: N
   // trip's itinerary, expenses and AI plan text.
   if (req.query.light === "true") {
     query.select(
-      "userId origin destination imageUrl imageCaption currency budget days groupSize travelStyle status startDate endDate collaborators createdAt updatedAt",
+      "userId origin destination imageUrl imageCaption imageCredit currency budget days groupSize travelStyle status startDate endDate collaborators createdAt updatedAt",
     );
   }
   const trips = await query;
@@ -287,8 +289,6 @@ export const getTrip = asyncHandler(async (req: Request, res: Response, next: Ne
 const UPDATABLE_TRIP_FIELDS = new Set([
   "origin",
   "destination",
-  "imageUrl",
-  "imageCaption",
   "currency",
   "budget",
   "days",
@@ -345,6 +345,12 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
     const toDay = (v: unknown) => (v ? new Date(v as any).toISOString().slice(0, 10) : "");
     startDateChanged = !!prev && toDay(prev.startDate) !== toDay(updates.startDate);
   }
+  // Another destination needs another photo.
+  let placeChanged = false;
+  if ("destination" in updates) {
+    const prev: any = await TripModel.findOne(canEdit, "destination").lean();
+    placeChanged = !!prev && prev.destination.trim() !== String(updates.destination).trim();
+  }
   if (!("transitEstimate" in updates) && TRANSIT_INPUTS.some((f) => f in updates)) {
     const before: any = await TripModel.findOne(
       canEdit,
@@ -372,11 +378,23 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
         // date would otherwise block every reminder for the new one.
         ...(startDateChanged ? { remindersSent: [] } : {}),
       },
-      ...(routeChanged ? { $unset: { transitEstimate: "" } } : {}),
+      ...(routeChanged || placeChanged
+        ? {
+            $unset: {
+              ...(routeChanged ? { transitEstimate: "" } : {}),
+              ...(placeChanged ? { imageUrl: "", imageCaption: "", imageCredit: "" } : {}),
+            },
+          }
+        : {}),
     },
     { new: true, runValidators: true },
   );
   if (!trip) throw new ForbiddenError("Trip not found or insufficient permissions");
+  if (placeChanged) {
+    setImmediate(() =>
+      fetchImageForTrip(String(trip.id), trip.destination, 0, false, req.user as any),
+    );
+  }
   if (trip.origin && trip.transitEstimate === undefined) {
     setImmediate(() => refreshTransitEstimate(String(trip.id)));
   }
@@ -612,10 +630,7 @@ export const forceUpdateImage = asyncHandler(
     const trip = await TripModel.findOne({ _id: req.params.id, userId });
     if (!trip) throw new NotFoundError("Trip not found");
 
-    // Don't clear the existing image up front — fetchImageForTrip only
-    // overwrites imageUrl/imageCaption if it actually finds a new one, so
-    // a failed search (network blip, no results) no longer leaves the
-    // trip with no image at all.
+    // fetchImageForTrip keeps the current photo unless it finds another.
     const previousImageUrl = trip.imageUrl;
     const randomOffset = Math.floor(Math.random() * 5);
     // Wikipedia lookup is deterministic (same article, same thumbnail every
@@ -627,7 +642,7 @@ export const forceUpdateImage = asyncHandler(
       trip.id,
       trip.destination,
       randomOffset,
-      /* skipWikipedia */ !!previousImageUrl,
+      /* skipWikipedia */ !!trip.imageCredit,
       req.user as any,
     );
 
@@ -637,22 +652,7 @@ export const forceUpdateImage = asyncHandler(
   },
 );
 
-// Google Text Search results for trip-image queries, by query text.
-// ponytail: per-process, 300 entries, 7 days; refresh-heavy users hit this.
-const imageSearchCache = new Map<string, { at: number; results: any[] }>();
-const IMAGE_SEARCH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-function cachedImageSearch(q: string) {
-  const hit = imageSearchCache.get(q.toLowerCase());
-  return hit && Date.now() - hit.at < IMAGE_SEARCH_TTL_MS ? hit.results : null;
-}
-function cacheImageSearch(q: string, results: any[]) {
-  if (imageSearchCache.size >= 300) imageSearchCache.delete(imageSearchCache.keys().next().value!);
-  imageSearchCache.set(q.toLowerCase(), { at: Date.now(), results });
-}
-
-/**
- * Helper to fetch image from Google Places API
- */
+/** Find and save a photo for a trip. Keeps what's there if nothing better turns up. */
 async function fetchImageForTrip(
   tripId: string,
   destination: string,
@@ -661,133 +661,23 @@ async function fetchImageForTrip(
   user?: QuotaUser,
 ) {
   try {
-    if (!tripId) return;
-
-    let imageUrl: string | null = null;
-    let imageCaption: string | null = null;
-
-    // 1. Wikipedia — article images are always the landmark itself, no people.
-    // Deterministic (same title always returns the same thumbnail), so a
-    // caller that's looking for a *different* photo skips this source.
-    if (!skipWikipedia)
-      try {
-        const firstWord = destination.split(",")[0].trim();
-        const wikiTitles = [...new Set([destination, firstWord])];
-        for (const title of wikiTitles) {
-          // pageimages prop returns the main article image (always the landmark, no people)
-          const wikiRes = await fetch(
-            `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=pageimages&format=json&pithumbsize=1200`,
-            { headers: { "User-Agent": config.USER_AGENT } },
-          );
-          const wikiData = await wikiRes.json();
-          const pages = wikiData?.query?.pages || {};
-          const page = Object.values(pages)[0] as any;
-          if (page && page.pageid !== -1 && page.thumbnail?.source) {
-            // Use the thumbnail URL MediaWiki returns as-is — it already honors
-            // pithumbsize=1200 (capped to the source image's real size). Forcing
-            // the width in the URL to a fixed "1200px-" via regex produces an
-            // invalid thumbnail request that Wikimedia rejects with a 400 for
-            // any image whose native/allowed size is smaller.
-            imageUrl = page.thumbnail.source;
-            imageCaption = page.title || firstWord;
-            break;
-          }
-        }
-
-        // If no direct match, try Wikipedia opensearch to find correct article title
-        if (!imageUrl) {
-          const searchRes = await fetch(
-            `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(firstWord)}&limit=1&format=json`,
-            { headers: { "User-Agent": config.USER_AGENT } },
-          );
-          const searchData = await searchRes.json();
-          const foundTitle = (searchData?.[1] as string[])?.[0];
-          if (foundTitle) {
-            const imgRes = await fetch(
-              `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(foundTitle)}&prop=pageimages&format=json&pithumbsize=1200`,
-              { headers: { "User-Agent": config.USER_AGENT } },
-            );
-            const imgData = await imgRes.json();
-            const pages2 = imgData?.query?.pages || {};
-            const page2 = Object.values(pages2)[0] as any;
-            if (page2 && page2.pageid !== -1 && page2.thumbnail?.source) {
-              imageUrl = page2.thumbnail.source;
-              imageCaption = page2.title || firstWord;
-            }
-          }
-        }
-      } catch {
-        /* ignore, try next source */
-      }
-
-    // 2. Google Places — search specifically for tourist attractions (no generic city queries)
-    const key = config.GOOGLE_API_KEY;
-    if (!imageUrl && key) {
-      const queries = [
-        `${destination} tourist attraction landmark`,
-        `${destination} temple fort palace heritage site`,
-        `${destination} national park scenic viewpoint`,
-        `${destination} famous monument`,
-      ];
-
-      outer: for (const q of queries) {
-        // Refreshes pick a different photo from the cached results instead
-        // of paying for the same search again.
-        let results = cachedImageSearch(q);
-        if (!results) {
-          const res = await googleFetch(
-            `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(q)}&type=tourist_attraction&key=${key}`,
-            user,
-          );
-          if (!res) break; // daily quota reached
-          results = ((await res.json()).results || []) as any[];
-          cacheImageSearch(q, results);
-        }
-        // Try skipCount offset first, then all others
-        const indices = [...Array(results.length).keys()].sort((a, b) => {
-          if (a === skipCount) return -1;
-          if (b === skipCount) return 1;
-          return a - b;
-        });
-        for (const i of indices) {
-          const place = results[i];
-          // Try multiple photo_references per place for variety
-          const photos: any[] = place?.photos || [];
-          const photoRef =
-            photos[skipCount % Math.max(photos.length, 1)]?.photo_reference ||
-            photos[0]?.photo_reference;
-          if (photoRef) {
-            // Stored directly on the Trip document (persisted,
-            // served on every future read of this trip) — a raw
-            // Google URL here means GOOGLE_API_KEY leaks forever,
-            // not just for the one response that generated it.
-            // Same proxy already used for /places/search photos, but
-            // w=1200 here (vs. that route's 400px default) — this is
-            // the full-width hero banner, not a small result card, and
-            // 400px was visibly blurry stretched across it (live-
-            // reported). Matches the Wikipedia fallback's pithumbsize
-            // right below, which fills this exact same imageUrl slot.
-            imageUrl = `/api/v1/places/photo?ref=${encodeURIComponent(photoRef)}&w=1200`;
-            imageCaption = place.name || destination;
-            break outer;
-          }
-        }
-      }
-    }
-
-    if (imageUrl) {
-      const updated = await TripModel.findByIdAndUpdate(
-        tripId,
-        {
-          imageUrl,
-          imageCaption,
-        },
-        { new: true, timestamps: false },
-      );
-
-      if (updated) {
-        socketService.broadcastMutation(tripId, { type: "trip-updated", data: updated });
-      }
+    if (!tripId || handPicked(destination)) return;
+    const photo =
+      (skipWikipedia ? null : await wikipediaPhoto(destination).catch(() => null)) ??
+      (await googlePhoto(destination, skipCount, user));
+    if (!photo) return;
+    const { imageCredit, ...image } = photo;
+    // The destination may have changed while we looked.
+    const updated = await TripModel.findOneAndUpdate(
+      { _id: tripId, destination },
+      {
+        $set: imageCredit ? photo : image,
+        ...(imageCredit ? {} : { $unset: { imageCredit: "" } }),
+      },
+      { new: true, timestamps: false },
+    );
+    if (updated) {
+      socketService.broadcastMutation(tripId, { type: "trip-updated", data: updated });
     }
   } catch (err) {
     console.error(`[fetchImageForTrip] Failed for trip ${tripId}:`, err);
@@ -982,7 +872,7 @@ export const getPublicTrip = asyncHandler(
     // until someone deliberately opts it in here.
     const trip = await TripModel.findOne(
       { shareId, isPublic: true },
-      "destination days startDate endDate groupSize travelStyle currency itinerary imageUrl imageCaption",
+      "destination days startDate endDate groupSize travelStyle currency itinerary imageUrl imageCaption imageCredit",
     );
     if (!trip) throw new NotFoundError("Public trip not found");
 
@@ -1092,12 +982,16 @@ export const getInvitePreview = asyncHandler(
 
     const memberIds = [
       String(trip.userId),
-      ...(Array.isArray(trip.collaborators) ? trip.collaborators.map((c: any) => String(c.userId)) : []),
+      ...(Array.isArray(trip.collaborators)
+        ? trip.collaborators.map((c: any) => String(c.userId))
+        : []),
     ];
     const users = await UserModel.find({ _id: { $in: memberIds } })
       .select("firstName")
       .lean();
-    const nameMap = new Map(users.map((u: any) => [String(u._id), String(u.firstName || "").trim()]));
+    const nameMap = new Map(
+      users.map((u: any) => [String(u._id), String(u.firstName || "").trim()]),
+    );
     const memberNames = memberIds
       .map((id) => nameMap.get(id) || "Guest")
       .map((n) => n.split(/\s+/)[0].slice(0, 24));
@@ -1143,9 +1037,9 @@ const pendingGuestJoins = new Map<
 export const joinByInvite = asyncHandler(
   async (req: Request, res: Response, _next: NextFunction) => {
     const { inviteToken } = req.params;
-    const rawReqId = typeof req.body?.joinRequestId === "string" ? req.body.joinRequestId.trim() : "";
-    const existingUid =
-      req.user?._id || req.user?.id ? String(req.user?._id || req.user?.id) : "";
+    const rawReqId =
+      typeof req.body?.joinRequestId === "string" ? req.body.joinRequestId.trim() : "";
+    const existingUid = req.user?._id || req.user?.id ? String(req.user?._id || req.user?.id) : "";
 
     if (!existingUid && rawReqId) {
       const cacheKey = `${inviteToken}:${rawReqId}`;
@@ -1180,11 +1074,7 @@ async function executeJoinByInvite(
     Boolean(existingUid) &&
     (String(trip.userId) === existingUid ||
       (trip.collaborators || []).some((c: any) => String(c.userId) === existingUid));
-  if (
-    !isMember &&
-    trip.inviteExpiresAt &&
-    new Date(trip.inviteExpiresAt).getTime() < Date.now()
-  ) {
+  if (!isMember && trip.inviteExpiresAt && new Date(trip.inviteExpiresAt).getTime() < Date.now()) {
     return { status: 410, body: { error: "This invite link has expired", code: "INVITE_EXPIRED" } };
   }
 

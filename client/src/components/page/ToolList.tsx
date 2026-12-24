@@ -14,7 +14,7 @@ export const TOOLS = [
     description: "Say it in their language, and read the reply",
     href: "/app/translate",
   },
-  { title: "Maps", description: "Save an area now, use it without signal", href: "/app/maps" },
+  { title: "Maps", description: "Find places, drop pins, get directions", href: "/app/maps" },
   {
     title: "Emergency",
     description: "Who to call, and the nearest hospital",
