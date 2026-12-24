@@ -1,106 +1,164 @@
 import { Link } from "wouter";
 import { LegalPage, type Clause } from "@/components/page/PublicPage";
 
+// Says what the code does, service by service. Changing what is stored or
+// sent means changing this; privacyPolicy.test.tsx catches a new service.
 const CLAUSES: Clause[] = [
   {
-    title: "Introduction",
+    title: "What you give us",
+    body: (
+      <ul>
+        <li>
+          <strong>Your account:</strong> name, email address and password. The password is stored
+          scrambled, so we can't read it. If you sign in with Google, we get your name, email
+          address and profile picture from Google.
+        </li>
+        <li>
+          <strong>Your profile, if you fill it in:</strong> phone number, home city, food needs,
+          interests and photo.
+        </li>
+        <li>
+          <strong>Your trips:</strong> places, dates, plans, budget, expenses, notes, packing lists,
+          votes, and journal entries with their photos.
+        </li>
+        <li>
+          <strong>Joining a trip room without an account:</strong> the nickname you pick and your
+          votes.
+        </li>
+        <li>
+          <strong>Messages:</strong> your chats with Atlas, and any feedback you send.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    title: "What we record when you visit",
     body: (
       <>
         <p>
-          Welcome to TripMate. We respect your privacy and are committed to protecting your personal
-          data. This privacy policy will inform you as to how we look after your personal data when
-          you visit our website and tell you about your privacy rights and how the law protects you.
+          For each sign-in we keep your IP address and browser type, so you can see and end your own
+          sessions. A cookie keeps you signed in. We don't use advertising or tracking cookies.
+        </p>
+        <p>
+          We ask your browser before using your location. It is used to find places, weather and
+          help near you.
         </p>
       </>
     ),
   },
   {
-    title: "Data We Collect",
+    title: "Who can see a trip",
+    body: (
+      <ul>
+        <li>
+          <strong>You and the people you add</strong> see the whole trip, including the budget and
+          the trip's journal.
+        </li>
+        <li>
+          <strong>Friends who join by invite link to vote</strong> see the place, dates, plan,
+          votes, and who's in. They don't see the budget, expenses, notes, journal, packing lists or
+          anyone's email address.
+        </li>
+        <li>
+          <strong>Anyone holding an invite link</strong> sees the place, dates, plan, votes and
+          first names before joining. You can reset or turn off the link.
+        </li>
+        <li>
+          <strong>Anyone holding a public share link</strong> sees the place, dates and plan, with
+          no names. You can turn sharing off.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    title: "What we send to Google",
     body: (
       <>
-        <p>
-          We may collect, use, store and transfer different kinds of personal data about you which
-          we have grouped together follows:
-        </p>
+        <p>Google handles this under its own privacy policy.</p>
         <ul>
           <li>
-            <strong>Identity Data:</strong> First name, last name, username.
+            <strong>Gemini</strong> writes the replies when you chat with Atlas, ask for a plan,
+            import one, or ask for a packing list, budget advice or help with a journal entry. It
+            gets what you typed and what the answer needs: your trip, including its budget,
+            expenses and notes, your name, your home city, food needs, interests and recent trips.
+            It can also fill in for the weather and translation services below. We don't send it
+            your email address, password or photos.
           </li>
           <li>
-            <strong>Contact Data:</strong> Email address, telephone number.
+            <strong>Google Places</strong> gets the places you search for, and your location when
+            you look for somewhere nearby.
           </li>
           <li>
-            <strong>Technical Data:</strong> Internet protocol (IP) address, browser type and
-            version, time zone setting and location.
-          </li>
-          <li>
-            <strong>Usage Data:</strong> Information about how you use our website, products and
-            services.
+            <strong>Google Translate</strong> gets the phrases you translate.
           </li>
         </ul>
+        <p>Leave out of notes and chats anything you wouldn't want sent there.</p>
       </>
     ),
   },
   {
-    title: "How We Use Your Data",
+    title: "Other services we use",
+    body: (
+      <ul>
+        <li>
+          <strong>Weather:</strong> OpenWeather and Open-Meteo get the place or location you're
+          checking.
+        </li>
+        <li>
+          <strong>Finding places:</strong> OpenStreetMap and Photon get place names and locations.
+          Wikipedia gets place names, to find photos.
+        </li>
+        <li>
+          <strong>Maps:</strong> your browser loads map pictures from OpenTopoMap and route lines
+          from OSRM. They see your IP address and the area or stops on the map.
+        </li>
+        <li>
+          <strong>Money and phrases:</strong> Frankfurter gets the currencies you compare. MyMemory
+          gets phrases when the other translators are down.
+        </li>
+        <li>
+          <strong>Email and alerts:</strong> Resend delivers our emails. If you turn on
+          notifications, your browser's maker delivers them.
+        </li>
+        <li>
+          <strong>Hosting:</strong> the app runs on Render and its data is stored with MongoDB
+          Atlas.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    title: "How long we keep it",
     body: (
       <>
         <p>
-          We will only use your personal data when the law allows us to. Most commonly, we will use
-          your personal data in the following circumstances:
+          We keep your account and trips until you delete them. Deleting your account from your
+          profile removes your trips, journal, packing lists, chats, votes and sessions straight
+          away. Encrypted backups can hold a copy for up to 30 days more.
         </p>
-        <ul>
-          <li>To provide the travel planning services you request.</li>
-          <li>To manage your account and relationship with us.</li>
-          <li>To improve our website, products/services, marketing or customer relationships.</li>
-          <li>To personalize your experience and deliver relevant content.</li>
-        </ul>
+        <p>
+          Trying the app as a guest: we delete the guest and their trips after 30 days once they're
+          signed out for good. Joining a trip room by nickname: we delete the nickname and votes
+          about a week after the trip ends, or after 90 days without changes if the trip has no
+          dates, and never sooner than 30 days after you joined.
+        </p>
       </>
     ),
   },
   {
-    title: "Data Security",
+    title: "Questions",
     body: (
-      <>
-        <p>
-          We have put in place appropriate security measures to prevent your personal data from
-          being accidentally lost, used, or accessed in an unauthorized way. In addition, we limit
-          access to your personal data to those employees, agents, contractors, and other third
-          parties who have a business need to know.
-        </p>
-      </>
-    ),
-  },
-  {
-    title: "Third-Party Links",
-    body: (
-      <>
-        <p>
-          This website may include links to third-party websites, plug-ins, and applications.
-          Clicking on those links or enabling those connections may allow third parties to collect
-          or share data about you. We do not control these third-party websites and are not
-          responsible for their privacy statements.
-        </p>
-      </>
-    ),
-  },
-  {
-    title: "Contact Us",
-    body: (
-      <>
-        <p>
-          If you have any questions about this privacy policy or our privacy practices, please
-          contact us via our{" "}
-          <Link href="/contact" className="underline">
-            feedback form
-          </Link>
-          .
-        </p>
-      </>
+      <p>
+        We don't sell your data. To ask about it, or to get a copy, use the{" "}
+        <Link href="/contact" className="underline">
+          contact page
+        </Link>
+        .
+      </p>
     ),
   },
 ];
 
 export default function PrivacyPolicy() {
-  return <LegalPage title="Privacy policy" updated="December 2025" clauses={CLAUSES} />;
+  return <LegalPage title="Privacy policy" updated="December 2026" clauses={CLAUSES} />;
 }

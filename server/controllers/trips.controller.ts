@@ -16,6 +16,7 @@ import { issueSession, setAuthCookie } from "./auth.controller";
 import { AiUtilitiesService } from "../AiUtilitiesService";
 import { notifyTripParticipants } from "../notifications";
 import {
+  fullTripReadFilter,
   shouldSanitizeTripForUser,
   sanitizeTripForGuest,
   attachMyVoteToTrip,
@@ -1396,7 +1397,7 @@ export const getBudgetForecast = asyncHandler(
     const userId = req.user?._id || req.user?.id;
     const trip = await TripModel.findOne({
       _id: req.params.id,
-      $or: [{ userId }, { "collaborators.userId": userId }],
+      ...fullTripReadFilter(userId),
     });
     if (!trip) throw new NotFoundError("Trip not found");
 

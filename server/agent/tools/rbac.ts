@@ -3,6 +3,7 @@
 // Role hierarchy: viewer < editor < owner (trip.userId === userId)
 
 import { TripModel } from "@shared/schema";
+import { shouldSanitizeTripForUser } from "../../utils/tripSanitizer";
 
 export type TripRole = "viewer" | "editor" | "owner";
 
@@ -41,6 +42,9 @@ export function checkTripAccessFromDoc(trip: any, userId: string, minRole: TripR
   const role = getTripRoleForUser(trip, userId);
   if (!role) return null;
   if (roleRank[role] < roleRank[minRole]) return null;
+  // Friends who joined by invite only to vote see the room, never the budget,
+  // notes or expenses that Atlas and the tools work from.
+  if (shouldSanitizeTripForUser(trip, userId.trim())) return null;
   return { trip, role, isOwner: role === "owner" };
 }
 

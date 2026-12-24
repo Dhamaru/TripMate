@@ -46,7 +46,6 @@ export async function userPreferencesHandler(args: { userId?: string }, contextU
             success: true,
             data: {
                 name: [user.firstName, user.lastName].filter(Boolean).join(' ') || 'Traveler',
-                email: user.email || '',
                 homeCity: user.homeCity,
                 dietaryPreferences: user.dietaryPreferences,
                 preferredTransport: user.preferredTransport,

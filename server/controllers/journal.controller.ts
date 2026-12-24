@@ -5,6 +5,7 @@ import { asyncHandler } from "../middleware/asyncHandler";
 import path from "path";
 import { JournalEntryModel, TripModel } from "@shared/schema";
 import { NotFoundError, ForbiddenError, ConflictError, BadRequestError } from "../errors";
+import { fullTripReadFilter } from "../utils/tripSanitizer";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants } from "../notifications";
 
@@ -49,7 +50,7 @@ export const getJournalPhoto = asyncHandler(
       if (!entry.tripId) throw new ForbiddenError("Insufficient permissions");
       const trip = await TripModel.findOne({
         _id: entry.tripId,
-        $or: [{ userId }, { "collaborators.userId": userId }],
+        ...fullTripReadFilter(userId),
       });
       if (!trip) throw new ForbiddenError("Insufficient permissions");
     }
@@ -119,7 +120,7 @@ export const getEntries = asyncHandler(async (req: Request, res: Response, next:
     // Check trip access
     const trip = await TripModel.findOne({
       _id: tripId,
-      $or: [{ userId }, { "collaborators.userId": userId }],
+      ...fullTripReadFilter(userId),
     });
     if (!trip) throw new ForbiddenError("Trip access denied");
     query = { tripId };
@@ -195,7 +196,7 @@ export const getEntryPhoto = asyncHandler(async (req: Request, res: Response) =>
     const trip = entry.tripId
       ? await TripModel.exists({
           _id: entry.tripId,
-          $or: [{ userId }, { "collaborators.userId": userId }],
+          ...fullTripReadFilter(userId),
         })
       : null;
     if (!trip) throw new NotFoundError("Photo not found");
@@ -228,7 +229,7 @@ export const getEntry = asyncHandler(async (req: Request, res: Response, next: N
     if (entry.tripId) {
       const trip = await TripModel.findOne({
         _id: entry.tripId,
-        $or: [{ userId }, { "collaborators.userId": userId }],
+        ...fullTripReadFilter(userId),
       });
       // 404, not 403: "exists but not yours" vs "missing" would let anyone
       // probe which entry ids exist (trips already answer 404).

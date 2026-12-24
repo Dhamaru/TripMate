@@ -34,6 +34,27 @@ export function shouldSanitizeTripForUser(
   return collab.joinedVia === "invite" && collab.role === "viewer";
 }
 
+/**
+ * Mongo filter for people who may read everything on a trip: the owner and
+ * members, but not a friend who only joined by invite to vote. The query twin
+ * of `shouldSanitizeTripForUser`; use it for budgets, journals and packing.
+ */
+export function fullTripReadFilter(userId: unknown) {
+  return {
+    $or: [
+      { userId },
+      {
+        collaborators: {
+          $elemMatch: {
+            userId,
+            $or: [{ joinedVia: { $ne: "invite" } }, { role: { $ne: "viewer" } }],
+          },
+        },
+      },
+    ],
+  };
+}
+
 export function sanitizeItineraryForGuest(itinerary: any, viewerUserId?: string | null): any[] {
   if (!Array.isArray(itinerary)) return [];
   const voteKey = viewerUserId ? Buffer.from(String(viewerUserId)).toString("base64url") : null;

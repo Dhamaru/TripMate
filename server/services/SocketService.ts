@@ -7,6 +7,7 @@ import { isValidObjectId } from "mongoose";
 import { TripModel, SessionModel, UserModel } from "@shared/schema";
 import {
   shouldSanitizeTripForUser,
+  opaqueMemberId,
   sanitizeTripForGuest,
   sanitizeItineraryForGuest,
 } from "../utils/tripSanitizer";
@@ -126,7 +127,7 @@ export class SocketService {
           _id: tripId,
           $or: [{ userId }, { "collaborators.userId": userId }],
         })
-          .select("_id")
+          .select("userId collaborators")
           .lean();
         if (!trip) {
           socket.emit("error", { message: "Not authorized to join this trip" });
@@ -136,6 +137,11 @@ export class SocketService {
         // The socket may have dropped while the checks above awaited.
         if (!socket.connected) return;
         socket.join(`trip:${tripId}`);
+        socket.data.restricted = shouldSanitizeTripForUser(
+          trip,
+          userId,
+          Boolean(socket.data.isRoomGuest),
+        );
         log(`[Socket] User ${userId} joined trip room: ${tripId}`);
 
         // Name and avatar come from the account, not the client message
@@ -205,7 +211,20 @@ export class SocketService {
       const members = Array.from(this.presence.get(tripId)!.values()).map(
         ({ sockets: _sockets, ...member }) => member,
       );
-      this.io.to(`trip:${tripId}`).emit("presence-update", members);
+      // Some account ids are emails. Everyone gets their own id back as it is
+      // and other people's in the form the member list uses for guests.
+      for (const id of this.io.sockets.adapter.rooms.get(`trip:${tripId}`) ?? []) {
+        const sock = this.io.sockets.sockets.get(id) as AuthenticatedSocket | undefined;
+        if (!sock) continue;
+        sock.emit(
+          "presence-update",
+          sock.data.restricted
+            ? members.map((m) =>
+                m.userId === sock.userId ? m : { ...m, userId: opaqueMemberId(m.userId) },
+              )
+            : members,
+        );
+      }
     }
   }
 
@@ -302,7 +321,13 @@ export class SocketService {
       const isRoomGuest = Boolean(sock.data?.isRoomGuest);
       const restricted = shouldSanitizeTripForUser(tripSnapshot, sock.userId, isRoomGuest);
 
+      sock.data.restricted = restricted;
+
+      // No trip to check against (just deleted): pass on the fact, not the data.
+      if (!tripSnapshot && mutation.data !== undefined) continue;
+
       if (restricted) {
+        const actorId = mutation.actorId && opaqueMemberId(mutation.actorId);
         // Deny by default: only allow explicitly permitted room mutation types
         if (!SocketService.ALLOWED_RESTRICTED_MUTATION_TYPES.has(mutation.type)) {
           continue;
@@ -310,11 +335,13 @@ export class SocketService {
         if (isTripPayload) {
           sock.emit("trip-mutation", {
             ...mutation,
+            actorId,
             data: sanitizeTripForGuest(mutation.data, sock.userId),
           });
         } else if (isItineraryPayload) {
           sock.emit("trip-mutation", {
             ...mutation,
+            actorId,
             data: sanitizeItineraryForGuest(mutation.data, sock.userId),
           });
         }

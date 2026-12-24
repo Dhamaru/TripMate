@@ -11,6 +11,7 @@ import {
 import logger from "../logger";
 import { MasterOrchestrator } from "../agent/multiAgent/MasterOrchestrator";
 import { OrchestratorInput } from "../agent/multiAgent/types";
+import { fullTripReadFilter } from "../utils/tripSanitizer";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants } from "../notifications";
 
@@ -186,7 +187,7 @@ export const getPackingLists = asyncHandler(
       // Check if user has access to this trip
       const trip = await TripModel.findOne({
         _id: tripId,
-        $or: [{ userId }, { "collaborators.userId": userId }],
+        ...fullTripReadFilter(userId),
       });
       if (!trip) throw new ForbiddenError("Trip access denied");
       query = { tripId };
@@ -195,7 +196,7 @@ export const getPackingLists = asyncHandler(
       // page loads this and picks the trip's list on the client, so a
       // collaborator used to see nothing and save a duplicate list.
       const tripIds = await TripModel.find({
-        $or: [{ userId }, { "collaborators.userId": userId }],
+        ...fullTripReadFilter(userId),
       }).distinct("_id");
       query = { $or: [{ userId }, { tripId: { $in: tripIds.map(String) } }] };
     }
@@ -330,7 +331,7 @@ export const duplicatePackingList = asyncHandler(
       if (source.tripId) {
         const trip = await TripModel.findOne({
           _id: source.tripId,
-          $or: [{ userId }, { "collaborators.userId": userId }],
+          ...fullTripReadFilter(userId),
         });
         if (!trip) throw new ForbiddenError("Trip access denied");
       } else {

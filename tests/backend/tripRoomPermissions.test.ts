@@ -17,7 +17,15 @@ vi.mock("../../server/services/MultiAgentOrchestrator", () => ({
 import { app } from "../../server/index";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
 import { createUser, createTrip } from "../helpers/factories";
-import { TripModel, UserModel, SessionModel, NotificationModel } from "@shared/schema";
+import {
+  JournalEntryModel,
+  NotificationModel,
+  PackingListModel,
+  SessionModel,
+  TripModel,
+  UserModel,
+} from "@shared/schema";
+import { tripHandler } from "../../server/agent/tools/handlers/tripHandler";
 import { config } from "../../server/config";
 import { socketService } from "../../server/services/SocketService";
 import { notifyTripParticipants } from "../../server/notifications";
@@ -381,6 +389,85 @@ describe("Trip Room Permissions, Sanitization & Member Removal", () => {
     });
   });
 
+  describe("6. A friend with an account who joined by invite can only read the room", () => {
+    // The same person, first as an invite viewer and then as an editor, so a
+    // refusal is proven to come from the role and not from a broken request.
+    async function seedFriend() {
+      const { tripId, ownerId } = await seedTripWithMembers();
+      const { token } = await createAuthedSession({ id: "acct_friend", firstName: "Diya" });
+      await TripModel.updateOne(
+        { _id: tripId },
+        { $push: { collaborators: { userId: "acct_friend", role: "viewer", joinedVia: "invite" } } },
+      );
+      const entry = await JournalEntryModel.create({
+        userId: ownerId,
+        tripId,
+        title: "Private diary",
+        content: "Secret",
+        photos: ["data:image/png;base64,iVBORw0KGgo="],
+      } as any);
+      const list = await PackingListModel.create({
+        userId: ownerId,
+        tripId,
+        name: "Owner's list",
+        season: "all",
+        items: [{ name: "Medicine", quantity: 1, packed: false }],
+      } as any);
+      const promote = () =>
+        TripModel.updateOne(
+          { _id: tripId, "collaborators.userId": "acct_friend" },
+          { $set: { "collaborators.$.role": "editor" } },
+        );
+      return { tripId, token, entryId: String(entry._id), listId: String(list._id), promote };
+    }
+
+    const reads: Array<[string, (s: any) => string]> = [
+      ["the trip's journal", (s) => `/api/v1/journal?tripId=${s.tripId}`],
+      ["one journal entry", (s) => `/api/v1/journal/${s.entryId}`],
+      ["a journal photo", (s) => `/api/v1/journal/${s.entryId}/photos/0`],
+      ["the trip's packing list", (s) => `/api/v1/packing-lists?tripId=${s.tripId}`],
+      ["the budget forecast", (s) => `/api/v1/trips/${s.tripId}/budget-forecast`],
+    ];
+    for (const [what, path] of reads) {
+      it(`refuses ${what} to an invite viewer and allows an editor`, async () => {
+        const s = await seedFriend();
+        const get = () => request(app).get(path(s)).set("Authorization", `Bearer ${s.token}`);
+        expect([403, 404]).toContain((await get()).status);
+        await s.promote();
+        expect((await get()).status).toBe(200);
+      });
+    }
+
+    it("leaves the trip's packing list out of an invite viewer's own lists", async () => {
+      const s = await seedFriend();
+      const get = () =>
+        request(app).get("/api/v1/packing-lists").set("Authorization", `Bearer ${s.token}`);
+      expect((await get()).body).toEqual([]);
+      await s.promote();
+      expect((await get()).body).toHaveLength(1);
+    });
+
+    it("refuses an invite viewer a copy of the packing list", async () => {
+      const s = await seedFriend();
+      const copy = () =>
+        request(app)
+          .post(`/api/v1/packing-lists/${s.listId}/duplicate`)
+          .set("Authorization", `Bearer ${s.token}`);
+      expect((await copy()).status).toBe(403);
+      await s.promote();
+      expect((await copy()).status).toBe(201);
+    });
+
+    it("gives Atlas nothing about the trip for an invite viewer, and no vote keys for anyone", async () => {
+      const s = await seedFriend();
+      expect((await tripHandler({ tripId: s.tripId }, "acct_friend")).success).toBe(false);
+      await s.promote();
+      const seen = await tripHandler({ tripId: s.tripId }, "acct_friend");
+      expect(seen.success).toBe(true);
+      expect(JSON.stringify(seen.data)).not.toContain("userVotes");
+    });
+  });
+
   describe("5. Socket.io deny-by-default, live role updates, notifications, and email-ID leave", () => {
     async function connectSocketFor(userId: string, tripId: string, isRoomGuest: boolean) {
       const server = http.createServer();
@@ -406,6 +493,48 @@ describe("Trip Room Permissions, Sanitization & Member Removal", () => {
       await once(sock, "presence-update");
       return { server, sock };
     }
+
+    it("shows a guest who is here without anyone's account email", async () => {
+      const { tripId } = await seedTripWithMembers();
+      const { server, sock } = await connectSocketFor("google-friend@example.com", tripId, false);
+      const address = (server.address() as AddressInfo).port;
+      const { token } = await createAuthedSession({
+        id: "guest_room_2",
+        firstName: "Zoya",
+        isGuest: true,
+        isRoomGuest: true,
+      });
+      await TripModel.updateOne(
+        { _id: tripId },
+        { $push: { collaborators: { userId: "guest_room_2", role: "viewer", joinedVia: "invite" } } },
+      );
+      const guest = connect(`http://127.0.0.1:${address}`, {
+        auth: { token },
+        transports: ["websocket"],
+        reconnection: false,
+      });
+      try {
+        await once(guest, "connect");
+        guest.emit("join-trip", { tripId });
+        const members = await once(guest, "presence-update");
+        expect(members).toHaveLength(2);
+        assertNoEmailsAnywhere(members);
+
+        const mutation = once(guest, "trip-mutation", 1000);
+        socketService.broadcastMutation(tripId, {
+          type: "trip-updated",
+          actorId: "google-friend@example.com",
+          data: await TripModel.findById(tripId),
+        });
+        const got = await mutation;
+        expect(got?.data?.destination).toBe("Goa");
+        assertNoEmailsAnywhere(got);
+      } finally {
+        guest.disconnect();
+        sock.disconnect();
+        await new Promise((r) => server.close(r));
+      }
+    });
 
     const blockedEvents = [
       "expenses-updated",
