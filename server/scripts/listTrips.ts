@@ -1,3 +1,4 @@
+// Prints the first five trips. Read-only: it must never change a trip.
 import { connectDB } from "../db";
 import { TripModel } from "@shared/schema";
 
@@ -7,14 +8,6 @@ async function list() {
     console.log("Found trips:");
     for (const t of trips) {
         console.log(`- ID: ${t._id}, Destination: ${t.destination}, userId: ${t.userId}, isPublic: ${t.isPublic}, shareId: ${t.shareId}`);
-        
-        // For testing purposes, make Paris public
-        if (t.destination.toLowerCase() === 'paris' && !t.isPublic) {
-            t.isPublic = true;
-            t.shareId = "TESTPARIS1";
-            await t.save();
-            console.log(`  [UPDATE] Made Paris trip public! shareId: TESTPARIS1`);
-        }
     }
     process.exit(0);
 }
