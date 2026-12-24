@@ -483,6 +483,103 @@ html:not(.light) .stage-poster {
   font: 400 clamp(3rem, 14cqi, 5.5rem) / 0.88 var(--tall);
 }
 
+/* ── Trip view: tabs beside the stage ──── */
+.trip-tabs {
+  position: sticky;
+  top: var(--bar, 0px);
+  z-index: 6;
+  padding: 0 1.25rem;
+  background: var(--ground);
+}
+.trip-tab {
+  margin: 0;
+  padding: 1.5rem 1.25rem 3rem;
+}
+.trip-form {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1.75rem 1.25rem 3rem;
+}
+.trip-form-pair {
+  display: grid;
+  gap: 1.25rem 0.75rem;
+}
+.facts {
+  display: grid;
+  margin-top: 0.75rem;
+}
+.facts > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--hair);
+}
+.facts dt {
+  color: var(--soft);
+}
+.facts dd {
+  font-weight: 600;
+}
+.facts dd::first-letter {
+  text-transform: uppercase;
+}
+.next-stop {
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--text);
+  color: var(--ground);
+}
+.spot-facts {
+  color: var(--soft);
+}
+.spot-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.75rem;
+}
+.spot-lit {
+  background: var(--raise);
+  box-shadow: 0 0 0 1rem var(--raise);
+}
+.votes {
+  display: flex;
+  align-items: center;
+}
+.votes output {
+  min-width: 2.25rem;
+  text-align: center;
+  font: 400 1.75rem/1 var(--tall);
+}
+.day-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.5rem 0 1rem;
+}
+.day-foot details {
+  flex-basis: 100%;
+}
+.day-foot summary {
+  min-height: 44px;
+  padding: 0.625rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.day-foot p {
+  max-width: 60ch;
+  color: var(--soft);
+}
+@container plan (min-width: 420px) {
+  .trip-form-pair {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 /* ── Notices ───────────────────────────── */
 .room-notice {
   display: flex;
@@ -580,8 +677,15 @@ html:not(.light) .stage-poster {
   .plan {
     padding: 0 3rem 6rem;
   }
-  .side {
+  .side,
+  .trip-form {
     padding: 2.5rem 3rem 5rem;
+  }
+  .trip-tabs {
+    padding: 0 3rem;
+  }
+  .trip-tab {
+    padding: 1.75rem 3rem 4rem;
   }
   .room .plan-day h2 {
     font-size: 4rem;
@@ -607,6 +711,12 @@ html:not(.light) .stage-poster {
     grid-template-columns: 7rem 5.5rem;
     align-self: center;
     margin-top: 0;
+  }
+}
+
+@container plan (min-width: 560px) {
+  .spot-tools {
+    grid-column: 2 / -1;
   }
 }
 

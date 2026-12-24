@@ -16,7 +16,7 @@
 
 ## In progress
 
-- Redesign stage 1 (join + guest room) on `feat/trip-rooms-pivot`: built and committed locally, 436/436 tests, not pushed. Next: owner approves the look, then stage 2 (move `.room` tokens app-wide, shared components, rewrite `DESIGN.md`).
+- Redesign on `feat/trip-rooms-pivot`, local commits only, not pushed. Stages 1-3 done (436/436 tests). Next: stage 4 (landing story, sign-in pages, Open Graph for invite links), then stage 5. The first unticked line in `docs/TRIPROOM.md` is the next screen.
 
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 

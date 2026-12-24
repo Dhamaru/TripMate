@@ -1,5 +1,5 @@
 import { useEffect, Suspense, lazy } from "react";
-import { Switch, Route, useLocation } from "wouter";
+import { Switch, Route, useLocation, useParams } from "wouter";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
@@ -53,7 +53,8 @@ const GuestRoom = lazy(() => import("@/pages/GuestRoom"));
 
 const AuthLayout = lazy(() => import("@/components/layout/AuthLayout"));
 const AppLayout = lazy(() => import("@/components/layout/Layout"));
-import { useAuthStore } from "@/store";
+import { recallHost } from "@/lib/roomHost";
+import { useAuthStore, useTripStore } from "@/store";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
 function RouteFallback() {
@@ -72,13 +73,19 @@ function TripsAlias({ params }: { params: { id: string } }) {
   return null;
 }
 
-// Room guests can only see and vote on the plan, so they get the light page.
+// Room guests get the light page. Friends with an account who only vote get the
+// same room, inside the usual page but without its header and tab bar.
 function TripPage() {
+  const { id = "" } = useParams<{ id: string }>();
   const isRoomGuest = useAuthStore((s) => Boolean((s.user as any)?.isRoomGuest));
-  return isRoomGuest ? (
-    <GuestRoom />
-  ) : (
-    <AppLayout>
+  const role = useTripStore((s) =>
+    String(s.currentTrip?.id) === id ? (s.currentTrip as any)?.myRole : undefined,
+  );
+  if (isRoomGuest) return <GuestRoom />;
+  // Before the trip loads, someone who came in through an invite is a friend.
+  const bare = role ? role === "viewer" : Boolean(recallHost(id));
+  return (
+    <AppLayout bare={bare}>
       <TripDetail />
     </AppLayout>
   );

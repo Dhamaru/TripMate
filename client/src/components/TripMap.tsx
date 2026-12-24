@@ -4,14 +4,13 @@ import L from "leaflet";
 // isn't the Offline Maps route (which used to be the only importer).
 import "leaflet/dist/leaflet.css";
 import { useTheme } from "@/components/layout/ThemeProvider";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NamePromptDialog } from "@/components/ui/NamePromptDialog";
-import { Search } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { nextAvailableTime } from "@/lib/time";
 import { useLiveLocation } from "@/hooks/useLiveLocation";
@@ -34,6 +33,35 @@ const TILE_URL = "https://a.tile.opentopomap.org/{z}/{x}/{y}.png";
 const TILE_ATTRIBUTION =
   "&copy; <a href='https://www.openstreetmap.org/copyright' target='_blank'>OpenStreetMap contributors</a> &copy; <a href='https://opentopomap.org' target='_blank'>OpenTopoMap</a>";
 const DARK_TILE_FILTER = "invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9)";
+
+// One ink for every route and pin; the number says which day.
+const ROUTE_INK = "#12100e";
+
+const pinIcon = (label: string | number) =>
+  L.divIcon({
+    className: "",
+    html: `<span class="map-pin">${Number(label) || "?"}</span>`,
+    iconSize: [32, 36],
+    iconAnchor: [16, 36],
+    popupAnchor: [0, -34],
+  });
+
+// Popups are built from DOM nodes, never HTML strings: names come from
+// collaborators, the model and third-party search.
+function popupLine(tag: "strong" | "span", text: string) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  return el;
+}
+
+function popupButton(label: string, onClick: () => void) {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "btn btn-sm";
+  el.textContent = label;
+  el.onclick = onClick;
+  return el;
+}
 
 interface TripMapProps {
   destination: string;
@@ -306,7 +334,7 @@ export function TripMap({
     } catch {
       // The map centre is wherever the user panned, not where they are.
       toast({
-        title: "Location needed",
+        title: "We need your location",
         description: "Turn on location to report how crowded it is where you are.",
         variant: "destructive",
       });
@@ -321,8 +349,8 @@ export function TripMap({
       });
       if (!reportRes.ok) throw new Error(String(reportRes.status));
       toast({
-        title: "Report Submitted",
-        description: "Thank you for sharing the current crowd density!",
+        title: "Thanks, that helps everyone",
+        description: "Others nearby can see it now.",
       });
       // Refresh local data
       const res = await fetch("/api/v1/crowd/density");
@@ -332,8 +360,8 @@ export function TripMap({
       }
     } catch (err) {
       toast({
-        title: "Error",
-        description: "Failed to submit report.",
+        title: "That report didn't send",
+        description: "Try again in a moment.",
         variant: "destructive",
       });
     }
@@ -436,97 +464,31 @@ export function TripMap({
 
         markersMap.forEach((activities, key) => {
           const [lat, lon] = key.split(",").map(Number);
-          const firstAct = activities[0];
-          const type = (firstAct.type || "sightseeing").toLowerCase();
-
-          const typeConfig: Record<string, { color: string; icon: string }> = {
-            // Category inks from index.css (mid-tone, as in the budget chart),
-            // so pins match the itinerary's colours.
-            sightseeing: { color: "#4f82c4", icon: "fa-camera" },
-            restaurant: { color: "#c2410c", icon: "fa-utensils" },
-            cafe: { color: "#c2410c", icon: "fa-coffee" },
-            market: { color: "#0f766e", icon: "fa-shopping-basket" },
-            museum: { color: "#854d0e", icon: "fa-landmark" },
-            temple: { color: "#854d0e", icon: "fa-gopuram" },
-            park: { color: "#2f6f4e", icon: "fa-tree" },
-            default: { color: "#64748b", icon: "fa-map-marker-alt" },
-          };
-
-          const config = typeConfig[type] || typeConfig.default;
-
-          const customIcon = L.divIcon({
-            className: "custom-marker",
-            html: `<div style="background-color: ${config.color}; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3);">
-                                 <i class="fas ${config.icon}" style="color: white; font-size: 14px;"></i>
-                               </div>`,
-            iconSize: [32, 32],
-            iconAnchor: [16, 16],
-            popupAnchor: [0, -16],
-          });
-
           const popupContainer = document.createElement("div");
-          popupContainer.style.minWidth = "200px";
-
-          activities.forEach((act, idx) => {
+          activities.forEach((act) => {
+            const name = act.placeName || act.title;
             const item = document.createElement("div");
-
-            // Security-audit finding: this used to build the popup via
-            // innerHTML with act.placeName/title/type/time interpolated
-            // directly — those fields are written by collaborators, by
-            // Atlas from model output, and by Import-My-Plan, none of it
-            // sanitized. Same textContent-based pattern the action buttons
-            // below already use, just applied here too.
-            const titleLine = document.createElement("div");
-            titleLine.style.cssText = `font-weight: bold; color: ${typeConfig[act.type?.toLowerCase()]?.color || "#333"};`;
-            titleLine.textContent = `Day ${act.dayIndex + 1}: ${act.placeName || act.title}`;
-            item.appendChild(titleLine);
-
-            const typeLine = document.createElement("div");
-            typeLine.style.cssText = "font-size: 0.8em; color: #666; margin-top:2px;";
-            const typeLabel = act.type || "Activity";
-            typeLine.textContent = typeLabel.charAt(0).toUpperCase() + typeLabel.slice(1);
-            item.appendChild(typeLine);
-
-            if (act.time) {
-              const timeLine = document.createElement("div");
-              timeLine.style.cssText = "font-size: 0.85em; margin-top:2px;";
-              timeLine.textContent = `⏰ ${act.time}`;
-              item.appendChild(timeLine);
-            }
-
-            const actionsRow = document.createElement("div");
-            actionsRow.style.cssText = "display: flex; gap: 10px; margin-top: 4px;";
-
-            if (onViewInItinerary && act.id) {
-              const editBtn = document.createElement("button");
-              editBtn.innerHTML = '<i class="fas fa-pen mr-1"></i> Edit';
-              editBtn.style.cssText =
-                "color: #1d4e89; font-size: 0.75em; background: none; border: none; padding: 4px 0; cursor: pointer;";
-              editBtn.onclick = () => onViewRef.current?.(act.id);
-              actionsRow.appendChild(editBtn);
-            }
-            if (onDeleteActivity) {
-              const delBtn = document.createElement("button");
-              delBtn.innerHTML = '<i class="fas fa-trash-alt mr-1"></i> Delete';
-              delBtn.style.cssText =
-                "color: var(--ios-red); font-size: 0.75em; background: none; border: none; padding: 4px 0; cursor: pointer;";
-              delBtn.onclick = () => {
-                if (window.confirm(`Remove "${act.placeName || act.title}" from your itinerary?`))
-                  onDeleteRef.current?.(act.dayIndex, act.actIndex);
-              };
-              actionsRow.appendChild(delBtn);
-            }
-            if (actionsRow.childNodes.length > 0) item.appendChild(actionsRow);
-
-            popupContainer.appendChild(item);
-            if (idx < activities.length - 1) {
-              const hr = document.createElement("hr");
-              hr.style.cssText = "margin: 8px 0; border: 0; border-top: 1px solid #eee;";
-              popupContainer.appendChild(hr);
-            }
+            item.className = "map-stop";
+            item.append(popupLine("strong", name));
+            item.append(
+              popupLine("span", [`Day ${act.dayIndex + 1}`, act.time].filter(Boolean).join(", ")),
+            );
+            if (onViewInItinerary && act.id)
+              item.append(popupButton("See in plan", () => onViewRef.current?.(act.id)));
+            if (onDeleteActivity)
+              item.append(
+                popupButton("Remove", () => {
+                  if (window.confirm(`Remove "${name}" from the plan?`))
+                    onDeleteRef.current?.(act.dayIndex, act.actIndex);
+                }),
+              );
+            popupContainer.append(item);
           });
 
-          const marker = L.marker([lat, lon], { icon: customIcon })
+          const marker = L.marker([lat, lon], {
+            icon: pinIcon(activities[0].dayIndex + 1),
+            title: activities[0].placeName || activities[0].title,
+          })
             .addTo(markersLayerRef.current!)
             .bindPopup(popupContainer);
           markerIndexRef.current.set(key, marker);
@@ -535,7 +497,15 @@ export function TripMap({
       // First open: show every pin instead of a fixed city zoom that clips some.
       if (!fittedRef.current && markerIndexRef.current.size > 0 && mapInstanceRef.current) {
         const pins = [...markerIndexRef.current.values()].map((m) => m.getLatLng());
-        mapInstanceRef.current.fitBounds(L.latLngBounds(pins).pad(0.2), { maxZoom: 15 });
+        const around = L.latLngBounds(pins);
+        // A state-sized destination like Goa can have stops well outside the
+        // default box around its centre; widen the limits so they're reachable.
+        mapInstanceRef.current.setMaxBounds(
+          L.latLngBounds([coords.lat - 0.2, coords.lon - 0.2], [coords.lat + 0.2, coords.lon + 0.2])
+            .extend([around.getSouth() - 0.2, around.getWest() - 0.2])
+            .extend([around.getNorth() + 0.2, around.getEast() + 0.2]),
+        );
+        mapInstanceRef.current.fitBounds(around.pad(0.2), { maxZoom: 15, animate: false });
         fittedRef.current = true;
       }
     }
@@ -592,25 +562,9 @@ export function TripMap({
     // hasn't added yet has no marker to find here. Create a lightweight
     // ad-hoc one so there's always something to fly to and open.
     if (!marker) {
-      const adhocIcon = L.divIcon({
-        className: "custom-marker",
-        html: `<div style="background-color: #64748b; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3);">
-                     <i class="fas fa-map-marker-alt" style="color: white; font-size: 14px;"></i>
-                   </div>`,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
-        popupAnchor: [0, -16],
-      });
-      const adhocMarker = L.marker([focusTarget.lat, focusTarget.lon], { icon: adhocIcon })
+      const adhocMarker = L.marker([focusTarget.lat, focusTarget.lon], { icon: pinIcon("?") })
         .addTo(mapInstanceRef.current)
-        .bindPopup(
-          (() => {
-            const el = document.createElement("div");
-            el.style.cssText = "min-width: 160px; color: #1a1a1a; font-weight: bold;";
-            el.textContent = focusTarget.label || "Selected location";
-            return el;
-          })(),
-        );
+        .bindPopup(popupLine("strong", focusTarget.label || "Selected place"));
       adhocMarkerRef.current = adhocMarker;
       marker = adhocMarker;
     }
@@ -635,10 +589,9 @@ export function TripMap({
     pathLayerRef.current.clearLayers();
     if (!showPaths || !itinerary) return;
 
-    const dayColors = ["#4f82c4", "#c2410c", "#2f6f4e", "#854d0e", "#0f766e", "#b3261e", "#64748b"];
     let cancelled = false;
 
-    itinerary.forEach((day: any, dayIndex: number) => {
+    itinerary.forEach((day: any) => {
       if (!Array.isArray(day.activities)) return;
       const dayPoints: [number, number][] = [];
       day.activities.forEach((act: any) => {
@@ -650,13 +603,12 @@ export function TripMap({
       });
       if (dayPoints.length < 2) return;
 
-      const color = dayColors[dayIndex % dayColors.length];
       const drawStraightFallback = () => {
         if (cancelled || !pathLayerRef.current) return;
         L.polyline(dayPoints, {
-          color,
+          color: ROUTE_INK,
           weight: 3,
-          opacity: 0.5,
+          opacity: 0.8,
           dashArray: "6, 8",
           lineJoin: "round",
         }).addTo(pathLayerRef.current);
@@ -677,14 +629,14 @@ export function TripMap({
             drawStraightFallback();
             return;
           }
-          // White casing under the colour so the route reads over busy topo tiles.
+          // White casing under the ink so the route reads over busy topo tiles.
           L.polyline(coords, {
             color: "#ffffff",
-            weight: 8,
-            opacity: 0.85,
+            weight: 9,
+            opacity: 0.95,
             lineJoin: "round",
           }).addTo(pathLayerRef.current);
-          L.polyline(coords, { color, weight: 5, opacity: 0.95, lineJoin: "round" }).addTo(
+          L.polyline(coords, { color: ROUTE_INK, weight: 4, opacity: 1, lineJoin: "round" }).addTo(
             pathLayerRef.current,
           );
         })
@@ -727,7 +679,7 @@ export function TripMap({
         radius: 7,
         color: "#ffffff",
         weight: 2,
-        fillColor: "#1d4e89",
+        fillColor: "#cf1d17",
         fillOpacity: 1,
       })
         .bindTooltip("You are here", { direction: "top" })
@@ -741,7 +693,7 @@ export function TripMap({
       const offRoute = distanceToPolylineMeters(liveCoords, primaryRouteRef.current) > 100;
       if (offRoute && !wasOffRouteRef.current) {
         toast({
-          title: "Off the planned route",
+          title: "You're off the route",
           description: `You've drifted from the route to ${nextActivity.label}.`,
           variant: "destructive",
         });
@@ -773,7 +725,7 @@ export function TripMap({
             r.geometry?.coordinates?.map(([lng, lat]: [number, number]) => [lat, lng]) ?? [];
           if (!line.length) return;
           const poly = L.polyline(line, {
-            color: i === 0 ? "#1d4e89" : "#94a3b8",
+            color: i === 0 ? "#cf1d17" : "#80766b",
             weight: i === 0 ? 5 : 3,
             opacity: i === 0 ? 0.85 : 0.5,
             dashArray: i === 0 ? undefined : "4, 6",
@@ -798,292 +750,172 @@ export function TripMap({
     };
   }, [showLiveNav, liveCoords, nextActivity, toast]);
 
+  const findPlace = async (q: string) => {
+    try {
+      const res = await fetch(`/api/v1/geocode?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      if (!Array.isArray(data) || data.length === 0) {
+        toast({
+          title: "We couldn't find that place",
+          description: "Try adding the city name.",
+          variant: "destructive",
+        });
+        return;
+      }
+      const map = mapInstanceRef.current;
+      if (!map) return;
+      const { display_name: displayName } = data[0];
+      // Nominatim returns strings; the activity API requires numbers.
+      const lat = Number(data[0].lat);
+      const lon = Number(data[0].lon);
+      // The first part of the address is what identifies the pin; the rest goes under it.
+      const shortName = (displayName || q).split(",")[0].trim();
+      const rest = (displayName || "").split(",").slice(1).join(",").trim();
+
+      map.flyTo([lat, lon], 15, { animate: true, duration: 1.2 });
+
+      // Built with textContent: the name comes from a third party.
+      const popup = document.createElement("div");
+      popup.append(popupLine("strong", shortName));
+      if (rest) popup.append(popupLine("span", rest));
+      searchMarkerRef.current?.remove();
+      const marker = L.marker([lat, lon], { icon: pinIcon("?"), title: shortName }).addTo(map);
+      if (onAddActivity) {
+        popup.append(
+          popupButton("Add to trip", () => {
+            setPendingAddSpot({ lat, lon, name: shortName, address: displayName || q, marker });
+            setAddSpotDialogOpen(true);
+          }),
+        );
+      }
+      marker.bindPopup(popup).openPopup();
+      searchMarkerRef.current = marker;
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "The search didn't work",
+        description: "Check your connection and try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
   if (!destination) return null;
 
   if (!loading && geocodeError)
     return (
-      <Card className="bg-card border-border p-6 text-center">
-        <p className="text-muted-foreground text-sm">
-          Map unavailable — could not locate{" "}
-          <span className="font-semibold text-foreground">{destination}</span>.
-        </p>
-        <p className="text-[0.8125rem] text-muted-foreground mt-1">
-          Try editing the trip destination to a more specific city name.
-        </p>
-      </Card>
+      <Empty title="No map for this one">
+        We couldn't place {destination} on the map. Try a more specific city in the trip details.
+      </Empty>
     );
 
   return (
-    <Card className="bg-card border-border">
-      <CardHeader>
-        <CardTitle className="text-xl font-bold text-foreground flex flex-col md:flex-row justify-between items-start md:items-center gap-3 w-full">
-          <div className="flex flex-col md:flex-row items-start md:items-center gap-3 w-full">
-            <span className="shrink-0">Trip Map</span>
-            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-              <div className="relative w-44 md:w-56">
-                <Input
-                  aria-label="Search for a place to pin"
-                  placeholder="Search to pin..."
-                  className="h-8 text-[0.8125rem] pr-7 bg-muted border-border text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-[rgb(var(--amber-rgb)/50%)] focus-visible:border-input rounded"
-                  onKeyDown={async (e) => {
-                    if (e.key === "Enter") {
-                      const q = (e.currentTarget as HTMLInputElement).value;
-                      if (!q) return;
-                      try {
-                        const res = await fetch(`/api/v1/geocode?q=${encodeURIComponent(q)}`);
-                        const data = await res.json();
-                        if (Array.isArray(data) && data.length > 0) {
-                          const { display_name: displayName } = data[0];
-                          // Nominatim returns strings; the activity API requires numbers.
-                          const lat = Number(data[0].lat);
-                          const lon = Number(data[0].lon);
-                          // Short, readable label from Nominatim's full
-                          // address string — "Parul University, SH 158,
-                          // ..., India" all the way through reads as noise
-                          // in a small popup; the venue/road name (first
-                          // segment) is what actually identifies the pin.
-                          const shortName = (displayName || q).split(",")[0].trim();
+    <section aria-label="Trip map">
+      <form
+        className="flex gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const q = String(new FormData(e.currentTarget).get("place") ?? "").trim();
+          if (q) void findPlace(q);
+        }}
+      >
+        <Input name="place" aria-label="Find a place on the map" placeholder="Find a place" />
+        <Button type="submit" variant="outline">
+          Find
+        </Button>
+      </form>
 
-                          // Fly to location
-                          if (mapInstanceRef.current) {
-                            mapInstanceRef.current.flyTo([lat, lon], 15, {
-                              animate: true,
-                              duration: 1.5,
-                            });
-
-                            // Add temporary search marker
-                            const searchIcon = L.divIcon({
-                              className: "custom-div-icon",
-                              html: `<div style="background-color: var(--ios-red); width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2px solid white; box-shadow: 0 0 10px rgba(179, 38, 30, 0.5); animation: pulse 2s infinite;">
-                                                                     <i class="fas fa-search-location" style="color: white; font-size: 12px;"></i>
-                                                                   </div>`,
-                              iconSize: [24, 24],
-                              iconAnchor: [12, 12],
-                            });
-
-                            const popupContent = document.createElement("div");
-                            popupContent.style.textAlign = "center";
-                            popupContent.style.padding = "5px";
-                            // Leaflet's popup chrome is light by default —
-                            // every other marker popup in this file (see
-                            // the activity-marker popup above) already
-                            // uses dark text (#333 etc.) for exactly that
-                            // reason. This one used `color: white`, white
-                            // text on Leaflet's white popup background —
-                            // invisible, live-reported as "the popup is
-                            // just empty". Also showed a static "Found
-                            // Location" instead of the place actually
-                            // searched for.
-                            // Security-audit finding: shortName comes from
-                            // Nominatim's display_name — third-party, not
-                            // sanitized. Was innerHTML; built via DOM +
-                            // textContent instead, same pattern as the
-                            // activity-marker popup above.
-                            const nameEl = document.createElement("strong");
-                            nameEl.style.cssText =
-                              "color: #1a1a1a; display: block; max-width: 200px;";
-                            nameEl.textContent = shortName;
-                            popupContent.appendChild(nameEl);
-
-                            // Only the short name rendered here -- Nominatim's
-                            // full displayName (the rest of it, after the
-                            // venue/road name already shown above) is the
-                            // real address and was being thrown away.
-                            const restOfAddress = (displayName || "")
-                              .split(",")
-                              .slice(1)
-                              .join(",")
-                              .trim();
-                            if (restOfAddress) {
-                              const addrEl = document.createElement("small");
-                              addrEl.style.cssText =
-                                "color: #555; display: block; margin-bottom: 5px; max-width: 200px; white-space: normal;";
-                              addrEl.textContent = restOfAddress;
-                              popupContent.appendChild(addrEl);
-                            } else {
-                              nameEl.style.marginBottom = "5px";
-                            }
-
-                            const addBtn = document.createElement("div");
-                            addBtn.id = "add-search-spot";
-                            addBtn.style.cssText =
-                              "background: var(--explorer-blue); color: white; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 10px; font-weight: bold; margin-top: 5px; display: inline-block;";
-                            addBtn.innerHTML = '<i class="fas fa-plus mr-1"></i> Add to Trip';
-                            if (onAddActivity) popupContent.appendChild(addBtn);
-
-                            searchMarkerRef.current?.remove();
-                            const marker = L.marker([lat, lon], { icon: searchIcon })
-                              .addTo(mapInstanceRef.current)
-                              .bindPopup(popupContent)
-                              .openPopup();
-                            searchMarkerRef.current = marker;
-
-                            // Handle click on the popup button
-                            setTimeout(() => {
-                              const btn = document.getElementById("add-search-spot");
-                              if (btn) {
-                                btn.onclick = () => {
-                                  // Full address (not just the shortened
-                                  // popup label) — this pre-fills the
-                                  // Add-to-Trip dialog's address field, so
-                                  // give it the real thing Nominatim
-                                  // resolved rather than echoing back
-                                  // whatever the user happened to type.
-                                  setPendingAddSpot({
-                                    lat,
-                                    lon,
-                                    name: shortName,
-                                    address: displayName || q,
-                                    marker,
-                                  });
-                                  setAddSpotDialogOpen(true);
-                                };
-                              }
-                            }, 100);
-
-                            toast({
-                              title: "Location Found",
-                              description: "Tap \u201cAdd to Trip\u201d on the pin to save it.",
-                            });
-                          }
-                        } else {
-                          toast({
-                            title: "Not Found",
-                            description: "Could not find that location.",
-                            variant: "destructive",
-                          });
-                        }
-                      } catch (err) {
-                        console.error(err);
-                      }
-                    }
-                  }}
-                />
-                <Search className="absolute right-2 top-2 h-3.5 w-3.5 text-muted-foreground" />
-              </div>
-
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  if (!showHeatMap && crowdReports.length === 0)
-                    toast({ title: "No crowd reports nearby yet" });
-                  setShowHeatMap(!showHeatMap);
-                }}
-                className={`h-8 px-3 text-[0.8125rem] font-medium rounded gap-1.5 transition-all ${showHeatMap ? "bg-orange-500/15 text-foreground hover:bg-orange-500/25" : "text-muted-foreground hover:text-foreground hover:bg-orange-500/10"}`}
-              >
-                <i className="fas fa-fire text-[0.8125rem]"></i>
-                {showHeatMap ? "Hide Crowds" : "Heat Map"}
-              </Button>
-
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowPaths(!showPaths)}
-                // Active state uses a solid fill + white text rather than
-                // ink-blue-on-tint (matches the submit-button convention
-                // elsewhere in this file) — ink-blue text at low opacity on
-                // the dark card ground measures ~1.8:1 contrast, well under
-                // WCAG AA's 4.5:1 floor for normal text.
-                className={`h-8 px-3 text-[0.8125rem] font-medium rounded gap-1.5 transition-all ${showPaths ? "bg-primary text-white hover:bg-action-down" : "text-muted-foreground hover:text-foreground hover:bg-muted"}`}
-              >
-                <i className="fas fa-route text-[0.8125rem]"></i>
-                {showPaths ? "Hide Route" : "Show Route"}
-              </Button>
-
-              {nextActivity && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setShowLiveNav((v) => !v);
-                    if (liveLocationError) {
-                      toast({
-                        title: "Location unavailable",
-                        description: liveLocationError,
-                        variant: "destructive",
-                      });
-                    }
-                  }}
-                  title={`Navigate live to your next stop: ${nextActivity.label}`}
-                  className={`h-8 px-3 text-[0.8125rem] font-medium rounded gap-1.5 transition-all ${showLiveNav ? "bg-primary text-white hover:bg-action-down" : "text-muted-foreground hover:text-foreground hover:bg-muted"}`}
-                >
-                  <i className="fas fa-location-crosshairs text-[0.8125rem]"></i>
-                  {showLiveNav ? "Stop Live Nav" : "Live Nav"}
-                </Button>
-              )}
-
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                   
-                  >
-                    <i className="fas fa-bullhorn text-[0.8125rem]"></i>
-                    Report
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="bg-card border-border p-4 w-60 z-[1100]">
-                  <div className="space-y-4">
-                    <div className="text-sm font-bold text-foreground">Report Crowd Density</div>
-                    <div className="text-[0.8125rem] text-muted-foreground">
-                      How crowded is it where you are right now?
-                    </div>
-                    <Slider
-                      value={[reportDensity]}
-                      onValueChange={(v) => setReportDensity(v[0])}
-                      max={10}
-                      min={1}
-                      step={1}
-                      className="py-2"
-                    />
-                    <div className="flex justify-between text-[0.8125rem] text-muted-foreground">
-                      <span>Quiet</span>
-                      <span>Packed</span>
-                    </div>
-                    <Button
-                      onClick={handleReportCrowd}
-                      className="w-full" variant="outline">
-                      Submit Report
-                    </Button>
-                  </div>
-                </PopoverContent>
-              </Popover>
-            </div>
+      <div className="relative isolate mt-4 h-[58svh] min-h-[320px] overflow-hidden rounded border-2 border-input">
+        <div ref={mapContainerRef} className="h-full w-full" />
+        {!coords && (
+          <p className="absolute inset-0 grid place-items-center bg-muted" role="status">
+            {loading ? "Loading the map" : "We couldn't place this on the map"}
+          </p>
+        )}
+        {showLiveNav && liveEta && nextActivity && (
+          <div className="absolute bottom-6 left-3 z-[500] bg-foreground px-4 py-2 text-background">
+            <p className="num text-3xl">
+              {liveEta.min} min, {liveEta.km.toFixed(1)} km
+            </p>
+            <p>to {nextActivity.label}</p>
           </div>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className="relative isolate w-full h-[300px] md:h-[400px] overflow-hidden">
-          {loading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-secondary/50 z-10">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground"></div>
+        )}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="btn btn-sm"
+          aria-pressed={showPaths}
+          onClick={() => setShowPaths(!showPaths)}
+        >
+          Routes
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          aria-pressed={showHeatMap}
+          onClick={() => {
+            if (!showHeatMap && crowdReports.length === 0)
+              toast({ title: "No crowd reports nearby yet" });
+            setShowHeatMap(!showHeatMap);
+          }}
+        >
+          Crowds
+        </button>
+        {nextActivity && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-pressed={showLiveNav}
+            onClick={() => {
+              setShowLiveNav((v) => !v);
+              if (liveLocationError) {
+                toast({
+                  title: "We can't see where you are",
+                  description: liveLocationError,
+                  variant: "destructive",
+                });
+              }
+            }}
+          >
+            Guide me to {nextActivity.label}
+          </button>
+        )}
+        <Popover>
+          <PopoverTrigger asChild>
+            <button type="button" className="btn btn-ghost btn-sm">
+              Report a crowd
+            </button>
+          </PopoverTrigger>
+          <PopoverContent className="z-[1100] w-72">
+            <h3>How busy is it where you are?</h3>
+            <Slider
+              aria-label="How busy, from 1 to 10"
+              value={[reportDensity]}
+              onValueChange={(v) => setReportDensity(v[0])}
+              max={10}
+              min={1}
+              step={1}
+              className="py-4"
+            />
+            <div className="mb-4 flex justify-between text-muted-foreground">
+              <span>Quiet</span>
+              <span>Packed</span>
             </div>
-          )}
-          {!coords && !loading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-secondary/50 text-muted-foreground">
-              Location not found
-            </div>
-          )}
-          <div ref={mapContainerRef} className="w-full h-full" />
-          {showLiveNav && liveEta && nextActivity && (
-            <div className="absolute bottom-3 left-3 z-[500] bg-card/95 border border-border rounded px-3 py-2 text-[0.8125rem]">
-              <p className="font-semibold text-foreground flex items-center gap-1.5">
-                <i className="fas fa-car text-foreground"></i>
-                {liveEta.min} min · {liveEta.km.toFixed(1)} km
-              </p>
-              <p className="text-muted-foreground">to {nextActivity.label}</p>
-            </div>
-          )}
-        </div>
-      </CardContent>
+            <Button onClick={handleReportCrowd} className="w-full" variant="secondary">
+              Send report
+            </Button>
+          </PopoverContent>
+        </Popover>
+      </div>
+      <p className="mt-3 text-muted-foreground">The number on each pin is the day.</p>
 
       <NamePromptDialog
         open={addSpotDialogOpen}
-        title="Location name"
+        title="Name this stop"
         defaultValue={pendingAddSpot?.name ?? ""}
-        confirmLabel="Add to Trip"
+        confirmLabel="Add to trip"
         onOpenChange={(open) => {
           setAddSpotDialogOpen(open);
           if (!open) {
@@ -1122,6 +954,6 @@ export function TripMap({
           // calls with open=false right after this resolves.
         }}
       />
-    </Card>
+    </section>
   );
 }

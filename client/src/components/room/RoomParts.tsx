@@ -55,11 +55,18 @@ function toLines(name: string): string[] {
     : [0, 1, 2].map((i) => words.slice(i * per, (i + 1) * per).join(" ")).filter(Boolean);
 }
 
+interface StageNameProps {
+  name: string;
+  poster: boolean;
+  as: "h1" | "h2";
+  testId?: string;
+}
+
 /**
  * The destination, as large as the space allows. Over a photo every line
  * shares one size; on the poster each line is set to the full width.
  */
-function StageName({ name, poster, as: Tag }: { name: string; poster: boolean; as: "h1" | "h2" }) {
+function StageName({ name, poster, as: Tag, testId }: StageNameProps) {
   const lines = toLines(name).map((text) => ({ text, ...fitLine(text) }));
   const smallest = Math.min(...lines.map((l) => l.size));
   const sizes = lines.map((l) => (poster ? l.size : smallest));
@@ -67,6 +74,7 @@ function StageName({ name, poster, as: Tag }: { name: string; poster: boolean; a
   const whole = fitLine(name);
   return (
     <Tag
+      data-testid={testId}
       className={`stage-name${/[gjpqy]/.test(lines[lines.length - 1]?.text ?? "") ? " stage-name-low" : ""}`}
       style={{ "--one": `${whole.size}cqi`, "--one-stretch": whole.stretch } as CSSProperties}
     >
@@ -101,10 +109,18 @@ interface StageProps {
   /** Replaces the wordmark row; pass null inside the app frame. */
   top?: ReactNode;
   heading?: "h1" | "h2";
+  titleTestId?: string;
 }
 
 /** Photo with credit when we hold a licensed one, otherwise a type poster. */
-export function Stage({ destination = "", children, compact, top, heading = "h1" }: StageProps) {
+export function Stage({
+  destination = "",
+  children,
+  compact,
+  top,
+  heading = "h1",
+  titleTestId,
+}: StageProps) {
   const [place, ...region] = destination.split(",").map((s) => s.trim());
   const photo = destinationPhoto(destination);
   return (
@@ -130,7 +146,7 @@ export function Stage({ destination = "", children, compact, top, heading = "h1"
         )}
       </div>
       <div className="stage-foot">
-        <StageName name={place} poster={!photo} as={heading} />
+        <StageName name={place} poster={!photo} as={heading} testId={titleTestId} />
         {region.length > 0 && <p className="stage-region">{region.join(", ")}</p>}
         {children}
         {photo && (

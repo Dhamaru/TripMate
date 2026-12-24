@@ -4,12 +4,15 @@ import {
   Room,
   SpotTime,
   Stage,
+  ThemeToggle,
   dayDate,
   fitLine,
   initial,
   sortByTime,
   tripDates,
 } from "@/components/room/RoomParts";
+import { Link } from "wouter";
+import { AtlasTriggerButton } from "@/components/agent/AtlasTriggerButton";
 import { useCrew } from "@/hooks/useCrew";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import type { PresenceMember } from "@/hooks/usePresence";
@@ -154,7 +157,23 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
 
   return (
     <Room data-testid="guest-room-view">
-      <Stage destination={trip.destination} compact>
+      <Stage
+        destination={trip.destination}
+        compact
+        top={
+          (user as any)?.isRoomGuest ? undefined : (
+            <>
+              <Link href="/app/trips" className="link">
+                Your trips
+              </Link>
+              <span className="flex items-center gap-1">
+                <AtlasTriggerButton />
+                <ThemeToggle />
+              </span>
+            </>
+          )
+        }
+      >
         <p className="stage-line">{tripDates(trip.days, trip.startDate, trip.endDate)}</p>
       </Stage>
 

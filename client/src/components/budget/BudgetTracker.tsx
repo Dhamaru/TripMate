@@ -3,8 +3,9 @@ import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { splitByCurrency, formatOther } from "@/lib/expenseTotals";
 import type { Trip } from "@/types/api.types";
 import { type IExpense } from "@shared/schema";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/page/PageParts";
+import { getCurrencySymbol } from "@/lib/currency";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -16,10 +17,7 @@ import {
 import { apiRequest } from "@/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
 import { useTripStore } from "@/store";
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from "recharts";
-import { Trash2, Plus, Pencil, AlertTriangle, TrendingUp, Lightbulb } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { motion, AnimatePresence } from "framer-motion";
+import { Pencil } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface BudgetTrackerProps {
@@ -27,19 +25,6 @@ interface BudgetTrackerProps {
   // View-only collaborators: the server refuses their edits, so hide the controls.
   canEdit?: boolean;
 }
-
-// On-system category ink tokens (design-audit P0 fix — this was the
-// Recharts documentation's default demo palette, verbatim, on the app's
-// budget screen. Reusing the same 6-way activity-category ink register
-// index.css already defines rather than inventing a 7th color set).
-const COLORS = [
-  "#4f82c4", // --ink-sightseeing, lifted: the ink itself vanishes on the dark card
-  "#c2410c", // --ink-dining
-  "#64748b", // --ink-lodging, lifted for the same reason
-  "#854d0e", // --ink-culture
-  "#2f6f4e", // --ink-nature
-  "#0f766e", // --ink-shopping
-];
 
 const CATEGORIES = ["Accommodation", "Food", "Transport", "Activities", "Shopping", "Other"];
 
@@ -57,7 +42,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
 
   const expenses = trip.expenses || [];
 
-  const { data: forecast, isLoading: forecasting } = useQuery<any>({
+  const { data: forecast } = useQuery<any>({
     queryKey: [`/api/v1/trips/${trip.id}/budget-forecast`],
     enabled: !!trip.id,
   });
@@ -100,13 +85,12 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   // was already charged. Label reflects what's actually behind the figure.
   const spentLabel =
     manualSpent === 0 && plannedCost > 0
-      ? "Estimated (planned)"
+      ? "Planned:"
       : manualSpent > 0 && plannedCost > 0
-        ? "Spent + planned"
-        : "Spent";
+        ? "Spent and planned:"
+        : "Spent:";
 
-  // Prepare Chart Data
-  // We add an "AI Itinerary" slice to the pie chart to represent the planned activities
+  // One bar per category; planned stops count under Activities.
   const chartData = CATEGORIES.map((cat) => {
     let value = splitByCurrency(
       expenses.filter((e) => e.category === cat),
@@ -122,7 +106,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   }).filter((d) => d.value > 0);
 
   if (transit > 0) {
-    chartData.push({ name: "Getting there & back", value: transit });
+    chartData.push({ name: "Getting there and back", value: transit });
   }
 
   // Travelers who log their real tickets don't want the estimate counted too.
@@ -142,16 +126,16 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   const handleAdd = async () => {
     if (!newExpense.amount || !newExpense.description) {
       toast({
-        title: "Missing details",
-        description: "Enter an amount and a description to save this expense.",
+        title: "Add the amount and what it was",
+        description: "Both are needed to save an expense.",
         variant: "destructive",
       });
       return;
     }
     if (Number(newExpense.amount) <= 0) {
       toast({
-        title: "Invalid amount",
-        description: "Amount must be greater than zero.",
+        title: "Check the amount",
+        description: "It has to be more than zero.",
         variant: "destructive",
       });
       return;
@@ -180,7 +164,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       });
     } catch (error) {
       toast({
-        title: "Failed to add expense",
+        title: "That expense didn't save",
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
@@ -208,8 +192,8 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
     if (!editExpense.amount || !editExpense.description) return;
     if (Number(editExpense.amount) <= 0) {
       toast({
-        title: "Invalid amount",
-        description: "Amount must be greater than zero.",
+        title: "Check the amount",
+        description: "It has to be more than zero.",
         variant: "destructive",
       });
       return;
@@ -229,7 +213,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       cancelEdit();
     } catch (error) {
       toast({
-        title: "Failed to update expense",
+        title: "That change didn't save",
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
@@ -246,434 +230,251 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       useTripStore.getState().fetchTrip(trip.id!);
     } catch (error) {
       toast({
-        title: "Failed to delete expense",
+        title: "We couldn't delete that",
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
     }
   };
 
+  const money = (n: number, currency = trip.currency) =>
+    `${getCurrencySymbol(currency)}${Math.abs(Math.round(n)).toLocaleString("en-IN")}`;
+  const over = budget > 0 && remaining < 0;
+  const biggest = Math.max(...chartData.map((d) => d.value), 1);
+
   return (
-    <div className="space-y-6">
-      {/* AI Burn Rate Alert */}
-      <AnimatePresence>
-        {forecast?.burnRate > 1 && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
+    <div className="grid gap-10">
+      <section aria-label="Budget so far">
+        <h2 className="h-tall">
+          {budget === 0
+            ? `${money(totalSpent)} so far`
+            : `${money(remaining)} ${over ? "over budget" : "left"}`}
+        </h2>
+        {budget > 0 && (
+          <div className="meter my-4" aria-hidden="true">
+            <span style={{ width: `${Math.min((totalSpent / budget) * 100, 100)}%` }} />
+          </div>
+        )}
+        <p>
+          {spentLabel} {money(totalSpent)}
+          {budget > 0 ? ` of ${money(budget)}.` : ". Set a budget to see what's left."}
+        </p>
+        {Object.keys(otherCurrencies).length > 0 && (
+          <p className="mt-2 text-muted-foreground" data-testid="other-currency-expenses">
+            Not counted: {formatOther(otherCurrencies)} in other currencies.
+          </p>
+        )}
+        {transit > 0 && (
+          <div
+            className="mt-2 flex flex-wrap items-center justify-between gap-x-4 text-muted-foreground"
+            data-testid="transit-estimate"
           >
-            <Card className="bg-muted border-input overflow-hidden">
-              <CardContent className="p-4 flex items-start gap-3">
-                <div className="p-2 bg-muted rounded-full text-foreground">
-                  <AlertTriangle className="w-5 h-5" />
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-bold text-foreground">
-                      High Burn Rate Detected
-                    </h4>
-                    <Badge
-                      variant="outline"
-                      className="text-foreground border-input bg-muted"
-                    >
-                      {Math.round((forecast.burnRate - 1) * 100)}% Over Target
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-[rgb(var(--stamp-red-rgb)/70%)] mt-1">
-                    Your current spending pace exceeds your proportional daily budget.
-                    {forecast.alerts?.[0] ||
-                      "We recommend reviewing your upcoming planned expenses."}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Side by side only from lg: next to the sidebar on tablets each card
-          was ~200px and the totals ran into the card edge. */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Summary Card */}
-        <Card className="bg-card border-border">
-          <CardHeader>
-            <CardTitle className="text-foreground">Budget Summary</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex justify-between mb-4 text-foreground">
-              <div>
-                <p className="text-sm text-muted-foreground">Total Budget</p>
-                <p className="text-2xl font-bold tabular-nums tabular-nums">
-                  {trip.currency || "INR"} {budget.toLocaleString()}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm text-muted-foreground">{spentLabel}</p>
-                <p className="text-2xl font-bold tabular-nums tabular-nums text-foreground">
-                  {trip.currency || "INR"} {totalSpent.toLocaleString()}
-                </p>
-              </div>
-            </div>
-            <div className="w-full bg-secondary h-4 rounded-full overflow-hidden">
-              <div
-                className={`h-full ${remaining < 0 ? "bg-[var(--stamp-red)]" : "bg-[var(--transit-green)]"}`}
-                style={{ width: `${Math.min((totalSpent / (budget || 1)) * 100, 100)}%` }}
-              />
-            </div>
-            <p
-              className={`text-right mt-2 text-sm tabular-nums tabular-nums ${remaining < 0 ? "text-foreground" : "text-foreground"}`}
-            >
-              {remaining < 0
-                ? `Over budget by ${Math.abs(remaining).toLocaleString()}`
-                : `${remaining.toLocaleString()} remaining`}
+            <p>
+              Includes about {money(transit)} to get from {trip.origin} to {trip.destination} and
+              back, a rough estimate.
             </p>
-            {Object.keys(otherCurrencies).length > 0 && (
-              <p
-                className="mt-3 text-[0.8125rem] text-muted-foreground"
-                data-testid="other-currency-expenses"
+            {canEdit && (
+              <button
+                type="button"
+                onClick={removeTransit}
+                className="link"
+                data-testid="button-remove-transit"
               >
-                Not included above:{" "}
-                <span className="tabular-nums tabular-nums text-foreground">
-                  {formatOther(otherCurrencies)}
-                </span>{" "}
-                in other currencies.
-              </p>
-            )}
-            {transit > 0 && (
-              <div
-                className="mt-3 flex items-start justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-                data-testid="transit-estimate"
-              >
-                <p>
-                  Includes about{" "}
-                  <span className="tabular-nums tabular-nums text-foreground">
-                    {trip.currency || "INR"} {transit.toLocaleString()}
-                  </span>{" "}
-                  to get from {trip.origin} to {trip.destination} and back (rough estimate).
-                </p>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={removeTransit}
-                    className="shrink-0 underline underline-offset-2 hover:text-foreground"
-                    data-testid="button-remove-transit"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Chart Card */}
-        <Card className="bg-card border-border">
-          <CardHeader>
-            <CardTitle className="text-foreground">Spending Breakdown</CardTitle>
-          </CardHeader>
-          <CardContent className="h-[260px]">
-            {chartData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={chartData}
-                    cx="50%"
-                    cy="50%"
-                    // Relative, so the donut fits the narrow tablet card.
-                    innerRadius="45%"
-                    outerRadius="80%"
-                    paddingAngle={5}
-                    dataKey="value"
-                  >
-                    {chartData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--card))",
-                      color: "hsl(var(--foreground))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: "8px",
-                    }}
-                    itemStyle={{ color: "hsl(var(--foreground))" }}
-                  />
-                  <Legend
-                    // Below the donut: beside it, labels ran over the chart on
-                    // tablet widths where this card is ~200px wide.
-                    layout="horizontal"
-                    align="center"
-                    verticalAlign="bottom"
-                    // Labels in the text colour; the swatch carries the slice colour.
-                    formatter={(value) => <span className="text-foreground">{value}</span>}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex items-center justify-center h-full text-muted-foreground">
-                No expenses logged yet.
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* AI Insights & Pivots */}
-      <AnimatePresence>
-        {forecast?.pivots?.length > 0 && (
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-            <Card className="bg-muted border-input">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <Lightbulb className="w-4 h-4 text-foreground" />
-                  AI Smart Pivots
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {forecast.pivots.map((pivot: string, i: number) => (
-                    <div
-                      key={i}
-                      className="flex gap-3 text-sm text-muted-foreground bg-muted/50 p-3 rounded border border-border/50"
-                    >
-                      <div className="text-foreground font-bold">#{i + 1}</div>
-                      <div>{pivot}</div>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-4 flex items-center justify-between text-[0.8125rem] pt-4 border-t border-border/50">
-                  <div className="flex items-center gap-2 text-muted-foreground">
-                    <TrendingUp className="w-4 h-4" />
-                    Est. Final Cost:{" "}
-                    <span className="text-foreground font-bold">
-                      {trip.currency || "INR"} {forecast?.estimatedFinalCost?.toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="text-foreground flex items-center gap-1">
-                    <i className="fas fa-robot"></i> AI Forecast
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Expense List & Add Form */}
-      <Card className="bg-card border-border">
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle className="text-foreground">Expenses</CardTitle>
-          {canEdit && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsAdding(!isAdding)}
-              data-testid="button-add-expense"
-            >
-              <Plus className="w-4 h-4 mr-2" /> Add Expense
-            </Button>
-          )}
-        </CardHeader>
-        <CardContent>
-          {canEdit && isAdding && (
-            <div className="mb-4 p-4 bg-secondary rounded grid gap-4 md:grid-cols-4 items-end">
-              <div>
-                <label
-                  htmlFor="expense-description"
-                  className="text-[0.8125rem] text-muted-foreground mb-1 block"
-                >
-                  Description
-                </label>
-                <Input
-                  id="expense-description"
-                  value={newExpense.description}
-                  onChange={(e) => setNewExpense({ ...newExpense, description: e.target.value })}
-                  placeholder="Lunch, Taxi, etc."
-                  className="bg-background border-border text-foreground"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="expense-amount"
-                  className="text-[0.8125rem] text-muted-foreground mb-1 block"
-                >
-                  Amount
-                </label>
-                <Input
-                  id="expense-amount"
-                  type="number"
-                  value={newExpense.amount}
-                  onChange={(e) => setNewExpense({ ...newExpense, amount: Number(e.target.value) })}
-                  className="bg-background border-border text-foreground"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="expense-category"
-                  className="text-[0.8125rem] text-muted-foreground mb-1 block"
-                >
-                  Category
-                </label>
-                <Select
-                  value={newExpense.category}
-                  onValueChange={(val: any) => setNewExpense({ ...newExpense, category: val })}
-                >
-                  <SelectTrigger
-                    id="expense-category"
-                    className="bg-background border-border text-foreground"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CATEGORIES.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <Button onClick={handleAdd}>
-                Save
-              </Button>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            {expenses.length === 0 && !isAdding && (
-              <div className="text-center text-muted-foreground py-4">No expenses recorded.</div>
-            )}
-            {expenses.map((expense) =>
-              editingId === expense.id ? (
-                <div
-                  key={expense.id}
-                  className="p-4 bg-secondary rounded grid gap-4 md:grid-cols-4 items-end"
-                >
-                  <div>
-                    <label
-                      htmlFor="expense-description-2"
-                      className="text-[0.8125rem] text-muted-foreground mb-1 block"
-                    >
-                      Description
-                    </label>
-                    <Input
-                      id="expense-description-2"
-                      value={editExpense.description}
-                      onChange={(e) =>
-                        setEditExpense({ ...editExpense, description: e.target.value })
-                      }
-                      className="bg-background border-border text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="expense-amount-2"
-                      className="text-[0.8125rem] text-muted-foreground mb-1 block"
-                    >
-                      Amount
-                    </label>
-                    <Input
-                      id="expense-amount-2"
-                      type="number"
-                      value={editExpense.amount}
-                      onChange={(e) =>
-                        setEditExpense({ ...editExpense, amount: Number(e.target.value) })
-                      }
-                      className="bg-background border-border text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="expense-category-2"
-                      className="text-[0.8125rem] text-muted-foreground mb-1 block"
-                    >
-                      Category
-                    </label>
-                    <Select
-                      value={editExpense.category}
-                      onValueChange={(val: any) =>
-                        setEditExpense({ ...editExpense, category: val })
-                      }
-                    >
-                      <SelectTrigger
-                        id="expense-category-2"
-                        className="bg-background border-border text-foreground"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {CATEGORIES.map((c) => (
-                          <SelectItem key={c} value={c}>
-                            {c}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      onClick={handleSaveEdit}
-                      className="flex-1"
-                    >
-                      Save
-                    </Button>
-                    <Button variant="outline" onClick={cancelEdit}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  key={expense.id}
-                  // Stacked on phones: amount + buttons beside the text left the
-                  // description no room at 390px.
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-secondary rounded"
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-foreground">
-                      <i
-                        className={`fas fa-${expense.category === "Food" ? "utensils" : expense.category === "Transport" ? "car" : "tag"}`}
-                      ></i>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium text-foreground truncate">
-                        {expense.description}
-                      </div>
-                      <div className="text-[0.8125rem] text-muted-foreground truncate">
-                        {expense.category} • {new Date(expense.date).toLocaleDateString()}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0 self-end sm:self-auto">
-                    <div className="font-bold text-foreground mr-1 whitespace-nowrap tabular-nums tabular-nums">
-                      {expense.currency} {Number(expense.amount).toLocaleString()}
-                    </div>
-                    {canEdit && (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => startEdit(expense)}
-                          aria-label={`Edit ${expense.description}`}
-                         
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </Button>
-                        <ConfirmDeleteButton
-                          onConfirm={() => handleDelete(expense.id)}
-                          label={`Delete ${expense.description}`}
-                          testId={`button-delete-expense-${expense.id}`}
-                        />
-                      </>
-                    )}
-                  </div>
-                </div>
-              ),
+                Remove
+              </button>
             )}
           </div>
-        </CardContent>
-      </Card>
+        )}
+      </section>
+
+      {forecast?.burnRate > 1 && (
+        <section className="border-y-4 border-foreground py-4">
+          <h3>Spending {Math.round((forecast.burnRate - 1) * 100)}% faster than planned</h3>
+          <p className="mt-1 text-muted-foreground">
+            {forecast.alerts?.[0] || "Look over what's still planned before the next big spend."}
+          </p>
+        </section>
+      )}
+
+      {chartData.length > 0 && (
+        <section>
+          <h3>Where it goes</h3>
+          <dl className="mt-3 grid gap-4">
+            {chartData.map((d) => (
+              <div key={d.name}>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt>{d.name}</dt>
+                  <dd className="num text-2xl">{money(d.value)}</dd>
+                </div>
+                <div className="meter mt-1.5" aria-hidden="true">
+                  <span style={{ width: `${(d.value / biggest) * 100}%` }} />
+                </div>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      {forecast?.pivots?.length > 0 && (
+        <section>
+          <h3>Ways to bring it down</h3>
+          <ul className="rows mt-2">
+            {forecast.pivots.map((pivot: string, i: number) => (
+              <li key={i} className="py-3">
+                {pivot}
+              </li>
+            ))}
+          </ul>
+          {forecast?.estimatedFinalCost != null && (
+            <p className="mt-2 text-muted-foreground">
+              Atlas expects the trip to end up around {money(forecast.estimatedFinalCost)}.
+            </p>
+          )}
+        </section>
+      )}
+
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="h-tall">Expenses</h2>
+          {canEdit && !isAdding && (
+            <Button
+              variant="outline"
+              onClick={() => setIsAdding(true)}
+              data-testid="button-add-expense"
+            >
+              Add an expense
+            </Button>
+          )}
+        </div>
+        {canEdit && isAdding && (
+          <ExpenseFields
+            id="expense"
+            value={newExpense}
+            onChange={setNewExpense}
+            onSave={handleAdd}
+            onCancel={() => setIsAdding(false)}
+          />
+        )}
+        {expenses.length === 0 && !isAdding && (
+          <p className="py-4 text-muted-foreground">
+            Nothing logged yet.{canEdit && " Add what you've paid so far."}
+          </p>
+        )}
+        <ul className="rows mt-2">
+          {expenses.map((expense) =>
+            editingId === expense.id ? (
+              <li key={expense.id}>
+                <ExpenseFields
+                  id="expense-edit"
+                  value={editExpense}
+                  onChange={setEditExpense}
+                  onSave={handleSaveEdit}
+                  onCancel={cancelEdit}
+                />
+              </li>
+            ) : (
+              <li key={expense.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
+                <div className="min-w-[9rem] flex-1">
+                  <h4 className="break-words">{expense.description}</h4>
+                  <p className="text-muted-foreground">
+                    {expense.category}
+                    {expense.date &&
+                      `, ${new Date(expense.date).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}`}
+                  </p>
+                </div>
+                <span className="num text-3xl">
+                  {money(Number(expense.amount), expense.currency)}
+                </span>
+                {canEdit && (
+                  <div className="flex">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => startEdit(expense)}
+                      aria-label={`Edit ${expense.description}`}
+                    >
+                      <Pencil aria-hidden />
+                    </Button>
+                    <ConfirmDeleteButton
+                      onConfirm={() => handleDelete(expense.id)}
+                      label={`Delete ${expense.description}`}
+                      testId={`button-delete-expense-${expense.id}`}
+                    />
+                  </div>
+                )}
+              </li>
+            ),
+          )}
+        </ul>
+      </section>
     </div>
+  );
+}
+
+interface ExpenseFieldsProps {
+  id: string;
+  value: Partial<IExpense>;
+  onChange: (next: Partial<IExpense>) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}
+
+function ExpenseFields({ id, value, onChange, onSave, onCancel }: ExpenseFieldsProps) {
+  return (
+    <form
+      className="grid gap-4 py-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave();
+      }}
+    >
+      <Field id={`${id}-description`} label="What was it?">
+        <Input
+          id={`${id}-description`}
+          autoFocus
+          value={value.description}
+          onChange={(e) => onChange({ ...value, description: e.target.value })}
+          placeholder="Lunch, taxi, tickets"
+        />
+      </Field>
+      <div className="trip-form-pair">
+        <Field id={`${id}-amount`} label={`Amount (${getCurrencySymbol(value.currency)})`}>
+          <Input
+            id={`${id}-amount`}
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="any"
+            value={value.amount || ""}
+            onChange={(e) => onChange({ ...value, amount: Number(e.target.value) })}
+          />
+        </Field>
+        <Field id={`${id}-category`} label="Category">
+          <Select
+            value={value.category}
+            onValueChange={(category: any) => onChange({ ...value, category })}
+          >
+            <SelectTrigger id={`${id}-category`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CATEGORIES.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </div>
+      <div className="flex gap-3">
+        <Button type="submit" variant="secondary">
+          Save expense
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }

@@ -15,7 +15,7 @@ import { getCurrencySymbol } from "@/lib/currency";
 import { usePlaceSuggestions, type PlaceSuggestion } from "@/hooks/usePlaceSuggestions";
 import { useTripDestinationCoords } from "@/hooks/useTripDestinationCoords";
 import { PlaceSearchDropdown, usePlaceSearchKeys } from "@/components/PlaceSearchDropdown";
-import { Loader2, Search, MapPin } from "lucide-react";
+import { Field } from "@/components/page/PageParts";
 import { toInputTime, fromInputTime } from "@/lib/time";
 
 interface ActivityFormDialogProps {
@@ -149,45 +149,23 @@ export function ActivityFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-card border-border text-foreground max-w-lg max-h-[90vh] flex flex-col backdrop-blur-xl">
+      <DialogContent className="flex max-h-[92dvh] flex-col">
         <DialogHeader>
-          <DialogTitle className="text-foreground text-xl font-bold">
-            {activity ? "Edit Activity" : "Add Activity"}
-          </DialogTitle>
+          <DialogTitle>{activity ? "Edit stop" : `Add a stop to day ${dayIndex + 1}`}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 pt-2">
-          {/* Kept outside the scrollable body below (not just "space-y-4"
-              inside it) so its suggestions dropdown is never clipped by
-              overflow-y-auto — an absolutely-positioned descendant gets
-              clipped by any ancestor with overflow set, and this field is
-              a real-world case: a phone in landscape has just ~350-400px
-              of dialog height, which the dropdown alone can approach. */}
-          <div className="relative shrink-0">
-            <Label
-              htmlFor="placeSearch"
-              className="text-foreground font-medium mb-1.5 flex items-center gap-2"
-            >
-              <MapPin className="w-4 h-4 text-foreground" />
-              Find Location
-            </Label>
-            <div className="relative">
-              <Input
-                id="placeSearch"
-                value={searchTerm}
-                onChange={(e) => handleSearch(e.target.value)}
-                onKeyDown={placeKeys.onKeyDown}
-                placeholder="Search for a place, restaurant, park..."
-                className="bg-muted border-border text-foreground pl-10 h-11 focus:border-foreground transition-all"
-              />
-              <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                {isSearching ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <Search className="w-5 h-5" />
-                )}
-              </div>
-            </div>
-
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          {/* Outside the scrolling body: an overflow parent would clip the
+              suggestion list, and a phone in landscape has little height. */}
+          <div className="relative shrink-0 pb-4">
+            <Label htmlFor="placeSearch">Find a place</Label>
+            <Input
+              id="placeSearch"
+              value={searchTerm}
+              onChange={(e) => handleSearch(e.target.value)}
+              onKeyDown={placeKeys.onKeyDown}
+              autoComplete="off"
+              placeholder="Beach, cafe, fort"
+            />
             <PlaceSearchDropdown
               suggestions={suggestions}
               isLoading={isSearching}
@@ -197,26 +175,20 @@ export function ActivityFormDialog({
             />
           </div>
 
-          <div className="space-y-4 overflow-y-auto pt-2 min-h-0">
-            <div className="pt-2 border-t border-border">
-              <Label htmlFor="title" className="text-foreground font-medium mb-1.5 block">
-                Activity Title *
-              </Label>
+          {/* The padding keeps focus rings from being clipped. */}
+          <div className="-mx-1 grid min-h-0 content-start gap-4 overflow-y-auto border-t border-border px-1 py-4">
+            <Field id="title" label="What are you doing?">
               <Input
                 id="title"
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                placeholder="e.g., Visit Taj Mahal"
-                className="bg-muted border-border text-foreground h-11"
+                placeholder="Sunset at Chapora Fort"
                 required
               />
-            </div>
+            </Field>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="time" className="text-foreground font-medium mb-1.5 block">
-                  Time
-                </Label>
+            <div className="grid grid-cols-2 gap-3">
+              <Field id="time" label="Time">
                 <Input
                   id="time"
                   type="time"
@@ -225,185 +197,119 @@ export function ActivityFormDialog({
                   onChange={(e) =>
                     setFormData({ ...formData, time: fromInputTime(e.target.value) })
                   }
-                  className="bg-muted border-border text-foreground h-11"
                 />
-              </div>
-              <div>
-                <Label htmlFor="duration" className="text-foreground font-medium mb-1.5 block">
-                  Duration (min)
-                </Label>
+              </Field>
+              <Field id="duration" label="Minutes">
                 <Input
                   id="duration"
                   type="number"
+                  inputMode="numeric"
                   value={formData.duration_minutes}
                   onChange={(e) =>
                     setFormData({ ...formData, duration_minutes: parseInt(e.target.value) || 60 })
                   }
-                  className="bg-muted border-border text-foreground h-11"
                 />
-              </div>
+              </Field>
             </div>
 
-            <div className="hidden">
-              <Label htmlFor="placeName" className="text-foreground">
-                Place Name
-              </Label>
-              <Input
-                id="placeName"
-                value={formData.placeName}
-                onChange={(e) => setFormData({ ...formData, placeName: e.target.value })}
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="address" className="text-foreground font-medium mb-1.5 block">
-                Address
-              </Label>
-              <Textarea
-                id="address"
-                value={formData.address}
-                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                placeholder="Full address (auto-filled if location selected)"
-                className="bg-muted border-border text-foreground min-h-[80px]"
-                rows={2}
-              />
-              {formData.lat && (
-                <div className="text-[0.8125rem] text-foreground mt-1 flex items-center gap-1">
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary " />
-                  Coordinates captured: {formData.lat.toFixed(4)}, {formData.lon?.toFixed(4)}
-                </div>
-              )}
-            </div>
-
-            <div>
-              <Label htmlFor="type" className="text-foreground font-medium mb-1.5 block">
-                Type
-              </Label>
+            <Field id="type" label="Kind of stop">
               <Select
                 value={formData.type}
                 onValueChange={(value) => setFormData({ ...formData, type: value })}
               >
-                <SelectTrigger id="type" className="bg-muted border-border text-foreground h-11">
+                <SelectTrigger id="type">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="bg-card border-border ">
-                  <SelectItem value="sightseeing" className="text-foreground">
-                    Sightseeing
-                  </SelectItem>
-                  <SelectItem value="restaurant" className="text-foreground">
-                    Restaurant
-                  </SelectItem>
-                  <SelectItem value="hotel" className="text-foreground">
-                    Hotel / Stay
-                  </SelectItem>
-                  <SelectItem value="travel" className="text-foreground">
-                    Travel Leg (Flight / Drive / Trek)
-                  </SelectItem>
-                  <SelectItem value="transport" className="text-foreground">
-                    Local Transport
-                  </SelectItem>
-                  <SelectItem value="shopping" className="text-foreground">
-                    Shopping
-                  </SelectItem>
-                  <SelectItem value="other" className="text-foreground">
-                    Other
-                  </SelectItem>
+                <SelectContent>
+                  <SelectItem value="sightseeing">Sightseeing</SelectItem>
+                  <SelectItem value="restaurant">Food</SelectItem>
+                  <SelectItem value="hotel">Stay</SelectItem>
+                  <SelectItem value="travel">Travel between places</SelectItem>
+                  <SelectItem value="transport">Local transport</SelectItem>
+                  <SelectItem value="shopping">Shopping</SelectItem>
+                  <SelectItem value="other">Something else</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
 
-            {/* From / To fields for travel legs */}
             {formData.type === "travel" && (
-              <div className="grid grid-cols-2 gap-4 p-3 bg-muted border border-input rounded">
-                <div>
-                  <Label htmlFor="travelFrom" className="text-foreground font-medium mb-1.5 block">
-                    From
-                  </Label>
+              <div className="grid grid-cols-2 gap-3">
+                <Field id="travelFrom" label="From">
                   <Input
                     id="travelFrom"
                     value={formData.from}
                     onChange={(e) => setFormData({ ...formData, from: e.target.value })}
-                    placeholder="e.g. Hyderabad"
-                    className="bg-muted border-border text-foreground h-10"
+                    placeholder="Hyderabad"
                   />
-                </div>
-                <div>
-                  <Label htmlFor="travelTo" className="text-foreground font-medium mb-1.5 block">
-                    To
-                  </Label>
+                </Field>
+                <Field id="travelTo" label="To">
                   <Input
                     id="travelTo"
                     value={formData.to}
                     onChange={(e) => setFormData({ ...formData, to: e.target.value })}
-                    placeholder="e.g. Delhi"
-                    className="bg-muted border-border text-foreground h-10"
+                    placeholder="Delhi"
                   />
-                </div>
+                </Field>
               </div>
             )}
 
-            {/* Notes */}
-            <div>
-              <Label htmlFor="notes" className="text-foreground font-medium mb-1.5 block">
-                Notes
-              </Label>
+            <Field
+              id="address"
+              label="Address"
+              hint={formData.lat ? "This place will show on the map." : undefined}
+            >
               <Textarea
-                id="notes"
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                placeholder="Any additional details..."
-                className="bg-muted border-border text-foreground min-h-[60px]"
+                id="address"
+                value={formData.address}
+                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                placeholder="Fills in when you pick a place"
                 rows={2}
               />
-            </div>
+            </Field>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="cost" className="text-foreground font-medium mb-1.5 block">
-                  Est. Cost
-                </Label>
+            <div className="grid grid-cols-2 gap-3">
+              <Field id="cost" label={`Cost (${getCurrencySymbol(currency)})`}>
                 <Input
                   id="cost"
                   type="number"
+                  inputMode="decimal"
                   value={formData.cost}
                   onChange={(e) =>
                     setFormData({ ...formData, cost: parseFloat(e.target.value) || 0 })
                   }
-                  className="bg-muted border-border text-foreground h-11"
                 />
-              </div>
-              <div>
-                <Label htmlFor="entryFee" className="text-foreground font-medium mb-1.5 block">
-                  Entry Fee ({getCurrencySymbol(currency)})
-                </Label>
+              </Field>
+              <Field id="entryFee" label={`Entry fee (${getCurrencySymbol(currency)})`}>
                 <Input
                   id="entryFee"
                   type="number"
+                  inputMode="decimal"
                   value={formData.entryFee}
                   onChange={(e) =>
                     setFormData({ ...formData, entryFee: parseFloat(e.target.value) || 0 })
                   }
-                  className="bg-muted border-border text-foreground h-11"
                 />
-              </div>
+              </Field>
             </div>
+
+            <Field id="notes" label="Notes">
+              <Textarea
+                id="notes"
+                value={formData.notes}
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                placeholder="Anything the group should know"
+                rows={2}
+              />
+            </Field>
           </div>
-          {/* Outside the scrolling body so Cancel/Add stay visible on short
-              phone screens (they used to scroll below the fold). */}
-          <div className="flex gap-3 pt-4 mt-2 shrink-0 border-t border-border">
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => onOpenChange(false)}
-              className="flex-1"
-            >
-              Cancel
+
+          {/* Outside the scrolling body so both stay in reach on short screens. */}
+          <div className="flex shrink-0 gap-3 border-t border-border pt-4">
+            <Button type="submit" className="flex-1">
+              {activity ? "Save stop" : "Add stop"}
             </Button>
-            <Button
-              type="submit"
-              className="flex-1"
-            >
-              {activity ? "Update" : "Add"} Activity
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
             </Button>
           </div>
         </form>

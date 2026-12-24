@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
 interface PageHeadProps {
@@ -44,6 +45,31 @@ export function Still({ label }: { label: string }) {
       <p className="text-muted-foreground">{label}</p>
       <span />
       <span />
+    </div>
+  );
+}
+
+interface FieldProps {
+  id: string;
+  label: ReactNode;
+  hint?: ReactNode;
+  error?: ReactNode;
+  children: ReactNode;
+}
+
+/** A label, its control, and either a hint or what's wrong. */
+export function Field({ id, label, hint, error, children }: FieldProps) {
+  return (
+    <div className="min-w-0">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+      {error ? (
+        <p id={`${id}-error`} role="alert" className="mt-1.5 font-semibold">
+          {error}
+        </p>
+      ) : (
+        hint && <p className="mt-1.5 text-muted-foreground">{hint}</p>
+      )}
     </div>
   );
 }

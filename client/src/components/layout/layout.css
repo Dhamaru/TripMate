@@ -153,7 +153,7 @@
   .shell {
     --tabs: calc(60px + env(safe-area-inset-bottom));
   }
-  body:has(.shell) {
+  body:has(.tabbar) {
     --toast-clear: calc(60px + env(safe-area-inset-bottom));
   }
 }
@@ -230,4 +230,11 @@
   .shell .daybar {
     top: var(--bar);
   }
+}
+.shell.shell-bare {
+  --bar: 0px;
+  --tabs: 0px;
+}
+body:has(.shell-bare) {
+  --toast-clear: 0px;
 }

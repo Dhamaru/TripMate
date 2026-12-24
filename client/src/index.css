@@ -407,6 +407,35 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
     color: var(--soft);
   }
 
+  /* A choice you can switch on, alone or in a group. */
+  .pick {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    padding: 0.75rem 1rem;
+    border: 2px solid var(--edge);
+    border-radius: 4px;
+    text-align: left;
+  }
+  .pick strong {
+    display: block;
+    font-weight: 600;
+  }
+  .pick span {
+    color: var(--soft);
+  }
+  .pick:hover {
+    border-color: var(--text);
+  }
+  .pick:is([aria-pressed="true"], [aria-checked="true"]) {
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--ground);
+  }
+  .pick:is([aria-pressed="true"], [aria-checked="true"]) span {
+    color: inherit;
+  }
+
   /* Initial in place of a face. */
   .face {
     display: grid;
@@ -442,7 +471,7 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
 
 .leaflet-container {
   font: inherit;
-  background: var(--raise);
+  background: var(--raise) !important;
 }
 .leaflet-control-attribution {
   max-width: 60vw;
@@ -468,6 +497,42 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
   border-radius: 4px !important;
   background: var(--ground) !important;
   color: var(--text) !important;
+}
+
+.leaflet-popup-content {
+  margin: 0.75rem 1rem !important;
+  font: 400 1rem/1.35 var(--sans);
+}
+.leaflet-popup-content :is(strong, span) {
+  display: block;
+}
+.leaflet-popup-content span {
+  color: var(--soft);
+}
+.leaflet-popup-content .btn {
+  margin: 0.5rem 0.5rem 0 0;
+}
+.leaflet-container a.leaflet-popup-close-button {
+  width: 44px;
+  height: 44px;
+  color: var(--text);
+  line-height: 44px;
+}
+.map-stop + .map-stop {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--hair);
+}
+.map-pin {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 36px;
+  border: 2px solid #f6f0e6;
+  border-radius: 4px 4px 4px 0;
+  background: #12100e;
+  color: #f6f0e6;
+  font: 400 1.5rem/1 var(--tall);
 }
 
 #root {

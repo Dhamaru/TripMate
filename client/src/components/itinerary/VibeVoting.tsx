@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useState, type AnimationEvent, type CSSProperties } from "react";
 import { ThumbsUp, ThumbsDown } from "lucide-react";
-import { motion, useReducedMotion } from "framer-motion";
-import { Button } from "../ui/button";
+import { fitLine } from "@/components/room/RoomParts";
+import { useAuthStore } from "@/store";
 import { apiRequestJson } from "../../lib/queryClient";
 import type { Trip } from "../../types/api.types";
 import { useToast } from "../../hooks/use-toast";
@@ -25,16 +25,14 @@ export function VibeVoting({
   const [userVote, setUserVote] = useState<number | null>(
     initialMyVote === 1 || initialMyVote === -1 ? initialMyVote : null,
   );
-  const [pulseKey, setPulseKey] = useState(0);
-  const prevVotesRef = useRef(initialVotes);
-  const reduceMotion = useReducedMotion();
+  // Counts up on each "in" so the moment replays; 0 means it isn't playing.
+  const [moment, setMoment] = useState(0);
+  const endMoment = (e: AnimationEvent) => {
+    if (e.target === e.currentTarget) setMoment(0);
+  };
   const { toast } = useToast();
 
   useEffect(() => {
-    if (prevVotesRef.current !== initialVotes) {
-      prevVotesRef.current = initialVotes;
-      setPulseKey((k) => k + 1);
-    }
     setVotes(initialVotes);
   }, [initialVotes]);
 
@@ -53,7 +51,7 @@ export function VibeVoting({
     try {
       setVotes((prev) => prev + diff);
       setUserVote(nextUserVote);
-      setPulseKey((k) => k + 1);
+      setMoment((m) => (newValue === 1 ? m + 1 : 0));
 
       const updated = await apiRequestJson<Trip>("POST", `/api/v1/trips/${tripId}/itinerary/vote`, {
         dayIndex,
@@ -67,73 +65,60 @@ export function VibeVoting({
       if (typeof serverActivity?.votes === "number") {
         setVotes(serverActivity.votes);
       }
-
-      if (newValue !== 0) {
-        toast({
-          title: newValue > 0 ? "Voted: I'm in" : "Voted: Skip",
-        });
-      }
     } catch {
       setVotes((prev) => prev - diff);
       setUserVote(userVote);
+      setMoment(0);
       toast({
-        title: "Voting failed",
-        description: "Could not sync your vote.",
+        title: "That vote didn't save",
+        description: "Check your connection and tap again.",
         variant: "destructive",
       });
     }
   };
 
-  const formattedVotes = votes > 0 ? `+${votes}` : String(votes);
+  const me = useAuthStore((state) => state.user?.firstName);
+  const cheer = me ? `${me}'s in` : "You're in";
 
   return (
-    <div className="flex items-center gap-1 shrink-0 rounded border border-border bg-background/70 p-0.5">
-      <Button
-        variant="ghost"
-        size="icon"
-        className={`min-h-[44px] min-w-[44px] rounded border transition-colors ${
-          userVote === 1
-            ? "border-foreground text-foreground bg-muted"
-            : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted"
-        }`}
+    <div className="votes" role="group" aria-label="Your vote">
+      <button
+        type="button"
+        className="btn btn-sm btn-icon"
         onClick={() => void handleVote(1)}
         title="Vote up"
         aria-label="Vote up"
         aria-pressed={userVote === 1}
       >
-        <ThumbsUp className="h-4 w-4" />
-      </Button>
-      <motion.span
-        key={pulseKey}
-        initial={reduceMotion || pulseKey === 0 ? false : { scale: 1.2 }}
-        animate={{ scale: 1 }}
-        transition={{ duration: 0.2 }}
-        data-testid={`vote-count-${activityId}`}
-        className={`tabular-nums text-[0.8125rem] font-semibold min-w-[1.75rem] text-center ${
-          votes > 0
-            ? "text-foreground"
-            : votes < 0
-              ? "text-foreground"
-              : "text-muted-foreground"
-        }`}
-      >
-        {formattedVotes}
-      </motion.span>
-      <Button
-        variant="ghost"
-        size="icon"
-        className={`min-h-[44px] min-w-[44px] rounded border transition-colors ${
-          userVote === -1
-            ? "border-foreground text-foreground bg-muted"
-            : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted"
-        }`}
+        <ThumbsUp aria-hidden />
+      </button>
+      <output data-testid={`vote-count-${activityId}`} aria-live="off">
+        {votes > 0 ? `+${votes}` : votes}
+      </output>
+      <button
+        type="button"
+        className="btn btn-sm btn-icon"
         onClick={() => void handleVote(-1)}
         title="Vote down"
         aria-label="Vote down"
         aria-pressed={userVote === -1}
       >
-        <ThumbsDown className="h-4 w-4" />
-      </Button>
+        <ThumbsDown aria-hidden />
+      </button>
+      {moment > 0 && (
+        <div className="im-in" key={moment} aria-hidden="true" onAnimationEnd={endMoment}>
+          <span
+            style={
+              {
+                "--fit": `${fitLine(cheer).size}cqi`,
+                "--stretch": fitLine(cheer).stretch,
+              } as CSSProperties
+            }
+          >
+            {cheer}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

@@ -22,14 +22,13 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
-import { GripVertical, Clock, MapPin, Edit2, Trash2, Plus, Navigation } from "lucide-react";
+import { Edit2, GripVertical, MapPin } from "lucide-react";
+import { SpotTime } from "@/components/room/RoomParts";
 import { apiRequest } from "@/lib/queryClient";
 import { ActivityFormDialog } from "./ActivityFormDialog";
 import { useMutation } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useTripStore, useAuthStore } from "@/store";
-import { ModelConfidenceBadge } from "./ModelConfidenceBadge";
-import { AIReasoningPanel } from "./AIReasoningPanel";
 import { AtlasDayButton } from "./AtlasDayButton";
 import { VibeVoting } from "./VibeVoting";
 import { parseTimeToMinutes, nextAvailableTime } from "@/lib/time";
@@ -56,6 +55,26 @@ interface ItineraryManagerProps {
 }
 
 // Sortable Item Component
+// The generator writes "restaurant", "museum" and so on; older trips use
+// "food" and "culture". Both need a name here or they all read "Activity".
+const TYPE_LABEL: Record<string, string> = {
+  travel: "Travel",
+  transport: "Travel",
+  hotel: "Stay",
+  accommodation: "Stay",
+  food: "Food",
+  restaurant: "Food",
+  cafe: "Cafe",
+  sightseeing: "Sight",
+  culture: "Culture",
+  museum: "Museum",
+  temple: "Temple",
+  nature: "Nature",
+  nightlife: "Night out",
+  shopping: "Shopping",
+  market: "Market",
+};
+
 function SortableActivity({
   activity,
   index,
@@ -100,272 +119,116 @@ function SortableActivity({
   };
 
   const isTravelLeg = activity.type === "travel";
-
-  // Live-reported: every meal/museum/temple/market entry showed a generic
-  // "Activity" badge. Root cause: this map was written for a "food" /
-  // "sightseeing" / "culture" vocabulary that the actual generator
-  // (DraftingAgent.ts's prompt) never produces — it outputs "restaurant",
-  // "cafe", "museum", "temple", "market" (see the type enum in
-  // FormattingAgent.ts's zTripPlan) — none of which existed here, so every
-  // one fell through the `|| "Activity"` fallback below.
-  const typeColors: Record<string, string> = {
-    travel: "border-input text-foreground",
-    transport: "border-input text-foreground",
-    hotel: "border-input text-foreground",
-    food: "border-input text-foreground",
-    restaurant: "border-input text-foreground",
-    cafe: "border-input text-foreground",
-    sightseeing: "border-input text-foreground",
-    accommodation: "border-input text-foreground",
-    culture: "border-input text-foreground",
-    museum: "border-input text-foreground",
-    temple: "border-input text-foreground",
-    nature: "border-input text-foreground",
-    nightlife: "border-input text-foreground",
-    shopping: "border-input text-foreground",
-    market: "border-input text-foreground",
-    activity: "border-muted-foreground/50 text-muted-foreground",
-  };
-  const typeLabel: Record<string, string> = {
-    travel: "Travel",
-    transport: "Travel",
-    hotel: "Stay",
-    food: "Food",
-    restaurant: "Food",
-    cafe: "Cafe",
-    sightseeing: "Sight",
-    accommodation: "Stay",
-    culture: "Culture",
-    museum: "Museum",
-    temple: "Temple",
-    nature: "Nature",
-    nightlife: "Night",
-    shopping: "Shop",
-    market: "Market",
-    activity: "Activity",
-  };
-  const typeClass = typeColors[activity.type || "activity"] || typeColors.activity;
+  const type = (activity.type || "activity").toLowerCase();
+  const isFoodOrStay = ["restaurant", "cafe", "accommodation", "hotel"].includes(type);
+  const title =
+    isTravelLeg && (activity.from || activity.to)
+      ? [activity.from, activity.to].filter(Boolean).join(" to ")
+      : activity.title || activity.placeName;
+  const place = activity.location || (activity.title ? activity.placeName : "");
+  const cost = Number(activity.cost) || Number(activity.entryFee);
+  const route = activity.routeFromPrevious;
+  const facts = [
+    TYPE_LABEL[type] ?? "Activity",
+    Number(activity.duration_minutes) > 0 && `${activity.duration_minutes} min`,
+    cost > 0 && `about ${getCurrencySymbol(currency)}${cost.toLocaleString("en-IN")}`,
+    activity.bookingRequired && "book ahead",
+    route && `${route.mode} ${route.travel_time_minutes} min from the last stop`,
+  ].filter(Boolean);
 
   return (
-    <div
+    <li
       ref={setNodeRef}
       id={`itinerary-activity-${activity.id}`}
       style={style}
-      className={`flex flex-wrap sm:flex-nowrap items-center gap-2 px-3 py-2.5 border-b border-border last:border-0 transition-colors group ${isHighlighted ? "bg-muted" : isTravelLeg ? "bg-muted" : "hover:bg-muted/50"}`}
+      className={`spot${isHighlighted ? " spot-lit" : ""}`}
     >
-      {/* Drag handle — viewers can't reorder either */}
-      {canEdit && (
-        <div
-          {...attributes}
-          {...listeners}
-          data-testid={`drag-activity-${activity.id}`}
-          className="shrink-0 text-muted-foreground/40 cursor-grab active:cursor-grabbing hover:text-muted-foreground transition-colors"
-        >
-          <GripVertical className="w-4 h-4" />
-        </div>
-      )}
-
-      {/* Time badge */}
-      {activity.time && (
-        <div className="shrink-0 text-[0.8125rem] tabular-nums bg-muted px-2 py-0.5 rounded text-muted-foreground w-14 text-center">
-          {activity.time}
-        </div>
-      )}
-
-      {/* Main content */}
-      <div className="grow shrink basis-full sm:basis-auto min-w-0">
-        {/* Live-measured at 375px, THREE times before this landed:
-            (1) basis-full on just the title span below was a no-op — the
-            squeeze was one level up, on this div.
-            (2) flex-wrap on the outer row was ALSO a no-op, for a subtler
-            reason confirmed by direct measurement: this div was `flex-1`,
-            Tailwind's shorthand for `flex: 1 1 0%` — flex-basis:0%. A
-            flex-wrap parent decides whether to wrap based on items'
-            HYPOTHETICAL (flex-basis) sizes, not their rendered/content
-            size, and 0% never contributes to that sum — so the row's
-            other five shrink-0 siblings (drag handle, time badge, vote
-            cluster, view-on-map button, edit/delete buttons) never
-            summed past the container width for wrapping purposes, no
-            wrap ever triggered, and this div was still squeezed to ~15px
-            exactly as before. Confirmed via a git-revert-and-remeasure,
-            not assumed — the DOM literally reported clientWidth:15
-            unchanged after the flex-wrap-only fix shipped and deployed.
-            (3) The actual fix: basis-full (flex-basis:100%, a real value
-            that DOES count toward the wrap calculation) as separate grow/
-            shrink/basis-* longhand utilities instead of the flex-1
-            shorthand — mixing a `flex-*` shorthand with a `basis-*`
-            longhand risks exactly the silent override/no-op this whole
-            saga was about, so the fix avoids that combination entirely,
-            not just this one instance of it. At mobile width this div now
-            requests the row's FULL width, which the outer row's
-            flex-wrap can't satisfy alongside drag+time, so it correctly
-            wraps onto its own line — and everything after it (vote/view-
-            on-map/edit/delete) wraps to the line after that. sm:basis-auto
-            restores the original share-a-line behavor once there's room.
-            The title span's own basis-full below is what THEN makes the
-            title (not the type/duration/cost pills) take that div's own
-            first line, once this outer div actually has real width to
-            share. */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {isTravelLeg && (activity.from || activity.to) ? (
-            <>
-              {activity.from && (
-                <span className="text-sm font-medium text-foreground">{activity.from}</span>
-              )}
-              {activity.from && activity.to && (
-                <span className="text-foreground text-[0.8125rem]">→</span>
-              )}
-              {activity.to && (
-                <span className="text-sm font-medium text-foreground">{activity.to}</span>
-              )}
-            </>
-          ) : (
-            <span className="basis-full sm:basis-auto min-w-0 text-sm font-medium text-foreground truncate">
-              {activity.title || activity.placeName}
-            </span>
-          )}
-          <span className={`stamp text-[0.8125rem] px-1.5 py-0 shrink-0 ${typeClass}`}>
-            {typeLabel[activity.type || "activity"] || "Activity"}
-          </span>
-          {activity.bookingRequired && (
-            <span className="stamp text-[0.8125rem] px-1.5 py-0 shrink-0 border-foreground text-foreground">
-              Booking Req.
-            </span>
-          )}
-          {Number(activity.duration_minutes) > 0 && (
-            <span className="text-[0.8125rem] tabular-nums text-muted-foreground shrink-0">
-              <Clock className="inline w-2.5 h-2.5 mr-0.5" />
-              {activity.duration_minutes}m
-            </span>
-          )}
-          {/* Est. cost — parsed/generated activities (Import My Plan,
-              Let AI Plan, Atlas) carry cost/entryFee, but this view never
-              showed either; the pre-save preview did (ImportPlanPreview.tsx),
-              live-reported as itinerary details feeling less complete after
-              confirming the trip. */}
-          {/* Number > 0: a 0 cost from the add form rendered a stray "0". */}
-          {(Number(activity.cost) > 0 || Number(activity.entryFee) > 0) && (
-            <span className="text-[0.8125rem] tabular-nums text-foreground shrink-0">
-              ~{getCurrencySymbol(currency)}
-              {activity.cost || activity.entryFee}
-            </span>
-          )}
-          {/* Live-reported: "local means of commutation" was missing --
-              the server already computes this for every activity
-              (haversine-distance-based walk/taxi estimate, see
-              AiUtilitiesService.ts), it just never reached any UI. */}
-          {activity.routeFromPrevious && (
-            <span
-              className="text-[0.8125rem] text-muted-foreground shrink-0"
-              title={`${activity.routeFromPrevious.distance_km} km from the previous stop`}
-            >
-              <i className="fas fa-route text-[0.8125rem] mr-0.5" />
-              {activity.routeFromPrevious.mode} · {activity.routeFromPrevious.travel_time_minutes}m
-            </span>
-          )}
-        </div>
-        {activity.location && (
-          <div className="flex items-center gap-1 text-[0.8125rem] text-muted-foreground mt-0.5 truncate">
-            <MapPin className="w-2.5 h-2.5 shrink-0" />
-            {activity.location}
-          </div>
-        )}
+      <SpotTime time={activity.time} />
+      <div className="min-w-0">
+        <h3>{title}</h3>
+        {place && place !== title && <p className="spot-place">{place}</p>}
+        <p className="spot-facts">{facts.join(", ")}</p>
       </div>
 
-      {/* Vibe vote — inline, compact */}
-      <VibeVoting
-        tripId={tripId}
-        dayIndex={dayIndex}
-        activityId={activity.id}
-        initialVotes={activity.votes}
-        initialMyVote={(activity as any).myVote}
-      />
-
-      {/* View on Map / View in Places — a read action, so shown to
-                viewer-role collaborators too (unlike Edit/Delete below). A
-                restaurant/cafe/hotel's useful info (ratings, address,
-                website) lives in the Places tab, not a bare map pin — only
-                sightseeing/temple/museum/park/market/generic activities go
-                to the map. */}
-      {(() => {
-        const type = (activity.type || "").toLowerCase();
-        const isFoodOrStay =
-          type === "restaurant" || type === "cafe" || type === "accommodation" || type === "hotel";
-        if (isFoodOrStay && onViewInPlaces) {
-          return (
-            <div className="flex items-center shrink-0 [@media(hover:hover)]:opacity-50 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+      <div className="spot-tools no-print">
+        <VibeVoting
+          tripId={tripId}
+          dayIndex={dayIndex}
+          activityId={activity.id}
+          initialVotes={activity.votes}
+          initialMyVote={(activity as any).myVote}
+        />
+        <div className="flex">
+          {/* Food and stays have ratings and addresses in Places; the rest go to the map. */}
+          {isFoodOrStay && onViewInPlaces ? (
+            <Button
+              onClick={() =>
+                onViewInPlaces(
+                  type === "accommodation" ? "hotels" : "food",
+                  activity.placeName || activity.title,
+                )
+              }
+              variant="ghost"
+              size="icon"
+              className="btn-sm"
+              data-testid="button-view-in-places"
+              aria-label={`Look up ${title}`}
+              title="Look it up"
+            >
+              <MapPin aria-hidden />
+            </Button>
+          ) : (
+            onViewOnMap &&
+            viewLat != null &&
+            viewLon != null && (
               <Button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onViewInPlaces(
-                    type === "accommodation" ? "hotels" : "food",
-                    activity.placeName || activity.title,
-                  );
-                }}
+                onClick={() => onViewOnMap(viewLat as number, viewLon as number)}
                 variant="ghost"
                 size="icon"
-                data-testid="button-view-in-places"
-               
-                title={
-                  type === "accommodation"
-                    ? "View in Places (Hotels)"
-                    : "View in Places (Restaurants)"
-                }
-              >
-                <MapPin className="w-3.5 h-3.5" />
-              </Button>
-            </div>
-          );
-        }
-        if (!isFoodOrStay && onViewOnMap && viewLat != null && viewLon != null) {
-          return (
-            <div className="flex items-center shrink-0 [@media(hover:hover)]:opacity-50 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-              <Button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onViewOnMap(viewLat as number, viewLon as number);
-                }}
-                variant="ghost"
-                size="icon"
+                className="btn-sm"
                 data-testid="button-view-on-map"
-               
-                title="View on map"
+                aria-label={`See ${title} on the map`}
+                title="See on map"
               >
-                <Navigation className="w-3.5 h-3.5" />
+                <MapPin aria-hidden />
               </Button>
-            </div>
-          );
-        }
-        return null;
-      })()}
-
-      {/* Edit/Delete — viewer-role collaborators can't mutate the
-                itinerary (enforced server-side too), so don't show controls
-                that would just fail. */}
-      {canEdit && (
-        <div className="flex items-center shrink-0 [@media(hover:hover)]:opacity-50 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-          <Button
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit();
-            }}
-            variant="ghost"
-            size="icon"
-           
-            title="Edit"
-            aria-label={`Edit ${activity.title || "activity"}`}
-            data-testid={`button-edit-activity-${activity.id}`}
-          >
-            <Edit2 className="w-3.5 h-3.5" />
-          </Button>
-          <ConfirmDeleteButton
-            onConfirm={onDelete}
-            label={`Delete ${activity.title || "activity"}`}
-            testId={`button-delete-activity-${activity.id}`}
-          />
+            )
+          )}
+          {/* The server rejects changes from viewers, so they don't see these. */}
+          {canEdit && (
+            <>
+              <Button
+                onClick={onEdit}
+                variant="ghost"
+                size="icon"
+                className="btn-sm"
+                title="Edit"
+                aria-label={`Edit ${activity.title || "activity"}`}
+                data-testid={`button-edit-activity-${activity.id}`}
+              >
+                <Edit2 aria-hidden />
+              </Button>
+              <ConfirmDeleteButton
+                onConfirm={onDelete}
+                label={`Delete ${activity.title || "activity"}`}
+                testId={`button-delete-activity-${activity.id}`}
+              />
+              <button
+                type="button"
+                {...attributes}
+                {...listeners}
+                aria-label={`Move ${title}`}
+                title="Drag to reorder"
+                data-testid={`drag-activity-${activity.id}`}
+                className="btn btn-ghost btn-sm btn-icon cursor-grab active:cursor-grabbing"
+              >
+                <GripVertical aria-hidden />
+              </button>
+            </>
+          )}
         </div>
-      )}
-    </div>
+      </div>
+    </li>
   );
 }
 
@@ -708,9 +571,9 @@ export function ItineraryManager({
       return null; // Next render will show cards
     }
     return (
-      <div className="text-muted-foreground text-center pt-8 pb-8 bg-secondary/20 rounded border border-dashed border-border">
-        No itinerary generated yet.
-      </div>
+      <p className="py-6 text-muted-foreground">
+        No plan yet. Add dates or a number of days first.
+      </p>
     );
   }
 
@@ -721,66 +584,46 @@ export function ItineraryManager({
     if (day.date) {
       const d = new Date(day.date);
       if (!isNaN(d.getTime())) {
-        return d.toLocaleDateString("en-IN", { month: "short", day: "numeric", weekday: "short" });
+        return d.toLocaleDateString("en-IN", { month: "long", day: "numeric", weekday: "long" });
       }
     }
     // Compute from trip startDate
     if (tripStartDate) {
       const d = new Date(tripStartDate);
       d.setDate(d.getDate() + dayIdx);
-      return d.toLocaleDateString("en-IN", { month: "short", day: "numeric", weekday: "short" });
+      return d.toLocaleDateString("en-IN", { month: "long", day: "numeric", weekday: "long" });
     }
     return "";
   };
 
   return (
-    <div className="space-y-6">
+    <div>
       {itinerary.map((day, dayIdx) => {
-        const dateLabel = getDayLabel(dayIdx, day);
+        const n = day.day || dayIdx + 1;
+        const sure = { high: "High", medium: "Medium", low: "Low" }[day.confidenceScore as string];
         return (
-          <div
-            key={dayIdx}
-            className="bg-card rounded border border-border mb-4 overflow-hidden"
-          >
-            {/* Each piece stays on one line and the header wraps between them;
-                at 390px "Day / 1" and the date stamp were splitting mid-word. */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-muted/50 ">
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <h3 className="font-display font-bold text-foreground whitespace-nowrap">
-                  Day {day.day || dayIdx + 1}
-                </h3>
-                {dateLabel && (
-                  <span className="stamp text-[0.8125rem] text-foreground whitespace-nowrap">
-                    {dateLabel}
-                  </span>
-                )}
+          <section key={dayIdx} className="plan-day" style={dayIdx ? undefined : { paddingTop: 0 }}>
+            <header className="justify-between">
+              <div>
+                <h2>Day {n}</h2>
+                <p className="plan-date">{getDayLabel(dayIdx, day)}</p>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[0.8125rem] tabular-nums text-muted-foreground bg-muted px-2 py-1 rounded-full whitespace-nowrap">
-                  {day.activities.length} {day.activities.length === 1 ? "activity" : "activities"}
-                </span>
-                {canEdit && (
-                  <Button
-                    onClick={() => handleAddActivity(dayIdx)}
-                    data-testid={`button-add-activity-${dayIdx}`}
-                    aria-label={`Add activity to day ${day.day || dayIdx + 1}`}
-                    size="sm"
-                    className="flex"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Add Activity</span>
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {day.reasoning && (
-              <div className="px-4 py-1.5 text-[0.8125rem] text-muted-foreground border-b border-border/50 bg-muted/20 italic">
-                <span className="font-semibold not-italic text-foreground mr-1">
-                  Intent:
-                </span>
-                {day.reasoning}
-              </div>
+              {canEdit && (
+                <Button
+                  variant="outline"
+                  className="no-print"
+                  onClick={() => handleAddActivity(dayIdx)}
+                  data-testid={`button-add-activity-${dayIdx}`}
+                  aria-label={`Add a stop to day ${n}`}
+                >
+                  Add a stop
+                </Button>
+              )}
+            </header>
+            {day.activities.length === 0 && (
+              <p className="plan-empty">
+                Nothing planned yet.{canEdit && " Add the first stop and let everyone vote on it."}
+              </p>
             )}
 
             <DndContext
@@ -792,7 +635,7 @@ export function ItineraryManager({
                 items={day.activities.map((a) => a.id)}
                 strategy={verticalListSortingStrategy}
               >
-                <div className="flex flex-col">
+                <ol>
                   {day.activities.map((activity, actIdx) => (
                     <SortableActivity
                       key={activity.id || `temp-${actIdx}`}
@@ -810,13 +653,12 @@ export function ItineraryManager({
                       currency={trip.currency}
                     />
                   ))}
-                </div>
+                </ol>
               </SortableContext>
             </DndContext>
 
-            <div className="mt-4">
-              {/* Atlas Day Optimization + AI Metadata */}
-              {canEdit && (
+            <div className="day-foot no-print">
+              {canEdit && day.activities.length > 0 && (
                 <AtlasDayButton
                   dayIndex={dayIdx}
                   destination={trip.destination}
@@ -834,38 +676,15 @@ export function ItineraryManager({
                   tripId={String(trip.id)}
                 />
               )}
-              {(day.confidenceScore || day.reasoning) && (
-                <div className="px-4 pb-4 flex flex-col gap-2">
-                  {day.confidenceScore && (
-                    <div className="flex items-center gap-2">
-                      <ModelConfidenceBadge
-                        confidence={
-                          day.confidenceScore === "high"
-                            ? "High"
-                            : day.confidenceScore === "medium"
-                              ? "Medium"
-                              : "Low"
-                        }
-                      />
-                    </div>
-                  )}
-                  {day.reasoning && (
-                    <AIReasoningPanel
-                      reasoning={day.reasoning}
-                      dayIndex={dayIdx}
-                      confidence={
-                        day.confidenceScore === "high"
-                          ? "High"
-                          : day.confidenceScore === "medium"
-                            ? "Medium"
-                            : "Low"
-                      }
-                    />
-                  )}
-                </div>
+              {day.reasoning && (
+                <details>
+                  <summary>Why Atlas planned day {n} this way</summary>
+                  <p>{day.reasoning}</p>
+                  {sure && <p className="mt-2">Confidence in this plan: {sure.toLowerCase()}.</p>}
+                </details>
               )}
             </div>
-          </div>
+          </section>
         );
       })}
 

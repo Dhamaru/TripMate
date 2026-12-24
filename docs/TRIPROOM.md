@@ -22,19 +22,19 @@ Stage 1
 - [x] Guest room
 
 Stage 2, shared
-- [ ] App frame: header, tab bar, tools sheet, notifications
+- [x] App frame: header, tab bar, tools sheet, notifications
 - [ ] Controls, dialogs, toasts, empty, loading, error states
 
 Stage 3
-- [ ] Home
-- [ ] Trips
-- [ ] Trip view: plan
-- [ ] Trip view: map
-- [ ] Trip view: budget
-- [ ] Trip view: other tabs and dialogs
-- [ ] Trip room for friends with accounts, no app frame
-- [ ] Planner
-- [ ] Planner: import a plan
+- [x] Home
+- [x] Trips
+- [x] Trip view: plan
+- [x] Trip view: map
+- [x] Trip view: budget
+- [x] Trip view: other tabs and dialogs
+- [x] Trip room for friends with accounts, no app frame
+- [x] Planner
+- [x] Planner: import a plan
 
 Stage 4
 - [ ] Landing story, skip, reduced motion

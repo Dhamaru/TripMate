@@ -3,7 +3,9 @@ import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { useMutation } from "@tanstack/react-query";
 import { safeParsePlan, isValidPlanLike } from "@/lib/planParser";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Empty, Field, Still } from "@/components/page/PageParts";
+import { Room, SpotTime, Stage } from "@/components/room/RoomParts";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -26,41 +28,11 @@ import { PlaceSearchDropdown, usePlaceSearchKeys } from "@/components/PlaceSearc
 import { ImportPlanPreview } from "@/components/ImportPlanPreview";
 import { getCurrencySymbol } from "@/lib/currency";
 
-import { Mountain, Armchair, Landmark, Utensils } from "lucide-react";
-
 const travelStyles = [
-  {
-    id: "adventure",
-    name: "Adventure",
-    caption: "Trails & thrills",
-    Icon: Mountain,
-    tint: "icon-tint-amber",
-    ink: "#163F73",
-  },
-  {
-    id: "relaxed",
-    name: "Relaxed",
-    caption: "Slow & easy",
-    Icon: Armchair,
-    tint: "icon-tint-blue",
-    ink: "#1D4E89",
-  },
-  {
-    id: "cultural",
-    name: "Cultural",
-    caption: "Sights & stories",
-    Icon: Landmark,
-    tint: "icon-tint-blue",
-    ink: "#7C5FD6",
-  },
-  {
-    id: "culinary",
-    name: "Culinary",
-    caption: "Bites & flavors",
-    Icon: Utensils,
-    tint: "icon-tint-green",
-    ink: "#2F6F4E",
-  },
+  { id: "adventure", name: "Adventure", caption: "Trails and thrills" },
+  { id: "relaxed", name: "Relaxed", caption: "Slow and easy" },
+  { id: "cultural", name: "Cultural", caption: "Sights and stories" },
+  { id: "culinary", name: "Food", caption: "Eat everything" },
 ];
 
 const guessDefaultCurrency = guessHomeCurrency;
@@ -220,7 +192,7 @@ export default function TripPlanner() {
   // ever seeing the first one picked.
   function styleNamesPhrase(ids: string[]): string {
     const names = ids
-      .map((id) => travelStyles.find((s) => s.id === id)?.name.toLowerCase())
+      .map((id) => travelStyles.find((s) => s.id === id)?.id)
       .filter((n): n is string => !!n);
     if (names.length === 0) return "relaxed";
     if (names.length === 1) return names[0];
@@ -250,6 +222,9 @@ export default function TripPlanner() {
   // seconds with no lasting indicator of which field to fix, same gap the
   // AI-plan form's submitErrors above was already built to close.
   const [importErrors, setImportErrors] = useState<Record<string, string>>({});
+  const dropImportError = (field: string) => setImportErrors(({ [field]: _gone, ...rest }) => rest);
+  // With a draft on screen the form folds away until it's asked for.
+  const [editing, setEditing] = useState(false);
   // The parsed plan, shown via ImportPlanPreview for review before it
   // becomes a real trip. null = still on the paste-your-schedule form.
   const [importPreview, setImportPreview] = useState<any>(null);
@@ -267,8 +242,8 @@ export default function TripPlanner() {
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
       toast({
-        title: "Unauthorized",
-        description: "You are logged out. Logging in again...",
+        title: "Sign in again",
+        description: "Your session ended.",
         variant: "destructive",
       });
       setTimeout(() => {
@@ -286,8 +261,8 @@ export default function TripPlanner() {
       invalidateTrips();
 
       toast({
-        title: "Trip Created!",
-        description: "Your trip has been successfully planned.",
+        title: "Trip saved",
+        description: "Now invite your friends to vote on it.",
       });
 
       const targetId = trip.id;
@@ -299,7 +274,7 @@ export default function TripPlanner() {
       console.error("Trip creation error:", error);
       const errorMessage = error?.message || "Failed to create trip. Please try again.";
       toast({
-        title: "Error",
+        title: "Your trip didn't save",
         description: errorMessage,
         variant: "destructive",
       });
@@ -315,13 +290,13 @@ export default function TripPlanner() {
     const errors: Record<string, string> = {};
     const trimmedSchedule = importForm.scheduleText.trim();
     if (trimmedSchedule.length < 20) {
-      errors.scheduleText = "Tell us a bit more about your trip — at least 20 characters.";
+      errors.scheduleText = "Tell us a bit more: at least 20 characters.";
     } else if (!/[A-Z][a-zA-Z]{2,}/.test(trimmedSchedule)) {
       errors.scheduleText =
-        "We couldn't find a place name in your schedule — try including city or location names.";
+        "We couldn't find a place name. Add the cities or spots you're visiting.";
     }
     if (!importForm.groupSize) {
-      errors.groupSize = "Please select a group size.";
+      errors.groupSize = "Choose how many people are going.";
     }
     if (importForm.startDate) {
       const chosen = new Date(importForm.startDate);
@@ -355,16 +330,16 @@ export default function TripPlanner() {
         // instead of the generic "check the format" message, which was
         // shown for every failure regardless of cause.
         toast({
-          title: res.status === 429 ? "Slow down" : "Couldn't parse that",
-          description: parsed?.error || "Please check your schedule and try again.",
+          title: res.status === 429 ? "One moment" : "We couldn't read that",
+          description: parsed?.error || "Check the text and try again.",
           variant: "destructive",
         });
         return;
       }
       if (!parsed || !parsed.itinerary) {
         toast({
-          title: "Parse Failed",
-          description: "Could not parse your schedule. Please check the format.",
+          title: "We couldn't read that plan",
+          description: "Try one line per day, with place names.",
           variant: "destructive",
         });
         return;
@@ -379,8 +354,8 @@ export default function TripPlanner() {
     } catch (err: any) {
       console.error("[ImportSchedule] Error:", err);
       toast({
-        title: "Error",
-        description: "Failed to parse schedule. Please try again.",
+        title: "We couldn't read that plan",
+        description: "Check your connection and try again.",
         variant: "destructive",
       });
     } finally {
@@ -827,8 +802,8 @@ export default function TripPlanner() {
     onError: (error) => {
       if (isUnauthorizedError(error)) {
         toast({
-          title: "Unauthorized",
-          description: "You are logged out. Logging in again...",
+          title: "Sign in again",
+          description: "Your session ended.",
           variant: "destructive",
         });
         setTimeout(() => {
@@ -841,19 +816,19 @@ export default function TripPlanner() {
         const desc =
           msg.split(":").slice(1).join(":").trim() ||
           "Invalid input. Please review the form and try again.";
-        toast({ title: "Invalid Input", description: desc, variant: "destructive" });
+        toast({ title: "Check the details", description: desc, variant: "destructive" });
         return;
       }
       if (/^429:/.test(msg)) {
         const desc =
           msg.split(":").slice(1).join(":").trim() ||
           "Too many requests. Please wait a moment and try again.";
-        toast({ title: "Rate Limited", description: desc, variant: "destructive" });
+        toast({ title: "One moment", description: desc, variant: "destructive" });
         return;
       }
       toast({
-        title: "Error",
-        description: "Failed to generate itinerary.",
+        title: "The draft didn't come through",
+        description: "Your details are still here. Try again.",
         variant: "destructive",
       });
     },
@@ -870,1097 +845,702 @@ export default function TripPlanner() {
 
     if (missing.size > 0) {
       setSubmitErrors(missing);
-      toast({
-        title: "Missing Information",
-        description: "Please fill in all required fields.",
-        variant: "destructive",
-      });
+      // Each one is marked where it is; take them to the first.
+      document
+        .getElementById(missing.has("groupSize") ? "plan-group-size" : "plan-style")
+        ?.scrollIntoView({ block: "center" });
       return;
     }
     setSubmitErrors(new Set());
+    setEditing(false);
     planTripMutation.mutate();
+  };
+
+  const savePlan = () => {
+    const styleMap: Record<string, string> = {
+      adventure: "adventure",
+      relaxed: "relaxed",
+      cultural: "cultural",
+      culinary: "culinary",
+    };
+    const planData = planTripMutation.data as any;
+    createTripMutation.mutate({
+      origin: tripForm.origin,
+      destination: tripForm.destination,
+      currency: tripForm.currency || planData?.currency || "INR",
+      budget: tripForm.budget ? Number(tripForm.budget) : 0,
+      days: Number(tripForm.days || 1),
+      startDate: tripForm.startDate || undefined,
+      endDate: computeEndDate(tripForm.startDate, Number(tripForm.days || 1)),
+      groupSize: Number(tripForm.groupSize || 1),
+      travelStyle: styleMap[selectedStyle] || "standard",
+      ...(selectedStyles.length > 0
+        ? {
+            travelStyles: selectedStyles.map((id) => styleMap[id]).filter(Boolean),
+          }
+        : {}),
+      transportMode: tripForm.transportMode || undefined,
+      isInternational: !!tripForm.isInternational,
+      status: "planning" as const,
+      notes: tripForm.notes,
+      cuisinePreferences: tripForm.cuisinePreferences,
+      dietaryPreferences: tripForm.dietaryPreferences,
+      itinerary: Array.isArray(planData?.itinerary)
+        ? planData.itinerary.map((day: any, idx: number) => ({
+            ...day,
+            dayIndex: typeof day.dayIndex === "number" ? day.dayIndex : idx,
+            day: day.day || idx + 1,
+            activities: Array.isArray(day.activities)
+              ? day.activities.map((act: any) => ({
+                  ...act,
+                  title: act.placeName || act.title || "Activity",
+                  address:
+                    act.address ||
+                    (act.type === "restaurant" ? "Nearby Restaurant" : "Near City Center"),
+                }))
+              : [],
+          }))
+        : [],
+      costBreakdown: planData?.costBreakdown,
+    });
   };
 
   if (authLoading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-foreground mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading...</p>
-        </div>
+      <div className="page">
+        <Still label="Getting your planner ready" />
       </div>
     );
   }
 
-  return (
-    <div className="space-y-6">
-      {/* Navigation Header */}
+  const plan = planTripMutation.data as any;
+  const hasPlan = !!plan && !plan.error;
+  const planning = planTripMutation.isPending;
+  const place =
+    (planMode === "import" ? importPreview?.destination : tripForm.destination.trim()) || "";
+  const dayCount = planMode === "import" ? Number(importPreview?.days) : Number(tripForm.days);
+  const clearError = (field: string) =>
+    setSubmitErrors((prev) => {
+      if (!prev.has(field)) return prev;
+      const next = new Set(prev);
+      next.delete(field);
+      return next;
+    });
 
-      {/* Main Content */}
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl md:text-4xl font-bold mb-4" data-testid="planner-title">
-            Plan Your Perfect Trip
-          </h1>
-          <p
-            className="text-xl text-muted-foreground max-w-2xl mx-auto"
-            data-testid="planner-description"
-          >
-            Tell us your preferences and let AI create a personalized itinerary just for you.
-          </p>
-        </div>
-        {/* Mode Toggle */}
-        <div className="flex gap-2 p-1 bg-card border border rounded mb-6">
-          <button
-            type="button"
-            onClick={() => setPlanMode("ai")}
-            className={`flex-1 py-2.5 px-2 sm:px-4 whitespace-nowrap rounded text-sm font-semibold transition-all ${planMode === "ai" ? "bg-primary text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            <i className="fas fa-magic mr-2"></i>Let AI Plan
+  return (
+    <Room>
+      {/* The poster sets whatever place you type. */}
+      <Stage destination={place || "Where next?"} compact top={null} heading="h2">
+        <p className="stage-line">
+          {place ? "Your next trip" : "Pick a place and it goes up here."}
+          {place && dayCount > 0 && (
+            <span>
+              {[
+                `${dayCount} ${dayCount === 1 ? "day" : "days"}`,
+                planMode === "ai" && tripForm.origin && `from ${tripForm.origin}`,
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            </span>
+          )}
+        </p>
+      </Stage>
+
+      <div className="room-main side">
+        <h1 className="side-title" data-testid="planner-title">
+          {hasPlan && planMode === "ai" ? "Your draft plan" : "Plan a trip"}
+        </h1>
+        <p className="mt-3 max-w-[48ch]" data-testid="planner-description">
+          {hasPlan && planMode === "ai"
+            ? "Look it over, then save it. You and your friends can change every stop afterwards."
+            : "Give the basics and Atlas drafts a day-by-day plan. You can change every stop afterwards."}
+        </p>
+
+        <div className="tabline mt-6" role="group" aria-label="How to start">
+          <button type="button" aria-pressed={planMode === "ai"} onClick={() => setPlanMode("ai")}>
+            Draft it for me
           </button>
           <button
             type="button"
+            aria-pressed={planMode === "import"}
             onClick={() => setPlanMode("import")}
-            className={`flex-1 py-2.5 px-2 sm:px-4 whitespace-nowrap rounded text-sm font-semibold transition-all ${planMode === "import" ? "bg-primary text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
           >
-            <i className="fas fa-paste mr-2"></i>Import My Plan
+            I have a plan
           </button>
         </div>
-        {/* Import My Plan Mode */}
+
         {planMode === "import" && importPreview && (
-          <div className="mb-6">
-            <ImportPlanPreview
-              plan={importPreview}
-              isCreating={createTripMutation.isPending}
-              onConfirm={handleConfirmImportTrip}
-              onCancel={handleCancelImportPreview}
-            />
-          </div>
+          <ImportPlanPreview
+            plan={importPreview}
+            isCreating={createTripMutation.isPending}
+            onConfirm={handleConfirmImportTrip}
+            onCancel={handleCancelImportPreview}
+          />
         )}
+
         {planMode === "import" && !importPreview && (
-          <Card className="bg-card border elev-1 mb-6">
-            <CardHeader>
-              <CardTitle className="text-xl font-bold text-foreground">
-                Import Your Schedule
-              </CardTitle>
-              <p className="text-sm text-muted-foreground mt-1">
-                Paste your travel plan as plain text — AI will structure it into a day-by-day
-                itinerary.
-              </p>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleImportSchedule} className="space-y-5">
-                <div>
-                  <label
-                    htmlFor="import-schedule"
-                    className="block text-sm font-semibold text-foreground mb-2"
-                  >
-                    Your Schedule <span className="text-foreground">*</span>
-                  </label>
-                  <Textarea
-                    id="import-schedule"
-                    placeholder={`Paste your travel plan here. For example:\n\nDay 1 - Mumbai to Goa ✈️ (morning flight)\nDay 2 - Baga Beach, then Fort Aguada 🏖️\nDay 3 - Old Goa churches, spice plantation tour\nDay 4 - Dudhsagar Falls day trip 🚗\nDay 5 - Return to Mumbai\n...`}
-                    value={importForm.scheduleText}
+          <form onSubmit={handleImportSchedule} className="grid gap-5 pt-6">
+            <Field
+              id="import-schedule"
+              label="Paste your plan"
+              hint="A message, a list, notes from the group chat: any plain text works."
+              error={importErrors.scheduleText}
+            >
+              <Textarea
+                id="import-schedule"
+                placeholder={
+                  "Day 1: Mumbai to Goa, morning flight\nDay 2: Baga Beach, then Fort Aguada\nDay 3: Old Goa churches, spice farm"
+                }
+                value={importForm.scheduleText}
+                aria-invalid={!!importErrors.scheduleText}
+                onChange={(e) => {
+                  setImportForm((prev) => ({ ...prev, scheduleText: e.target.value }));
+                  dropImportError("scheduleText");
+                }}
+                rows={8}
+                required
+              />
+            </Field>
+            <div className="trip-form-pair">
+              <Field id="import-group-size" label="How many of you?" error={importErrors.groupSize}>
+                <GroupSizeSelect
+                  id="import-group-size"
+                  value={importForm.groupSize}
+                  invalid={!!importErrors.groupSize}
+                  options={[...GROUP_SIZES, ["15", "10 to 20 people"], ["30", "More than 20"]]}
+                  onChange={(groupSize) => {
+                    setImportForm((prev) => ({ ...prev, groupSize }));
+                    dropImportError("groupSize");
+                  }}
+                />
+              </Field>
+              <Field
+                id="import-start-date"
+                label="Start date (optional)"
+                error={importErrors.startDate}
+              >
+                <Input
+                  id="import-start-date"
+                  type="date"
+                  value={importForm.startDate}
+                  aria-invalid={!!importErrors.startDate}
+                  onChange={(e) => {
+                    setImportForm((prev) => ({ ...prev, startDate: e.target.value }));
+                    dropImportError("startDate");
+                  }}
+                />
+              </Field>
+            </div>
+            <Field id="import-budget" label="Budget for the trip (optional)">
+              <div className="flex gap-3">
+                <CurrencySelect
+                  value={importForm.currency}
+                  onChange={(currency) => setImportForm((prev) => ({ ...prev, currency }))}
+                />
+                <Input
+                  id="import-budget"
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="Amount"
+                  value={importForm.budget}
+                  onChange={(e) => setImportForm((prev) => ({ ...prev, budget: e.target.value }))}
+                  min="0"
+                />
+              </div>
+            </Field>
+            <Button type="submit" size="lg" disabled={isParsing}>
+              {isParsing ? "Reading your plan" : "Read my plan"}
+            </Button>
+          </form>
+        )}
+
+        {planMode === "ai" && planning && (
+          <Still
+            label={`Drafting ${tripForm.days || "your"} ${Number(tripForm.days) === 1 ? "day" : "days"} in ${tripForm.destination}. This can take a minute.`}
+          />
+        )}
+
+        {planMode === "ai" && plan?.error && !planning && (
+          <Empty title="That draft didn't work">
+            Nothing was saved. Your details are still here, so try again.
+          </Empty>
+        )}
+
+        {planMode === "ai" && !planning && (!hasPlan || editing) && (
+          <form
+            onSubmit={handleSubmit}
+            className="grid gap-5 pt-6"
+            data-testid="trip-planning-form"
+          >
+            <div className="trip-form-pair">
+              <Field id="plan-destination" label="Where to?">
+                <div className="relative">
+                  <Input
+                    id="plan-destination"
+                    type="text"
+                    autoComplete="off"
+                    placeholder="City or region"
+                    value={tripForm.destination}
                     onChange={(e) => {
-                      setImportForm((prev) => ({ ...prev, scheduleText: e.target.value }));
-                      if (importErrors.scheduleText) {
-                        setImportErrors((prev) => {
-                          const { scheduleText, ...rest } = prev;
-                          return rest;
-                        });
-                      }
+                      setTripForm((prev) => ({ ...prev, destination: e.target.value }));
+                      setShowDestSuggestions(e.target.value.trim().length >= 3);
                     }}
-                    className={`bg-muted border text-foreground placeholder:text-muted-foreground min-h-[200px] tabular-nums text-sm ${importErrors.scheduleText ? "border-destructive ring-1 ring-destructive" : ""}`}
+                    onKeyDown={destKeys.onKeyDown}
+                    onBlur={() => setTimeout(() => setShowDestSuggestions(false), 150)}
+                    required
+                    data-testid="input-destination"
+                  />
+                  <PlaceSearchDropdown
+                    suggestions={destSuggestions}
+                    isLoading={destLoading}
+                    visible={showDestSuggestions}
+                    activeIndex={destKeys.activeIndex}
+                    onSelect={selectDestination}
+                  />
+                </div>
+              </Field>
+              <Field id="plan-origin" label="Starting from">
+                <div className="relative">
+                  <Input
+                    id="plan-origin"
+                    type="text"
+                    autoComplete="off"
+                    placeholder="City or airport"
+                    value={tripForm.origin}
+                    onChange={(e) => {
+                      setTripForm((prev) => ({ ...prev, origin: e.target.value }));
+                      setShowOriginSuggestions(e.target.value.trim().length >= 3);
+                    }}
+                    onKeyDown={originKeys.onKeyDown}
+                    onBlur={() => setTimeout(() => setShowOriginSuggestions(false), 150)}
+                    data-testid="input-origin"
                     required
                   />
-                  {importErrors.scheduleText && (
-                    <p className="text-[0.8125rem] text-destructive mt-1">{importErrors.scheduleText}</p>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label
-                      htmlFor="import-start-date"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Start Date
-                    </label>
-                    <Input
-                      id="import-start-date"
-                      type="date"
-                      value={importForm.startDate}
-                      onChange={(e) => {
-                        setImportForm((prev) => ({ ...prev, startDate: e.target.value }));
-                        if (importErrors.startDate) {
-                          setImportErrors((prev) => {
-                            const { startDate, ...rest } = prev;
-                            return rest;
-                          });
-                        }
-                      }}
-                      className={`bg-muted border text-foreground placeholder:text-muted-foreground h-11 ${importErrors.startDate ? "border-destructive ring-1 ring-destructive" : ""}`}
-                    />
-                    {importErrors.startDate && (
-                      <p className="text-[0.8125rem] text-destructive mt-1">{importErrors.startDate}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="import-group-size"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Group Size <span className="text-foreground">*</span>
-                    </label>
-                    <Select
-                      value={importForm.groupSize}
-                      onValueChange={(value) => {
-                        setImportForm((prev) => ({ ...prev, groupSize: value }));
-                        if (importErrors.groupSize) {
-                          setImportErrors((prev) => {
-                            const { groupSize, ...rest } = prev;
-                            return rest;
-                          });
-                        }
-                      }}
-                    >
-                      <SelectTrigger
-                        id="import-group-size"
-                        className={`bg-muted border text-foreground placeholder:text-muted-foreground h-11 ${importErrors.groupSize ? "border-destructive ring-1 ring-destructive" : ""}`}
-                      >
-                        <SelectValue placeholder="Select group size" />
-                      </SelectTrigger>
-                      <SelectContent position="popper" className="bg-muted border z-50">
-                        <SelectItem value="1" className="text-foreground">
-                          Solo traveler
-                        </SelectItem>
-                        <SelectItem value="2" className="text-foreground">
-                          Couple (2 people)
-                        </SelectItem>
-                        <SelectItem value="4" className="text-foreground">
-                          Small group (3–5 people)
-                        </SelectItem>
-                        <SelectItem value="8" className="text-foreground">
-                          Large group (6+ people)
-                        </SelectItem>
-                        <SelectItem value="15" className="text-foreground">
-                          Big group (10–20 people)
-                        </SelectItem>
-                        <SelectItem value="30" className="text-foreground">
-                          Group tour (20+ people)
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {importErrors.groupSize && (
-                      <p className="text-[0.8125rem] text-destructive mt-1">{importErrors.groupSize}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="import-budget"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Budget (optional)
-                    </label>
-                    <div className="flex gap-2">
-                      <Select
-                        value={importForm.currency}
-                        onValueChange={(value) =>
-                          setImportForm((prev) => ({ ...prev, currency: value }))
-                        }
-                      >
-                        <SelectTrigger
-                          aria-label="Currency"
-                          className="w-[90px] bg-muted border text-foreground placeholder:text-muted-foreground h-11"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent position="popper" className="bg-muted border z-50">
-                          <SelectItem value="INR" className="text-foreground">
-                            ₹ INR
-                          </SelectItem>
-                          <SelectItem value="USD" className="text-foreground">
-                            $ USD
-                          </SelectItem>
-                          <SelectItem value="EUR" className="text-foreground">
-                            € EUR
-                          </SelectItem>
-                          <SelectItem value="GBP" className="text-foreground">
-                            £ GBP
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <Input
-                        id="import-budget"
-                        type="number"
-                        placeholder="Amount"
-                        value={importForm.budget}
-                        onChange={(e) =>
-                          setImportForm((prev) => ({ ...prev, budget: e.target.value }))
-                        }
-                        className="flex-1 bg-muted border text-foreground placeholder:text-muted-foreground h-11"
-                        min="0"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={isParsing}
-                  className="w-full"
-                >
-                  {isParsing ? (
-                    <>
-                      <i className="fas fa-brain fa-spin mr-2"></i>Parsing Your Schedule...
-                    </>
-                  ) : (
-                    <>
-                      <i className="fas fa-wand-magic-sparkles mr-2"></i>Parse Schedule
-                    </>
-                  )}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        )}
-        {/* AI Plan Mode */}
-        {planMode === "ai" && (
-          <Card className="bg-card border elev-1">
-            <CardHeader>
-              <CardTitle className="text-xl font-bold text-foreground">Trip Details</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-6" data-testid="trip-planning-form">
-                {/* Two columns only from lg: beside the sidebar at 768px each column was
-                  ~230px and the budget amount box shrank to "Amo". */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div>
-                    <label
-                      htmlFor="plan-origin"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Starting Location <span className="text-foreground">*</span>
-                    </label>
-                    <div className="relative">
-                      <Input
-                        id="plan-origin"
-                        type="text"
-                        autoFocus
-                        // Short enough not to clip in this two-column
-                        // layout's ~250px field width at the tablet
-                        // breakpoint — the "Starting Location" label above
-                        // already carries the full meaning.
-                        placeholder="City or airport"
-                        value={tripForm.origin}
-                        onChange={(e) => {
-                          setTripForm((prev) => ({ ...prev, origin: e.target.value }));
-                          setShowOriginSuggestions(e.target.value.trim().length >= 3);
-                        }}
-                        onKeyDown={originKeys.onKeyDown}
-                        onBlur={() => setTimeout(() => setShowOriginSuggestions(false), 150)}
-                        className="bg-muted border text-foreground placeholder:text-muted-foreground"
-                        data-testid="input-origin"
-                        required
-                      />
-                      <PlaceSearchDropdown
-                        suggestions={originSuggestions}
-                        isLoading={originLoading}
-                        visible={showOriginSuggestions}
-                        activeIndex={originKeys.activeIndex}
-                        onSelect={selectOrigin}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="plan-destination"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Destination <span className="text-foreground">*</span>
-                    </label>
-                    <div className="relative">
-                      <Input
-                        id="plan-destination"
-                        type="text"
-                        placeholder="Your destination"
-                        value={tripForm.destination}
-                        onChange={(e) => {
-                          setTripForm((prev) => ({ ...prev, destination: e.target.value }));
-                          setShowDestSuggestions(e.target.value.trim().length >= 3);
-                        }}
-                        onKeyDown={destKeys.onKeyDown}
-                        onBlur={() => setTimeout(() => setShowDestSuggestions(false), 150)}
-                        className="bg-muted border text-foreground placeholder:text-muted-foreground"
-                        required
-                        data-testid="input-destination"
-                      />
-                      <PlaceSearchDropdown
-                        suggestions={destSuggestions}
-                        isLoading={destLoading}
-                        visible={showDestSuggestions}
-                        activeIndex={destKeys.activeIndex}
-                        onSelect={selectDestination}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="plan-budget"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Budget
-                    </label>
-                    <div className="flex gap-2">
-                      <Select
-                        value={tripForm.currency}
-                        onValueChange={(value) => {
-                          currencyTouchedRef.current = true;
-                          setTripForm((prev) => ({ ...prev, currency: value }));
-                        }}
-                      >
-                        <SelectTrigger
-                          aria-label="Currency"
-                          className="w-[100px] bg-muted border text-foreground"
-                        >
-                          <SelectValue placeholder="INR" />
-                        </SelectTrigger>
-                        <SelectContent position="popper" className="bg-muted border z-50">
-                          <SelectItem value="INR" className="text-foreground">
-                            ₹ INR
-                          </SelectItem>
-                          <SelectItem value="USD" className="text-foreground">
-                            $ USD
-                          </SelectItem>
-                          <SelectItem value="GBP" className="text-foreground">
-                            £ GBP
-                          </SelectItem>
-                          <SelectItem value="EUR" className="text-foreground">
-                            € EUR
-                          </SelectItem>
-                          <SelectItem value="AUD" className="text-foreground">
-                            A$ AUD
-                          </SelectItem>
-                          <SelectItem value="CAD" className="text-foreground">
-                            C$ CAD
-                          </SelectItem>
-                          <SelectItem value="JPY" className="text-foreground">
-                            ¥ JPY
-                          </SelectItem>
-                          <SelectItem value="CNY" className="text-foreground">
-                            ¥ CNY
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <Input
-                        id="plan-budget"
-                        type="number"
-                        placeholder="Amount"
-                        value={tripForm.budget}
-                        onChange={(e) =>
-                          setTripForm((prev) => ({ ...prev, budget: e.target.value }))
-                        }
-                        className="flex-1 bg-muted border text-foreground placeholder:text-muted-foreground"
-                        min="0"
-                        data-testid="input-budget"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="plan-duration"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Trip Duration <span className="text-foreground">*</span>
-                    </label>
-                    <Input
-                      id="plan-duration"
-                      type="number"
-                      min="1"
-                      placeholder="e.g. 5"
-                      value={tripForm.days}
-                      onChange={(e) => setTripForm((prev) => ({ ...prev, days: e.target.value }))}
-                      className="bg-muted border text-foreground placeholder:text-muted-foreground"
-                      required
-                      data-testid="input-duration"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="plan-start-date"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Start Date{" "}
-                      <span className="text-muted-foreground font-normal">(optional)</span>
-                    </label>
-                    <Input
-                      id="plan-start-date"
-                      type="date"
-                      value={tripForm.startDate}
-                      min={new Date().toISOString().slice(0, 10)}
-                      onChange={(e) =>
-                        setTripForm((prev) => ({ ...prev, startDate: e.target.value }))
-                      }
-                      className="bg-muted border text-foreground placeholder:text-muted-foreground"
-                      data-testid="input-start-date"
-                    />
-                    {tripForm.startDate && tripForm.days && (
-                      <p className="text-[0.8125rem] text-muted-foreground mt-1">
-                        Ends{" "}
-                        {new Date(
-                          computeEndDate(tripForm.startDate, parseInt(tripForm.days) || 1)!,
-                        ).toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="plan-group-size"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Group Size <span className="text-foreground">*</span>
-                    </label>
-                    <Select
-                      value={tripForm.groupSize}
-                      onValueChange={(value) => {
-                        setTripForm((prev) => ({ ...prev, groupSize: value }));
-                        setSubmitErrors((prev) => {
-                          if (!prev.has("groupSize")) return prev;
-                          const next = new Set(prev);
-                          next.delete("groupSize");
-                          return next;
-                        });
-                      }}
-                      required
-                    >
-                      <SelectTrigger
-                        id="plan-group-size"
-                        className={`bg-muted border text-foreground ${submitErrors.has("groupSize") ? "border-destructive ring-1 ring-destructive" : ""}`}
-                        data-testid="select-group-size"
-                      >
-                        <SelectValue placeholder="Select group size" />
-                      </SelectTrigger>
-                      <SelectContent position="popper" className="bg-muted border z-50">
-                        <SelectItem value="1" className="text-foreground">
-                          Solo traveler
-                        </SelectItem>
-                        <SelectItem value="2" className="text-foreground">
-                          Couple (2 people)
-                        </SelectItem>
-                        <SelectItem value="4" className="text-foreground">
-                          Small group (3-5 people)
-                        </SelectItem>
-                        <SelectItem value="8" className="text-foreground">
-                          Large group (6+ people)
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {submitErrors.has("groupSize") && (
-                      <p className="text-[0.8125rem] text-destructive mt-1">Group size is required.</p>
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-foreground mb-2">
-                    Travel Style <span className="text-foreground">*</span>
-                  </label>
-                  <p className="text-[0.8125rem] text-muted-foreground mb-2">
-                    Pick as many as fit — planning both a cultural and a culinary trip? Select both.
-                  </p>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    {travelStyles.map((style) => (
-                      <button
-                        key={style.id}
-                        type="button"
-                        onClick={() => toggleStyle(style.id)}
-                        aria-pressed={selectedStyles.includes(style.id)}
-                        style={
-                          selectedStyles.includes(style.id)
-                            ? { borderColor: style.ink, boxShadow: `0 0 0 2px ${style.ink}33` }
-                            : undefined
-                        }
-                        className={` relative overflow-hidden rounded h-28 md:h-36 flex flex-col items-center justify-center gap-2 transition-all duration-200 border-2 bg-card ${
-                          selectedStyles.includes(style.id)
-                            ? "scale-[1.02]"
-                            : "border-border hover:border-foreground"
-                        }`}
-                        data-testid={`travel-style-${style.id}`}
-                      >
-                        <span
-                          className={`w-11 h-11 rounded-full flex items-center justify-center ${style.tint}`}
-                        >
-                          <style.Icon className="w-5 h-5" />
-                        </span>
-                        <span className="text-sm font-bold text-foreground ">
-                          {style.name}
-                        </span>
-                        <span className="text-[0.8125rem] text-muted-foreground ">
-                          {style.caption}
-                        </span>
-                        {selectedStyles.includes(style.id) && (
-                          <span
-                            className="stamp absolute top-2 right-2 text-[0.8125rem]"
-                            style={{ color: style.ink }}
-                          >
-                            Chosen
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="plan-notes"
-                    className="block text-sm font-semibold text-foreground mb-2"
-                  >
-                    Additional Notes
-                  </label>
-                  <Textarea
-                    id="plan-notes"
-                    placeholder="Any specific preferences, requirements, or things you'd like to include in your trip?"
-                    value={tripForm.notes}
-                    onChange={(e) => setTripForm((prev) => ({ ...prev, notes: e.target.value }))}
-                    className="bg-muted border text-foreground placeholder:text-muted-foreground min-h-[100px]"
-                    data-testid="textarea-notes"
+                  <PlaceSearchDropdown
+                    suggestions={originSuggestions}
+                    isLoading={originLoading}
+                    visible={showOriginSuggestions}
+                    activeIndex={originKeys.activeIndex}
+                    onSelect={selectOrigin}
                   />
                 </div>
+              </Field>
+              <Field id="plan-duration" label="How many days?">
+                <Input
+                  id="plan-duration"
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  placeholder="5"
+                  value={tripForm.days}
+                  onChange={(e) => setTripForm((prev) => ({ ...prev, days: e.target.value }))}
+                  required
+                  data-testid="input-duration"
+                />
+              </Field>
+              <Field
+                id="plan-start-date"
+                label="Start date (optional)"
+                hint={
+                  tripForm.startDate &&
+                  tripForm.days &&
+                  `Ends ${new Date(
+                    computeEndDate(tripForm.startDate, parseInt(tripForm.days) || 1)!,
+                  ).toLocaleDateString("en-IN", {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                  })}`
+                }
+              >
+                <Input
+                  id="plan-start-date"
+                  type="date"
+                  value={tripForm.startDate}
+                  min={new Date().toISOString().slice(0, 10)}
+                  onChange={(e) => setTripForm((prev) => ({ ...prev, startDate: e.target.value }))}
+                  data-testid="input-start-date"
+                />
+              </Field>
+              <Field
+                id="plan-group-size"
+                label="How many of you?"
+                error={submitErrors.has("groupSize") && "Choose how many people are going."}
+              >
+                <GroupSizeSelect
+                  id="plan-group-size"
+                  testId="select-group-size"
+                  value={tripForm.groupSize}
+                  invalid={submitErrors.has("groupSize")}
+                  options={GROUP_SIZES}
+                  onChange={(groupSize) => {
+                    setTripForm((prev) => ({ ...prev, groupSize }));
+                    clearError("groupSize");
+                  }}
+                />
+              </Field>
+              <Field id="plan-budget" label="Budget for the trip (optional)">
+                <div className="flex gap-3">
+                  <CurrencySelect
+                    value={tripForm.currency}
+                    onChange={(currency) => {
+                      currencyTouchedRef.current = true;
+                      setTripForm((prev) => ({ ...prev, currency }));
+                    }}
+                  />
+                  <Input
+                    id="plan-budget"
+                    type="number"
+                    inputMode="numeric"
+                    placeholder="Amount"
+                    value={tripForm.budget}
+                    onChange={(e) => setTripForm((prev) => ({ ...prev, budget: e.target.value }))}
+                    min="0"
+                    data-testid="input-budget"
+                  />
+                </div>
+              </Field>
+            </div>
 
-                <Button
-                  type="submit"
-                  disabled={createTripMutation.isPending || planTripMutation.isPending}
-                  className="w-full"
-                  data-testid="button-create-trip"
-                >
-                  {createTripMutation.isPending ? (
-                    <>
-                      <i className="fas fa-save fa-spin mr-2"></i>
-                      Finalizing Your Trip...
-                    </>
-                  ) : planTripMutation.isPending ? (
-                    <>
-                      <i className="fas fa-brain fa-spin mr-2"></i>
-                      Working on it...
-                    </>
-                  ) : (
-                    <>
-                      <i className="fas fa-magic mr-2"></i>
-                      Generate My Itinerary
-                    </>
-                  )}
-                </Button>
-                {(!tripForm.budget || !tripForm.groupSize) && (
-                  <div className="text-[0.8125rem] text-muted-foreground mt-2 text-center">
-                    Tip: add your{" "}
-                    {!tripForm.budget && !tripForm.groupSize
-                      ? "budget and group size"
-                      : !tripForm.budget
-                        ? "budget"
-                        : "group size"}{" "}
-                    for a better plan.
-                  </div>
-                )}
-              </form>
-            </CardContent>
-          </Card>
-        )}{" "}
-        {/* end planMode === 'ai' */}
-        {/* Loading Skeleton */}
-        {(createTripMutation.isPending || planTripMutation.isPending || isParsing) && (
-          <Card className="bg-card border elev-1 mt-8">
-            <CardHeader>
-              <CardTitle className="text-xl font-bold text-foreground">
-                {planTripMutation.isPending
-                  ? "Designing Your Perfect Itinerary..."
-                  : "Finalizing details..."}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="bg-muted border border rounded p-4 space-y-3">
-                    <div className="h-6 w-24 bg-foreground/10 rounded "></div>
-                    <div className="space-y-2">
-                      <div className="h-4 w-full bg-foreground/10 rounded "></div>
-                      <div className="h-4 w-5/6 bg-foreground/10 rounded "></div>
-                    </div>
-                  </div>
+            <fieldset id="plan-style">
+              <legend className="mb-1.5 font-semibold">
+                What kind of trip? Pick any that fit.
+              </legend>
+              <div className="grid grid-cols-2 gap-3">
+                {travelStyles.map((style) => (
+                  <button
+                    key={style.id}
+                    type="button"
+                    className="pick"
+                    onClick={() => {
+                      toggleStyle(style.id);
+                      clearError("travelStyle");
+                    }}
+                    aria-pressed={selectedStyles.includes(style.id)}
+                    data-testid={`travel-style-${style.id}`}
+                  >
+                    <strong>{style.name}</strong>
+                    <span>{style.caption}</span>
+                  </button>
                 ))}
               </div>
-            </CardContent>
-          </Card>
+              {submitErrors.has("travelStyle") && (
+                <p role="alert" className="mt-1.5 font-semibold">
+                  Pick at least one kind of trip.
+                </p>
+              )}
+            </fieldset>
+
+            <Field id="plan-notes" label="Anything else? (optional)">
+              <Textarea
+                id="plan-notes"
+                placeholder="Must-sees, food you avoid, someone who can't walk far"
+                value={tripForm.notes}
+                onChange={(e) => setTripForm((prev) => ({ ...prev, notes: e.target.value }))}
+                rows={3}
+                data-testid="textarea-notes"
+              />
+            </Field>
+
+            <Button
+              type="submit"
+              size="lg"
+              variant={hasPlan ? "outline" : "default"}
+              disabled={createTripMutation.isPending}
+              data-testid="button-create-trip"
+            >
+              {hasPlan ? "Draft it again" : "Draft my plan"}
+            </Button>
+          </form>
         )}
-        {planTripMutation.data && !planTripMutation.data.error && (
-          <div aria-live="polite" aria-atomic="true">
-            <Card className="bg-card border elev-1 mt-8" role="region" aria-label="Trip Plan">
-              <CardHeader>
-                <CardTitle
-                  className="text-xl font-bold text-foreground"
-                  tabIndex={-1}
-                  id="trip-plan-heading"
-                >
-                  Trip Plan — {String(planTripMutation.data.destination || "Unknown Destination")}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-6">
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm text-muted-foreground">
-                    <div>
-                      <div className="text-foreground">Days</div>
-                      <div>{Number(planTripMutation.data.days) || ""}</div>
-                    </div>
-                    <div>
-                      <div className="text-foreground">Persons</div>
-                      <div>{Number(planTripMutation.data.persons) || ""}</div>
-                    </div>
-                    <div>
-                      <div className="text-foreground">Budget</div>
-                      <div>
-                        {tripForm.budget
-                          ? formatMoney(Number(tripForm.budget), planTripMutation.data.currency)
-                          : "—"}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-foreground">Estimated Total</div>
-                      <div>
-                        {formatMoney(
-                          planTripMutation.data.totalEstimatedCost,
-                          planTripMutation.data.currency,
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-foreground">Currency</div>
-                      <div>{String(planTripMutation.data.currency || "INR")}</div>
-                    </div>
-                  </div>
 
-                  {/* Live-reported: a generated plan could come back well over
-                      the requested budget with nothing telling the user --
-                      the AI pipeline's own budget-retry loop can silently
-                      accept a still-over-budget draft after its last attempt
-                      (MultiAgentOrchestrator.ts's "graceful degradation").
-                      That failure is real and worth surfacing honestly
-                      rather than hiding it behind two numbers the user has
-                      to compare themselves. */}
+        {planMode === "ai" && hasPlan && !planning && (
+          <div aria-live="polite" role="region" aria-label="Trip plan" className="pt-6">
+            <div className="flex flex-wrap gap-3">
+              <Button onClick={savePlan} disabled={createTripMutation.isPending}>
+                {createTripMutation.isPending ? "Saving your trip" : "Save trip"}
+              </Button>
+              <Button variant="outline" onClick={() => setEditing((e) => !e)}>
+                {editing ? "Hide details" : "Change details"}
+              </Button>
+              <Button variant="ghost" onClick={() => planTripMutation.mutate()}>
+                Try another draft
+              </Button>
+            </div>
+
+            <dl className="facts mt-6">
+              <div>
+                <dt>Estimated cost</dt>
+                <dd>
+                  {formatMoney(plan.totalEstimatedCost, plan.currency)}
                   {tripForm.budget &&
-                    planTripMutation.data.totalEstimatedCost > Number(tripForm.budget) * 1.1 && (
-                      <div className="flex items-start gap-2 rounded border border-[var(--warning-amber)] bg-muted p-3 text-sm text-foreground">
-                        <i className="fas fa-triangle-exclamation mt-0.5 shrink-0"></i>
-                        <span>
-                          This plan's estimated total is{" "}
-                          {Math.round(
-                            ((planTripMutation.data.totalEstimatedCost - Number(tripForm.budget)) /
-                              Number(tripForm.budget)) *
-                              100,
-                          )}
-                          % over your{" "}
-                          {formatMoney(Number(tripForm.budget), planTripMutation.data.currency)}{" "}
-                          budget. Consider trimming activities after saving, or regenerating with a
-                          higher budget.
-                        </span>
+                    ` of your ${formatMoney(Number(tripForm.budget), plan.currency)}`}
+                </dd>
+              </div>
+              <div>
+                <dt>For</dt>
+                <dd>
+                  {Number(plan.persons) || 1} {Number(plan.persons) > 1 ? "people" : "person"},{" "}
+                  {Number(plan.days) || dayCount} {Number(plan.days) === 1 ? "day" : "days"}
+                </dd>
+              </div>
+              {/* These keys are the schema's own; there is no "INR"-suffixed version. */}
+              {plan.costBreakdown &&
+                ["accommodation", "food", "transport", "activities", "misc"].map(
+                  (k) =>
+                    Number(plan.costBreakdown[k]) > 0 && (
+                      <div key={k}>
+                        <dt>{COST_LABEL[k]}</dt>
+                        <dd>{formatMoney(plan.costBreakdown[k], plan.currency)}</dd>
                       </div>
-                    )}
+                    ),
+                )}
+            </dl>
 
-                  {/* Live-reported gaps: no logistics for getting to/around the
-                      destination, no accommodation suggestions. Both are now
-                      generated (DraftingAgent.ts's prompt) -- shown here when
-                      the model actually returned them. */}
-                  {planTripMutation.data.travelLogistics &&
-                    (planTripMutation.data.travelLogistics.toDestination ||
-                      planTripMutation.data.travelLogistics.gettingAround) && (
-                      <div>
-                        <div className="font-bold text-foreground mb-2">
-                          Getting There &amp; Around
-                        </div>
-                        <div className="space-y-1.5 text-sm text-muted-foreground">
-                          {planTripMutation.data.travelLogistics.toDestination && (
-                            <p>{planTripMutation.data.travelLogistics.toDestination}</p>
-                          )}
-                          {planTripMutation.data.travelLogistics.gettingAround && (
-                            <p>{planTripMutation.data.travelLogistics.gettingAround}</p>
-                          )}
-                        </div>
-                      </div>
-                    )}
+            {/* The generator can settle for a draft over budget after its last
+                retry; say so rather than leave two numbers to compare. */}
+            {tripForm.budget && plan.totalEstimatedCost > Number(tripForm.budget) * 1.1 && (
+              <p className="mt-4 border-y-4 border-foreground py-3 font-semibold">
+                This is{" "}
+                {Math.round(
+                  ((plan.totalEstimatedCost - Number(tripForm.budget)) / Number(tripForm.budget)) *
+                    100,
+                )}
+                % over your budget. Drop a few stops after saving, or raise the budget and draft
+                again.
+              </p>
+            )}
 
-                  {Array.isArray(planTripMutation.data.accommodationSuggestions) &&
-                    planTripMutation.data.accommodationSuggestions.length > 0 && (
-                      <div>
-                        <div className="font-bold text-foreground mb-2">Where to Stay</div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {planTripMutation.data.accommodationSuggestions.map(
-                            (stay: any, i: number) => (
-                              <div
-                                key={`stay-${i}`}
-                                className="bg-muted border rounded p-3 text-sm"
+            {Array.isArray(plan.itinerary) &&
+              plan.itinerary.map((d: any) => (
+                <section key={`day-${d.day}`} className="plan-day">
+                  <header>
+                    <h2>Day {Number(d.day)}</h2>
+                  </header>
+                  <ol>
+                    {(Array.isArray(d.activities) ? d.activities : []).map((a: any, i: number) => (
+                      <li key={i} className="spot">
+                        <SpotTime time={a.time ? String(a.time) : undefined} />
+                        <div className="min-w-0">
+                          <h3>{String(a.placeName || a.title || "Stop")}</h3>
+                          {a.address && (
+                            <p className="spot-place">
+                              <a
+                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.address)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="underline underline-offset-4"
                               >
-                                <div className="font-semibold text-foreground">{stay.name}</div>
-                                {stay.area && (
-                                  <div className="text-[0.8125rem] text-muted-foreground">{stay.area}</div>
-                                )}
-                                {stay.priceRange && (
-                                  <div className="text-[0.8125rem] text-foreground mt-1">
-                                    ~{getCurrencySymbol(planTripMutation.data.currency)}
-                                    {stay.priceRange}/night
-                                  </div>
-                                )}
-                                {stay.note && (
-                                  <div className="text-[0.8125rem] text-muted-foreground mt-1">
-                                    {stay.note}
-                                  </div>
-                                )}
-                              </div>
-                            ),
+                                {String(a.address)}
+                              </a>
+                            </p>
+                          )}
+                          {typeof a.entryFeeINR === "number" && a.entryFeeINR > 0 && (
+                            <p className="spot-facts">
+                              Entry {formatMoney(a.entryFeeINR, plan.currency)}
+                            </p>
+                          )}
+                          {a.localFoodRecommendations?.length > 0 && (
+                            <p className="spot-facts">
+                              Try {a.localFoodRecommendations.map(String).join(", ")}
+                            </p>
                           )}
                         </div>
-                      </div>
-                    )}
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              ))}
 
-                  {planTripMutation.data.costBreakdown && (
-                    <div>
-                      <div className="font-bold text-foreground mb-2">Cost Breakdown</div>
-                      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm text-muted-foreground">
-                        {/* Was reading grandTransit/accommodationINR/foodINR/etc --
-                            none of those keys exist on the real costBreakdown
-                            object (schema fields are plain accommodation/food/
-                            transport/activities/misc/total, no "INR" suffix, and
-                            there's no separate travel-to-destination cost field
-                            at all -- that's covered in prose under "Getting
-                            There & Around" above). Every one of those lookups
-                            was silently undefined -> rendered as ₹0, except when
-                            the model happened to also emit a redundant
-                            duplicate key with an "INR" suffix, which is unreliable
-                            model noise, not a real field to depend on. */}
-                        {["accommodation", "food", "transport", "activities", "misc", "total"].map(
-                          (k) => (
-                            <div key={k}>
-                              <span className="text-foreground capitalize">{k}</span>
-                              <div>
-                                {formatMoney(
-                                  planTripMutation.data.costBreakdown[k],
-                                  planTripMutation.data.currency,
-                                )}
-                              </div>
-                            </div>
-                          ),
-                        )}
-                      </div>
-                    </div>
-                  )}
+            {(plan.travelLogistics?.toDestination || plan.travelLogistics?.gettingAround) && (
+              <section className="mt-8">
+                <h2>Getting there and around</h2>
+                {plan.travelLogistics.toDestination && (
+                  <p className="mt-2">{plan.travelLogistics.toDestination}</p>
+                )}
+                {plan.travelLogistics.gettingAround && (
+                  <p className="mt-2">{plan.travelLogistics.gettingAround}</p>
+                )}
+              </section>
+            )}
 
-                  <div className="space-y-3">
-                    {Array.isArray(planTripMutation.data.itinerary) &&
-                      planTripMutation.data.itinerary.map((d: any) => (
-                        <Card key={`day-${d.day}`} className="bg-muted border">
-                          <CardHeader>
-                            <CardTitle className="text-foreground">Day {Number(d.day)}</CardTitle>
-                          </CardHeader>
-                          <CardContent className="space-y-3">
-                            {Array.isArray(d.activities) &&
-                              d.activities.map((a: any, idx: number) => (
-                                <div key={`act-${d.day}-${idx}`} className="space-y-1">
-                                  <div className="flex items-start justify-between">
-                                    <div>
-                                      <div className="text-sm text-muted-foreground">
-                                        {String(a.time)} • {String(a.placeName || a.title || "")}
-                                      </div>
-                                      {a.address && (
-                                        <a
-                                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.address)}`}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                          className="text-[0.8125rem] text-foreground underline"
-                                        >
-                                          {String(a.address)}
-                                        </a>
-                                      )}
-                                    </div>
-                                    <div className="text-sm text-foreground">
-                                      {typeof a.entryFeeINR === "number" && a.entryFeeINR > 0
-                                        ? formatMoney(a.entryFeeINR, planTripMutation.data.currency)
-                                        : ""}
-                                    </div>
-                                  </div>
-                                  {Array.isArray(a.localFoodRecommendations) &&
-                                    a.localFoodRecommendations.length > 0 && (
-                                      <div className="flex flex-wrap gap-2">
-                                        {a.localFoodRecommendations.map((f: any, i: number) => (
-                                          <span
-                                            key={`food-${i}`}
-                                            className="text-[0.8125rem] bg-card text-foreground px-2 py-1 rounded-full"
-                                          >
-                                            {String(f)}
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
-                                </div>
-                              ))}
-                          </CardContent>
-                        </Card>
-                      ))}
-                  </div>
-
-                  {Array.isArray(planTripMutation.data.packingList) && (
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <div className="font-bold text-foreground">
-                          Packing List - Select Items to Save
-                        </div>
-                        <div className="flex gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setSelectedPackingItems(planTripMutation.data.packingList)
-                            }
-                           
-                            data-testid="button-select-all-packing"
-                          >
-                            Select All
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setSelectedPackingItems([])}
-                           
-                            data-testid="button-deselect-all-packing"
-                          >
-                            Deselect All
-                          </Button>
-                        </div>
-                      </div>
-                      <ul className="text-sm text-muted-foreground space-y-2">
-                        {planTripMutation.data.packingList.map((p: any, i: number) => {
-                          const itemName = String(p);
-                          const isSelected = selectedPackingItems.includes(itemName);
-                          return (
-                            <li key={`pack-${i}`} className="flex items-center gap-2">
-                              <input
-                                type="checkbox"
-                                checked={isSelected}
-                                onChange={(e) => {
-                                  if (e.target.checked) {
-                                    setSelectedPackingItems((prev) => [...prev, itemName]);
-                                  } else {
-                                    setSelectedPackingItems((prev) =>
-                                      prev.filter((item) => item !== itemName),
-                                    );
-                                  }
-                                }}
-                                aria-label={`Pack ${p}`}
-                                className="cursor-pointer"
-                                data-testid={`checkbox-pack-${i}`}
-                              />
-                              {/* Was `line-through` on the UNSELECTED branch --
-                                  backwards from the app's own convention
-                                  (strikethrough = packed/done elsewhere, e.g.
-                                  SortablePackingItem.tsx), and wrong either way:
-                                  this is a "choose what to save" step, not a
-                                  packed-tracker, so nothing here should read as
-                                  "done" or "not needed" based on the checkbox.
-                                  With nothing selected yet (the default state),
-                                  every item looked crossed off before the user
-                                  had touched anything. */}
-                              <span
-                                className={isSelected ? "text-foreground" : "text-muted-foreground"}
-                              >
-                                {itemName}
-                              </span>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                      <p className="text-[0.8125rem] text-muted-foreground mt-2">
-                        <i className="fas fa-info-circle mr-1"></i>
-                        {selectedPackingItems.length} of {planTripMutation.data.packingList.length}{" "}
-                        items selected
+            {plan.accommodationSuggestions?.length > 0 && (
+              <section className="mt-8">
+                <h2>Where to stay</h2>
+                <ul className="rows mt-2">
+                  {plan.accommodationSuggestions.map((stay: any, i: number) => (
+                    <li key={i} className="py-3">
+                      <h3>{stay.name}</h3>
+                      <p className="text-muted-foreground">
+                        {[
+                          stay.area,
+                          stay.priceRange &&
+                            `about ${getCurrencySymbol(plan.currency)}${stay.priceRange} a night`,
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
                       </p>
-                    </div>
-                  )}
+                      {stay.note && <p className="text-muted-foreground">{stay.note}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
-                  {Array.isArray(planTripMutation.data.safetyTips) && (
-                    <div>
-                      <div className="font-bold text-foreground mb-2">Safety Tips</div>
-                      <ul className="list-disc ml-6 text-sm text-muted-foreground">
-                        {planTripMutation.data.safetyTips.map((s: any, i: number) => (
-                          <li key={`safe-${i}`}>{String(s)}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap gap-3 pt-2">
+            {Array.isArray(plan.packingList) && (
+              <section className="mt-8">
+                <div className="side-head">
+                  <h2>What to pack</h2>
+                  <div className="flex gap-2">
                     <Button
-                      onClick={() => {
-                        const styleMap: Record<string, string> = {
-                          adventure: "adventure",
-                          relaxed: "relaxed",
-                          cultural: "cultural",
-                          culinary: "culinary",
-                        };
-                        const planData = planTripMutation.data as any;
-                        createTripMutation.mutate({
-                          origin: tripForm.origin,
-                          destination: tripForm.destination,
-                          currency: tripForm.currency || planData?.currency || "INR",
-                          budget: tripForm.budget ? Number(tripForm.budget) : 0,
-                          days: Number(tripForm.days || 1),
-                          startDate: tripForm.startDate || undefined,
-                          endDate: computeEndDate(tripForm.startDate, Number(tripForm.days || 1)),
-                          groupSize: Number(tripForm.groupSize || 1),
-                          travelStyle: styleMap[selectedStyle] || "standard",
-                          ...(selectedStyles.length > 0
-                            ? {
-                                travelStyles: selectedStyles
-                                  .map((id) => styleMap[id])
-                                  .filter(Boolean),
-                              }
-                            : {}),
-                          transportMode: tripForm.transportMode || undefined,
-                          isInternational: !!tripForm.isInternational,
-                          status: "planning" as const,
-                          notes: tripForm.notes,
-                          cuisinePreferences: tripForm.cuisinePreferences,
-                          dietaryPreferences: tripForm.dietaryPreferences,
-                          itinerary: Array.isArray(planData?.itinerary)
-                            ? planData.itinerary.map((day: any, idx: number) => ({
-                                ...day,
-                                dayIndex: typeof day.dayIndex === "number" ? day.dayIndex : idx,
-                                day: day.day || idx + 1,
-                                activities: Array.isArray(day.activities)
-                                  ? day.activities.map((act: any) => ({
-                                      ...act,
-                                      title: act.placeName || act.title || "Activity",
-                                      address:
-                                        act.address ||
-                                        (act.type === "restaurant"
-                                          ? "Nearby Restaurant"
-                                          : "Near City Center"),
-                                    }))
-                                  : [],
-                              }))
-                            : [],
-                          costBreakdown: planData?.costBreakdown,
-                        });
-                      }}
-                     
-                    >
-                      Save Trip
-                    </Button>
-                    <Button variant="outline" onClick={() => window.print()}>
-                      Export as PDF
-                    </Button>
-                    <Button
+                      size="sm"
                       variant="outline"
-                      onClick={() => {
-                        const shareData = {
-                          title: "Trip Plan",
-                          text: `Plan for ${planTripMutation.data.destination}`,
-                          url: window.location.href,
-                        };
-                        if (navigator.share) navigator.share(shareData as any);
-                        else navigator.clipboard?.writeText(shareData.url);
-                      }}
+                      onClick={() => setSelectedPackingItems(plan.packingList)}
+                      data-testid="button-select-all-packing"
                     >
-                      Share
+                      Pick all
                     </Button>
                     <Button
-                      variant="secondary"
-                      onClick={() => {
-                        if (!planTripMutation.isPending) {
-                          planTripMutation.mutate();
-                        }
-                      }}
-                      disabled={planTripMutation.isPending}
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setSelectedPackingItems([])}
+                      data-testid="button-deselect-all-packing"
                     >
-                      Regenerate Plan
+                      Clear
                     </Button>
                   </div>
-
-                  {import.meta.env.DEV && (
-                    <details className="mt-4">
-                      <summary className="text-muted-foreground">
-                        View Raw AI Output (dev only)
-                      </summary>
-                      <pre className="mt-2 text-[0.8125rem] text-muted-foreground whitespace-pre-wrap bg-muted p-3 rounded">
-                        {JSON.stringify(planTripMutation.data, null, 2)}
-                      </pre>
-                    </details>
-                  )}
                 </div>
-              </CardContent>
-            </Card>
+                <ul className="mt-2 grid sm:grid-cols-2">
+                  {plan.packingList.map((p: any, i: number) => {
+                    const item = String(p);
+                    return (
+                      <li key={i}>
+                        <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
+                          <Checkbox
+                            checked={selectedPackingItems.includes(item)}
+                            onCheckedChange={(on) =>
+                              setSelectedPackingItems((prev) =>
+                                on ? [...prev, item] : prev.filter((x) => x !== item),
+                              )
+                            }
+                            data-testid={`checkbox-pack-${i}`}
+                          />
+                          {item}
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-1 text-muted-foreground">
+                  {selectedPackingItems.length} of {plan.packingList.length} picked
+                </p>
+              </section>
+            )}
+
+            {Array.isArray(plan.safetyTips) && plan.safetyTips.length > 0 && (
+              <section className="mt-8">
+                <h2>Stay safe</h2>
+                <ul className="rows mt-2">
+                  {plan.safetyTips.map((s: any, i: number) => (
+                    <li key={i} className="py-3">
+                      {String(s)}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Button variant="outline" onClick={() => window.print()}>
+                Print or save as PDF
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const shareData = {
+                    title: "Trip Plan",
+                    text: `Plan for ${plan.destination}`,
+                    url: window.location.href,
+                  };
+                  if (navigator.share) navigator.share(shareData).catch(() => {});
+                  else navigator.clipboard?.writeText(shareData.url);
+                }}
+              >
+                Share
+              </Button>
+            </div>
+
+            {import.meta.env.DEV && (
+              <details className="mt-6">
+                <summary>Raw model output (dev only)</summary>
+                <pre className="small mt-2 whitespace-pre-wrap">
+                  {JSON.stringify(plan, null, 2)}
+                </pre>
+              </details>
+            )}
           </div>
         )}
-        {planTripMutation.data && planTripMutation.data.error && (
-          <Card className="bg-card border elev-1 mt-8">
-            <CardContent className="p-6">
-              <div className="text-foreground font-semibold mb-2">
-                We couldn’t parse the plan — try regenerating.
-              </div>
-              <Button
-                variant="secondary"
-                onClick={() => planTripMutation.mutate()}
-                disabled={planTripMutation.isPending}
-              >
-                {planTripMutation.isPending ? "Generating…" : "Regenerate"}
-              </Button>
-              {import.meta.env.DEV && (
-                <details className="mt-4">
-                  <summary className="text-muted-foreground">View Raw AI Output (dev only)</summary>
-                  <pre className="mt-2 text-[0.8125rem] text-muted-foreground whitespace-pre-wrap bg-muted p-3 rounded">
-                    {JSON.stringify(planTripMutation.data, null, 2)}
-                  </pre>
-                </details>
-              )}
-            </CardContent>
-          </Card>
-        )}
-        {/* AI Tips */}
-        <Card className="bg-card border elev-1 mt-8">
-          <CardContent className="p-6">
-            <div className="flex items-center mb-4">
-              <div className="w-10 h-10 bg-primary rounded flex items-center justify-center mr-3">
-                <i className="fas fa-lightbulb text-foreground"></i>
-              </div>
-              <h3 className="text-lg font-bold text-foreground">AI Planning Tips</h3>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-muted-foreground">
-              <div>
-                <p className="mb-2">
-                  <i className="fas fa-check text-foreground mr-2"></i>
-                  The more details you provide, the better your personalized itinerary will be.
-                </p>
-                <p className="mb-2">
-                  <i className="fas fa-check text-foreground mr-2"></i>
-                  Budget helps us suggest appropriate accommodations and activities.
-                </p>
-              </div>
-              <div>
-                <p className="mb-2">
-                  <i className="fas fa-check text-foreground mr-2"></i>
-                  Travel style influences the types of experiences we recommend.
-                </p>
-                <p className="mb-2">
-                  <i className="fas fa-check text-foreground mr-2"></i>
-                  You can always edit and customize your itinerary after it's generated.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       </div>
-    </div>
+    </Room>
+  );
+}
+
+type Option = [value: string, label: string];
+
+const GROUP_SIZES: Option[] = [
+  ["1", "Just me"],
+  ["2", "Two of us"],
+  ["4", "3 to 5 people"],
+  ["8", "6 or more"],
+];
+
+const COST_LABEL: Record<string, string> = {
+  accommodation: "Stay",
+  food: "Food",
+  transport: "Transport",
+  activities: "Activities",
+  misc: "Everything else",
+};
+
+interface GroupSizeSelectProps {
+  id: string;
+  value: string;
+  options: Option[];
+  onChange: (value: string) => void;
+  invalid?: boolean;
+  testId?: string;
+}
+
+function GroupSizeSelect({ id, value, options, onChange, invalid, testId }: GroupSizeSelectProps) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger id={id} aria-invalid={invalid} data-testid={testId}>
+        <SelectValue placeholder="Choose" />
+      </SelectTrigger>
+      <SelectContent position="popper">
+        {options.map(([v, label]) => (
+          <SelectItem key={v} value={v}>
+            {label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function CurrencySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label="Currency" className="w-28 shrink-0">
+        <SelectValue placeholder="INR" />
+      </SelectTrigger>
+      <SelectContent position="popper">
+        {Object.entries(CURRENCY_FORMAT).map(([code, { symbol }]) => (
+          <SelectItem key={code} value={code}>
+            {symbol} {code}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

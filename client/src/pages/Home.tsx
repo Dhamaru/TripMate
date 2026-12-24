@@ -136,7 +136,8 @@ function Money({ trip }: { trip: Trip }) {
   // Only expenses in the trip's currency count (see splitByCurrency).
   const spent = splitByCurrency(trip.expenses as any, trip.currency).inTripCurrency;
   const left = total - spent;
-  const money = (n: number) => `${getCurrencySymbol(trip.currency)}${Math.abs(n).toLocaleString("en-IN")}`;
+  const money = (n: number) =>
+    `${getCurrencySymbol(trip.currency)}${Math.abs(n).toLocaleString("en-IN")}`;
   return (
     <section>
       <div className="side-head">
