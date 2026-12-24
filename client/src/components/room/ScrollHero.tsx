@@ -128,6 +128,9 @@ export function ScrollHero({
           run("fill", { opacity: [0, 0, 1] }, [0, 0.6, 1]),
           run("dim", { opacity: [0, 1] }),
           run("photo", { transform: ["translateY(0%)", "translateY(-10%)"] }),
+          scroll((p: number) => el.toggleAttribute("data-stuck", p >= 1), {
+            offset: ["0px 0px", `${travel}px 0px`] as any,
+          }),
         ];
         stop = () => parts.forEach((end) => end());
       };

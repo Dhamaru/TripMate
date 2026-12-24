@@ -10,6 +10,7 @@ import { CollaboratorManager } from "@/components/collaboration/CollaboratorMana
 import { RecapPanel } from "@/components/journal/RecapPanel";
 import { usePresence } from "@/hooks/usePresence";
 import { TripStatusBadge } from "@/components/trip/TripStatusBadge";
+import { BeforeYouGo, weatherSource } from "@/components/trip/BeforeYouGo";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { useSocket } from "@/hooks/useSocket";
 import { Button } from "@/components/ui/button";
@@ -1147,7 +1148,7 @@ export default function TripDetail() {
     ["From", trip.origin || ""],
     [
       "Weather now",
-      weather?.current
+      weatherSource(weather)
         ? `${Math.round(weather.current.temperature)}°C, ${weather.current.condition}`
         : weatherLoading
           ? "Checking"
@@ -1236,7 +1237,8 @@ export default function TripDetail() {
   }));
   const spots = plan.flatMap((d) => d.spots);
   const unvoted = spots.filter((a) => a.id && asVote(a.myVote) === 0);
-  const left = activeMainTab === "itinerary" && !isEditing ? unvoted.length : 0;
+  const solo = isOwner && !trip.collaborators?.length;
+  const left = activeMainTab === "itinerary" && !isEditing && !solo ? unvoted.length : 0;
   const top = topThree(
     plan.flatMap((d) =>
       d.spots.map((a) => ({
@@ -1544,6 +1546,11 @@ export default function TripDetail() {
           </form>
         ) : (
           <>
+            <BeforeYouGo
+              trip={trip}
+              weather={weather}
+              onShowHotels={() => handleViewInPlaces("hotels")}
+            />
             <Tabs value={activeMainTab} onValueChange={setActiveMainTab}>
               <TabsList className="trip-tabs">
                 <TabsTrigger value="itinerary" data-testid="tab-itinerary">
@@ -1569,13 +1576,15 @@ export default function TripDetail() {
                 </p>
               )}
 
-              <TabsContent value="itinerary" className="room-split">
-                <VotePrompt
-                  total={spots.length}
-                  left={unvoted.length}
-                  onJump={jump}
-                  statusRef={status}
-                />
+              <TabsContent value="itinerary" className={solo ? "trip-solo" : "room-split"}>
+                {!solo && (
+                  <VotePrompt
+                    total={spots.length}
+                    left={unvoted.length}
+                    onJump={jump}
+                    statusRef={status}
+                  />
+                )}
                 <div className="room-plan">
                   {today && (
                     <div className="next-stop">
@@ -1597,12 +1606,15 @@ export default function TripDetail() {
                       highlightActivityId={highlightActivityId}
                       highlightNonce={highlightNonce}
                       onViewInPlaces={handleViewInPlaces}
+                      solo={solo}
                     />
                   </section>
                 </div>
-                <TripBrief top={top}>
-                  <Crew people={people} />
-                </TripBrief>
+                {!solo && (
+                  <TripBrief top={top}>
+                    <Crew people={people} />
+                  </TripBrief>
+                )}
               </TabsContent>
 
               <TabsContent value="map" className="trip-tab">

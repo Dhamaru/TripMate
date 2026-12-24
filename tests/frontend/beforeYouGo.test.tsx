@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BeforeYouGo, busiestArea } from "@/components/trip/BeforeYouGo";
+import { guessHomeCurrency } from "@/lib/homeCurrency";
+
+vi.mock("@/lib/homeCurrency", () => ({ guessHomeCurrency: vi.fn(() => "INR") }));
+
+const asked: string[] = [];
+let country: any;
+
+beforeEach(() => {
+  asked.length = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      asked.push(String(url));
+      const body = String(url).includes("/geocode") ? [{ address: country }] : { rate: 2.61 };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }),
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const stop = (location: string) => ({ id: location + Math.random(), title: "x", location });
+const show = (destination: string, weather?: any, onShowHotels = vi.fn()) => {
+  const trip: any = {
+    destination,
+    itinerary: [{ activities: [stop("Panaji"), stop("Panaji"), stop("Agonda")] }],
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <BeforeYouGo trip={trip} weather={weather} onShowHotels={onShowHotels} />
+    </QueryClientProvider>,
+  );
+  return onShowHotels;
+};
+const open = () => fireEvent.click(screen.getByTestId("before-you-go"));
+
+describe("Before you go", () => {
+  it("asks for nothing until it's opened, and never calls the translator or the billed lookups", async () => {
+    country = { country: "Thailand", country_code: "th" };
+    show("Bangkok");
+    expect(asked).toEqual([]);
+    open();
+    await waitFor(() =>
+      expect(screen.getByTestId("ready-money")).toHaveTextContent("1 THB is 2.61 INR today."),
+    );
+    expect(screen.getByTestId("ready-emergency")).toHaveTextContent("Police191");
+    expect(asked.some((u) => /translate|emergency|places/.test(u))).toBe(false);
+  });
+
+  it("says nothing to exchange at home", async () => {
+    country = { country: "India", country_code: "in" };
+    show("Goa");
+    open();
+    await waitFor(() =>
+      expect(screen.getByTestId("ready-money")).toHaveTextContent("Nothing to exchange"),
+    );
+    expect(guessHomeCurrency).toHaveBeenCalled();
+    expect(asked.some((u) => u.includes("/currency"))).toBe(false);
+  });
+
+  it("admits what it doesn't know instead of guessing", async () => {
+    country = { country: "Bhutan", country_code: "bt" };
+    show("Thimphu", {
+      source: "fallback",
+      current: { temperature: 25, condition: "Clouds" },
+    });
+    open();
+    await waitFor(() =>
+      expect(screen.getByTestId("ready-emergency")).toHaveTextContent(
+        "We don't have numbers for Bhutan",
+      ),
+    );
+    expect(screen.getByTestId("ready-emergency")).not.toHaveTextContent("112");
+    expect(screen.getByTestId("ready-money")).toHaveTextContent("don't have an exchange rate");
+    expect(screen.getByTestId("ready-weather")).toHaveTextContent("No live reading");
+    expect(screen.getByTestId("ready-weather")).not.toHaveTextContent("25");
+  });
+
+  it("says the lookup failed, and tries again when asked", async () => {
+    country = undefined;
+    show("Goa", { source: "fallback-route", current: { temperature: 24.4, condition: "Clouds" } });
+    open();
+    expect(await screen.findByTestId("ready-lookup-failed")).toBeInTheDocument();
+    expect(screen.getByTestId("ready-money")).not.toHaveTextContent("don't have");
+    expect(screen.getByTestId("ready-weather")).toHaveTextContent("24°C now, clouds");
+
+    country = { country_code: "in" };
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("ready-emergency")).toHaveTextContent("Emergency112"),
+    );
+    expect(screen.queryByTestId("ready-lookup-failed")).toBeNull();
+  });
+
+  it("names an area only when stops share it, and opens the hotel search", () => {
+    const onShowHotels = show("Goa", {
+      source: "openweather",
+      current: { temperature: 29.6, condition: "Clear" },
+    });
+    open();
+    expect(screen.getByTestId("ready-weather")).toHaveTextContent("30°C now, clear");
+    expect(screen.getByTestId("ready-area")).toHaveTextContent("2 of your 3 stops are in Panaji.");
+    fireEvent.click(screen.getByTestId("ready-hotels"));
+    expect(onShowHotels).toHaveBeenCalled();
+    expect(busiestArea({ itinerary: [{ activities: [stop("A"), stop("B")] }] } as any)).toBeNull();
+  });
+});

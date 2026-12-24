@@ -75,6 +75,7 @@ describe('TripDetailPage', () => {
         id: 'trip-123',
         userId: 'u1',
         destination: 'Goa',
+        collaborators: [{ userId: 'u2', role: 'viewer' }],
         days: 2,
         itinerary: [
           { day: 1, dayIndex: 0, activities: [spot('a', 1, 1), spot('b', 3, 0)] },
@@ -110,6 +111,38 @@ describe('TripDetailPage', () => {
     for (const tool of ['button-edit-activity-b', 'button-delete-activity-b', 'drag-activity-b']) {
       expect(screen.getByTestId(tool)).toBeInTheDocument()
     }
+  })
+
+  it('hides everything about voting when you are the only one going', () => {
+    vi.mocked(useAuthStore).mockReturnValue({
+      user: { id: 'u1', firstName: 'Asha' },
+      isLoading: false,
+      isAuthenticated: true,
+    } as any)
+    vi.mocked(useTripStore).mockReturnValue({
+      currentTrip: {
+        id: 'trip-123',
+        userId: 'u1',
+        destination: 'Goa',
+        collaborators: [],
+        days: 1,
+        itinerary: [
+          { day: 1, dayIndex: 0, activities: [{ id: 'a', title: 'Fort', type: 'museum', votes: 1, myVote: 1 }] },
+        ],
+      },
+      fetchTrip: vi.fn(),
+      isLoading: false,
+      error: null,
+    } as any)
+
+    renderTripDetail()
+
+    for (const gone of ['vote-progress', 'vote-jump', 'top-picks', 'who-is-in', 'vote-in-a', 'vote-count-a']) {
+      expect(screen.queryByTestId(gone)).toBeNull()
+    }
+    expect(screen.getByTestId('button-trip-team')).toHaveTextContent('Invite friends')
+    expect(screen.getByTestId('button-spot-tools-a')).toBeInTheDocument()
+    expect(screen.getByTestId('button-add-activity-0')).toBeInTheDocument()
   })
 
   it('should show loading state', () => {

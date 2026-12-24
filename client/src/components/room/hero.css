@@ -22,6 +22,9 @@ html:not(.light) .hero-poster {
 .room:has(> .hero) {
   --pad: 1.25rem;
   --page: var(--ground);
+  --page-text: var(--text);
+  --page-soft: var(--soft);
+  --page-edge: var(--edge);
   isolation: isolate;
 }
 html:has(.hero) {
@@ -331,6 +334,100 @@ html.light .room-sheet {
 html:has(.trip-page) {
   scroll-padding-top: 7rem;
 }
+/* Once it's the header, the bar wears the page's own colours. */
+.trip-page .hero:is([data-stuck], .hero-still) .hero-bar {
+  --ground: var(--page);
+  --text: var(--page-text);
+  --soft: var(--page-soft);
+  --edge: var(--page-edge);
+}
+/* Short enough that the first stop's vote buttons fit an 844px phone. */
+.trip-page .hero {
+  --name-h: 9svh;
+}
+.trip-page .hero-poster .hero-open {
+  padding-bottom: 0.75rem;
+}
+.trip-page .brief-lead {
+  font-size: 1.75rem;
+}
+.trip-page .day-foot {
+  padding-top: 1rem;
+}
+.trip-page .day-strip {
+  margin-top: 0.5rem;
+}
+.ready-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 var(--pad);
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+}
+.ready-row strong {
+  flex: none;
+  font-weight: 600;
+}
+.ready-row span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ready-row:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ready-row:focus-visible {
+  outline-offset: -4px;
+}
+.ready-item {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--hair);
+}
+.ready-item .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.ready-source {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+.ready-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+.ready-numbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+}
+.ready-numbers dt {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+.ready-numbers a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font: 400 2rem/1 var(--tall);
+}
+.spot-more {
+  grid-column: 3;
+  grid-row: 1;
+}
 .trip-page .trip-tabs {
   top: 56px;
   padding: 0 var(--pad);
@@ -344,7 +441,7 @@ html:has(.trip-page) {
 .trip-page .spot-actions {
   grid-template-columns: 1fr 6.5rem 48px;
 }
-.trip-page .room-split {
+.trip-page :is(.room-split, .trip-solo) {
   margin-top: 0;
 }
 .trip-page .next-stop {
@@ -463,6 +560,12 @@ html:has(.trip-page) {
   .trip-page .trip-form {
     max-width: calc(44rem + 2 * var(--pad));
   }
+  .trip-page .trip-solo {
+    padding-inline: var(--pad);
+  }
+  .trip-page .trip-solo > * {
+    --pad: 0px;
+  }
   .trip-page .hero-bar {
     padding-right: var(--pad);
   }
@@ -497,6 +600,10 @@ html:has(.trip-page) {
   }
   .room-sheet .spot-vote .score {
     grid-column: 4;
+  }
+  .room-sheet .spot-more {
+    grid-column: 4;
+    justify-self: end;
   }
   .trip-page .spot-actions {
     grid-template-columns: 5.5rem 5rem 48px;

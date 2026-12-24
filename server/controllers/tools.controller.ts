@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import { AiUtilitiesService } from "../AiUtilitiesService";
 import { TripModel, UserModel } from "@shared/schema";
 import { googleFetch, takeGoogleQuota } from "../services/billedQuota";
+import { COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 const startTime = Date.now();
 
@@ -782,24 +783,7 @@ export const getWeather = asyncHandler(async (req: Request, res: Response, next:
   res.json(result);
 });
 
-const COUNTRY_SOS: Record<
-  string,
-  { police: string; medical: string; fire: string; common: string }
-> = {
-  IN: { police: "100", medical: "108", fire: "101", common: "112" },
-  US: { police: "911", medical: "911", fire: "911", common: "911" },
-  GB: { police: "999", medical: "999", fire: "999", common: "999" },
-  AU: { police: "000", medical: "000", fire: "000", common: "000" },
-  CA: { police: "911", medical: "911", fire: "911", common: "911" },
-  DE: { police: "110", medical: "112", fire: "112", common: "112" },
-  FR: { police: "17", medical: "15", fire: "18", common: "112" },
-  JP: { police: "110", medical: "119", fire: "119", common: "110" },
-  CN: { police: "110", medical: "120", fire: "119", common: "110" },
-  SG: { police: "999", medical: "995", fire: "995", common: "999" },
-  AE: { police: "999", medical: "998", fire: "997", common: "999" },
-  TH: { police: "191", medical: "1669", fire: "199", common: "191" },
-  DEFAULT: { police: "112", medical: "112", fire: "112", common: "112" },
-};
+const DEFAULT_SOS = { police: "112", medical: "112", fire: "112", common: "112" };
 
 async function detectCountryCode(location: string): Promise<string> {
   try {
@@ -834,7 +818,7 @@ export const getEmergencyContacts = asyncHandler(
       detectCountryCode(location),
     ]);
 
-    const sos = COUNTRY_SOS[countryCode] || COUNTRY_SOS["DEFAULT"];
+    const sos = COUNTRY_SOS[countryCode] || DEFAULT_SOS;
     res.json({
       services: services.map((s: any, i: number) => ({
         id: s.id || String(i),

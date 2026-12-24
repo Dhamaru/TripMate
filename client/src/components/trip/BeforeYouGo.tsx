@@ -1,0 +1,246 @@
+import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
+import { Link } from "wouter";
+import { COUNTRY_SOS, EMERGENCY_SOURCE } from "@shared/emergencyNumbers";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { guessHomeCurrency } from "@/lib/homeCurrency";
+import { apiRequestJson } from "@/lib/queryClient";
+import type { Trip } from "@/types/api.types";
+
+// Countries whose money the rate service covers. Anywhere else we say we don't know.
+const EURO = "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK";
+const CURRENCY: Record<string, string> = {
+  ...Object.fromEntries(EURO.split(" ").map((c) => [c, "EUR"])),
+  ...{ IN: "INR", US: "USD", GB: "GBP", JP: "JPY", CA: "CAD", AU: "AUD", CH: "CHF", CN: "CNY" },
+  ...{ SG: "SGD", TH: "THB", ID: "IDR", MY: "MYR" },
+};
+const PHRASES = ["How much is this?", "Where is the bus stop?", "I need a doctor"];
+
+/** Who measured this weather, or "" when the server could only estimate it. */
+export const weatherSource = (weather: any): string =>
+  ({ openweather: "OpenWeather", "fallback-route": "Open-Meteo" })[
+    (weather?.current && weather.source) as string
+  ] ?? "";
+
+/** A place name that several stops share, so it's a sensible area to sleep in. */
+export function busiestArea(trip: Trip) {
+  const stops = (trip.itinerary || []).flatMap((d) => d.activities || []) as any[];
+  const count = new Map<string, number>();
+  for (const s of stops) {
+    const area = String(s.location || s.placeName || "").trim();
+    if (area) count.set(area, (count.get(area) ?? 0) + 1);
+  }
+  const [area, n] = [...count].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+  return n > 1 ? { area, n, total: stops.length } : null;
+}
+
+function Item({
+  title,
+  source,
+  children,
+}: {
+  title: string;
+  source: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <li className="ready-item">
+      <h3>{title}</h3>
+      {children}
+      <p className="ready-source">Source: {source}</p>
+    </li>
+  );
+}
+
+interface BeforeYouGoProps {
+  trip: Trip;
+  /** The trip page's weather answer. Only a live reading is shown. */
+  weather?: any;
+  onShowHotels: () => void;
+}
+
+/** One row under the hero; the whole list opens over the page. */
+export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
+  const [open, setOpen] = useState(false);
+  const {
+    data: found,
+    isFetching: finding,
+    refetch,
+  } = useQuery<any[]>({
+    queryKey: ["/api/v1/geocode", trip.destination],
+    queryFn: () =>
+      apiRequestJson("GET", `/api/v1/geocode?q=${encodeURIComponent(trip.destination)}`),
+    enabled: open,
+    retry: false,
+  });
+  const address = Array.isArray(found) ? found[0]?.address : undefined;
+  const code = String(address?.country_code ?? "").toUpperCase();
+  // In English; the lookup answers in the country's own language too.
+  const country = code ? (new Intl.DisplayNames("en", { type: "region" }).of(code) ?? code) : "";
+
+  const home = guessHomeCurrency();
+  const money = CURRENCY[code];
+  const { data: rate, isLoading: rating } = useQuery<{ rate: number }>({
+    queryKey: ["/api/v1/currency", "before-you-go", money, home],
+    queryFn: () => apiRequestJson("GET", `/api/v1/currency?from=${money}&to=${home}`),
+    enabled: open && Boolean(money) && money !== home,
+    retry: false,
+  });
+
+  const sos = COUNTRY_SOS[code];
+  const measured = weatherSource(weather);
+  const live = measured ? weather.current : null;
+  const area = busiestArea(trip);
+  const looking = finding ? "Looking up the country" : code ? "" : "Waiting on the country.";
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <button type="button" className="ready-row no-print" data-testid="before-you-go">
+          <strong>Before you go</strong>
+          <span>Money, phrases, weather</span>
+          <ChevronRight aria-hidden size={20} />
+        </button>
+      </DialogTrigger>
+      <DialogContent data-testid="before-you-go-list">
+        <DialogHeader>
+          <DialogTitle>Before you go</DialogTitle>
+          <DialogDescription>
+            {trip.destination}
+            {country && !trip.destination.includes(country) && `, ${country}`}
+          </DialogDescription>
+        </DialogHeader>
+        {!finding && !code && (
+          <div role="status" data-testid="ready-lookup-failed">
+            <p className="mb-3">
+              We couldn't look up the country just now, so money and emergency numbers are missing.
+            </p>
+            <button type="button" className="btn btn-sm" onClick={() => void refetch()}>
+              Try again
+            </button>
+          </div>
+        )}
+        <ul>
+          <Item title="Money" source="European Central Bank, through Frankfurter">
+            <p data-testid="ready-money">
+              {looking ||
+                (!money
+                  ? `We don't have an exchange rate for ${country}.`
+                  : money === home
+                    ? `${country} uses ${money}, same as you. Nothing to exchange.`
+                    : rate?.rate
+                      ? `1 ${money} is ${rate.rate} ${home} today.`
+                      : rating
+                        ? "Getting the rate"
+                        : `${country} uses ${money}. Today's rate didn't load.`)}
+            </p>
+            <Link href="/app/currency" className="link">
+              Convert a price
+            </Link>
+          </Item>
+
+          <Item
+            title="Phrases"
+            source="TripMate's translator. Check anything important with a local."
+          >
+            <p>Pick one, then choose the language.</p>
+            <div className="ready-links">
+              {PHRASES.map((text) => (
+                <Link
+                  key={text}
+                  href={`/app/translate?text=${encodeURIComponent(text)}`}
+                  className="btn btn-sm"
+                >
+                  {text}
+                </Link>
+              ))}
+            </div>
+          </Item>
+
+          <Item
+            title="Emergency numbers"
+            source={
+              <a href={EMERGENCY_SOURCE} target="_blank" rel="noreferrer" className="link">
+                Wikipedia's list of emergency numbers
+              </a>
+            }
+          >
+            {sos ? (
+              <dl className="ready-numbers" data-testid="ready-emergency">
+                {[
+                  ["Emergency", sos.common],
+                  ["Police", sos.police],
+                  ["Ambulance", sos.medical],
+                  ["Fire", sos.fire],
+                ].map(([who, number]) => (
+                  <div key={who}>
+                    <dt>{who}</dt>
+                    <dd>
+                      <a href={`tel:${number}`}>{number}</a>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p data-testid="ready-emergency">
+                {looking || `We don't have numbers for ${country}. Look them up before you leave.`}
+              </p>
+            )}
+            <Link href="/app/emergency" className="link">
+              Find hospitals and police
+            </Link>
+          </Item>
+
+          <Item title="Weather" source={measured || "OpenWeather or Open-Meteo"}>
+            <p data-testid="ready-weather">
+              {live
+                ? `${Math.round(live.temperature)}°C now, ${String(live.condition).toLowerCase()}.`
+                : "No live reading right now."}{" "}
+              Check again just before you leave.
+            </p>
+            <Link href="/app/weather" className="link">
+              See the forecast
+            </Link>
+          </Item>
+
+          <Item
+            title="Areas to stay"
+            source={area ? "your plan, and Google Places" : "Google Places"}
+          >
+            {area && (
+              <p data-testid="ready-area">
+                {area.n} of your {area.total} stops are in {area.area}.
+              </p>
+            )}
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setOpen(false);
+                onShowHotels();
+              }}
+              data-testid="ready-hotels"
+            >
+              Look for hotels
+            </button>
+          </Item>
+
+          <Item title="Without signal" source="how TripMate saves trips">
+            <p>
+              This phone keeps the plan for 7 days after you last open it online. Voting and edits
+              need a connection.
+            </p>
+          </Item>
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
+}

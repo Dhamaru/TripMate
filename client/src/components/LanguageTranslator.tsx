@@ -91,7 +91,9 @@ function LanguageSelect({
 }
 
 export function LanguageTranslator() {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(
+    () => new URLSearchParams(window.location.search).get("text")?.slice(0, 200) ?? "",
+  );
   const [fromLanguage, setFromLanguage] = useState("en");
   const [toLanguage, setToLanguage] = useState("hi");
   const [replyText, setReplyText] = useState("");

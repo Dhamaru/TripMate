@@ -71,10 +71,18 @@ Stage 5
 Second pass: scroll hero and overview. Tick only after the owner approves.
 - [x] Join
 - [x] Guest room
-- [ ] Trip overview (built)
+- [ ] Trip overview, group and solo, with "Before you go" (built)
 - [ ] Sign in and sign up
 - [ ] Landing hold progress
 - [ ] Heading sizes on every other screen
+
+After those screens, in this order:
+- [ ] Photos: hand-picked, then Wikipedia, then Google Places, then poster. Landscape, 1200px or wider for banners, credit shown. Save the Google place ID, not the photo reference.
+- [ ] Maps: hide offline download and export, keep saved data. Replace in-app turn-by-turn with a Google Maps directions link.
+- [ ] Decision Record: solo and family added, Trip Rooms metric unchanged, offline maps parked.
+
+## BROWSER TEST
+`tests/e2e/fixall-batch.spec.ts` runs against a local server with a throwaway database. Its header lists the settings. It creates and deletes trips, so never aim it at the live site without the owner's say-so.
 
 ## KNOWN LIMITS
 - A guest is a cookie on one device. Clearing cookies or switching device lets the same person join again as a new guest and vote a second time. Signing in with an account avoids it.

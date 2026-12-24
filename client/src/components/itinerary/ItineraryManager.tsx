@@ -52,6 +52,8 @@ interface ItineraryManagerProps {
   // website) lives. Sightseeing/temple/museum/park/market still go to the
   // map, which is what they're actually well-served by.
   onViewInPlaces?: (category: "food" | "hotels", placeName?: string) => void;
+  /** Nobody else on the trip, so there is nothing to vote on. */
+  solo?: boolean;
 }
 
 /** Counts a saved vote on this page. The live update only goes to everyone else. */
@@ -105,6 +107,7 @@ function SortableActivity({
   isHighlighted,
   onViewInPlaces,
   currency,
+  solo,
 }: {
   activity: IItineraryActivity;
   index: number;
@@ -118,6 +121,7 @@ function SortableActivity({
   isHighlighted?: boolean;
   onViewInPlaces?: (category: "food" | "hotels", placeName?: string) => void;
   currency?: string;
+  solo?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
     id: activity.id,
@@ -155,6 +159,19 @@ function SortableActivity({
     route && `${route.mode} ${route.travel_time_minutes} min from the last stop`,
   ].filter(Boolean);
 
+  const more = (
+    <button
+      type="button"
+      className="btn btn-icon"
+      aria-expanded={toolsOpen}
+      aria-label={`More for ${title}`}
+      onClick={() => setToolsOpen(!toolsOpen)}
+      data-testid={`button-spot-tools-${activity.id}`}
+    >
+      <MoreHorizontal aria-hidden />
+    </button>
+  );
+
   return (
     <li
       ref={setNodeRef}
@@ -165,31 +182,28 @@ function SortableActivity({
       <SpotTime time={activity.time} />
       <div className="min-w-0">
         <h3>{title}</h3>
-        {place && place !== title && <p className="spot-place">{place}</p>}
-        <p className="spot-facts">{facts.join(", ")}</p>
+        <p className="spot-facts">
+          {place && place !== title && `${place}. `}
+          {facts.join(", ")}
+        </p>
       </div>
 
-      <VibeVoting
-        tripId={tripId}
-        dayIndex={dayIndex}
-        activityId={activity.id}
-        title={title}
-        initialVotes={activity.votes}
-        initialMyVote={(activity as any).myVote}
-        signals={(activity as any).vibeSignals}
-        onVoted={showSavedVote}
-      >
-        <button
-          type="button"
-          className="btn btn-icon"
-          aria-expanded={toolsOpen}
-          aria-label={`More for ${title}`}
-          onClick={() => setToolsOpen(!toolsOpen)}
-          data-testid={`button-spot-tools-${activity.id}`}
+      {solo ? (
+        <div className="spot-more no-print">{more}</div>
+      ) : (
+        <VibeVoting
+          tripId={tripId}
+          dayIndex={dayIndex}
+          activityId={activity.id}
+          title={title}
+          initialVotes={activity.votes}
+          initialMyVote={(activity as any).myVote}
+          signals={(activity as any).vibeSignals}
+          onVoted={showSavedVote}
         >
-          <MoreHorizontal aria-hidden />
-        </button>
-      </VibeVoting>
+          {more}
+        </VibeVoting>
+      )}
 
       {toolsOpen && (
         <div className="spot-tools no-print">
@@ -268,6 +282,7 @@ export function ItineraryManager({
   highlightActivityId,
   highlightNonce,
   onViewInPlaces,
+  solo,
 }: ItineraryManagerProps) {
   const [itinerary, setItinerary] = useState<IItineraryDay[]>((trip.itinerary as any) || []);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -633,26 +648,17 @@ export function ItineraryManager({
         const sure = { high: "High", medium: "Medium", low: "Low" }[day.confidenceScore as string];
         return (
           <section key={dayIdx} className="plan-day" id={`day-${n}`} data-day={dayIdx}>
-            <header className="justify-between">
-              <div>
-                <h2>Day {n}</h2>
-                <p className="plan-date">{getDayLabel(dayIdx, day)}</p>
-              </div>
-              {canEdit && (
-                <Button
-                  variant="outline"
-                  className="no-print"
-                  onClick={() => handleAddActivity(dayIdx)}
-                  data-testid={`button-add-activity-${dayIdx}`}
-                  aria-label={`Add a stop to day ${n}`}
-                >
-                  Add a stop
-                </Button>
-              )}
+            <header>
+              <h2>Day {n}</h2>
+              <p className="plan-date">{getDayLabel(dayIdx, day)}</p>
             </header>
             {day.activities.length === 0 && (
               <p className="plan-empty">
-                Nothing planned yet.{canEdit && " Add the first stop and let everyone vote on it."}
+                Nothing planned yet.
+                {canEdit &&
+                  (solo
+                    ? " Add the first stop."
+                    : " Add the first stop and let everyone vote on it.")}
               </p>
             )}
 
@@ -681,6 +687,7 @@ export function ItineraryManager({
                       isHighlighted={highlightedRowId === activity.id}
                       onViewInPlaces={onViewInPlaces}
                       currency={trip.currency}
+                      solo={solo}
                     />
                   ))}
                 </ol>
@@ -688,6 +695,17 @@ export function ItineraryManager({
             </DndContext>
 
             <div className="day-foot no-print">
+              {canEdit && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleAddActivity(dayIdx)}
+                  data-testid={`button-add-activity-${dayIdx}`}
+                  aria-label={`Add a stop to day ${n}`}
+                >
+                  Add a stop
+                </Button>
+              )}
               {canEdit && day.activities.length > 0 && (
                 <AtlasDayButton
                   dayIndex={dayIdx}
