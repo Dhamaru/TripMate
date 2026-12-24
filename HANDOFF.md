@@ -16,7 +16,7 @@
 
 ## In progress
 
-- Redesign on `feat/trip-rooms-pivot`, local commits only, not pushed. All five stages done (443/443 tests, typecheck and build clean). Next: owner tries it on a real phone from a real WhatsApp link, then decides on push. Unverified items and unused files are listed in CONTEXT.md.
+- Redesign on `feat/trip-rooms-pivot`, local commits only, not pushed. All five stages done, unused files removed, contact email moved to `CONTACT_EMAIL`, currency budget restored (454/454 tests, typecheck and build clean). Next: owner sets up a staging service with its own database, says when to push the branch, then tries it on a real phone from a real WhatsApp link. Unverified items are listed in CONTEXT.md.
 
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 

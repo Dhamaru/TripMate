@@ -21,7 +21,7 @@ vi.mock("../../client/src/store", () => ({
 describe("Home (Dashboard) Page", () => {
   beforeEach(() => {
     vi.mocked(useAuthStore).mockReturnValue({
-      user: { firstName: "Dhamaru", lastName: "K", email: "kasivasi2005@gmail.com" },
+      user: { firstName: "Dhamaru", lastName: "K", email: "traveler@example.com" },
     } as unknown as ReturnType<typeof useAuthStore>);
     vi.mocked(useTripStore).mockReturnValue({
       trips: [],

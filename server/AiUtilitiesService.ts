@@ -9,12 +9,6 @@ import { AiFallbackEventModel } from "@shared/schema";
 
 type CacheEntry<T> = { data: T; expiresAt: number };
 
-// MyMemory's anonymous quota is 100 requests/day; a registered `de` email
-// param raises that to 10,000 words/day at no cost. Only used as the last
-// fallback (Gemini and Google Translate are tried first) but real usage
-// was hitting the anonymous ceiling under light load.
-const MYMEMORY_CONTACT_EMAIL = "kasivasi2005@gmail.com";
-
 function sanitize(input: string, max = 2000): string {
   const trimmed = (input || "").toString().trim();
   const safe = trimmed.replace(/[\u0000-\u001F\u007F]/g, "");
@@ -426,10 +420,11 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       // rate ceiling from 100 req/day (anonymous) to 10,000 words/day —
       // without it, real usage burns through the anonymous quota quickly
       // and MyMemory starts returning its error text as if it were a
-      // translation.
+      // translation. Without CONTACT_EMAIL it runs on the anonymous quota.
       try {
         const langPair = `${from === "auto" ? "en" : from}|${to}`;
-        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(t)}&langpair=${encodeURIComponent(langPair)}&de=${encodeURIComponent(MYMEMORY_CONTACT_EMAIL)}`;
+        const de = config.CONTACT_EMAIL ? `&de=${encodeURIComponent(config.CONTACT_EMAIL)}` : "";
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(t)}&langpair=${encodeURIComponent(langPair)}${de}`;
         const r = await fetch(url, { headers: { "User-Agent": "TripMate/2.0.0" } });
         if (r.ok) {
           const json = await r.json();
@@ -712,7 +707,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
             // qualify) — this diverged from the working /geocode route's
             // header, which spells out contact info and doesn't hit this
             // problem.
-            { headers: { "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)" } },
+            { headers: { "User-Agent": config.USER_AGENT } },
           );
           if (!geoRes.ok) throw new Error(`geo_fail: nominatim ${geoRes.status}`);
           const geoJson = await geoRes.json();

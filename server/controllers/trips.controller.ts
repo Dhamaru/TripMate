@@ -667,7 +667,7 @@ async function fetchImageForTrip(
           // pageimages prop returns the main article image (always the landmark, no people)
           const wikiRes = await fetch(
             `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=pageimages&format=json&pithumbsize=1200`,
-            { headers: { "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)" } },
+            { headers: { "User-Agent": config.USER_AGENT } },
           );
           const wikiData = await wikiRes.json();
           const pages = wikiData?.query?.pages || {};
@@ -688,14 +688,14 @@ async function fetchImageForTrip(
         if (!imageUrl) {
           const searchRes = await fetch(
             `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(firstWord)}&limit=1&format=json`,
-            { headers: { "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)" } },
+            { headers: { "User-Agent": config.USER_AGENT } },
           );
           const searchData = await searchRes.json();
           const foundTitle = (searchData?.[1] as string[])?.[0];
           if (foundTitle) {
             const imgRes = await fetch(
               `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(foundTitle)}&prop=pageimages&format=json&pithumbsize=1200`,
-              { headers: { "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)" } },
+              { headers: { "User-Agent": config.USER_AGENT } },
             );
             const imgData = await imgRes.json();
             const pages2 = imgData?.query?.pages || {};

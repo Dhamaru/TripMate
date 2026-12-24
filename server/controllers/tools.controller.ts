@@ -220,7 +220,7 @@ async function fallbackImageUrl(destination: string): Promise<string | null> {
   const j = await fetch(
     `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=pageimages&format=json&pithumbsize=960&redirects=1`,
     {
-      headers: { "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)" },
+      headers: { "User-Agent": config.USER_AGENT },
       signal: AbortSignal.timeout(8_000),
     },
   )
@@ -545,7 +545,7 @@ export const geocode = asyncHandler(async (req: Request, res: Response, next: Ne
     const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(query)}&limit=5${viewboxParam}`;
     const response = await fetch(url, {
       headers: {
-        "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)",
+        "User-Agent": config.USER_AGENT,
       },
     });
 
@@ -872,7 +872,7 @@ export const reverseGeocode = asyncHandler(
     try {
       const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`;
       const response = await fetch(url, {
-        headers: { "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)" },
+        headers: { "User-Agent": config.USER_AGENT },
       });
 
       if (!response.ok) throw new Error(`Nominatim returned ${response.status}`);
