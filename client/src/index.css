@@ -501,6 +501,21 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
 
 /* ── Leaflet ──────────────────────────────────────────── */
 
+.map-failed {
+  position: absolute;
+  inset: auto 0.75rem 2.75rem;
+  z-index: 2;
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  width: fit-content;
+  max-width: calc(100% - 1.5rem);
+  margin-inline: auto;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--text);
+  border-radius: 4px;
+  background: var(--ground);
+}
 .leaflet-container {
   font: inherit;
   background: var(--raise) !important;

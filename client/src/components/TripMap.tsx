@@ -6,6 +6,7 @@ import "leaflet/dist/leaflet.css";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import { Empty } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
+import { useMapTilesNotice } from "@/components/MapTilesNotice";
 import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -34,7 +35,7 @@ const TILE_ATTRIBUTION =
 const DARK_TILE_FILTER =
   "invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.3)";
 
-// One ink for every route and pin; the number says which day.
+// One ink for every line and pin; the number says which day.
 const ROUTE_INK = "#12100e";
 
 const pinIcon = (label: string | number) =>
@@ -138,6 +139,7 @@ export function TripMap({
   const [crowdReports, setCrowdReports] = useState<any[]>([]);
   const heatLayerRef = useRef<any>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const { watchTiles, notice: tilesNotice } = useMapTilesNotice();
   const pathLayerRef = useRef<L.LayerGroup | null>(null);
   const [showPaths, setShowPaths] = useState(true);
   const { toast } = useToast();
@@ -381,7 +383,9 @@ export function TripMap({
         maxZoom: 17,
         // CORS so the service worker can cache tiles (it skips opaque ones).
         crossOrigin: true,
-      }).addTo(map);
+      });
+      watchTiles(tileLayerRef.current);
+      tileLayerRef.current.addTo(map);
       const tilePane = map.getPane("tilePane");
       if (tilePane) tilePane.style.filter = mapTheme === "dark" ? DARK_TILE_FILTER : "";
 
@@ -560,16 +564,14 @@ export function TripMap({
     return () => clearTimeout(t);
   }, [focusTarget, coords]);
 
-  // Route paths — own effect so toggling doesn't re-render markers.
-  // Draws real road-following routes via OSRM (same routing engine used on
-  // the standalone Maps page) instead of a naive straight-line polyline
-  // between activities, which doesn't reflect actual travel paths.
+  // Day lines, in their own effect so toggling doesn't re-render markers.
+  // Straight and dashed on purpose: they show the order of a day's stops, not
+  // the road. Directions open in Google Maps.
   useEffect(() => {
-    if (!pathLayerRef.current) return;
-    pathLayerRef.current.clearLayers();
+    const layer = pathLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
     if (!showPaths || !itinerary) return;
-
-    let cancelled = false;
 
     itinerary.forEach((day: any) => {
       if (!Array.isArray(day.activities)) return;
@@ -583,49 +585,10 @@ export function TripMap({
       });
       if (dayPoints.length < 2) return;
 
-      const drawStraightFallback = () => {
-        if (cancelled || !pathLayerRef.current) return;
-        L.polyline(dayPoints, {
-          color: ROUTE_INK,
-          weight: 3,
-          opacity: 0.8,
-          dashArray: "6, 8",
-          lineJoin: "round",
-        }).addTo(pathLayerRef.current);
-      };
-
-      const waypoints = dayPoints.map(([lat, lon]) => `${lon},${lat}`).join(";");
-      fetch(
-        `https://router.project-osrm.org/route/v1/driving/${waypoints}?overview=full&geometries=geojson`,
-      )
-        .then((res) => res.json())
-        .then((json) => {
-          if (cancelled || !pathLayerRef.current) return;
-          const coords: [number, number][] =
-            json?.routes?.[0]?.geometry?.coordinates?.map(
-              ([lng, lat]: [number, number]) => [lat, lng] as [number, number],
-            ) ?? [];
-          if (!coords.length) {
-            drawStraightFallback();
-            return;
-          }
-          // White casing under the ink so the route reads over busy topo tiles.
-          L.polyline(coords, {
-            color: "#ffffff",
-            weight: 9,
-            opacity: 0.95,
-            lineJoin: "round",
-          }).addTo(pathLayerRef.current);
-          L.polyline(coords, { color: ROUTE_INK, weight: 4, opacity: 1, lineJoin: "round" }).addTo(
-            pathLayerRef.current,
-          );
-        })
-        .catch(drawStraightFallback);
+      // White casing under the ink so the line reads over busy topo tiles.
+      L.polyline(dayPoints, { color: "#ffffff", weight: 7, opacity: 0.9 }).addTo(layer);
+      L.polyline(dayPoints, { color: ROUTE_INK, weight: 3, dashArray: "6, 8" }).addTo(layer);
     });
-
-    return () => {
-      cancelled = true;
-    };
   }, [showPaths, itinerary, coords]);
 
   const findPlace = async (q: string) => {
@@ -710,6 +673,7 @@ export function TripMap({
             {loading ? "Loading the map" : "We couldn't place this on the map"}
           </p>
         )}
+        {coords && tilesNotice}
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
@@ -719,7 +683,7 @@ export function TripMap({
           aria-pressed={showPaths}
           onClick={() => setShowPaths(!showPaths)}
         >
-          Routes
+          Day lines
         </button>
         <button
           type="button"

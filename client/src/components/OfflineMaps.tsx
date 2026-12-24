@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { Field, PageHead } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
+import { useMapTilesNotice } from "@/components/MapTilesNotice";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NamePromptDialog } from "@/components/ui/NamePromptDialog";
@@ -153,6 +154,7 @@ export function OfflineMaps() {
     null,
   );
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const { watchTiles, notice: tilesNotice } = useMapTilesNotice();
   const [offlineModeRegion, setOfflineModeRegion] = useState<MapRegion | null>(null);
 
   useEffect(() => {
@@ -514,7 +516,9 @@ export function OfflineMaps() {
         [-90, -180],
         [90, 180],
       ],
-    }).addTo(map);
+    });
+    watchTiles(layer);
+    layer.addTo(map);
     tileLayerRef.current = layer;
     const tilePane = map.getPane("tilePane");
     if (tilePane) tilePane.style.filter = darkMode ? DARK_TILE_FILTER : "";
@@ -1010,6 +1014,7 @@ export function OfflineMaps() {
             Finding you
           </p>
         )}
+        {mapReady && tilesNotice}
         {activeTab === "saved" && mapReady && <span className="maps-cross" aria-hidden="true" />}
         <div className="maps-tools">
           <Button size="sm" variant="outline" onClick={findMe}>

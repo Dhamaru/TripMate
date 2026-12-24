@@ -100,21 +100,6 @@ export const handlers = [
     });
   }),
 
-  // ─── OSRM (routing) ──────────────────────────────────────────────────
-  http.get("http://router.project-osrm.org/route/v1/:mode/:coords", () => {
-    return HttpResponse.json({
-      code: "Ok",
-      routes: [
-        {
-          distance: 5200,
-          duration: 1320,
-          geometry: "mocked_encoded_polyline_string",
-          legs: [{ distance: 5200, duration: 1320, steps: [] }],
-        },
-      ],
-    });
-  }),
-
   // ─── REST Countries (emergency info) ─────────────────────────────────
   http.get("https://restcountries.com/v3.1/name/:country", () => {
     return HttpResponse.json([
