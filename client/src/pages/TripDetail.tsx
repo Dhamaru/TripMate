@@ -402,14 +402,15 @@ export default function TripDetail() {
 
   // Both throw on a failed request, so the cards can say so: a failure
   // used to leave "Fetching smart tips..." forever, or claim there were no
-  // quiet spots. No retries: each attempt is a billed AI call.
+  // quiet spots. No retries: each attempt is a billed AI call, so they also
+  // wait until someone opens the tab that shows them.
   const {
     data: hacks,
     isLoading: hacksLoading,
     isError: hacksFailed,
   } = useQuery<any>({
     queryKey: ["trip_hacks", id],
-    enabled: !!id && isAuthenticated && !isRoomGuest,
+    enabled: activeMainTab === "overview" && !!trip && isAuthenticated && !isRoomGuest,
     retry: false,
     queryFn: () => apiRequestJson("GET", `/api/v1/trips/${id}/hacks`),
   });
@@ -420,7 +421,7 @@ export default function TripDetail() {
     isError: quietFailed,
   } = useQuery<any>({
     queryKey: ["trip_quiet_places", id],
-    enabled: !!id && isAuthenticated && !isRoomGuest,
+    enabled: activeMainTab === "overview" && !!trip && isAuthenticated && !isRoomGuest,
     retry: false,
     queryFn: () => apiRequestJson("GET", `/api/v1/trips/${id}/quiet-places`),
   });
@@ -1075,6 +1076,7 @@ export default function TripDetail() {
     return (
       <div className="page">
         <Empty
+          page
           title={
             isAuthIssue
               ? "Sign in to see this"

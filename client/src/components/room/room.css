@@ -136,6 +136,7 @@ html:not(.light) .stage-poster {
 }
 /* Its own dark plate, so it reads the same over any photo, in both themes. */
 .stage-credit {
+  position: relative; /* above the tall name, so the links can be clicked */
   display: flex;
   flex-wrap: wrap;
   column-gap: 0.75rem;
@@ -479,7 +480,7 @@ html:not(.light) .stage-poster {
   gap: 0.25rem 1rem;
 }
 .side-title {
-  font: 400 clamp(3rem, 14cqi, 5.5rem) / 0.88 var(--tall);
+  font: 400 clamp(2.5rem, 11cqi, 4rem) / 0.9 var(--tall);
 }
 
 /* ── Trip view: tabs beside the stage ──── */
@@ -559,6 +560,10 @@ html:not(.light) .stage-poster {
 }
 .room .notice-body h1 {
   font: 400 clamp(4.5rem, 25cqi, 11rem) / 0.88 var(--tall);
+}
+/* Everyday dead ends. The invite screens keep the full poster. */
+.room .notice-plain h1 {
+  font-size: clamp(3rem, 14cqi, 5rem);
 }
 .notice-body p {
   max-width: 34ch;

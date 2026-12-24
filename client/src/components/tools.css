@@ -12,7 +12,7 @@
   padding: 1rem 0 1.125rem;
 }
 .tool-list strong {
-  font: 400 clamp(3rem, 2rem + 4vw, 5rem) / 0.9 var(--tall);
+  font: 400 clamp(2.25rem, 2rem + 1.1vw, 3rem) / 0.95 var(--tall);
 }
 .tool-list span {
   color: var(--soft);
@@ -24,7 +24,7 @@
 }
 
 .answer {
-  font: 400 clamp(4rem, 23cqi, 11rem) / 0.86 var(--tall);
+  font: 400 clamp(3.5rem, 18cqi, 7rem) / 0.86 var(--tall);
   overflow-wrap: anywhere;
 }
 .answer-unit {
@@ -106,7 +106,7 @@
   background: var(--action-down);
 }
 .sos strong {
-  font: 400 clamp(5rem, 30cqi, 9rem) / 0.85 var(--tall);
+  font: 400 clamp(3.75rem, 21cqi, 6rem) / 0.85 var(--tall);
 }
 .numbers {
   display: grid;
@@ -141,13 +141,13 @@
     font-size: 1.25rem;
   }
   .answer {
-    font-size: clamp(6rem, 15cqi, 11rem);
+    font-size: clamp(4.5rem, 9cqi, 7rem);
   }
   .said {
     font-size: clamp(2rem, 3.6cqi, 3.25rem);
   }
   .sos strong {
-    font-size: 9rem;
+    font-size: 6rem;
   }
   .near li {
     grid-template-columns: minmax(0, 1fr) auto;

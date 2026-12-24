@@ -301,7 +301,7 @@ export function TripMap({
     if (!(L as any).heatLayer) {
       toast({
         title: "Heat Map Unavailable",
-        description: "Plugin still loading — try again in a moment.",
+        description: "It's still loading. Try again in a moment.",
         variant: "destructive",
       });
       setShowHeatMap(false);

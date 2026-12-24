@@ -25,13 +25,16 @@ interface EmptyProps {
   children?: ReactNode;
   action?: ReactNode;
   testId?: string;
+  /** This is all there is on the page, so its line is the page title. */
+  page?: boolean;
 }
 
 /** Nothing here yet, or something failed: say so, then offer the way on. */
-export function Empty({ title, children, action, testId }: EmptyProps) {
+export function Empty({ title, children, action, testId, page }: EmptyProps) {
+  const Title = page ? "h1" : "h2";
   return (
     <div className="empty" data-testid={testId}>
-      <h2>{title}</h2>
+      <Title>{title}</Title>
       {children && <p>{children}</p>}
       {action}
     </div>

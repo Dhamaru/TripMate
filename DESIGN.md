@@ -58,8 +58,9 @@ Never write `[var(--x)]/50` with a hex token; Tailwind drops it silently. Use `c
 | Role | Class | Size |
 | --- | --- | --- |
 | Destination | `Stage` | Fitted to its column by `fitLine` |
-| Page title | `PageHead` | 3.5 to 6.5rem tall |
+| Page title | `PageHead` | 2.75 to 4rem tall |
 | Section title | `.h-tall` | 2.25 to 3rem tall |
+| Whole-page notice | `RoomNotice` | Poster size on invites; `plain` caps it at 5rem for 404 and dead links |
 | Number or time | `.num` | 1.5rem and up, tall |
 | Row title | `h3` | 1.0625 to 1.1875rem, 600 |
 | Copy | body | 1.0625rem / 1.45 |

@@ -1250,36 +1250,21 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
 
     if (burnRate > 1.2) {
       alerts.push(
-        `Critical Burn Rate: You are spending ${Math.round((burnRate - 1) * 100)}% faster than planned.`,
+        `You are spending ${Math.round((burnRate - 1) * 100)}% faster than planned.`,
       );
-      pivots.push("Switch to public transport (Metro/Buses) for the next 48 hours.");
-      pivots.push("Prioritize free sightseeing spots or city parks for the next two days.");
+      pivots.push("Take buses or the metro for the next two days.");
+      pivots.push("Pick free sights for the next two days.");
     } else if (burnRate > 1.05) {
-      alerts.push("Moderate Overspending: Careful, you might exceed the budget by the trip's end.");
-      pivots.push(
-        "Limit dining to local 'Hidden Gems' or street food hubs instead of fine dining.",
-      );
+      alerts.push("At this pace you may go a little over by the end of the trip.");
+      pivots.push("Eat at local places instead of restaurants for a few meals.");
     }
 
     if (hasBudget && manualSpent > budget * 0.7 && currentDay < totalDays / 2) {
-      alerts.push(
-        "Resource Exhaustion: You've used 70% of your budget in less than half the trip.",
-      );
+      alerts.push("You have used 70% of the budget in less than half the trip.");
     }
 
     if (!isOverBudget && remainingBudget < expectedDailyBudget * 0.5 && daysRemaining > 1) {
-      alerts.push(
-        "Low Liquidity: Remaining funds are insufficient for your current daily spending habits.",
-      );
-    }
-
-    // Generic helpful advice if doing well -- meaningless without a budget
-    // to actually be "within", same reasoning as the alerts above.
-    if (hasBudget && burnRate < 0.8 && totalSpent > 0) {
-      alerts.push("Excellent Budget Management: You are well within your financial limits!");
-      pivots.push(
-        "Consider upgrading to a premium experience or a unique local activity on your final day.",
-      );
+      alerts.push("What is left may not cover the days still to come.");
     }
 
     return {

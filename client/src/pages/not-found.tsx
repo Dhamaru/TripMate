@@ -6,6 +6,7 @@ export default function NotFound() {
   const { isAuthenticated } = useAuth();
   return (
     <RoomNotice
+      plain
       testId="not-found"
       title="Wrong turn"
       body="This page doesn't exist, or it has moved."

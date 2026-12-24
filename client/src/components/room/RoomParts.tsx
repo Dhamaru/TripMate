@@ -275,17 +275,19 @@ interface NoticeProps {
   body: string;
   action?: ReactNode;
   testId: string;
+  /** An ordinary page title instead of the full poster. */
+  plain?: boolean;
 }
 
 /** Expired, missing, offline and failed states share one poster layout. */
-export function RoomNotice({ title, body, action, testId }: NoticeProps) {
+export function RoomNotice({ title, body, action, testId, plain }: NoticeProps) {
   return (
     <div className="room room-notice" data-testid={testId}>
       <div className="stage-top">
         <span className="room-wordmark">TripMate</span>
         <ThemeToggle />
       </div>
-      <div className="notice-body">
+      <div className={`notice-body${plain ? " notice-plain" : ""}`}>
         <h1>{title}</h1>
         <p>{body}</p>
         {action}

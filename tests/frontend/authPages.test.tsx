@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "@/store";
 import SignInPage from "@/pages/auth/SignInPage";
 import SignUpPage from "@/pages/auth/SignUpPage";
+import ResetPasswordPage from "@/pages/auth/ResetPasswordPage";
 
 const navigate = vi.fn();
 vi.mock("wouter", () => ({
@@ -22,7 +23,7 @@ function open(page: JSX.Element, answer: () => Response | Promise<Response>) {
   sent = [];
   globalThis.fetch = vi.fn(async (url: any, init?: any) => {
     if (String(url).includes("/providers")) return json(200, { google: false });
-    if (/\/auth\/sign(in|up)/.test(String(url))) {
+    if (/\/auth\/(sign(in|up)|reset-password)/.test(String(url))) {
       sent.push(JSON.parse(init.body));
       return answer();
     }
@@ -152,5 +153,45 @@ describe("Sign up", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("We've sent a link");
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("Set a new password", () => {
+  beforeEach(() => {
+    navigate.mockReset();
+    window.history.pushState({}, "", "/reset-password?token=abc");
+  });
+  const type = (value: string) => {
+    fireEvent.change(screen.getByLabelText(/new password/i), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
+  };
+
+  it("asks once, with a way to see what was typed", () => {
+    open(<ResetPasswordPage />, () => json(200, {}));
+    expect(document.querySelectorAll('input[type="password"]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(screen.getByLabelText(/new password/i)).toHaveAttribute("type", "text");
+  });
+
+  it("stops a short password, ties the reason to the field and moves there", () => {
+    open(<ResetPasswordPage />, () => json(200, {}));
+    type("abc");
+    const field = screen.getByLabelText(/new password/i);
+    expect(field).toHaveFocus();
+    expect(field).toHaveAccessibleDescription("Use at least 6 characters.");
+    expect(sent).toHaveLength(0);
+  });
+
+  it("sends the link's token and goes to sign in", async () => {
+    open(<ResetPasswordPage />, () => json(200, { message: "ok" }));
+    type("longenough");
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/signin"));
+    expect(sent).toEqual([{ token: "abc", password: "longenough" }]);
+  });
+
+  it("offers a new link when this one has run out", async () => {
+    open(<ResetPasswordPage />, () => json(400, { message: "Invalid or expired token" }));
+    type("longenough");
+    expect(await screen.findByText("Send a new link")).toHaveAttribute("href", "/forgot-password");
   });
 });

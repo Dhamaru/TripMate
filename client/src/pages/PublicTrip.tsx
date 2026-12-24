@@ -43,6 +43,7 @@ export default function PublicTripPage() {
   if (error && (error as any)?.status !== 404) {
     return (
       <RoomNotice
+        plain
         testId="shared-error"
         title="This trip didn't load"
         body="Check your connection and try again."
@@ -57,6 +58,7 @@ export default function PublicTripPage() {
   if (!trip) {
     return (
       <RoomNotice
+        plain
         testId="shared-missing"
         title="Trip not found"
         body="This link is wrong, or the trip is no longer shared."

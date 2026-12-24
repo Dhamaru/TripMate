@@ -182,6 +182,7 @@ export default function JournalDetail() {
       <div className="page">
         {gone ? (
           <Empty
+            page
             title="Entry not found"
             action={
               <Link href="/app/journal" className="btn btn-main">
@@ -193,6 +194,7 @@ export default function JournalDetail() {
           </Empty>
         ) : (
           <Empty
+            page
             title="This entry didn't load"
             action={<Button onClick={() => refetch()}>Try again</Button>}
           >

@@ -325,7 +325,7 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
     padding: 0;
   }
   .page-head h1 {
-    font-size: clamp(3.5rem, 2.4rem + 5.2vw, 6.5rem);
+    font-size: clamp(2.75rem, 2.4rem + 1.7vw, 4rem);
     line-height: 0.88;
   }
   .page-head p {
@@ -367,7 +367,7 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
     padding: 1.5rem 0 2rem;
   }
   .empty :is(h1, h2) {
-    font-size: clamp(2.75rem, 2rem + 3vw, 4.5rem);
+    font-size: clamp(2.25rem, 2rem + 1.4vw, 3.25rem);
     line-height: 0.9;
   }
   .empty p {

@@ -1,68 +1,49 @@
-import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { useLocation, Link } from "wouter";
-import { AuthError, PasswordInput } from "@/components/layout/AuthLayout";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Link, useLocation } from "wouter";
+import { AuthError, PasswordInput, SubmitButton } from "@/components/layout/AuthLayout";
 import { Field } from "@/components/page/PageParts";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
-
-const resetPasswordSchema = z
-  .object({
-    password: z.string().min(6, "Use at least 6 characters."),
-    confirmPassword: z.string(),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "The two passwords don't match.",
-    path: ["confirmPassword"],
-  });
-
-type ResetPasswordForm = z.infer<typeof resetPasswordSchema>;
+import { apiRequest, friendlyMessage } from "@/lib/queryClient";
 
 export default function ResetPasswordPage() {
   const { toast } = useToast();
   const [, navigate] = useLocation();
-  const [error, setError] = useState("");
+  const [password, setPassword] = useState("");
+  const [wrong, setWrong] = useState("");
+  const [error, setError] = useState<ReactNode>("");
   const [isLoading, setIsLoading] = useState(false);
+  const token = new URLSearchParams(window.location.search).get("token");
 
-  // Get token from URL query params
-  const urlParams = new URLSearchParams(window.location.search);
-  const token = urlParams.get("token");
-
-  const form = useForm<ResetPasswordForm>({
-    resolver: zodResolver(resetPasswordSchema),
-    defaultValues: {
-      password: "",
-      confirmPassword: "",
-    },
-  });
-
-  async function onSubmit(data: ResetPasswordForm) {
-    setIsLoading(true);
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
     setError("");
+    const short = password.length < 6 ? "Use at least 6 characters." : "";
+    setWrong(short);
+    if (short) return document.getElementById("password")?.focus();
+
+    setIsLoading(true);
     try {
-      // Raw fetch() previously skipped the CSRF header apiRequest
-      // attaches — silently 403'd in production for any visitor who
-      // still had a stale auth cookie present.
-      const response = await apiRequest("POST", "/api/v1/auth/reset-password", {
-        token,
-        password: data.password,
-      });
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || "That didn't save. Ask for a new link and try again.");
+      const response = await apiRequest("POST", "/api/v1/auth/reset-password", { token, password });
+      if (response.ok) {
+        toast({ title: "Password saved", description: "Sign in with your new one." });
+        navigate("/signin");
+        return;
       }
-
-      toast({
-        title: "Password saved",
-        description: "Sign in with your new one.",
-      });
-      navigate("/signin");
-    } catch (err) {
-      setError((err as Error).message);
+      const message = friendlyMessage(response.status, await response.text());
+      setError(
+        /token|expired|invalid/i.test(message) ? (
+          <>
+            This link has run out.{" "}
+            <Link href="/forgot-password" className="underline">
+              Send a new link
+            </Link>
+          </>
+        ) : (
+          message
+        ),
+      );
+    } catch {
+      setError("That didn't save. Check your connection and try again.");
     } finally {
       setIsLoading(false);
     }
@@ -85,32 +66,27 @@ export default function ResetPasswordPage() {
     );
   }
 
-  const { errors } = form.formState;
   return (
     <>
       <h1>Set a new password</h1>
-      <p>6 characters or more. You'll sign in with it next.</p>
-      <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
-        <Field id="password" label="New password" error={errors.password?.message}>
+      <p>You'll sign in with it next.</p>
+      <form onSubmit={onSubmit} noValidate>
+        <Field id="password" label="New password, 6 characters or more" error={wrong}>
           <PasswordInput
             id="password"
+            name="password"
             autoComplete="new-password"
-            aria-invalid={!!errors.password}
-            {...form.register("password")}
-          />
-        </Field>
-        <Field id="confirmPassword" label="Password again" error={errors.confirmPassword?.message}>
-          <PasswordInput
-            id="confirmPassword"
-            autoComplete="new-password"
-            aria-invalid={!!errors.confirmPassword}
-            {...form.register("confirmPassword")}
+            aria-invalid={!!wrong}
+            aria-describedby={wrong ? "password-error" : undefined}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
           />
         </Field>
         <AuthError>{error}</AuthError>
-        <Button type="submit" size="lg" disabled={isLoading}>
-          {isLoading ? "Saving" : "Save new password"}
-        </Button>
+        <SubmitButton busy={isLoading} busyText="Saving">
+          Save new password
+        </SubmitButton>
       </form>
       <Link href="/signin" className="link mt-4">
         Back to sign in

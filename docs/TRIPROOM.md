@@ -74,7 +74,7 @@ Second pass: scroll hero and overview. Tick only after the owner approves.
 - [x] Trip overview, group and solo, with "Before you go"
 - [x] Sign in and sign up
 - [x] Landing: any traveller first, group vote second, hold progress, initials on votes
-- [ ] Heading sizes on every other screen
+- [x] Heading sizes on every other screen
 
 After those screens, in this order:
 - [ ] Photos: hand-picked, then Wikipedia, then Google Places, then poster. Landscape, 1200px or wider for banners, credit shown. Save the Google place ID, not the photo reference.

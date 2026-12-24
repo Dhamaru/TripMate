@@ -408,7 +408,7 @@ export function ItineraryManager({
     if (!validation.valid && validation.errorIndex !== null) {
       toast({
         title: "Times overlap",
-        description: `"${moved[validation.errorIndex].title}" starts before the previous activity ends — adjust a time if needed.`,
+        description: `"${moved[validation.errorIndex].title}" starts before the previous activity ends. Adjust a time if needed.`,
       });
     }
     const updated = itinerary.map((d, idx) =>

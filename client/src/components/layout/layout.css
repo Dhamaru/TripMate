@@ -112,6 +112,13 @@
   outline-offset: -4px;
 }
 
+/* Tabbing down a page must not park the focused control under the bar. */
+@media (max-width: 767.98px) {
+  html:has(.tabbar) {
+    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+
 .sheet-wrap {
   position: fixed;
   inset: 0;

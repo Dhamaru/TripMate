@@ -9,12 +9,12 @@ export function friendlyGeolocationError(error: unknown): string {
   const code = (error as GeolocationPositionError)?.code;
   switch (code) {
     case 1: // PERMISSION_DENIED
-      return "Location access was blocked — try searching by city name instead.";
+      return "Location is blocked in your browser. Search for a town instead.";
     case 2: // POSITION_UNAVAILABLE
-      return "Couldn't determine your location right now — try searching by city name instead.";
+      return "We couldn't find where you are. Search for a town instead.";
     case 3: // TIMEOUT
-      return "Location lookup took too long — try searching by city name instead.";
+      return "Finding you took too long. Search for a town instead.";
     default:
-      return "Couldn't get your location — try searching by city name instead.";
+      return "We couldn't find where you are. Search for a town instead.";
   }
 }

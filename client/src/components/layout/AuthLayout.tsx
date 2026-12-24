@@ -45,7 +45,6 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
 export const PasswordInput = forwardRef<HTMLInputElement, ComponentPropsWithoutRef<"input">>(
   (props, ref) => {
     const [shown, setShown] = useState(false);
-    const what = props.name === "confirmPassword" ? "confirm password" : "password";
     return (
       <div className="relative">
         <Input
@@ -58,7 +57,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, ComponentPropsWithoutR
           type="button"
           className="auth-show"
           onClick={() => setShown(!shown)}
-          aria-label={`${shown ? "Hide" : "Show"} ${what}`}
+          aria-label={`${shown ? "Hide" : "Show"} password`}
         >
           {shown ? "Hide" : "Show"}
         </button>
