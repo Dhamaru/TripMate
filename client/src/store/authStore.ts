@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { AuthUser } from "../types/api.types";
 import { ApiRequestError, apiRequestJson, queryClient } from "../lib/queryClient";
+import { setLogsSuppressed } from "../lib/logger";
 
 interface AuthStore {
   user: AuthUser | null;
@@ -54,11 +55,13 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   checkSession: async (retryCount = 0) => {
     try {
       const user = await apiRequestJson<AuthUser>("GET", "/api/v1/auth/profile");
+      setLogsSuppressed(Boolean((user as any)?.isRoomGuest));
       set({ user, isAuthenticated: true, isLoading: false });
     } catch (err) {
       const status =
         err instanceof ApiRequestError ? err.status : ((err as { status?: number }).status ?? 0);
       if (status === 401 || status === 403) {
+        setLogsSuppressed(false);
         // Expired or revoked session: the next person must not see its data.
         // (A signed-out bootstrap 401 is expected; we clear to signed-out state
         // without surfacing it as an error.)

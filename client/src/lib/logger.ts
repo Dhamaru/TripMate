@@ -11,9 +11,14 @@ function getCsrfToken(): string | null {
 // After a 429 the server is telling us to back off; stop sending logs for a
 // minute instead of filling the console with failed requests.
 let pausedUntil = 0;
+let logsSuppressed = false;
+
+export function setLogsSuppressed(suppressed: boolean) {
+  logsSuppressed = suppressed;
+}
 
 async function send(url: string, body: any) {
-  if (Date.now() < pausedUntil) return;
+  if (logsSuppressed || Date.now() < pausedUntil) return;
   try {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     const csrfToken = getCsrfToken();
@@ -25,7 +30,7 @@ async function send(url: string, body: any) {
       credentials: "include",
       keepalive: true,
     });
-    if (res.status === 429) pausedUntil = Date.now() + 60_000;
+    if (res.status === 429 || res.status === 403) pausedUntil = Date.now() + 60_000;
   } catch {}
 }
 

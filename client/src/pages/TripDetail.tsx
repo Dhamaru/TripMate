@@ -209,7 +209,18 @@ export default function TripDetail() {
   // Drives the main Tabs below (was uncontrolled — defaultValue only sets
   // the initial tab, there was no way to jump to a tab programmatically)
   // and the "View on Map" flow: itinerary -> map tab + fly to that pin.
-  const [activeMainTab, setActiveMainTab] = useState("overview");
+  const [activeMainTab, setActiveMainTab] = useState(() =>
+    Boolean((user as any)?.isRoomGuest) ? "itinerary" : "overview",
+  );
+  const tabInitRef = useRef(false);
+  useEffect(() => {
+    if (tabInitRef.current) return;
+    if (isInviteViewer) {
+      const qsTab = new URLSearchParams(window.location.search).get("tab");
+      if (!qsTab) setActiveMainTab("itinerary");
+      tabInitRef.current = true;
+    }
+  }, [isInviteViewer]);
   const [mapFocusTarget, setMapFocusTarget] = useState<{
     lat: number;
     lon: number;
@@ -2087,7 +2098,20 @@ export default function TripDetail() {
           </TabsContent>
 
           {/* ── Itinerary tab ─────────────────────────────────── */}
-          <TabsContent value="itinerary" className="mt-0">
+          <TabsContent value="itinerary" className="mt-0 space-y-4">
+            {isInviteViewer && (
+              <div className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-4 py-3 flex items-center justify-between gap-3">
+                <p className="text-xs sm:text-sm text-[hsl(var(--foreground))]">
+                  <span className="font-mono-data uppercase tracking-wider text-[11px] text-[var(--ink-blue-text)] mr-2">
+                    Vote
+                  </span>
+                  Tap thumbs up or down — changes sync live with the group.
+                </p>
+                <span className="stamp text-[10px] shrink-0 text-[var(--transit-green-text)]">
+                  Live Room
+                </span>
+              </div>
+            )}
             <ItineraryManager
               trip={trip}
               onViewOnMap={handleViewOnMap}

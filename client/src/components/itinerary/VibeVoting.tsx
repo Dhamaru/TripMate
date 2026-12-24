@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ThumbsUp, ThumbsDown } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Button } from "../ui/button";
 import { apiRequestJson } from "../../lib/queryClient";
 import type { Trip } from "../../types/api.types";
@@ -24,9 +25,16 @@ export function VibeVoting({
   const [userVote, setUserVote] = useState<number | null>(
     initialMyVote === 1 || initialMyVote === -1 ? initialMyVote : null,
   );
+  const [pulseKey, setPulseKey] = useState(0);
+  const prevVotesRef = useRef(initialVotes);
+  const reduceMotion = useReducedMotion();
   const { toast } = useToast();
 
   useEffect(() => {
+    if (prevVotesRef.current !== initialVotes) {
+      prevVotesRef.current = initialVotes;
+      setPulseKey((k) => k + 1);
+    }
     setVotes(initialVotes);
   }, [initialVotes]);
 
@@ -37,17 +45,13 @@ export function VibeVoting({
   }, [initialMyVote]);
 
   const handleVote = async (value: number) => {
-    // Toggle logic: If clicking the same vote, clear it (0). Otherwise set to new value.
-    // The server is authoritative on the vote total (it tracks who voted what
-    // and computes the real delta) — this component sends the caller's
-    // DESIRED final state, not a locally-computed diff, so a stale/reset
-    // local `userVote` (reload, new device, etc.) can never double-count.
     const newValue = userVote === value ? 0 : value;
     const diff = newValue - (userVote || 0);
 
     try {
       setVotes((prev) => prev + diff);
       setUserVote(newValue === 0 ? null : newValue);
+      setPulseKey((k) => k + 1);
 
       const updated = await apiRequestJson<Trip>("POST", `/api/v1/trips/${tripId}/itinerary/vote`, {
         dayIndex,
@@ -55,8 +59,6 @@ export function VibeVoting({
         vote: newValue,
       });
 
-      // Reconcile with the server's real count in case our optimistic diff
-      // (based on possibly-stale local state) didn't match reality.
       const serverActivity = updated?.itinerary
         ?.find((d) => d.dayIndex === dayIndex)
         ?.activities.find((a: any) => a.id === activityId);
@@ -73,8 +75,7 @@ export function VibeVoting({
               : "Atlas will suggest alternatives in the next loop.",
         });
       }
-    } catch (err) {
-      // Revert on error
+    } catch {
       setVotes((prev) => prev - diff);
       setUserVote(userVote);
       toast({
@@ -85,35 +86,55 @@ export function VibeVoting({
     }
   };
 
+  const formattedVotes = votes > 0 ? `+${votes}` : String(votes);
+
   return (
-    <div className="flex items-center gap-0.5 shrink-0">
+    <div className="flex items-center gap-1 shrink-0 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))]/70 p-0.5">
       <Button
         variant="ghost"
         size="icon"
-        className={`h-10 w-10 transition-colors ${userVote === 1 ? "text-[var(--transit-green-text)] bg-[rgb(var(--transit-green-rgb)/12%)]" : "text-muted-foreground hover:text-[var(--transit-green-text)] hover:bg-[rgb(var(--transit-green-rgb)/12%)]"}`}
+        className={`min-h-[44px] min-w-[44px] rounded-lg border transition-colors ${
+          userVote === 1
+            ? "border-[var(--transit-green-text)] text-[var(--transit-green-text)] bg-[rgb(var(--transit-green-rgb)/16%)]"
+            : "border-transparent text-muted-foreground hover:text-[var(--transit-green-text)] hover:bg-[rgb(var(--transit-green-rgb)/12%)]"
+        }`}
         onClick={() => void handleVote(1)}
-        title="Boost this vibe"
+        title="Vote up"
         aria-label="Vote up"
         aria-pressed={userVote === 1}
       >
-        <ThumbsUp className="h-3 w-3" />
+        <ThumbsUp className="h-4 w-4" />
       </Button>
-      <span
+      <motion.span
+        key={pulseKey}
+        initial={reduceMotion || pulseKey === 0 ? false : { scale: 1.2 }}
+        animate={{ scale: 1 }}
+        transition={{ duration: 0.2 }}
         data-testid={`vote-count-${activityId}`}
-        className="font-mono-data text-xs min-w-[1.25rem] text-center text-muted-foreground"
+        className={`font-mono-data text-xs font-semibold min-w-[1.75rem] text-center ${
+          votes > 0
+            ? "text-[var(--transit-green-text)]"
+            : votes < 0
+              ? "text-[var(--stamp-red-text)]"
+              : "text-muted-foreground"
+        }`}
       >
-        {votes}
-      </span>
+        {formattedVotes}
+      </motion.span>
       <Button
         variant="ghost"
         size="icon"
-        className={`h-10 w-10 transition-colors ${userVote === -1 ? "text-[var(--stamp-red-text)] bg-[rgb(var(--stamp-red-rgb)/12%)]" : "text-muted-foreground hover:text-[var(--stamp-red-text)] hover:bg-[rgb(var(--stamp-red-rgb)/12%)]"}`}
+        className={`min-h-[44px] min-w-[44px] rounded-lg border transition-colors ${
+          userVote === -1
+            ? "border-[var(--stamp-red-text)] text-[var(--stamp-red-text)] bg-[rgb(var(--stamp-red-rgb)/16%)]"
+            : "border-transparent text-muted-foreground hover:text-[var(--stamp-red-text)] hover:bg-[rgb(var(--stamp-red-rgb)/12%)]"
+        }`}
         onClick={() => void handleVote(-1)}
-        title="Vibe check"
+        title="Vote down"
         aria-label="Vote down"
         aria-pressed={userVote === -1}
       >
-        <ThumbsDown className="h-3 w-3" />
+        <ThumbsDown className="h-4 w-4" />
       </Button>
     </div>
   );

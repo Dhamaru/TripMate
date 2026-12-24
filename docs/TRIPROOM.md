@@ -11,4 +11,4 @@
 - Reports under 150 words.
 
 ## STATUS
-C, A, B and live vote sync built. Next: Open Graph preview (D).
+C, A, B, live vote sync, and Join/Room passport redesign built (Prompts used: 5/10, remaining: 5). Next: sign-in and sign-up.

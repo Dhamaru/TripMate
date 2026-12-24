@@ -5,7 +5,8 @@ import { useAuthStore } from "@/store";
 import { apiRequestJson } from "@/lib/queryClient";
 import { TripMateLogo } from "@/components/TripMateLogo";
 import { OptimizedImage } from "@/components/ui/OptimizedImage";
-import { Clock, Users, MapPin, WifiOff, RefreshCw, AlertCircle, ThumbsUp } from "lucide-react";
+import { useTheme } from "@/components/layout/ThemeProvider";
+import { Clock, Users, MapPin, WifiOff, RefreshCw, AlertCircle, ThumbsUp, Sun, Moon } from "lucide-react";
 
 interface InvitePreview {
   destination: string;
@@ -36,6 +37,7 @@ export default function TripRoomJoin() {
   const { inviteToken } = useParams<{ inviteToken: string }>();
   const [, navigate] = useLocation();
   const { isAuthenticated, checkSession } = useAuthStore();
+  const { theme, setTheme } = useTheme();
   const [displayName, setDisplayName] = useState("");
   const [joinError, setJoinError] = useState("");
   const [isJoining, setIsJoining] = useState(false);
@@ -113,24 +115,34 @@ export default function TripRoomJoin() {
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))] font-sans-clean">
-      <header className="border-b border-[hsl(var(--border))] px-4 sm:px-6 py-4 flex items-center justify-between">
+      <header className="border-b border-[hsl(var(--border))] px-4 sm:px-6 py-3.5 flex items-center justify-between">
         <Link href="/">
           <TripMateLogo size="sm" />
         </Link>
-        <span className="stamp text-[11px]" style={{ color: "var(--ink-blue-text)" }}>
-          Trip Room
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] transition-colors"
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+          <span className="stamp text-[11px]" style={{ color: "var(--ink-blue-text)" }}>
+            Trip Room
+          </span>
+        </div>
       </header>
 
-      <main className="max-w-xl mx-auto px-4 sm:px-6 py-8">
+      <main className="max-w-xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {isLoading && isOnline && (
           <div
             className="rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-6 space-y-4"
             data-testid="invite-loading"
           >
-            <div className="h-44 rounded-xl bg-[hsl(var(--muted))] animate-pulse" />
-            <div className="h-6 w-2/3 rounded bg-[hsl(var(--muted))] animate-pulse" />
-            <div className="h-4 w-1/2 rounded bg-[hsl(var(--muted))] animate-pulse" />
+            <div className="h-28 rounded-xl bg-[hsl(var(--muted))] animate-pulse" />
+            <div className="h-7 w-2/3 rounded bg-[hsl(var(--muted))] animate-pulse" />
+            <div className="h-11 rounded-xl bg-[hsl(var(--muted))] animate-pulse" />
             <div className="space-y-2 pt-2">
               <div className="h-10 rounded-lg bg-[hsl(var(--muted))] animate-pulse" />
               <div className="h-10 rounded-lg bg-[hsl(var(--muted))] animate-pulse" />
@@ -190,22 +202,41 @@ export default function TripRoomJoin() {
             <div className="w-12 h-12 rounded-xl icon-tint-red mx-auto mb-4 flex items-center justify-center">
               <AlertCircle className="w-6 h-6" />
             </div>
-            <h1 className="font-display text-2xl font-bold mb-2">Invite link not found</h1>
+            <h1 className="font-display text-2xl font-bold mb-2">
+              {isOtherError ? "Couldn't load this invite" : "Invite link not found"}
+            </h1>
             <p className="text-sm text-[hsl(var(--muted-foreground))] mb-6">
-              This link is invalid or the trip organizer turned it off.
+              {isOtherError
+                ? "Something went wrong on our end. Try again in a moment."
+                : "This link is invalid or the trip organizer turned it off."}
             </p>
-            <Link
-              href="/"
-              className="inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-xl border border-[hsl(var(--border))] text-sm font-semibold hover:bg-[hsl(var(--muted))] transition-colors"
-            >
-              Go to TripMate
-            </Link>
+            <div className="flex items-center justify-center gap-3">
+              {isOtherError && (
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  className="stamp-press inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--ink-blue)] text-white text-sm font-semibold"
+                >
+                  Retry
+                </button>
+              )}
+              <Link
+                href="/"
+                className="inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-xl border border-[hsl(var(--border))] text-sm font-semibold hover:bg-[hsl(var(--muted))] transition-colors"
+              >
+                Go to TripMate
+              </Link>
+            </div>
           </div>
         )}
 
         {!isLoading && !isOfflineState && room && (
-          <div className="space-y-6" data-testid="invite-preview">
-            <div className="rounded-2xl overflow-hidden border border-[hsl(var(--border))] relative h-48">
+          <div
+            className="rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] overflow-hidden"
+            data-testid="invite-preview"
+          >
+            {/* Passport Bio-Data Header */}
+            <div className="relative h-36 sm:h-44 overflow-hidden border-b border-[hsl(var(--border))]">
               {room.imageUrl ? (
                 <OptimizedImage
                   src={room.imageUrl}
@@ -216,24 +247,30 @@ export default function TripRoomJoin() {
               ) : (
                 <div className="hero-fallback-ink w-full h-full" />
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
-              <div className="absolute bottom-4 left-4 right-4">
-                <span className="stamp text-[11px] mb-2 inline-block bg-[hsl(var(--card))] text-foreground">
-                  Trip Room Invite
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+              <div className="absolute top-3 right-3">
+                <span className="stamp text-[10px] bg-[hsl(var(--card))]/90 text-[var(--ink-blue-text)]">
+                  Passport Invite
                 </span>
+              </div>
+              <div className="absolute bottom-3.5 left-4 right-4">
+                <p className="font-mono-data text-[10px] uppercase tracking-[0.14em] text-white/80 mb-0.5">
+                  Destination
+                </p>
                 <h1 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight">
                   {room.destination}
                 </h1>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 text-sm text-[hsl(var(--muted-foreground))]">
-              <span className="flex items-center gap-1.5 font-mono-data">
-                <Clock className="w-4 h-4" /> {room.days} {room.days === 1 ? "day" : "days"}
+            {/* Who's in + Manifest */}
+            <div className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-[hsl(var(--muted-foreground))] border-b border-[hsl(var(--border))]">
+              <span className="flex items-center gap-1.5 font-mono-data text-[hsl(var(--foreground))]">
+                <Users className="w-4 h-4 text-[var(--transit-green-text)]" />
+                {room.memberCount} {room.memberCount === 1 ? "person" : "people"} in room
               </span>
               <span className="flex items-center gap-1.5 font-mono-data">
-                <Users className="w-4 h-4" /> {room.memberCount}{" "}
-                {room.memberCount === 1 ? "member" : "members"} in room
+                <Clock className="w-4 h-4" /> {room.days} {room.days === 1 ? "day" : "days"}
               </span>
               {room.travelStyle && (
                 <span className="flex items-center gap-1.5 capitalize">
@@ -242,9 +279,10 @@ export default function TripRoomJoin() {
               )}
             </div>
 
+            {/* What to do next: Primary Join Action */}
             <form
               onSubmit={handleJoin}
-              className="rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 space-y-3"
+              className="p-4 sm:p-5 space-y-3 bg-[hsl(var(--background))]/40"
               data-testid="invite-join-form"
             >
               {!isAuthenticated ? (
@@ -263,12 +301,12 @@ export default function TripRoomJoin() {
                     placeholder="e.g. Rohan"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] px-4 text-sm text-[hsl(var(--foreground))] outline-none focus:border-[var(--ink-blue-text)]"
+                    className="w-full min-h-[44px] rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-4 text-sm text-[hsl(var(--foreground))] outline-none focus:border-[var(--ink-blue-text)]"
                   />
                 </>
               ) : (
                 <p className="text-sm text-[hsl(var(--muted-foreground))]">
-                  You're signed in. Tap below to enter this Trip Room.
+                  You're signed in. Open the room to vote on the plan.
                 </p>
               )}
 
@@ -284,26 +322,31 @@ export default function TripRoomJoin() {
                 className="stamp-press w-full min-h-[44px] rounded-xl bg-[var(--ink-blue)] hover:bg-[#0F2C52] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
                 data-testid="button-join-room"
               >
-                {isJoining ? "Joining..." : isAuthenticated ? "Open Trip Room" : "Join Trip Room"}
+                {isJoining
+                  ? "Joining..."
+                  : isAuthenticated
+                    ? "Open Trip Room"
+                    : "Join Trip Room & Vote"}
               </button>
             </form>
 
-            <div className="rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5">
+            {/* Perforated Ticket-Stub Itinerary Preview */}
+            <div className="perforated-edge p-4 sm:p-5">
               <p className="label-xs text-[hsl(var(--muted-foreground))] mb-3">
-                Itinerary Preview
+                Spots to vote on
               </p>
               {Array.isArray(room.itinerary) && room.itinerary.length > 0 ? (
-                <div className="space-y-5">
+                <div className="space-y-4">
                   {room.itinerary.map((day, i) => (
                     <div key={i} className={i > 0 ? "perforated-edge pt-4" : ""}>
                       <h2 className="font-display text-base font-bold mb-2">
                         Day {day.day ?? (day.dayIndex != null ? day.dayIndex + 1 : i + 1)}
                       </h2>
-                      <div className="space-y-2">
+                      <div className="space-y-1.5">
                         {(day.activities || []).map((act, j) => (
                           <div
                             key={act.id ?? j}
-                            className="flex items-center justify-between gap-3 py-1.5 text-sm"
+                            className="flex items-center justify-between gap-3 py-1 text-sm"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               {act.time && (
@@ -325,7 +368,7 @@ export default function TripRoomJoin() {
                 </div>
               ) : (
                 <p className="text-sm text-[hsl(var(--muted-foreground))]">
-                  No activities added yet.
+                  No spots added yet — join to be ready when the plan drops.
                 </p>
               )}
             </div>
