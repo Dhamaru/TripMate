@@ -169,6 +169,9 @@
     "bufferutil": "^4.0.8"
   },
   "overrides": {
-    "tar": "^7.5.10"
+    "tar": "^7.5.10",
+    "mongoose": {
+      "mongodb": "^6.22.0"
+    }
   }
 }
