@@ -1,26 +1,23 @@
 import { useState } from "react";
 import { z } from "zod";
-import { useQuery } from "@tanstack/react-query";
+import { AuthError, GoogleButton, PasswordInput } from "@/components/layout/AuthLayout";
+import { Field } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useAuthStore } from "@/store";
-import { useLocation } from "wouter";
-import { motion } from "framer-motion";
-import { Eye, EyeOff } from "lucide-react";
+import { afterAuth } from "@/lib/afterAuth";
+import { Link, useLocation } from "wouter";
 
 const SignUpSchema = z
   .object({
-    firstName: z.string().min(1, "First name is required"),
-    lastName: z.string().min(1, "Last name is required"),
-    email: z.string().email(),
-    password: z.string().min(6),
+    firstName: z.string().min(1, "Add your first name."),
+    lastName: z.string().min(1, "Add your last name."),
+    email: z.string().email("Check your email address."),
+    password: z.string().min(6, "Your password needs at least 6 characters."),
     confirmPassword: z.string().min(6),
   })
   .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match",
+    message: "The two passwords don't match.",
     path: ["confirmPassword"],
   });
 
@@ -34,19 +31,8 @@ export default function SignUpPage() {
   });
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const { signUp } = useAuthStore();
   const [, navigate] = useLocation();
-
-  const { data: providers } = useQuery({
-    queryKey: ["/api/v1/auth/providers"],
-    queryFn: async () => {
-      const res = await fetch("/api/v1/auth/providers");
-      if (!res.ok) return { google: false } as any;
-      return res.json();
-    },
-  });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData((prev) => ({
@@ -72,205 +58,97 @@ export default function SignUpPage() {
 
     try {
       await signUp(formData.email, formData.password, formData.firstName, formData.lastName);
-      navigate("/app/home");
+      navigate(afterAuth());
     } catch (err: any) {
-      setError(err.message || "Sign up failed");
+      setError(err.message || "We couldn't create your account. Try again.");
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <Card className="bg-white/10 backdrop-blur-xl border-white/15 radius-card p-1 overflow-hidden">
-      <CardContent className="p-8">
-        <div className="flex flex-col items-center text-center mt-2 mb-8">
-          <h2 className="text-3xl font-bold text-white mb-2">Sign Up</h2>
-          <p className="text-white/60 font-medium">Create your personalized travel account</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="firstName" className="text-sm font-medium text-white ml-1">
-                First Name
-              </Label>
-              <Input
-                id="firstName"
-                name="firstName"
-                type="text"
-                autoFocus
-                placeholder="Jane"
-                value={formData.firstName}
-                onChange={handleChange}
-                required
-                className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 focus:border-foreground transition-colors font-medium"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lastName" className="text-sm font-medium text-white ml-1">
-                Last Name
-              </Label>
-              <Input
-                id="lastName"
-                name="lastName"
-                type="text"
-                placeholder="Smith"
-                value={formData.lastName}
-                onChange={handleChange}
-                required
-                className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 focus:border-foreground transition-colors font-medium"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="email" className="text-sm font-medium text-white ml-1">
-              Email Address
-            </Label>
+    <>
+      <h1>Create account</h1>
+      <p>
+        Already have one?{" "}
+        <Link href={`/signin${window.location.search}`} className="link">
+          Sign in
+        </Link>
+      </p>
+      <form onSubmit={handleSubmit}>
+        <div className="grid grid-cols-2 gap-3">
+          <Field id="firstName" label="First name">
             <Input
-              id="email"
-              name="email"
-              type="email"
-              placeholder="Enter your email address"
-              value={formData.email}
+              id="firstName"
+              name="firstName"
+              autoComplete="given-name"
+              value={formData.firstName}
               onChange={handleChange}
               required
-              className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 focus:border-foreground transition-colors font-medium"
             />
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center">
-              <Label htmlFor="password" className="text-sm font-medium text-white ml-1">
-                Password
-              </Label>
-            </div>
-            <div className="relative group">
-              <Input
-                id="password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                placeholder="Create a password"
-                value={formData.password}
-                onChange={handleChange}
-                required
-                className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 focus:border-foreground transition-colors font-medium pr-12"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="absolute right-2 top-1/2"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-              </Button>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="confirmPassword" className="text-sm font-medium text-white ml-1">
-              Confirm Password
-            </Label>
-            <div className="relative group">
-              <Input
-                id="confirmPassword"
-                name="confirmPassword"
-                type={showConfirmPassword ? "text" : "password"}
-                placeholder="Repeat your password"
-                value={formData.confirmPassword}
-                onChange={handleChange}
-                required
-                className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 focus:border-foreground transition-colors font-medium pr-12"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="absolute right-2 top-1/2"
-                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
-              >
-                {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-              </Button>
-            </div>
-          </div>
-
-          {error && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="mt-4"
-            >
-              <Alert className="bg-muted border-input py-3 rounded">
-                <AlertDescription className="text-foreground text-sm font-medium">
-                  {error}
-                </AlertDescription>
-              </Alert>
-            </motion.div>
-          )}
-
-          <Button
-            type="submit"
-            disabled={isLoading}
-            className="w-full"
-          >
-            {isLoading ? "Creating Account..." : "Create Account"}
-          </Button>
-
-          {providers?.google !== false && (
-            <a href="/api/v1/auth/google" className="block">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full flex"
-              >
-                <svg className="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24">
-                  <path
-                    fill="#4285F4"
-                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                  />
-                </svg>
-                Sign up with Google
-              </Button>
-            </a>
-          )}
-        </form>
-
-        <div className="relative my-8">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-white/10"></div>
-          </div>
-          <div className="relative flex justify-center text-[0.8125rem] font-bold">
-            <span className="bg-transparent px-3 text-white/40">Already have an account?</span>
-          </div>
+          </Field>
+          <Field id="lastName" label="Last name">
+            <Input
+              id="lastName"
+              name="lastName"
+              autoComplete="family-name"
+              value={formData.lastName}
+              onChange={handleChange}
+              required
+            />
+          </Field>
         </div>
-
-        <Button
-          variant="outline"
-          className="w-full"
-          onClick={() => navigate("/signin")}
-        >
-          Sign In Instead
+        <Field id="email" label="Email">
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={formData.email}
+            onChange={handleChange}
+            required
+          />
+        </Field>
+        <Field id="password" label="Password" hint="6 characters or more.">
+          <PasswordInput
+            id="password"
+            name="password"
+            autoComplete="new-password"
+            value={formData.password}
+            onChange={handleChange}
+            required
+          />
+        </Field>
+        <Field id="confirmPassword" label="Password again">
+          <PasswordInput
+            id="confirmPassword"
+            name="confirmPassword"
+            autoComplete="new-password"
+            value={formData.confirmPassword}
+            onChange={handleChange}
+            required
+          />
+        </Field>
+        <AuthError>{error}</AuthError>
+        <Button type="submit" size="lg" disabled={isLoading}>
+          {isLoading ? "Creating your account" : "Create account"}
         </Button>
-
-        <p className="mt-8 text-center text-[0.8125rem] text-white/60 font-medium px-8">
-          By creating an account, you agree to our Terms of Service and Privacy Policy.
+      </form>
+      <div className="auth-more">
+        <GoogleButton>Sign up with Google</GoogleButton>
+        <p className="text-muted-foreground">
+          By creating an account you agree to our{" "}
+          <Link href="/terms" className="underline underline-offset-4">
+            terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="underline underline-offset-4">
+            privacy policy
+          </Link>
+          .
         </p>
-      </CardContent>
-    </Card>
+      </div>
+    </>
   );
 }

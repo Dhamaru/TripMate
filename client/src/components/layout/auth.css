@@ -1,0 +1,30 @@
+.auth {
+  max-width: 34rem;
+  padding: 1.75rem 1.25rem 3rem;
+}
+.room .auth h1 {
+  font: 400 clamp(3rem, 14cqi, 5rem) / 0.9 var(--tall);
+}
+.auth h1 + p {
+  margin-top: 0.5rem;
+  max-width: 42ch;
+}
+.auth form {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+.auth-more {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--hair);
+}
+@container room (min-width: 860px) {
+  .auth {
+    align-self: center;
+    max-width: 38rem;
+    padding: 3rem 3rem 4rem;
+  }
+}

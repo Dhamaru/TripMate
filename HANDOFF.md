@@ -16,7 +16,7 @@
 
 ## In progress
 
-- Redesign on `feat/trip-rooms-pivot`, local commits only, not pushed. Stages 1-3 done (436/436 tests). Next: stage 4 (landing story, sign-in pages, Open Graph for invite links), then stage 5. The first unticked line in `docs/TRIPROOM.md` is the next screen.
+- Redesign on `feat/trip-rooms-pivot`, local commits only, not pushed. Stages 1-4 done (443/443 tests). Next: stage 5, every remaining screen. The first unticked line in `docs/TRIPROOM.md` is the next screen.
 
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 

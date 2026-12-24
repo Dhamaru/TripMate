@@ -3,28 +3,19 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useLocation, Link } from "wouter";
-import { Lock, Eye, EyeOff, Loader2 } from "lucide-react";
+import { AuthError, PasswordInput } from "@/components/layout/AuthLayout";
+import { Field } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
 const resetPasswordSchema = z
   .object({
-    password: z.string().min(6, "Password must be at least 6 characters"),
+    password: z.string().min(6, "Use at least 6 characters."),
     confirmPassword: z.string(),
   })
   .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords don't match",
+    message: "The two passwords don't match.",
     path: ["confirmPassword"],
   });
 
@@ -33,9 +24,8 @@ type ResetPasswordForm = z.infer<typeof resetPasswordSchema>;
 export default function ResetPasswordPage() {
   const { toast } = useToast();
   const [, navigate] = useLocation();
+  const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // Get token from URL query params
   const urlParams = new URLSearchParams(window.location.search);
@@ -50,16 +40,8 @@ export default function ResetPasswordPage() {
   });
 
   async function onSubmit(data: ResetPasswordForm) {
-    if (!token) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Invalid or missing reset token.",
-      });
-      return;
-    }
-
     setIsLoading(true);
+    setError("");
     try {
       // Raw fetch() previously skipped the CSRF header apiRequest
       // attaches — silently 403'd in production for any visitor who
@@ -71,20 +53,16 @@ export default function ResetPasswordPage() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message || "Failed to reset password");
+        throw new Error(result.message || "That didn't save. Ask for a new link and try again.");
       }
 
       toast({
-        title: "Success",
-        description: "Your password has been reset. Please sign in.",
+        title: "Password saved",
+        description: "Sign in with your new one.",
       });
       navigate("/signin");
-    } catch (error) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: (error as Error).message,
-      });
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setIsLoading(false);
     }
@@ -92,144 +70,51 @@ export default function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <Card className="bg-white/10 backdrop-blur-xl border-white/15 radius-card p-1 overflow-hidden">
-        <CardContent className="p-8 text-center pt-12 pb-12">
-          <div className="w-16 h-16 bg-red-500/10 rounded flex items-center justify-center mx-auto mb-6">
-            <Lock className="w-8 h-8 text-foreground" />
-          </div>
-          <h2 className="text-2xl font-bold text-white mb-2">Invalid Token</h2>
-          <p className="text-white/60 font-medium mb-8">
-            The reset link is invalid or has expired.
-          </p>
-          <Button
-            onClick={() => navigate("/signin")}
-            variant="outline"
-            className="w-full"
-          >
-            Back to Sign In
-          </Button>
-        </CardContent>
-      </Card>
+      <>
+        <h1>This link has run out</h1>
+        <p>Reset links work once, for a short time. Ask for a new one and use the latest email.</p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link href="/forgot-password" className="btn btn-main">
+            Send a new link
+          </Link>
+          <Link href="/signin" className="btn">
+            Back to sign in
+          </Link>
+        </div>
+      </>
     );
   }
 
+  const { errors } = form.formState;
   return (
-    <Card className="bg-white/10 backdrop-blur-xl border-white/15 radius-card p-1 overflow-hidden">
-      <CardContent className="p-8">
-        <div className="flex flex-col items-center text-center mt-2 mb-8">
-          <div className="w-16 h-16 bg-muted rounded flex items-center justify-center mb-6">
-            <Lock className="w-8 h-8 text-foreground" />
-          </div>
-          <h2 className="text-3xl font-bold text-white mb-2">Reset Password</h2>
-          <p className="text-white/60 font-medium">Create a strong new password for your account</p>
-        </div>
-
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            <FormField
-              control={form.control}
-              name="password"
-              render={({ field }) => (
-                <FormItem className="space-y-2">
-                  <FormLabel className="text-sm font-medium text-white ml-1">
-                    New Password
-                  </FormLabel>
-                  <FormControl>
-                    <div className="relative">
-                      <Input
-                        type={showPassword ? "text" : "password"}
-                        placeholder="••••••••"
-                        autoFocus
-                        className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 pr-12 focus:border-foreground "
-                        {...field}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="absolute right-2 top-1/2"
-                        onClick={() => setShowPassword(!showPassword)}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                      >
-                        {showPassword ? (
-                          <EyeOff className="h-5 w-5" />
-                        ) : (
-                          <Eye className="h-5 w-5" />
-                        )}
-                      </Button>
-                    </div>
-                  </FormControl>
-                  <FormMessage className="text-foreground font-medium ml-1" />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="confirmPassword"
-              render={({ field }) => (
-                <FormItem className="space-y-2">
-                  <FormLabel className="text-sm font-medium text-white ml-1">
-                    Confirm Password
-                  </FormLabel>
-                  <FormControl>
-                    <div className="relative">
-                      <Input
-                        type={showConfirmPassword ? "text" : "password"}
-                        placeholder="••••••••"
-                        className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 pr-12 focus:border-foreground "
-                        {...field}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="absolute right-2 top-1/2"
-                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        aria-label={
-                          showConfirmPassword ? "Hide confirm password" : "Show confirm password"
-                        }
-                      >
-                        {showConfirmPassword ? (
-                          <EyeOff className="h-5 w-5" />
-                        ) : (
-                          <Eye className="h-5 w-5" />
-                        )}
-                      </Button>
-                    </div>
-                  </FormControl>
-                  <FormMessage className="text-foreground font-medium ml-1" />
-                </FormItem>
-              )}
-            />
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="w-full"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                  Resetting...
-                </>
-              ) : (
-                "Update Password"
-              )}
-            </Button>
-          </form>
-        </Form>
-
-        <div className="mt-8 text-center">
-          <Link href="/signin">
-            <Button
-              variant="ghost"
-              size="sm"
-             
-            >
-              Back to Sign In
-            </Button>
-          </Link>
-        </div>
-      </CardContent>
-    </Card>
+    <>
+      <h1>Set a new password</h1>
+      <p>6 characters or more. You'll sign in with it next.</p>
+      <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+        <Field id="password" label="New password" error={errors.password?.message}>
+          <PasswordInput
+            id="password"
+            autoComplete="new-password"
+            aria-invalid={!!errors.password}
+            {...form.register("password")}
+          />
+        </Field>
+        <Field id="confirmPassword" label="Password again" error={errors.confirmPassword?.message}>
+          <PasswordInput
+            id="confirmPassword"
+            autoComplete="new-password"
+            aria-invalid={!!errors.confirmPassword}
+            {...form.register("confirmPassword")}
+          />
+        </Field>
+        <AuthError>{error}</AuthError>
+        <Button type="submit" size="lg" disabled={isLoading}>
+          {isLoading ? "Saving" : "Save new password"}
+        </Button>
+      </form>
+      <Link href="/signin" className="link mt-4">
+        Back to sign in
+      </Link>
+    </>
   );
 }

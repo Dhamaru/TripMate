@@ -37,12 +37,12 @@ Stage 3
 - [x] Planner: import a plan
 
 Stage 4
-- [ ] Landing story, skip, reduced motion
-- [ ] Sign in
-- [ ] Sign up
-- [ ] Forgot password
-- [ ] Reset password
-- [ ] Open Graph preview for invite links
+- [x] Landing story, skip, reduced motion
+- [x] Sign in
+- [x] Sign up
+- [x] Forgot password
+- [x] Reset password
+- [x] Open Graph preview for invite links
 
 Stage 5
 - [ ] Journal
