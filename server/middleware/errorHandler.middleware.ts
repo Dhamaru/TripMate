@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { AppError } from "../errors";
 import logger from "../logger";
 import { config } from "../config";
+import { reportError } from "../services/errorReporting";
 
 export const errorHandler = (err: Error, req: Request, res: Response, _next: NextFunction) => {
   const statusCode = err instanceof AppError ? err.statusCode : 500;
@@ -17,6 +18,7 @@ export const errorHandler = (err: Error, req: Request, res: Response, _next: Nex
   });
 
   if (err instanceof AppError) {
+    if (err.statusCode >= 500) reportError(err, req.originalUrl);
     return res.status(err.statusCode).json({
       success: false,
       error: err.message,
@@ -74,6 +76,7 @@ export const errorHandler = (err: Error, req: Request, res: Response, _next: Nex
   }
 
   // Default 500
+  reportError(err, req.originalUrl);
   return res.status(500).json({
     success: false,
     error: config.NODE_ENV === "production" ? "Internal server error" : err.message,

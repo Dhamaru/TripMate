@@ -1,6 +1,7 @@
 # TripMate — Trip Rooms Pivot
 
 ## RULES
+
 - Branch: `feat/trip-rooms-pivot`
 - Push only this branch. No merge or deploy without asking.
 - Tests first for permissions and data.
@@ -11,21 +12,26 @@
 - Reports under 150 words.
 
 ## STATUS
+
 Built, approved and pushed; not merged or deployed. Next: staging and a real WhatsApp link test. Steps, merge checklist and rollback are in `docs/LAUNCH.md`.
 
 ## REDESIGN CHECKLIST
+
 Tick a screen only after looking at it at 390px and 1440px, in the approved look.
 
 Stage 1
+
 - [x] Join invite
 - [x] Join: expired, missing, offline
 - [x] Guest room
 
 Stage 2, shared
+
 - [x] App frame: header, tab bar, tools sheet, notifications
 - [x] Controls, dialogs, toasts, empty, loading, error states
 
 Stage 3
+
 - [x] Home
 - [x] Trips
 - [x] Trip view: plan
@@ -37,6 +43,7 @@ Stage 3
 - [x] Planner: import a plan
 
 Stage 4
+
 - [x] Landing story, skip, reduced motion
 - [x] Sign in
 - [x] Sign up
@@ -45,6 +52,7 @@ Stage 4
 - [x] Open Graph preview for invite links
 
 Stage 5
+
 - [x] Journal
 - [x] Journal entry
 - [x] Tools
@@ -69,6 +77,7 @@ Stage 5
 - [x] Atlas panel
 
 Second pass: scroll hero and overview. Tick only after the owner approves.
+
 - [x] Join
 - [x] Guest room
 - [x] Trip overview, group and solo, with "Before you go"
@@ -77,22 +86,30 @@ Second pass: scroll hero and overview. Tick only after the owner approves.
 - [x] Heading sizes on every other screen
 
 After those screens, in this order:
+
 - [x] Photos: hand-picked, then Wikipedia, then Google Places, then poster. Landscape, 1200px or wider for banners, credit shown. Save the Google place ID, not the photo reference.
 - [x] Maps: hide offline download and export, keep saved data. Replace in-app turn-by-turn with a Google Maps directions link.
 - [x] Decision Record: solo and family added, Trip Rooms metric unchanged, offline maps parked.
 
 ## DECISION RECORD
+
 24 December 2026.
 
 **1. Solo and family travellers are part of the product.** The landing page and trip overview speak to any traveller first and to groups second. Why: most of the app (plan, "Before you go", budget, packing) is just as useful to one person, and a solo planner may invite friends to the next trip. Cost: the opening message is less sharp about groups.
 
-**2. The success metric is unchanged: Trip Rooms.** We judge the product by groups that get from invite to votes: trip created, invite shared, guest joined, first vote. Solo use is welcome but doesn't count as success, and work on Trip Rooms goes first. These steps aren't measured yet; the proposal is in `docs/LAUNCH.md`.
+**2. The success metric is unchanged: Trip Rooms.** We judge the product by groups that get from invite to votes: trip created, invite shared, guest joined, first vote. Solo use is welcome but doesn't count as success, and work on Trip Rooms goes first. How they are measured is in decision 4.
 
 **3. Offline maps are parked.** Downloading and exporting are hidden (`CAN_DOWNLOAD` in `OfflineMaps.tsx`). Maps people already saved still open and can be deleted. In-app turn-by-turn is replaced by a Google Maps link. Why: phones already do both better, and neither helps a group decide. Look again if travellers ask for offline maps, or if a map provider that allows bulk downloads is chosen.
 
+25 December 2026.
+
+**4. We count in our own database. This replaces the PostHog plan.** The app keeps daily totals of trips created, invites shared, guests joined and first votes, plus the number of distinct real trips with at least one guest and one vote. That last number is the Trip Rooms metric. Why: these five numbers answer the question we have, and they need no cookie, consent prompt, extra script or outside company holding travellers' data. Cost: totals only, so no per-person paths, retention or replays, and test accounts are recognised by email address alone. Look again if we need to know why groups drop out, not just where. How to read them: `docs/LAUNCH.md`.
+
 ## BROWSER TEST
+
 `tests/e2e/fixall-batch.spec.ts` runs against a local server with a throwaway database. Its header lists the settings. It creates and deletes trips, so never aim it at the live site without the owner's say-so.
 
 ## KNOWN LIMITS
+
 - A guest is a cookie on one device. Clearing cookies or switching device lets the same person join again as a new guest and vote a second time. Signing in with an account avoids it.
 - A removed guest can rejoin while the invite link is live. Removing someone offers to reset the link in the same step.

@@ -1,5 +1,5 @@
 import React from "react";
-import { logError } from "@/lib/logger";
+import { logCrash } from "@/lib/logger";
 
 type ErrorBoundaryState = { hasError: boolean; error?: Error };
 
@@ -17,10 +17,7 @@ export default class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: any, info: any) {
-    logError("ui_error", {
-      error: String(error?.message || error),
-      info: String(info?.componentStack || ""),
-    });
+    logCrash(error, String(info?.componentStack || ""));
     console.error("ErrorBoundary caught error:", error, info);
   }
 

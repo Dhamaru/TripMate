@@ -5,6 +5,7 @@ import { NotFoundError, BadRequestError, ConflictError } from "../errors";
 import { nanoid } from "nanoid";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants } from "../notifications";
+import { countTripEvent } from "../services/dailyCounts";
 import { ACTIVITY_FIELD_NAMES } from "../schemas/itinerary.schemas";
 import {
   shouldSanitizeTripForUser,
@@ -454,6 +455,7 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
     );
 
     if (trip) {
+      if (desired) countTripEvent("voted", tripId, userId);
       socketService.broadcastMutation(
         tripId,
         { type: "itinerary-updated", data: trip.itinerary },

@@ -569,7 +569,8 @@ GOOGLE_CLIENT_SECRET OAuth
 RESEND_API_KEY       Email (tried first)
 SMTP_HOST/PORT/USER/PASS/FROM_EMAIL  Email through Nodemailer
 VAPID_PUBLIC_KEY/PRIVATE_KEY/SUBJECT Web push
-ADMIN_SECRET         Admin-only feedback routes
+ADMIN_SECRET         Admin-only feedback routes and daily counts
+SENTRY_DSN           Error reports to Sentry (unset: off)
 RATE_LIMIT_*, AI_RATE_LIMIT_*, GENERATION_RATE_LIMIT_*  Rate-limit tuning
 PORT                 Express port (default 5000)
 ```

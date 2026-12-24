@@ -23,7 +23,6 @@ const SERVICES: Record<string, string> = {
   "overpass-api.de": "OpenStreetMap",
   "photon.komoot.io": "Photon",
   "a.tile.opentopomap.org": "OpenTopoMap",
-  "router.project-osrm.org": "OSRM",
   "api.frankfurter.app": "Frankfurter",
   "api.mymemory.translated.net": "MyMemory",
   "en.wikipedia.org": "Wikipedia",
@@ -47,7 +46,9 @@ describe("Privacy policy", () => {
     const called = new Set(
       code
         .flatMap((s) => [
-          ...s.matchAll(/(?:fetch\(\s*|url = |URL = |return |baseURL: )[`"]https:\/\/([\w.-]+)\/[^`"]*/g),
+          ...s.matchAll(
+            /(?:fetch\(\s*|url = |URL = |return |baseURL: )[`"]https:\/\/([\w.-]+)\/[^`"]*/g,
+          ),
         ])
         .map((m) => m[1]),
     );
@@ -58,5 +59,8 @@ describe("Privacy policy", () => {
       expect(SERVICES, `${host} is called but not listed`).toHaveProperty([host]);
       expect(container.textContent).toContain(SERVICES[host]);
     }
+    // Called through its own package, so there is no address in our code.
+    expect(container.textContent).toContain("Sentry");
+    expect(container.textContent).not.toContain("OSRM");
   });
 });

@@ -28,6 +28,7 @@ import { nominatimSearch, refreshTransitEstimate } from "../services/transitEsti
 import { googleFetch, type QuotaUser } from "../services/billedQuota";
 import { googlePhoto, wikipediaPhoto } from "../services/tripPhoto";
 import { handPicked } from "@shared/handPicked";
+import { countTripEvent } from "../services/dailyCounts";
 import { config } from "../config";
 import { insertTripSchema } from "@shared/schema";
 import { nanoid } from "nanoid";
@@ -85,6 +86,7 @@ export const createTrip = asyncHandler(async (req: Request, res: Response, next:
   }
 
   const savedTrip = await TripModel.create(tripData);
+  countTripEvent("created", savedTrip.id, String(userId));
 
   // Background Image Fetch
   setImmediate(() =>
@@ -943,6 +945,9 @@ export const createOrRotateInvite = asyncHandler(
 
     if (!trip) throw new NotFoundError("Trip not found or access denied");
 
+    // The app only asks for the link to copy it, so this is the share.
+    countTripEvent("shared", String(trip._id), String(userId));
+
     res.json({
       inviteToken: trip.inviteToken,
       inviteEnabled: Boolean(trip.inviteEnabled),
@@ -1149,6 +1154,7 @@ async function executeJoinByInvite(
       return { status: 409, body: { error: "This Trip Room is full (20 members max)" } };
     }
   } else {
+    countTripEvent("joined", String(trip._id), joinUserId);
     socketService.broadcastMutation(
       String(trip._id),
       { type: "collaborators-updated", data: updatedTrip },

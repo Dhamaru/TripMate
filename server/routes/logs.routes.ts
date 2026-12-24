@@ -2,6 +2,7 @@ import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import logger from "../logger";
 import { config } from "../config";
+import { reportBrowserCrash } from "../services/errorReporting";
 
 const router = Router();
 
@@ -62,6 +63,7 @@ router.post("/logs/info", logsLimiter, (req, res) => {
 });
 
 router.post("/logs/error", logsLimiter, (req, res) => {
+  if (req.body?.event === "ui_error") reportBrowserCrash(req.body.payload);
   logger.error(`[client] ${sanitizeString(req.body?.event)}`, sanitizePayload(req.body?.payload));
   res.status(204).send();
 });

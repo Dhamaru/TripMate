@@ -115,8 +115,7 @@ const CLAUSES: Clause[] = [
         </li>
         <li>
           <strong>Maps:</strong> your browser loads map pictures from OpenTopoMap, or Esri if you
-          pick Streets, and route lines from OSRM. They see your IP address and the area or stops on
-          the map.
+          pick Streets. They see your IP address and the area on the map.
         </li>
         <li>
           <strong>Money and phrases:</strong> Frankfurter gets the currencies you compare. MyMemory
@@ -127,10 +126,27 @@ const CLAUSES: Clause[] = [
           notifications, your browser's maker delivers them.
         </li>
         <li>
+          <strong>Errors:</strong> when something breaks, Sentry gets the error message, where in
+          our code it happened and the kind of page. We take out quoted text, email addresses, links
+          and IDs first, and your browser never contacts Sentry, so it doesn't get your IP address.
+        </li>
+        <li>
           <strong>Hosting:</strong> the app runs on Render and its data is stored with MongoDB
           Atlas.
         </li>
       </ul>
+    ),
+  },
+  {
+    title: "What we count",
+    body: (
+      <p>
+        We keep daily totals of trips created, invites shared, guests joined and trips that got a
+        first vote, and of trips with both a guest and a vote. They are only numbers, kept in our
+        own database, with nothing about you or your trip in them. The trip itself carries a mark so
+        it's counted once, and that goes when the trip is deleted. We don't use an analytics
+        service.
+      </p>
     ),
   },
   {

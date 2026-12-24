@@ -23,16 +23,17 @@ A second Render service, on its own database, for the WhatsApp test.
 3. Set the health check path to `/api/v1/health`.
 4. Set these variables:
 
-   | Variable | Staging value |
-   | --- | --- |
-   | `NODE_ENV` | `production` (secure cookies, built client) |
-   | `MONGODB_URI` | the staging cluster |
-   | `MONGODB_DB_NAME` | `tripmate_staging`. Always set it: with `NODE_ENV=production` the server does not stop you using the live name |
-   | `JWT_SECRET`, `SESSION_SECRET` | new random values, not the live ones |
-   | `FRONTEND_URL`, `BACKEND_URL`, `CORS_ALLOWED_ORIGINS` | the staging address. Link previews use it for the image |
-   | `CONTACT_EMAIL` | the address to give OpenStreetMap, Wikipedia and MyMemory |
-   | `GEMINI_API_KEY`, `GOOGLE_API_KEY` | blank. Atlas and Google places stay off |
-   | Email, push and `ADMIN_*` settings | blank, so staging contacts nobody |
+   | Variable                                              | Staging value                                                                                                  |
+   | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+   | `NODE_ENV`                                            | `production` (secure cookies, built client)                                                                    |
+   | `MONGODB_URI`                                         | the staging cluster                                                                                            |
+   | `MONGODB_DB_NAME`                                     | `tripmate_staging`. Always set it: with `NODE_ENV=production` the server does not stop you using the live name |
+   | `JWT_SECRET`, `SESSION_SECRET`                        | new random values, not the live ones                                                                           |
+   | `FRONTEND_URL`, `BACKEND_URL`, `CORS_ALLOWED_ORIGINS` | the staging address. Link previews use it for the image                                                        |
+   | `CONTACT_EMAIL`                                       | the address to give OpenStreetMap, Wikipedia and MyMemory                                                      |
+   | `GEMINI_API_KEY`, `GOOGLE_API_KEY`                    | blank. Atlas and Google places stay off                                                                        |
+   | Email, push, `SENTRY_DSN` and `ADMIN_EMAIL`           | blank, so staging contacts nobody                                                                              |
+   | `ADMIN_SECRET`                                        | a new random value, to read the daily counts                                                                   |
 
 5. Check on a real Android phone:
    - Create a trip and an invite, and send the link in WhatsApp. The preview
@@ -53,6 +54,8 @@ Before:
 - [ ] `CONTACT_EMAIL` is set on the live Render service. Without it, outside
       services get the site address instead and backup translation drops to
       MyMemory's smaller anonymous limit.
+- [ ] `SENTRY_DSN` is set on the live Render service (section 6), and
+      `ADMIN_SECRET` is set, or the daily counts can't be read.
 - [ ] The live service has `MONGODB_DB_NAME` unset or `tripmate`, and its
       health check path is `/api/v1/health`.
 - [ ] **Share ID `TESTPARIS1`.** An old test script on `main` could make a
@@ -77,6 +80,7 @@ After:
 - [ ] Sign in, open an existing trip, and check its itinerary, budget and photo.
 - [ ] Create an invite, join from another browser, vote, then delete the
       test trip and accounts.
+- [ ] Read the daily counts (section 5). The test trip must not appear.
 - [ ] `/share/TESTPARIS1` behaves as decided above.
 - [ ] Open the Windows and Android apps. Both load the live site, so they need
       no new build; check that the new version appears.
@@ -102,10 +106,7 @@ If the problem is small, fix it on the new version instead. Otherwise:
      { $project: { collaborators: 1 } },
      { $out: "rollback_invited" },
    ]);
-   db.trips.updateMany(
-     {},
-     { $pull: { collaborators: { joinedVia: "invite", role: "viewer" } } },
-   );
+   db.trips.updateMany({}, { $pull: { collaborators: { joinedVia: "invite", role: "viewer" } } });
    ```
 
 3. In Render, roll back to the deploy noted before the merge.
@@ -115,16 +116,18 @@ If the problem is small, fix it on the new version instead. Otherwise:
 6. When Trip Rooms is live again, put invited people back:
 
    ```js
-   db.rollback_invited.find().forEach((t) =>
-     t.collaborators
-       .filter((c) => c.joinedVia === "invite" && c.role === "viewer")
-       .forEach((c) =>
-         db.trips.updateOne(
-           { _id: t._id, "collaborators.userId": { $ne: c.userId } },
-           { $push: { collaborators: c } },
+   db.rollback_invited
+     .find()
+     .forEach((t) =>
+       t.collaborators
+         .filter((c) => c.joinedVia === "invite" && c.role === "viewer")
+         .forEach((c) =>
+           db.trips.updateOne(
+             { _id: t._id, "collaborators.userId": { $ne: c.userId } },
+             { $push: { collaborators: c } },
+           ),
          ),
-       ),
-   );
+     );
    ```
 
 What to expect on the old version:
@@ -135,32 +138,43 @@ What to expect on the old version:
 - Trip photos found through Google may be missing, because the old version
   can't look a photo up by place ID.
 
-## 5. Proposal: counting what matters (not built, needs approval)
+## 5. Reading the daily counts
 
-Four daily totals, kept in our own database: **trip created, invite shared,
-guest joined, first vote**. Together they show where groups drop out.
+Four daily totals in our own database: **trips created, invites shared, guests
+joined, first votes**. A fifth, **groupTrips**, counts distinct trips that got
+at least one guest and one vote. That is the success metric.
 
-- One number per event per day, such as "guest joined, 24 December: 7". No
-  user, trip, destination, IP address, device or cookie is stored.
-- "First vote" counts once per trip, when its first vote arrives.
-- No new service or cost, and nothing extra sent from the browser except a
-  small signal when someone copies or shares the invite.
-- Limit: totals only. It can't say whether the same group went from one step
-  to the next.
+```sh
+curl -H "x-admin-secret: $ADMIN_SECRET" "https://<site>/api/v1/counts/daily?days=30"
+```
 
-Umami Cloud also has a free plan and gives charts, but it is another company
-receiving visits, and the privacy policy would have to name it.
+`groupTripsSoFar` is the count of distinct trips since launch. Days are in UTC.
 
-## 6. Proposal: error reporting (not built, needs approval)
+- Only a number per event per day is stored: no user, trip, place, address or
+  device. A mark on the trip stops it counting twice and is deleted with it.
+- Left out: trips owned by test accounts (`server/utils/testAccounts.ts`) or by
+  people without an account, and anything a test account does on a real trip.
+  A tester who joins by nickname can't be told apart, so test on a trip owned
+  by a test account.
+- Shares and first votes count once per trip. A share is the organiser
+  copying the link; we can't see whether it was sent. Any member's vote counts.
+- Counting starts at deploy. Earlier trips and votes aren't added.
 
-Sentry's free Developer plan: one user and 5,000 errors a month, with 30 days
-of history ([pricing](https://sentry.io/pricing/), checked 24 December 2026).
-It needs an account.
+## 6. Error reporting
 
-- Send the error, the page pattern (`/join/:token`, never the real link) and
-  the app version. Strip user details, cookies, request bodies, addresses and
-  invite or share tokens. No session recording.
-- Load it after the page is ready, so it doesn't slow the first visit.
-- Add Sentry to the privacy policy in the same change.
+Off until `SENTRY_DSN` is set on the Render service.
 
-Without it, errors are only in Render's log, where nobody is alerted.
+1. Create a free Sentry account and a project of type **Node.js / Express**.
+   Pick the EU or US data region when asked; it can't be changed later.
+2. In the project's settings, copy the **DSN** and set it as `SENTRY_DSN` in
+   Render. Use a separate project or leave it blank on staging.
+3. In Sentry, under **Security & Privacy**, turn on **Prevent storing of IP
+   addresses**. We never send any; this is a second lock.
+
+What it does: the server sends its own errors, and screen crashes the browser
+reports to it, up to 20 of those an hour. Each event holds the error type,
+cleaned message, code locations, kind of page (`/join/:id`) and app version,
+nothing else. The browser never contacts Sentry, so first load is unchanged.
+
+Not covered: crashes on the phones of friends who joined by nickname. Their
+sessions aren't allowed to send logs, and that rule was left alone.

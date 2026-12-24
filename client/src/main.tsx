@@ -4,6 +4,7 @@ import { registerSW } from "virtual:pwa-register";
 import App from "./App";
 import "./index.css";
 import { inviteQuery, queryClient } from "./lib/queryClient";
+import { logCrash } from "./lib/logger";
 
 import { ThemeProvider } from "./components/layout/ThemeProvider";
 
@@ -52,6 +53,11 @@ const updateSW = registerSW({
     await reg?.update();
   } catch {}
 };
+
+window.addEventListener("error", (e) => e.error && logCrash(e.error));
+window.addEventListener("unhandledrejection", (e) => {
+  if (e.reason instanceof Error) logCrash(e.reason);
+});
 
 // Friends arrive from a WhatsApp link on slow phones: ask for the page and the
 // invite now, not after the first render.

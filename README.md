@@ -51,7 +51,8 @@ npm run dev
 | `GEMINI_API_KEY`  | ✅          | AI-Studio-issued key — powers Atlas chat, the trip-planning multi-agent pipeline, and every AI utility (weather/travel-hacks/journal/translation). Every other LLM provider this app tried (OpenAI, NVIDIA, Groq, OpenRouter) has been removed. |
 | `GOOGLE_API_KEY`  | Recommended | Places search, Maps, Cloud Translation — a plain Cloud Console key works for this (unlike `GEMINI_API_KEY`)                                                                                                                                     |
 | `NODE_ENV`        | ✅          | `development`, `production`, or `test`                                                                                                                                                                                                          |
-| `MONGODB_DB_NAME` | Dev: ✅         | **Must be explicitly set.** Use a non-production name (e.g. `tripmate_dev`, `tripmate_test`). The server refuses to start if this is `tripmate` in development/test/preview.                                                                 |
+| `MONGODB_DB_NAME` | Dev: ✅     | **Must be explicitly set.** Use a non-production name (e.g. `tripmate_dev`, `tripmate_test`). The server refuses to start if this is `tripmate` in development/test/preview.                                                                    |
+| `SENTRY_DSN`      | Optional    | Sends server errors and browser crashes to Sentry, with personal data removed. Unset: nothing is sent                                                                                                                                           |
 | `VITE_API_URL`    | Optional    | Frontend API base. Leave unset for a same-origin deploy                                                                                                                                                                                         |
 
 See `server/config.ts` for the complete, authoritative list (SMTP, admin/feedback-routine secrets, rate-limit tuning, etc.) — this table covers what you need for local dev, not every optional var.
@@ -60,21 +61,21 @@ Copy `.env.example` to `.env` and fill in the values you need: it lists every va
 
 ## npm Scripts
 
-| Script                      | Description                                                                                                                               |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`               | Start both frontend and backend (backend serves the built client; use `dev:standalone` for separate hot-reloading dev servers)            |
-| `npm run dev:standalone`    | Frontend (port 3000) and backend (port 5000) as separate hot-reloading processes                                                          |
-| `npm run build`             | Production build (Vite client + esbuild server bundle)                                                                                    |
-| `npm run typecheck`         | TypeScript check, no emit                                                                                                                 |
-| `npm run lint`              | ESLint check                                                                                                                              |
-| `npm test`                  | Run the full Vitest suite                                                                                                                 |
-| `npm run test:unit`         | Backend/frontend/agent/SSE unit tests only                                                                                                |
-| `npm run test:integration`  | Integration tests only                                                                                                                    |
-| `npm run test:coverage`     | Tests with coverage report                                                                                                                |
-| `npm run test:e2e`         | Playwright end-to-end suite (runs against a live server; not part of `npm test`)                                                                 |
-| `npm run db:seed`           | Seed database with test data                                                                                                              |
+| Script                      | Description                                                                                                                                             |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`               | Start both frontend and backend (backend serves the built client; use `dev:standalone` for separate hot-reloading dev servers)                          |
+| `npm run dev:standalone`    | Frontend (port 3000) and backend (port 5000) as separate hot-reloading processes                                                                        |
+| `npm run build`             | Production build (Vite client + esbuild server bundle)                                                                                                  |
+| `npm run typecheck`         | TypeScript check, no emit                                                                                                                               |
+| `npm run lint`              | ESLint check                                                                                                                                            |
+| `npm test`                  | Run the full Vitest suite                                                                                                                               |
+| `npm run test:unit`         | Backend/frontend/agent/SSE unit tests only                                                                                                              |
+| `npm run test:integration`  | Integration tests only                                                                                                                                  |
+| `npm run test:coverage`     | Tests with coverage report                                                                                                                              |
+| `npm run test:e2e`          | Playwright end-to-end suite (runs against a live server; not part of `npm test`)                                                                        |
+| `npm run db:seed`           | Seed database with test data                                                                                                                            |
 | `npm run db:clear`          | **Destructive** — wipes the entire database. Refuses to run in production or against `tripmate`, with no override. Don't point it at a shared database. |
-| `npm run atlas:golden-eval` | Runs real end-to-end checks against Atlas against a live `BASE_URL` (defaults to localhost) — hits real LLM/network providers, not mocked |
+| `npm run atlas:golden-eval` | Runs real end-to-end checks against Atlas against a live `BASE_URL` (defaults to localhost) — hits real LLM/network providers, not mocked               |
 
 ## Architecture
 

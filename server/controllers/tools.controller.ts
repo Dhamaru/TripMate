@@ -1,3 +1,4 @@
+import { TEST_EMAIL_RE } from "../utils/testAccounts";
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { HAND_PICKED } from "@shared/handPicked";
@@ -29,7 +30,7 @@ const aiUtils = new AiUtilitiesService();
 // a guest session must never inflate public-facing numbers — same rule
 // already enforced everywhere else real-vs-test accounts are counted in
 // this codebase.
-const QA_EMAIL_RE = /@(example\.com|tripmate\.dev)$/i;
+const QA_EMAIL_RE = TEST_EMAIL_RE;
 
 let publicStatsCache: { data: any; expiresAt: number } | null = null;
 const PUBLIC_STATS_TTL_MS = 5 * 60 * 1000;

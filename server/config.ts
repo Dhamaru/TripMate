@@ -53,6 +53,8 @@ const envSchema = z.object({
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
+  // Error reporting (services/errorReporting.ts). Unset: nothing is sent.
+  SENTRY_DSN: z.string().trim().optional(),
   BODY_JSON_LIMIT: z.string().default("1mb"),
   BODY_URLENCODED_LIMIT: z.string().default("1mb"),
   CORS_ALLOWED_ORIGINS: z.string().optional(),

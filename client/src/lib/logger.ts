@@ -1,3 +1,5 @@
+import { pagePattern } from "@shared/pagePattern";
+
 type LogPayload = Record<string, any> | undefined;
 
 // Duplicated from queryClient.ts's readCookie/getCsrfToken rather than
@@ -37,6 +39,18 @@ async function send(url: string, body: any) {
 export function logInfo(event: string, payload?: LogPayload) {
   if (import.meta.env.DEV) console.info(`[info] ${event}`, payload || {});
   send("/api/v1/logs/info", { event, payload, ts: Date.now() });
+}
+
+/** A crash the traveller saw or a script error nobody caught. */
+let crashes = 0;
+export function logCrash(err: any, info?: string) {
+  if (++crashes > 5) return; // one broken page can throw forever
+  logError("ui_error", {
+    error: String(err?.message || err),
+    stack: String(err?.stack || ""),
+    page: pagePattern(location.pathname),
+    ...(info ? { info } : {}),
+  });
 }
 
 export function logError(event: string, payload?: LogPayload) {

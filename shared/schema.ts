@@ -265,6 +265,7 @@ export interface ITrip extends Document {
   inviteToken?: string;
   inviteEnabled?: boolean;
   inviteExpiresAt?: Date;
+  counted?: { shared?: boolean; joined?: boolean; voted?: boolean; both?: boolean };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -361,6 +362,13 @@ const tripSchema = new Schema<ITrip>(
     inviteToken: { type: String, unique: true, sparse: true },
     inviteEnabled: { type: Boolean, default: false },
     inviteExpiresAt: { type: Date },
+    // Steps already in the daily totals (server/services/dailyCounts.ts), so a
+    // trip counts once. Never sent to the browser.
+    counted: {
+      type: { shared: Boolean, joined: Boolean, voted: Boolean, both: Boolean },
+      _id: false,
+      select: false,
+    },
     // Zod's insertTripSchema has validated and accepted these on every write
     // since they were added, but Mongoose (strict mode, the default) was
     // silently dropping both — trip.isDraft/syncStatus always read back as

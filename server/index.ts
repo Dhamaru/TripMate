@@ -39,6 +39,8 @@ import suggestionRoutes from "./routes/suggestion.routes";
 import feedbackRoutes from "./routes/feedback.routes";
 import notificationsRoutes from "./routes/notifications.routes";
 import agentRoutes from "./routes/agent.routes";
+import countsRoutes from "./routes/counts.routes";
+import { flushErrors, reportError, startErrorReporting } from "./services/errorReporting";
 import placesRoutes from "./routes/places.routes";
 import emergencyRoutes from "./routes/emergency.routes";
 import weatherRoutes from "./routes/weather.routes";
@@ -150,6 +152,7 @@ if (config.NODE_ENV !== "production") {
 setupAuth(app).catch((err) => console.error("[Server] Auth Setup Error:", err));
 
 // 3. API Routes (Specific routes FIRST to avoid shadowing)
+app.use("/api/v1/counts", countsRoutes);
 app.use("/api/v1", toolsRoutes);
 app.use("/api/v1", logsRoutes);
 app.use("/api/v1/auth", authRoutes);
@@ -196,6 +199,7 @@ app.use(errorHandler);
 
 async function startServer() {
   console.log("[Server] Starting server initialization...");
+  await startErrorReporting();
   console.log("[Server] Connecting to MongoDB...");
   await connectDB();
   console.log("[Server] MongoDB connection sequence finished.");
@@ -265,7 +269,8 @@ const isTestEnv = config.NODE_ENV === "test";
 if (!isTestEnv) {
   startServer().catch((err) => {
     console.error("Critical server startup error:", err);
-    process.exit(1);
+    reportError(err);
+    void flushErrors().finally(() => process.exit(1));
   });
 } else {
   startServer().catch((err) => {
@@ -276,10 +281,12 @@ if (!isTestEnv) {
 process.on("uncaughtException", (e) => {
   console.error("[CRITICAL] Uncaught Exception:", e.name, e.message);
   console.error(e.stack);
-  if (!isTestEnv) process.exit(1);
+  reportError(e);
+  if (!isTestEnv) void flushErrors().finally(() => process.exit(1));
 });
 
 process.on("unhandledRejection", (reason, promise) => {
   console.error("[CRITICAL] Unhandled Rejection at:", promise, "reason:", reason);
+  reportError(reason);
   // We don't exit(1) here to allow the server to survive minor agent failures
 });
