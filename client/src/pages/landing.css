@@ -78,6 +78,13 @@
 .lead input {
   background: var(--ground);
 }
+/* On phones the list pushes "Plan a trip" down instead of covering it. */
+@media (max-width: 859px) {
+  .lead .lead-places {
+    position: static;
+    max-height: 9.25rem;
+  }
+}
 
 /* ── Stuck in the chat, then the vote ──── */
 .land .crowd {
@@ -103,12 +110,13 @@
   grid-template-rows: minmax(0, 1fr) auto;
   isolation: isolate;
 }
-/* The trip rises behind the chat as you hold. */
+/* The trip fades in behind the chat as you hold, in full before the text over
+   it turns light. */
 .chaos-photo {
   position: absolute;
   inset: 0;
   z-index: -1;
-  clip-path: inset(calc((1 - var(--p)) * 100%) 0 0 0);
+  opacity: min(1, calc(var(--p) * 5));
 }
 .chaos-photo img,
 .demo-photo img {
@@ -181,14 +189,9 @@
   color: var(--on-action);
   clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0);
 }
-/* Pinned, so its arrival can't move the button from under a held finger. */
-.chaos .stage-credit {
-  position: absolute;
-  top: 0;
-  left: 0.375rem;
-  margin: 0;
-}
+/* Two lines kept free, so a change of text can't move a held button. */
 .chaos-note {
+  min-height: 2.9em;
   margin-top: 0.5rem;
   color: var(--soft);
 }

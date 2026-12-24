@@ -54,7 +54,7 @@ function HoldToClear({ onDone }: { onDone: () => void }) {
     // Letting go runs it back twice as fast.
     h.p = Math.min(1, Math.max(0, h.p + (h.holding ? moved : -2 * moved)));
     section.current?.style.setProperty("--p", h.p.toFixed(3));
-    setLit(h.p > 0.45);
+    setLit(h.p > 0.2);
     if (h.p === 1) return onDone();
     if (h.p > 0 || h.holding) h.frame = requestAnimationFrame(step);
     else h.frame = 0;
@@ -112,7 +112,6 @@ function HoldToClear({ onDone }: { onDone: () => void }) {
         ))}
       </ul>
       <div className="chaos-foot">
-        {lit && <PhotoCredit photo={photo} />}
         <button
           type="button"
           className="hold"
@@ -142,7 +141,9 @@ function HoldToClear({ onDone }: { onDone: () => void }) {
           <span data-label={label}>{label}</span>
         </button>
         <p className="chaos-note" role="status">
-          {hint || "Example chat with made-up friends."}
+          {lit
+            ? `Photo: ${photo.author}, ${photo.license}, cropped`
+            : hint || "Example chat with made-up friends."}
         </p>
       </div>
     </div>
@@ -177,10 +178,13 @@ function DemoVote({ focus }: { focus: boolean }) {
             <h4>Sunset at Chapora Fort</h4>
             <p className="spot-place">Vagator</p>
             <div className="tally">
-              {vote === 1 && <b aria-hidden="true">Y</b>}
-              <i />
-              <i />
-              {vote === -1 && <i className="tally-skip" />}
+              <b aria-hidden="true">K</b>
+              <b aria-hidden="true">M</b>
+              {vote !== 0 && (
+                <b aria-hidden="true" className={vote === -1 ? "tally-skip" : undefined}>
+                  Y
+                </b>
+              )}
               <span role="status" data-testid="demo-count">
                 {vote === 1 ? "3 in" : vote === -1 ? "2 in, 1 skipping" : "2 in"}
               </span>
@@ -304,8 +308,8 @@ function Lead() {
           {typed || ASK}
         </h1>
         <p data-testid="hero-description">
-          Plan it day by day, with the budget and the packing list in one place. On your own, with
-          family or with friends.
+          Plan it day by day, then check money, phrases, weather and emergency numbers before you
+          go. On your own, with family or with friends.
         </p>
         <form onSubmit={start}>
           <Field id="land-destination" label="Name a place">
@@ -329,6 +333,7 @@ function Lead() {
                 visible={open}
                 activeIndex={keys.activeIndex}
                 onSelect={pick}
+                className="lead-places"
               />
             </div>
           </Field>

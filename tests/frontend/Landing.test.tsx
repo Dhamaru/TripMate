@@ -30,6 +30,9 @@ describe("Landing", () => {
     expect(screen.getByTestId("hero-description")).toHaveTextContent(
       "On your own, with family or with friends.",
     );
+    expect(screen.getByTestId("hero-description")).toHaveTextContent(
+      "check money, phrases, weather and emergency numbers before you go",
+    );
     const headings = screen.getAllByRole("heading").map((h) => h.textContent);
     expect(headings[0]).toBe("Where to next?");
     expect(headings[1]).toMatch(/vote/i);
@@ -66,5 +69,7 @@ describe("Landing", () => {
     fireEvent.click(screen.getByTestId("button-skip-story"));
     fireEvent.click(screen.getByTestId("demo-vote-in"));
     expect(screen.getByTestId("demo-count")).toHaveTextContent("3 in");
+    // People are initials here too, never bars.
+    expect(screen.getByTestId("demo-count").parentElement).toHaveTextContent(/^KMY/);
   });
 });
