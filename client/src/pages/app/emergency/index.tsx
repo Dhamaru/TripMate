@@ -252,7 +252,7 @@ export default function EmergencyPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
+        <h1 className="text-2xl sm:text-3xl font-bold text-foreground ">
           Emergency Services
         </h1>
         <p className="text-muted-foreground text-sm mt-0.5">
@@ -260,7 +260,7 @@ export default function EmergencyPage() {
         </p>
       </div>
 
-      <div className="bg-card rounded-2xl border border p-4 max-w-2xl">
+      <div className="bg-card rounded border border p-4 max-w-2xl">
         {/* Full-width input on phones, buttons on the next row: side by side
             the box shrank to "Search loc" at 375px. */}
         <div className="flex flex-wrap gap-2 relative">
@@ -282,7 +282,7 @@ export default function EmergencyPage() {
               }}
               onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
               placeholder="Search location (e.g., Goa, Mumbai, Tokyo)"
-              className="bg-muted border text-foreground placeholder:text-muted-foreground focus-visible:ring-[hsl(var(--ring))]"
+              className="bg-muted border text-foreground placeholder:text-muted-foreground focus-visible:ring-ring"
               data-testid="input-emergency-location"
             />
             <PlaceSearchDropdown
@@ -295,7 +295,7 @@ export default function EmergencyPage() {
           </div>
           <Button
             onClick={() => handleSearch()}
-            className="flex-1 sm:flex-none bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white"
+            className="flex-1 sm:flex-none"
             data-testid="button-emergency-search"
             disabled={loading}
           >
@@ -311,12 +311,12 @@ export default function EmergencyPage() {
           <Button
             onClick={() => locateMe()}
             variant="outline"
-            className="border text-foreground hover:bg-muted"
+           
             title="Use my location"
             aria-label="Use my location"
             disabled={loading}
           >
-            <i className="fas fa-location-arrow text-[var(--ink-blue-text)]" />
+            <i className="fas fa-location-arrow text-foreground" />
           </Button>
           <Button
             onClick={() => {
@@ -326,7 +326,7 @@ export default function EmergencyPage() {
             variant={liveTracking ? "default" : "outline"}
             className={
               liveTracking
-                ? "bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white"
+                ? "bg-primary hover:bg-action-down text-white"
                 : "border text-foreground hover:bg-muted"
             }
             title="Keep this list updated as you travel"
@@ -335,7 +335,7 @@ export default function EmergencyPage() {
             disabled={loading}
           >
             <i
-              className={`fas fa-satellite-dish ${liveTracking ? "" : "text-[var(--ink-blue-text)]"}`}
+              className={`fas fa-satellite-dish ${liveTracking ? "" : "text-foreground"}`}
             />
           </Button>
         </div>

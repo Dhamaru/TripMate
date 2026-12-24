@@ -376,7 +376,7 @@ export default function Profile() {
               </p>
             </div>
             <div className="flex gap-3">
-              <Button onClick={() => navigate("/auth/signup")} className="px-8">
+              <Button onClick={() => navigate("/auth/signup")}>
                 Create Account
               </Button>
               <Button variant="outline" onClick={() => navigate("/auth/signin")}>
@@ -395,7 +395,7 @@ export default function Profile() {
         <h1 className="text-3xl font-bold text-foreground mb-2">Your Profile</h1>
         <p className="text-muted-foreground">Manage your account settings and preferences</p>
         {memberSince && (
-          <p className="text-xs text-muted-foreground mt-1">Member since {memberSince}</p>
+          <p className="text-[0.8125rem] text-muted-foreground mt-1">Member since {memberSince}</p>
         )}
       </div>
 
@@ -415,11 +415,11 @@ export default function Profile() {
                 onClick={openFileDialog}
                 title="Change picture"
               >
-                <Avatar className="w-24 h-24 rounded-full overflow-hidden bg-muted ring-2 ring-offset-2 ring-offset-background ring-[var(--explorer-blue)]">
+                <Avatar className="w-24 h-24 rounded-full overflow-hidden bg-muted ring-2 ring-offset-2 ring-offset-background ring-ring">
                   <AvatarImage
                     src={profileImageUrl}
                     alt="Profile"
-                    className="object-cover transition-transform group-hover:scale-105"
+                    className="object-cover transition-transform "
                   />
                   <AvatarFallback className="text-2xl">
                     {firstName?.[0] || email?.[0] || "U"}
@@ -460,7 +460,7 @@ export default function Profile() {
                     aria-label="Upload profile picture"
                     variant="secondary"
                     disabled={isUploading}
-                    className="gap-2"
+                   
                   >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -491,7 +491,7 @@ export default function Profile() {
                     }}
                     aria-label="Edit current picture"
                     variant="outline"
-                    className="gap-2"
+                   
                   >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -528,7 +528,7 @@ export default function Profile() {
                     style={{ width: `${uploadProgress}%` }}
                   ></div>
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">
+                <p className="text-[0.8125rem] text-muted-foreground mt-1">
                   {uploadStatus} ({uploadProgress}%)
                 </p>
               </div>
@@ -600,12 +600,12 @@ export default function Profile() {
                       value={phoneLocal}
                       onChange={(e) => setPhoneLocal(e.target.value)}
                       placeholder="Enter phone"
-                      className={`${phoneError ? "border-red-500 focus:border-red-500" : ""}`}
+                      className={`${phoneError ? "border-input focus:border-input" : ""}`}
                     />
                     {phoneError && (
                       <p
                         id="phone-error"
-                        className="text-xs text-[var(--stamp-red-text)] mt-1"
+                        className="text-[0.8125rem] text-foreground mt-1"
                         aria-live="assertive"
                       >
                         {phoneError}
@@ -626,10 +626,10 @@ export default function Profile() {
                     key={opt}
                     type="button"
                     onClick={() => toggleChip(dietaryPreferences, setDietaryPreferences, opt)}
-                    className={`stamp text-xs px-2.5 py-1 transition-colors ${
+                    className={`stamp text-[0.8125rem] px-2.5 py-1 transition-colors ${
                       dietaryPreferences.includes(opt)
-                        ? "border-[var(--explorer-blue)] text-[var(--ink-blue-text)] bg-[rgb(var(--explorer-blue-rgb)/10%)]"
-                        : "border-[hsl(var(--border))] text-muted-foreground hover:text-foreground"
+                        ? "border-foreground text-foreground bg-muted"
+                        : "border-border text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     {opt}
@@ -642,7 +642,7 @@ export default function Profile() {
               <p className="block text-sm font-medium text-muted-foreground mb-2">
                 Cuisines you enjoy
               </p>
-              <p className="text-xs text-muted-foreground mb-2">
+              <p className="text-[0.8125rem] text-muted-foreground mb-2">
                 Used to suggest real, named restaurants when planning a trip.
               </p>
               <div className="flex flex-wrap gap-2">
@@ -651,10 +651,10 @@ export default function Profile() {
                     key={opt}
                     type="button"
                     onClick={() => toggleChip(cuisinePreferences, setCuisinePreferences, opt)}
-                    className={`stamp text-xs px-2.5 py-1 transition-colors ${
+                    className={`stamp text-[0.8125rem] px-2.5 py-1 transition-colors ${
                       cuisinePreferences.includes(opt)
-                        ? "border-[var(--amber)] text-[var(--ink-blue-text)] bg-[var(--amber-dim)]"
-                        : "border-[hsl(var(--border))] text-muted-foreground hover:text-foreground"
+                        ? "border-foreground text-foreground bg-muted"
+                        : "border-border text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     {opt}
@@ -734,7 +734,7 @@ export default function Profile() {
               </div>
               <div>
                 <h4 className="font-medium text-foreground">Google</h4>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-[0.8125rem] text-muted-foreground">
                   {(userData as any)?.googleConnected ? "Connected" : "Sign in with Google"}
                 </p>
               </div>
@@ -774,7 +774,7 @@ export default function Profile() {
         </CardContent>
       </Card>
 
-      <Card className="bg-card border-border border-red-500/20">
+      <Card className="bg-card border-border border-input">
         <CardHeader>
           <CardTitle className="text-xl font-bold text-foreground">Settings</CardTitle>
         </CardHeader>
@@ -792,7 +792,7 @@ export default function Profile() {
                 await logout();
                 navigate("/");
               }}
-              className="flex items-center gap-2"
+              className="flex"
             >
               <LogOut className="w-4 h-4" />
               Logout
@@ -832,7 +832,7 @@ export default function Profile() {
                   setIsExporting(false);
                 }
               }}
-              className="flex items-center gap-2"
+              className="flex"
             >
               <Download className="w-4 h-4" />
               {isExporting ? "Exporting…" : "Export Data"}
@@ -863,7 +863,7 @@ export default function Profile() {
                 toast({ title: "Updating…", description: "Reloading with the latest version." });
                 setTimeout(() => window.location.reload(), 500);
               }}
-              className="flex items-center gap-2"
+              className="flex"
             >
               {isCheckingUpdate ? "Updating…" : "Check for updates"}
             </Button>
@@ -886,8 +886,8 @@ export default function Profile() {
               />
             </div>
           )}
-          <div className="mt-8 pt-6 border-t border-red-500/20">
-            <h3 className="font-medium text-[var(--stamp-red-text)] mb-2">Danger Zone</h3>
+          <div className="mt-8 pt-6 border-t border-input">
+            <h3 className="font-medium text-foreground mb-2">Danger Zone</h3>
             <p className="text-sm text-muted-foreground mb-4">
               Permanently delete your account and all associated data. This action cannot be undone.
             </p>
@@ -925,7 +925,7 @@ export default function Profile() {
                   <div className="flex-1">
                     <label
                       htmlFor="profile-delete-confirm"
-                      className="block text-xs font-medium text-muted-foreground mb-1"
+                      className="block text-[0.8125rem] font-medium text-muted-foreground mb-1"
                     >
                       {hasPassword ? "Confirm Password" : 'Type "DELETE" to confirm'}
                     </label>

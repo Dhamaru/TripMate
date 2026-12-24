@@ -12,7 +12,7 @@ export function AIReasoningPanel({ reasoning, dayIndex }: Props) {
     const [isExpanded, setIsExpanded] = useState(false)
 
     return (
-        <div className="bg-muted/50 rounded-lg border border-border overflow-hidden">
+        <div className="bg-muted/50 rounded border border-border overflow-hidden">
             <button
                 className="w-full flex items-center justify-between px-4 py-3 text-sm text-muted-foreground hover:text-foreground transition-colors"
                 onClick={() => setIsExpanded(prev => !prev)}
@@ -28,7 +28,7 @@ export function AIReasoningPanel({ reasoning, dayIndex }: Props) {
             </button>
             {isExpanded && (
                 <div id={`reasoning-${dayIndex}`} className="px-4 pb-4 pt-1 animate-in slide-in-from-top-2 duration-300" role="region" aria-label={`AI reasoning for day ${dayIndex + 1}`}>
-                    <p className="text-sm text-muted-foreground leading-relaxed italic border-l-2 border-[#163F73]/40 pl-3">{reasoning}</p>
+                    <p className="text-sm text-muted-foreground leading-relaxed italic border-l-2 border-input pl-3">{reasoning}</p>
                 </div>
             )}
         </div>

@@ -1,0 +1,49 @@
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+
+interface PageHeadProps {
+  title: ReactNode;
+  children?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}
+
+/** Every page opens the same way: a tall title, one line, then what to do. */
+export function PageHead({ title, children, actions, className }: PageHeadProps) {
+  return (
+    <header className={cn("page-head", className)}>
+      <h1>{title}</h1>
+      {children && <p>{children}</p>}
+      {actions && <div className="page-actions">{actions}</div>}
+    </header>
+  );
+}
+
+interface EmptyProps {
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+  testId?: string;
+}
+
+/** Nothing here yet, or something failed: say so, then offer the way on. */
+export function Empty({ title, children, action, testId }: EmptyProps) {
+  return (
+    <div className="empty" data-testid={testId}>
+      <h2>{title}</h2>
+      {children && <p>{children}</p>}
+      {action}
+    </div>
+  );
+}
+
+/** Loading, held still. */
+export function Still({ label }: { label: string }) {
+  return (
+    <div className="still py-6" role="status">
+      <p className="text-muted-foreground">{label}</p>
+      <span />
+      <span />
+    </div>
+  );
+}

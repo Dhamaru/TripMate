@@ -149,7 +149,7 @@ export function ActivityFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-card border-border text-foreground max-w-lg max-h-[90vh] flex flex-col shadow-2xl backdrop-blur-xl">
+      <DialogContent className="bg-card border-border text-foreground max-w-lg max-h-[90vh] flex flex-col backdrop-blur-xl">
         <DialogHeader>
           <DialogTitle className="text-foreground text-xl font-bold">
             {activity ? "Edit Activity" : "Add Activity"}
@@ -167,7 +167,7 @@ export function ActivityFormDialog({
               htmlFor="placeSearch"
               className="text-foreground font-medium mb-1.5 flex items-center gap-2"
             >
-              <MapPin className="w-4 h-4 text-[var(--ink-blue-text)]" />
+              <MapPin className="w-4 h-4 text-foreground" />
               Find Location
             </Label>
             <div className="relative">
@@ -177,7 +177,7 @@ export function ActivityFormDialog({
                 onChange={(e) => handleSearch(e.target.value)}
                 onKeyDown={placeKeys.onKeyDown}
                 placeholder="Search for a place, restaurant, park..."
-                className="bg-muted border-border text-foreground pl-10 h-11 focus:border-[var(--explorer-blue)] transition-all"
+                className="bg-muted border-border text-foreground pl-10 h-11 focus:border-foreground transition-all"
               />
               <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
                 {isSearching ? (
@@ -268,8 +268,8 @@ export function ActivityFormDialog({
                 rows={2}
               />
               {formData.lat && (
-                <div className="text-[11px] text-[var(--ink-blue-text)] mt-1 flex items-center gap-1">
-                  <div className="w-1.5 h-1.5 rounded-full bg-[var(--explorer-blue)] animate-pulse" />
+                <div className="text-[0.8125rem] text-foreground mt-1 flex items-center gap-1">
+                  <div className="w-1.5 h-1.5 rounded-full bg-primary " />
                   Coordinates captured: {formData.lat.toFixed(4)}, {formData.lon?.toFixed(4)}
                 </div>
               )}
@@ -286,7 +286,7 @@ export function ActivityFormDialog({
                 <SelectTrigger id="type" className="bg-muted border-border text-foreground h-11">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="bg-card border-border shadow-2xl">
+                <SelectContent className="bg-card border-border ">
                   <SelectItem value="sightseeing" className="text-foreground">
                     Sightseeing
                   </SelectItem>
@@ -314,7 +314,7 @@ export function ActivityFormDialog({
 
             {/* From / To fields for travel legs */}
             {formData.type === "travel" && (
-              <div className="grid grid-cols-2 gap-4 p-3 bg-[rgb(var(--explorer-blue-rgb)/5%)] border border-[rgb(var(--explorer-blue-rgb)/20%)] rounded-lg">
+              <div className="grid grid-cols-2 gap-4 p-3 bg-muted border border-input rounded">
                 <div>
                   <Label htmlFor="travelFrom" className="text-foreground font-medium mb-1.5 block">
                     From
@@ -395,13 +395,13 @@ export function ActivityFormDialog({
               type="button"
               variant="destructive"
               onClick={() => onOpenChange(false)}
-              className="flex-1 bg-transparent hover:bg-destructive/10 border border-destructive/50 text-destructive h-12"
+              className="flex-1"
             >
               Cancel
             </Button>
             <Button
               type="submit"
-              className="flex-1 bg-[var(--explorer-blue)] hover:bg-[var(--explorer-blue-deep)] h-12 font-bold border border-[var(--explorer-blue)]"
+              className="flex-1"
             >
               {activity ? "Update" : "Add"} Activity
             </Button>

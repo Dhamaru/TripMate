@@ -18,7 +18,7 @@ export default function NotFound() {
         </p>
         <Button
           onClick={() => navigate(isAuthenticated ? "/app/home" : "/")}
-          className="bg-[#163F73] hover:bg-[#0F2C52] text-white px-8 py-3 rounded-xl font-semibold"
+         
         >
           Back to TripMate
         </Button>

@@ -176,7 +176,7 @@ export function LanguageTranslator({ className = "" }: { className?: string }) {
             </Select>
           </div>
           <Button
-            className="self-end bg-muted border text-foreground hover:bg-muted/80"
+            className="self-end"
             type="button"
             onClick={swapLanguages}
             variant="outline"
@@ -204,7 +204,7 @@ export function LanguageTranslator({ className = "" }: { className?: string }) {
         </div>
         <Button
           onClick={handleTranslateClick}
-          className="w-full bg-[var(--explorer-blue)] hover:bg-[var(--explorer-blue-deep)]"
+          className="w-full"
           disabled={isLoading || !text.trim()}
         >
           Translate
@@ -214,19 +214,19 @@ export function LanguageTranslator({ className = "" }: { className?: string }) {
         ) : translation?.translatedText ? (
           <div className="p-3 border rounded bg-muted">
             <div className="flex items-center justify-between gap-2">
-              <strong className="text-[var(--ink-blue-text)]">Result:</strong>
+              <strong className="text-foreground">Result:</strong>
               {translation.source &&
                 translation.source !== "gemini" &&
                 translation.source !== "google" && (
                   <span
-                    className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--amber-dim)] text-[var(--ink-blue-text)]"
+                    className="text-[0.8125rem] px-1.5 py-0.5 rounded bg-muted text-foreground"
                     title="Our primary translation engine is temporarily unavailable — this came from a backup source and may be less accurate for uncommon phrases."
                   >
                     Backup source
                   </span>
                 )}
             </div>
-            <p className="text-[var(--transit-green-text)] mt-1 text-lg">
+            <p className="text-foreground mt-1 text-lg">
               {translation.translatedText}
             </p>
             {translation.pronunciation && (
@@ -256,7 +256,7 @@ export function LanguageTranslator({ className = "" }: { className?: string }) {
           />
           <Button
             onClick={handleReplyTranslateClick}
-            className="w-full bg-[var(--explorer-blue)] hover:bg-[var(--explorer-blue-deep)]"
+            className="w-full"
             disabled={isReplyLoading || !replyText.trim()}
           >
             Translate Their Reply
@@ -265,8 +265,8 @@ export function LanguageTranslator({ className = "" }: { className?: string }) {
             <Skeleton className="w-full h-20" />
           ) : replyTranslation?.translatedText ? (
             <div className="p-3 border rounded bg-muted">
-              <strong className="text-[var(--ink-blue-text)]">What they meant:</strong>
-              <p className="text-[var(--transit-green-text)] mt-1 text-lg">
+              <strong className="text-foreground">What they meant:</strong>
+              <p className="text-foreground mt-1 text-lg">
                 {replyTranslation.translatedText}
               </p>
             </div>

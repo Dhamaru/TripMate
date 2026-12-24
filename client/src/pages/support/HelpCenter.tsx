@@ -98,12 +98,12 @@ export default function HelpCenter() {
           <div className="flex items-center justify-between h-16">
             <Link href="/">
               <div className="cursor-pointer">
-                <TripMateLogo size="md" />
+                <TripMateLogo />
               </div>
             </Link>
             <div className="flex items-center space-x-4">
               <Link href="/">
-                <Button variant="ghost" className="text-muted-foreground hover:text-foreground">
+                <Button variant="ghost">
                   Back to Home
                 </Button>
               </Link>
@@ -126,7 +126,7 @@ export default function HelpCenter() {
               placeholder="Search for answers..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="pl-10 bg-card border-border text-foreground h-12 rounded-xl"
+              className="pl-10 bg-card border-border text-foreground h-12 rounded"
               data-testid="input-help-search"
             />
           </div>
@@ -142,11 +142,11 @@ export default function HelpCenter() {
                 type="button"
                 onClick={() => setTopic(active ? null : t.id)}
                 aria-pressed={active}
-                className="text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+                className="text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 data-testid={`help-topic-${t.id}`}
               >
                 <Card
-                  className={`h-full bg-card transition-colors ${active ? "border-2 border-[var(--ink-blue-text)]" : "border-border hover:border-[var(--ink-blue-text)]"}`}
+                  className={`h-full bg-card transition-colors ${active ? "border-2 border-foreground" : "border-border hover:border-foreground"}`}
                 >
                   <CardContent className="p-6 text-center">
                     <div className="w-12 h-12 icon-tint-blue rounded-full flex items-center justify-center mx-auto mb-4">
@@ -168,7 +168,7 @@ export default function HelpCenter() {
           {shown.length === 0 ? (
             <p className="text-muted-foreground" data-testid="help-no-results">
               Nothing matches “{query}”.{" "}
-              <Link href="/contact" className="text-[var(--ink-blue-text)] hover:underline">
+              <Link href="/contact" className="text-foreground hover:underline">
                 Ask us directly
               </Link>
               .
@@ -185,7 +185,7 @@ export default function HelpCenter() {
           )}
           <p className="text-sm text-muted-foreground pt-4">
             Still stuck?{" "}
-            <Link href="/contact" className="text-[var(--ink-blue-text)] hover:underline">
+            <Link href="/contact" className="text-foreground hover:underline">
               Contact us
             </Link>
             .

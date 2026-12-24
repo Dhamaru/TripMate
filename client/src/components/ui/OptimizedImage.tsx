@@ -16,7 +16,7 @@ export function OptimizedImage({ src, alt, className, fallback }: Props) {
     return (
         <div className={`relative overflow-hidden ${className ?? ''}`}>
             {!loaded && (
-                <div className="absolute inset-0 bg-white/5 animate-pulse" aria-hidden="true" />
+                <div className="absolute inset-0 bg-white/5 " aria-hidden="true" />
             )}
             <img
                 src={src}

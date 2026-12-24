@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { PublicRoute } from "@/components/PublicRoute";
+import { Still } from "@/components/page/PageParts";
 
 // Performance-audit finding: every route below was a static top-level
 // import, so a single ~1.9MB vendor+app chunk was the fixed cost of even
@@ -55,14 +56,10 @@ const AppLayout = lazy(() => import("@/components/layout/Layout"));
 import { useAuthStore } from "@/store";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
-// Same spinner ProtectedRoute.tsx already uses for its own full-page
-// auth-check fallback — a lazy chunk fetch is typically much faster than
-// that check anyway, so this is rarely visible, but it exists for the real
-// cold case (slow connection, first visit to a route in this session).
 function RouteFallback() {
   return (
-    <div className="flex items-center justify-center min-h-screen bg-background">
-      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#163F73]" />
+    <div className="page">
+      <Still label="Opening TripMate" />
     </div>
   );
 }

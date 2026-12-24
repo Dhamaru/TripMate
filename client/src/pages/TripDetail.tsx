@@ -63,10 +63,10 @@ import {
 import { Copy, Check } from "lucide-react";
 
 const travelStyles = [
-  { id: "adventure", icon: Mountain, name: "Adventure", color: "text-[var(--ink-blue-text)]" },
-  { id: "relaxed", icon: Armchair, name: "Relaxed", color: "text-amber-500" },
-  { id: "cultural", icon: Landmark, name: "Cultural", color: "text-[var(--ink-blue-text)]" },
-  { id: "culinary", icon: Utensils, name: "Culinary", color: "text-[var(--transit-green-text)]" },
+  { id: "adventure", icon: Mountain, name: "Adventure", color: "text-foreground" },
+  { id: "relaxed", icon: Armchair, name: "Relaxed", color: "text-foreground" },
+  { id: "cultural", icon: Landmark, name: "Cultural", color: "text-foreground" },
+  { id: "culinary", icon: Utensils, name: "Culinary", color: "text-foreground" },
 ];
 
 // Throws on a failed search (rate-limited, upstream error) so the empty-state can tell "search failed" from a genuine zero-result search.
@@ -83,11 +83,11 @@ async function fetchPlaces(q: string) {
 export default function TripDetail() {
   const getWeatherIcon = (condition: string) => {
     const c = (condition || "").toLowerCase();
-    if (c.includes("clear") || c.includes("sun")) return "fas fa-sun text-amber-500";
+    if (c.includes("clear") || c.includes("sun")) return "fas fa-sun text-foreground";
     if (c.includes("rain") || c.includes("drizzle"))
-      return "fas fa-cloud-rain text-[var(--ink-blue-text)]";
-    if (c.includes("snow")) return "fas fa-snowflake text-blue-200";
-    if (c.includes("storm") || c.includes("thunder")) return "fas fa-bolt text-purple-400";
+      return "fas fa-cloud-rain text-foreground";
+    if (c.includes("snow")) return "fas fa-snowflake text-foreground";
+    if (c.includes("storm") || c.includes("thunder")) return "fas fa-bolt text-foreground";
     return "fas fa-cloud text-muted-foreground";
   };
 
@@ -683,9 +683,9 @@ export default function TripDetail() {
             onClick={() => addPlaceToItinerary(place, type)}
             disabled={addActivityMutation.isPending}
             data-testid="button-add-place-to-itinerary"
-            className="text-xs text-[var(--ink-blue-text)] hover:underline inline-flex items-center disabled:opacity-50"
+            className="text-[0.8125rem] text-foreground hover:underline inline-flex items-center disabled:opacity-50"
           >
-            <i className="fas fa-plus mr-1 text-[11px]"></i> Add to Itinerary
+            <i className="fas fa-plus mr-1 text-[0.8125rem]"></i> Add to Itinerary
           </button>
         )}
         {hasCoords && (
@@ -695,9 +695,9 @@ export default function TripDetail() {
               handleViewOnMap(place.location.lat, place.location.lng, place.name || place.title)
             }
             data-testid="button-view-place-on-map"
-            className="text-xs text-[var(--ink-blue-text)] hover:underline inline-flex items-center"
+            className="text-[0.8125rem] text-foreground hover:underline inline-flex items-center"
           >
-            View on Map <i className="fas fa-map-marker-alt ml-1 text-[11px]"></i>
+            View on Map <i className="fas fa-map-marker-alt ml-1 text-[0.8125rem]"></i>
           </button>
         )}
       </div>
@@ -1085,7 +1085,7 @@ export default function TripDetail() {
       <div className=" flex items-center justify-center">
         <Card className="bg-card border-border max-w-md">
           <CardContent className="p-8 text-center">
-            <div className="text-[var(--stamp-red-text)] mb-4">
+            <div className="text-foreground mb-4">
               <i className="fas fa-exclamation-triangle text-5xl"></i>
             </div>
             <h2 className="text-xl font-bold text-foreground mb-2">
@@ -1103,13 +1103,13 @@ export default function TripDetail() {
                 <Button
                   variant="outline"
                   onClick={retryTripFetch}
-                  className="border-border text-foreground"
+                 
                 >
                   Try Again
                 </Button>
               )}
               <Link href="/">
-                <Button className="bg-[var(--customs-blue)] hover:bg-[var(--amber)]">
+                <Button>
                   Go Back Home
                 </Button>
               </Link>
@@ -1136,7 +1136,7 @@ export default function TripDetail() {
       <div className="">
         <div className="flex items-center justify-center min-h-screen">
           <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--customs-blue)] mx-auto mb-4"></div>
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-foreground mx-auto mb-4"></div>
             <p className="text-muted-foreground">Loading trip details...</p>
           </div>
         </div>
@@ -1180,7 +1180,7 @@ export default function TripDetail() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-24">
         {/* Trip Header */}
         <div className="mb-5 border-b border-border pb-5">
-          <nav className="flex items-center gap-1.5 text-xs text-muted-foreground font-sans-clean mb-2.5">
+          <nav className="flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground mb-2.5">
             <button
               onClick={() => setLocation("/app/trips")}
               className="hover:text-foreground transition-colors"
@@ -1201,20 +1201,20 @@ export default function TripDetail() {
                 </h1>
                 <TripStatusBadge status={trip?.status} />
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground mt-1.5 font-sans-clean">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground mt-1.5 ">
                 {trip.origin && (
                   <>
                     <span>from {trip.origin}</span>
                     <span aria-hidden="true">·</span>
                   </>
                 )}
-                <span className="font-mono-data text-xs">
+                <span className="tabular-nums text-[0.8125rem]">
                   {trip.days} {Number(trip.days) === 1 ? "day" : "days"}
                 </span>
                 {!isInviteViewer && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono-data text-xs">
+                    <span className="tabular-nums text-[0.8125rem]">
                       {getCurrencySymbol(trip.currency)}
                       {Number(trip.budget || 0).toLocaleString()}
                     </span>
@@ -1243,20 +1243,20 @@ export default function TripDetail() {
                     <motion.div
                       animate={{ opacity: [0.3, 1, 0.3] }}
                       transition={{ duration: 1.5, repeat: Infinity, delay: 0 }}
-                      className="w-1.5 h-1.5 bg-[var(--customs-blue)] rounded-full"
+                      className="w-1.5 h-1.5 bg-primary rounded-full"
                     />
                     <motion.div
                       animate={{ opacity: [0.3, 1, 0.3] }}
                       transition={{ duration: 1.5, repeat: Infinity, delay: 0.2 }}
-                      className="w-1.5 h-1.5 bg-[var(--customs-blue)] rounded-full"
+                      className="w-1.5 h-1.5 bg-primary rounded-full"
                     />
                     <motion.div
                       animate={{ opacity: [0.3, 1, 0.3] }}
                       transition={{ duration: 1.5, repeat: Infinity, delay: 0.4 }}
-                      className="w-1.5 h-1.5 bg-[var(--customs-blue)] rounded-full"
+                      className="w-1.5 h-1.5 bg-primary rounded-full"
                     />
                   </div>
-                  <span className="text-xs font-medium text-[var(--ink-blue-text)]">
+                  <span className="text-[0.8125rem] font-medium text-foreground">
                     Atlas is thinking...
                   </span>
                 </motion.div>
@@ -1282,7 +1282,7 @@ export default function TripDetail() {
                       aria-label="Share trip"
                       variant="outline"
                       size="sm"
-                      className="border-border text-foreground hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue-text)] no-print"
+                     
                       data-testid="button-share-trip"
                     >
                       <i className="fas fa-share-nodes md:mr-2"></i>
@@ -1300,7 +1300,7 @@ export default function TripDetail() {
                       aria-label="Print trip"
                       variant="outline"
                       size="sm"
-                      className="border-border text-foreground hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue-text)] no-print"
+                     
                       data-testid="button-print-itinerary"
                     >
                       <i className="fas fa-print md:mr-2"></i>
@@ -1319,7 +1319,7 @@ export default function TripDetail() {
                           aria-label="Edit trip"
                           variant="outline"
                           size="sm"
-                          className="border-border text-foreground hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue-text)] "
+                         
                           data-testid="button-edit-trip"
                         >
                           <i className="fas fa-edit md:mr-2"></i>
@@ -1332,7 +1332,7 @@ export default function TripDetail() {
                           aria-label="Delete trip"
                           variant="outline"
                           size="sm"
-                          className="bg-muted/50 border-[var(--stamp-red)] text-[var(--stamp-red-text)] hover:bg-[var(--stamp-red-deep)] hover:text-white "
+                         
                           data-testid="button-delete-trip"
                         >
                           <i className="fas fa-trash md:mr-2"></i>
@@ -1347,22 +1347,22 @@ export default function TripDetail() {
           </div>
 
           {/* Hero Image */}
-          <div className="relative rounded-xl overflow-hidden w-full aspect-video md:aspect-auto md:h-80 bg-muted/50 flex items-center justify-center group">
+          <div className="relative rounded overflow-hidden w-full aspect-video md:aspect-auto md:h-80 bg-muted/50 flex items-center justify-center group">
             {trip.imageUrl && !heroImgError ? (
               <>
                 <img
                   src={trip.imageUrl}
                   alt={trip.destination}
                   onError={() => setHeroImgError(true)}
-                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 "
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
 
                 {(trip as any).imageCaption && (
                   <div className="absolute bottom-4 left-4 z-10">
                     <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 flex items-center gap-2">
-                      <i className="fas fa-camera text-[var(--ink-blue-text)] text-xs"></i>
-                      <span className="text-white text-xs font-medium tracking-wide drop-shadow-sm">
+                      <i className="fas fa-camera text-foreground text-[0.8125rem]"></i>
+                      <span className="text-white text-[0.8125rem] font-medium drop-shadow-sm">
                         {(trip as any).imageCaption}
                       </span>
                     </div>
@@ -1373,7 +1373,7 @@ export default function TripDetail() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="absolute top-4 right-4 z-20 text-white/70 hover:text-white bg-black/40 hover:bg-black/60 backdrop-blur-md transition-all rounded-full border border-white/10"
+                  className="absolute top-4 right-4 z-20"
                   onClick={async (e) => {
                     e.stopPropagation();
                     toast({
@@ -1447,7 +1447,7 @@ export default function TripDetail() {
                       htmlFor="trip-destination"
                       className="block text-sm font-semibold text-foreground mb-2"
                     >
-                      Destination <span className="text-[var(--stamp-red-text)]">*</span>
+                      Destination <span className="text-foreground">*</span>
                     </label>
                     <Input
                       id="trip-destination"
@@ -1520,7 +1520,7 @@ export default function TripDetail() {
                       htmlFor="trip-days"
                       className="block text-sm font-semibold text-foreground mb-2"
                     >
-                      Trip Duration <span className="text-[var(--stamp-red-text)]">*</span>
+                      Trip Duration <span className="text-foreground">*</span>
                     </label>
                     <div className="relative">
                       <Input
@@ -1539,7 +1539,7 @@ export default function TripDetail() {
                     {Array.isArray(trip.itinerary) &&
                       trip.itinerary.length > 0 &&
                       Number(tripForm.days) < trip.itinerary.length && (
-                        <p className="text-xs text-[var(--ink-blue-text)] mt-1.5">
+                        <p className="text-[0.8125rem] text-foreground mt-1.5">
                           Your itinerary has {trip.itinerary.length}{" "}
                           {trip.itinerary.length === 1 ? "day" : "days"} planned — saving will ask
                           you to confirm before removing the extra{" "}
@@ -1585,7 +1585,7 @@ export default function TripDetail() {
                       htmlFor="trip-group-size"
                       className="block text-sm font-semibold text-foreground mb-2"
                     >
-                      Group Size <span className="text-[var(--stamp-red-text)]">*</span>
+                      Group Size <span className="text-foreground">*</span>
                     </label>
                     {/* Live-reported: this field was required by handleSave's
                         validation and included in every PUT payload, but had
@@ -1632,7 +1632,7 @@ export default function TripDetail() {
 
                 <div>
                   <p className="block text-sm font-semibold text-foreground mb-2">
-                    Travel Style <span className="text-[var(--stamp-red-text)]">*</span>
+                    Travel Style <span className="text-foreground">*</span>
                   </p>
                   {/* Live-reported (friend's feedback): "the Travel Style
                       section shows only one option" — that was true twice
@@ -1642,7 +1642,7 @@ export default function TripDetail() {
                       culinary had no way to say so. Now toggles freely;
                       travelStyles carries the full set, travelStyle stays
                       the first pick for older code that only reads one. */}
-                  <p className="text-xs text-muted-foreground mb-2">Pick as many as fit.</p>
+                  <p className="text-[0.8125rem] text-muted-foreground mb-2">Pick as many as fit.</p>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     {travelStyles.map((style) => {
                       const selected = tripForm.travelStyles.includes(style.id);
@@ -1659,10 +1659,10 @@ export default function TripDetail() {
                               return { ...prev, travelStyles: next, travelStyle: next[0] || "" };
                             })
                           }
-                          className={`stamp-press relative overflow-hidden rounded-xl h-24 flex flex-col items-center justify-center gap-2 transition-all duration-200 border-2 bg-[hsl(var(--card))] ${
+                          className={` relative overflow-hidden rounded h-24 flex flex-col items-center justify-center gap-2 transition-all duration-200 border-2 bg-card ${
                             selected
-                              ? "border-[var(--amber)] scale-[1.02]"
-                              : "border-[hsl(var(--border))] hover:border-[var(--amber-hover-border)]"
+                              ? "border-foreground scale-[1.02]"
+                              : "border-border hover:border-foreground"
                           }`}
                           data-testid={`edit-travel-style-${style.id}`}
                         >
@@ -1696,7 +1696,7 @@ export default function TripDetail() {
                     type="button"
                     onClick={handleCancel}
                     variant="outline"
-                    className="flex-1 bg-muted/50 border text-foreground hover:bg-card "
+                    className="flex-1"
                     data-testid="button-cancel-edit"
                   >
                     Cancel
@@ -1705,7 +1705,7 @@ export default function TripDetail() {
                     type="button"
                     onClick={handleSave}
                     disabled={updateTripMutation.isPending}
-                    className="flex-1 bg-[var(--customs-blue)] hover:bg-[var(--amber)]"
+                    className="flex-1"
                     data-testid="button-save-trip"
                   >
                     {updateTripMutation.isPending ? (
@@ -1735,12 +1735,12 @@ export default function TripDetail() {
             // (scrollLeft is already 0) — live-measured as the active tab
             // rendering as "iew". Icons are hidden below sm so all five tabs fit
             // at 390px instead of cutting off "Budget" behind a scroll.
-            className="flex w-full justify-start bg-muted/50 rounded-xl mb-6 p-1 h-auto gap-0.5 overflow-x-auto"
+            className="flex w-full justify-start bg-muted/50 rounded mb-6 p-1 h-auto gap-0.5 overflow-x-auto"
           >
             <TabsTrigger
               value="overview"
               data-testid="tab-overview"
-              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
+              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded text-[0.8125rem] font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]: py-2"
             >
               <i className="fas fa-compass max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
               Overview
@@ -1748,7 +1748,7 @@ export default function TripDetail() {
             <TabsTrigger
               value="itinerary"
               data-testid="tab-itinerary"
-              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
+              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded text-[0.8125rem] font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]: py-2"
             >
               <i className="fas fa-route max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
               Itinerary
@@ -1756,7 +1756,7 @@ export default function TripDetail() {
             <TabsTrigger
               value="map"
               data-testid="tab-map"
-              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
+              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded text-[0.8125rem] font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]: py-2"
             >
               <i className="fas fa-map-marked-alt max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
               Map
@@ -1765,7 +1765,7 @@ export default function TripDetail() {
               <TabsTrigger
                 value="budget"
                 data-testid="tab-budget"
-                className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
+                className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded text-[0.8125rem] font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]: py-2"
               >
                 <i className="fas fa-wallet max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
                 Budget
@@ -1775,7 +1775,7 @@ export default function TripDetail() {
               <TabsTrigger
                 value="places"
                 data-testid="tab-places"
-                className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
+                className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded text-[0.8125rem] font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]: py-2"
               >
                 <i className="fas fa-search-location max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
                 Places
@@ -1816,20 +1816,20 @@ export default function TripDetail() {
                   .sort((x, y) => (x.mins as number) - (y.mins as number));
                 const nextUp = upcoming[0]?.a;
                 return (
-                  <Card className="bg-card border-[rgb(var(--transit-green-rgb)/40%)] border-2">
+                  <Card className="bg-card border-input border-2">
                     <CardHeader>
                       <CardTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-                        <span className="stamp text-[11px] text-[var(--forest)]">Today</span>
+                        <span className="stamp text-[0.8125rem] text-foreground">Today</span>
                         Day {todayDay.day ?? todayDay.dayIndex + 1}
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3">
                       {nextUp ? (
-                        <div className="bg-muted/50 rounded-xl p-4">
+                        <div className="bg-muted/50 rounded p-4">
                           <p className="label-xs text-muted-foreground mb-1">Next up</p>
                           <p className="font-bold text-foreground">
                             {nextUp.time && (
-                              <span className="font-mono-data mr-2">{nextUp.time}</span>
+                              <span className="tabular-nums mr-2">{nextUp.time}</span>
                             )}
                             {nextUp.title || nextUp.placeName}
                           </p>
@@ -1839,7 +1839,7 @@ export default function TripDetail() {
                           No more scheduled activities today.
                         </p>
                       )}
-                      <div className="text-xs text-muted-foreground">
+                      <div className="text-[0.8125rem] text-muted-foreground">
                         {todayDay.activities.length}{" "}
                         {todayDay.activities.length === 1 ? "activity" : "activities"} planned today
                       </div>
@@ -1854,14 +1854,14 @@ export default function TripDetail() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="text-center p-4 bg-muted/50 rounded-xl">
-                    <i className="fas fa-calendar text-[var(--ink-blue-text)] text-xl mb-2"></i>
+                  <div className="text-center p-4 bg-muted/50 rounded">
+                    <i className="fas fa-calendar text-foreground text-xl mb-2"></i>
                     <p className="text-sm text-muted-foreground">Duration</p>
                     <p className="font-bold text-foreground">{trip.days} days</p>
                   </div>
                   {!isInviteViewer && (
-                    <div className="text-center p-4 bg-muted/50 rounded-xl">
-                      <i className="fas fa-wallet text-[var(--transit-green-text)] text-xl mb-2"></i>
+                    <div className="text-center p-4 bg-muted/50 rounded">
+                      <i className="fas fa-wallet text-foreground text-xl mb-2"></i>
                       <p className="text-sm text-muted-foreground">Budget</p>
                       <p className="font-bold text-foreground">
                         {getCurrencySymbol(trip.currency)}
@@ -1869,14 +1869,14 @@ export default function TripDetail() {
                       </p>
                     </div>
                   )}
-                  <div className="text-center p-4 bg-muted/50 rounded-xl">
-                    <i className="fas fa-users text-amber-500 text-xl mb-2"></i>
+                  <div className="text-center p-4 bg-muted/50 rounded">
+                    <i className="fas fa-users text-foreground text-xl mb-2"></i>
                     <p className="text-sm text-muted-foreground">Group</p>
                     <p className="font-bold text-foreground capitalize">
                       {String(trip.groupSize).replace("-", " ")}
                     </p>
                   </div>
-                  <div className="text-center p-4 bg-muted/50 rounded-xl">
+                  <div className="text-center p-4 bg-muted/50 rounded">
                     {selectedStyle && (
                       <selectedStyle.icon
                         className={`${selectedStyle.color} w-6 h-6 mb-2 mx-auto`}
@@ -1890,7 +1890,7 @@ export default function TripDetail() {
                         : (trip.travelStyle || "standard").replace("-", " ")}
                     </p>
                   </div>
-                  <div className="text-center p-4 bg-muted/50 rounded-xl">
+                  <div className="text-center p-4 bg-muted/50 rounded">
                     {weather?.current ? (
                       <>
                         <div className="flex items-center justify-center gap-2 mb-2">
@@ -1905,22 +1905,22 @@ export default function TripDetail() {
                       </>
                     ) : weatherLoading ? (
                       <>
-                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-[var(--customs-blue)] mx-auto mb-2"></div>
+                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-foreground mx-auto mb-2"></div>
                         <p className="text-sm text-muted-foreground">Weather</p>
-                        <p className="font-bold text-foreground text-xs">Loading...</p>
+                        <p className="font-bold text-foreground text-[0.8125rem]">Loading...</p>
                       </>
                     ) : (
                       <>
                         <i className="fas fa-exclamation-circle text-muted-foreground text-xl mb-2"></i>
                         <p className="text-sm text-muted-foreground">Weather</p>
-                        <p className="font-bold text-muted-foreground text-xs">Unavailable</p>
+                        <p className="font-bold text-muted-foreground text-[0.8125rem]">Unavailable</p>
                       </>
                     )}
                   </div>
                   {trip.transportMode && (
-                    <div className="text-center p-4 bg-muted/50 rounded-xl">
+                    <div className="text-center p-4 bg-muted/50 rounded">
                       <i
-                        className={`${trip.transportMode === "flight" ? "fas fa-plane" : trip.transportMode === "train" ? "fas fa-train" : trip.transportMode === "bus" ? "fas fa-bus" : trip.transportMode === "car" ? "fas fa-car-side" : "fas fa-ship"} text-[var(--ink-blue-text)] text-xl mb-2`}
+                        className={`${trip.transportMode === "flight" ? "fas fa-plane" : trip.transportMode === "train" ? "fas fa-train" : trip.transportMode === "bus" ? "fas fa-bus" : trip.transportMode === "car" ? "fas fa-car-side" : "fas fa-ship"} text-foreground text-xl mb-2`}
                       ></i>
                       <p className="text-sm text-muted-foreground">Transport</p>
                       <p className="font-bold text-foreground capitalize">{trip.transportMode}</p>
@@ -1931,7 +1931,7 @@ export default function TripDetail() {
                 {tripForm.notes && (
                   <div className="mt-6">
                     <h4 className="font-semibold text-foreground mb-2">Notes</h4>
-                    <p className="text-muted-foreground bg-muted/50 rounded-xl p-4">
+                    <p className="text-muted-foreground bg-muted/50 rounded p-4">
                       {tripForm.notes}
                     </p>
                   </div>
@@ -1952,14 +1952,14 @@ export default function TripDetail() {
                       // the list Atlas saves shows up where the user works on it.
                       setLocation(`/app/packing?tripId=${id}`);
                     }}
-                    className="mt-6 w-full text-left flex items-center justify-between p-4 bg-muted/50 hover:bg-muted rounded-xl cursor-pointer transition-colors group"
+                    className="mt-6 w-full text-left flex items-center justify-between p-4 bg-muted/50 hover:bg-muted rounded cursor-pointer transition-colors group"
                     aria-label="Have Atlas build a weather-aware packing list for this trip"
                   >
                     <div className="flex items-center gap-3">
-                      <i className="fas fa-suitcase-rolling text-[var(--ink-blue-text)] text-lg"></i>
+                      <i className="fas fa-suitcase-rolling text-foreground text-lg"></i>
                       <div>
                         <p className="font-semibold text-foreground">Smart packing list</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-[0.8125rem] text-muted-foreground">
                           Atlas suggests items based on the destination's weather
                         </p>
                       </div>
@@ -1977,7 +1977,7 @@ export default function TripDetail() {
               <Card className="bg-card border-border">
                 <CardHeader>
                   <CardTitle className="text-xl font-bold text-foreground flex items-center gap-2">
-                    <i className="fas fa-lightbulb text-amber-500"></i>
+                    <i className="fas fa-lightbulb text-foreground"></i>
                     Travel Hacks & Savvy Tips
                   </CardTitle>
                 </CardHeader>
@@ -1985,7 +1985,7 @@ export default function TripDetail() {
                   <div className="space-y-3">
                     {hacks?.hacks?.map((hack: string, i: number) => (
                       <div key={i} className="flex gap-3 text-sm text-muted-foreground">
-                        <div className="text-amber-500 pt-1">•</div>
+                        <div className="text-foreground pt-1">•</div>
                         <div>{hack}</div>
                       </div>
                     ))}
@@ -2018,7 +2018,7 @@ export default function TripDetail() {
                         {hacks.economicalAlternatives.map((alt: string, i: number) => (
                           <div
                             key={i}
-                            className="bg-[rgb(var(--transit-green-rgb)/10%)] border border-[rgb(var(--transit-green-rgb)/20%)] rounded-xl p-3 text-xs text-[var(--transit-green-text)]"
+                            className="bg-muted border border-input rounded p-3 text-[0.8125rem] text-foreground"
                           >
                             <i className="fas fa-wallet mr-2"></i>
                             {alt}
@@ -2034,7 +2034,7 @@ export default function TripDetail() {
               <Card className="bg-card border-border">
                 <CardHeader>
                   <CardTitle className="text-xl font-bold text-foreground flex items-center gap-2">
-                    <i className="fas fa-leaf text-[var(--transit-green-text)]"></i>
+                    <i className="fas fa-leaf text-foreground"></i>
                     Escape the Crowds
                   </CardTitle>
                 </CardHeader>
@@ -2043,13 +2043,13 @@ export default function TripDetail() {
                     {quietPlaces?.spots?.map((spot: any, i: number) => (
                       <div key={i} className="border-b border-border pb-4 last:border-0 last:pb-0">
                         <div className="font-bold text-foreground text-sm mb-1">{spot.name}</div>
-                        <div className="text-xs text-muted-foreground mb-2">{spot.address}</div>
+                        <div className="text-[0.8125rem] text-muted-foreground mb-2">{spot.address}</div>
 
                         <div className="flex flex-wrap gap-2 mb-2">
                           {spot.crowdLevel && (
                             <Badge
                               variant="outline"
-                              className="text-xs bg-[rgb(var(--transit-green-rgb)/15%)] text-[var(--transit-green-text)] border-[rgb(var(--transit-green-rgb)/40%)]"
+                              className="text-[0.8125rem] bg-muted text-foreground border-input"
                             >
                               <i className="fas fa-users-slash mr-1"></i> {spot.crowdLevel} Crowds
                             </Badge>
@@ -2057,7 +2057,7 @@ export default function TripDetail() {
                           {spot.type && (
                             <Badge
                               variant="outline"
-                              className="text-xs bg-[rgb(var(--customs-blue-rgb)/15%)] text-[var(--ink-blue-text)] border-[rgb(var(--customs-blue-rgb)/40%)]"
+                              className="text-[0.8125rem] bg-muted text-foreground border-input"
                             >
                               {spot.type}
                             </Badge>
@@ -2065,14 +2065,14 @@ export default function TripDetail() {
                           {spot.bestTime && (
                             <Badge
                               variant="outline"
-                              className="text-xs bg-[rgb(var(--warning-amber-rgb)/15%)] text-[var(--warning-amber)] border-[rgb(var(--warning-amber-rgb)/40%)]"
+                              className="text-[0.8125rem] bg-muted text-foreground border-input"
                             >
                               <i className="fas fa-clock mr-1"></i> {spot.bestTime}
                             </Badge>
                           )}
                         </div>
 
-                        <div className="text-xs text-[var(--ink-blue-text)] bg-[rgb(var(--customs-blue-rgb)/10%)] border border-[rgb(var(--customs-blue-rgb)/20%)] p-2 rounded-lg">
+                        <div className="text-[0.8125rem] text-foreground bg-muted border border-input p-2 rounded">
                           <i className="fas fa-info-circle mr-2"></i>
                           {spot.reason}
                         </div>
@@ -2107,14 +2107,14 @@ export default function TripDetail() {
           {/* ── Itinerary tab ─────────────────────────────────── */}
           <TabsContent value="itinerary" className="mt-0 space-y-4">
             {isInviteViewer && (
-              <div className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-4 py-3 flex items-center justify-between gap-3">
-                <p className="text-xs sm:text-sm text-[hsl(var(--foreground))]">
-                  <span className="font-mono-data uppercase tracking-wider text-[11px] text-[var(--ink-blue-text)] mr-2">
+              <div className="rounded border border-border bg-card px-4 py-3 flex items-center justify-between gap-3">
+                <p className="text-[0.8125rem] sm:text-sm text-foreground">
+                  <span className="tabular-nums text-[0.8125rem] text-foreground mr-2">
                     Vote
                   </span>
                   Tap thumbs up or down — changes sync live with the group.
                 </p>
-                <span className="stamp text-[10px] shrink-0 text-[var(--transit-green-text)]">
+                <span className="stamp text-[0.8125rem] shrink-0 text-foreground">
                   Live Room
                 </span>
               </div>
@@ -2156,7 +2156,7 @@ export default function TripDetail() {
             <div id="suggested-places-section" className="space-y-6">
               <div className="flex flex-col items-center gap-4">
                 <h3 className="text-foreground font-semibold text-lg flex items-center gap-2">
-                  <i className="fas fa-map-marked-alt text-[var(--ink-blue-text)]"></i>
+                  <i className="fas fa-map-marked-alt text-foreground"></i>
                   What are you looking for at your destination?
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-lg mx-auto">
@@ -2167,7 +2167,7 @@ export default function TripDetail() {
                     }}
                     variant={showHotels ? "default" : "outline"}
                     data-testid="button-toggle-hotels"
-                    className={` h-12 ${showHotels ? "bg-[var(--customs-blue)] text-white hover:bg-[rgb(var(--customs-blue-rgb)/90%)]" : "bg-muted/50 border text-muted-foreground hover:text-foreground"}`}
+                    className={` h-12 ${showHotels ? "bg-primary text-white hover:bg-muted" : "bg-muted/50 border text-muted-foreground hover:text-foreground"}`}
                   >
                     <i className="fas fa-bed mr-2"></i>
                     Hotels
@@ -2188,7 +2188,7 @@ export default function TripDetail() {
                     onClick={() => setShowSpots(!showSpots)}
                     variant={showSpots ? "default" : "outline"}
                     data-testid="button-toggle-spots"
-                    className={` h-12 ${showSpots ? "bg-[var(--customs-blue)] text-white hover:bg-[var(--amber)]" : "bg-muted/50 border text-muted-foreground hover:text-foreground"}`}
+                    className={` h-12 ${showSpots ? "bg-primary text-white hover:bg-action-down" : "bg-muted/50 border text-muted-foreground hover:text-foreground"}`}
                   >
                     <i className="fas fa-camera mr-2"></i>
                     Tourist Spots
@@ -2210,7 +2210,7 @@ export default function TripDetail() {
                       {(hotelsLoading || foodLoading || sightsLoading) &&
                       !(hotelResults || foodResults || sightsResults) ? (
                         <div className="flex justify-center py-8">
-                          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--customs-blue)]"></div>
+                          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground"></div>
                         </div>
                       ) : (
                         <div
@@ -2227,11 +2227,11 @@ export default function TripDetail() {
                           {showHotels && (
                             <div>
                               <div className="flex items-center gap-2 mb-3 text-foreground font-semibold border-b border pb-2">
-                                <i className="fas fa-bed text-[var(--ink-blue-text)]"></i> Hotels
+                                <i className="fas fa-bed text-foreground"></i> Hotels
                               </div>
                               {placesTarget?.category === "hotels" && (
                                 <div
-                                  className="text-xs text-muted-foreground mb-2 flex items-center gap-2"
+                                  className="text-[0.8125rem] text-muted-foreground mb-2 flex items-center gap-2"
                                   data-testid="places-target-banner"
                                 >
                                   Showing results for "{placesTarget.name}"
@@ -2239,7 +2239,7 @@ export default function TripDetail() {
                                     type="button"
                                     onClick={() => setPlacesTarget(null)}
                                     data-testid="button-show-all-hotels"
-                                    className="text-[var(--ink-blue-text)] hover:underline"
+                                    className="text-foreground hover:underline"
                                   >
                                     Show all hotels
                                   </button>
@@ -2247,7 +2247,7 @@ export default function TripDetail() {
                               )}
                               <div className="space-y-3">
                                 {hotelsLoading ? (
-                                  <div className="text-muted-foreground text-xs">
+                                  <div className="text-muted-foreground text-[0.8125rem]">
                                     Loading hotels...
                                   </div>
                                 ) : (
@@ -2265,7 +2265,7 @@ export default function TripDetail() {
                                       return (
                                         <div
                                           key={`h-${i.id}`}
-                                          className={`text-sm text-foreground bg-muted/50 rounded-xl p-3 hover:bg-muted/50 transition-colors ${isTarget ? "ring-2 ring-[var(--explorer-blue)]" : ""}`}
+                                          className={`text-sm text-foreground bg-muted/50 rounded p-3 hover:bg-muted/50 transition-colors ${isTarget ? "ring-2 ring-ring" : ""}`}
                                         >
                                           <div className="font-semibold">
                                             {String(
@@ -2277,7 +2277,7 @@ export default function TripDetail() {
                                                 "Unknown Place",
                                             )}
                                           </div>
-                                          <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                                          <div className="text-[0.8125rem] text-muted-foreground mt-1 line-clamp-2">
                                             {String(
                                               i.address ||
                                                 (i.display_name?.includes(",")
@@ -2295,8 +2295,8 @@ export default function TripDetail() {
                                       );
                                     })}
                                     {hotelsError ? (
-                                      <div className="text-xs" data-testid="error-hotels">
-                                        <p className="text-[var(--stamp-red-text)]">
+                                      <div className="text-[0.8125rem]" data-testid="error-hotels">
+                                        <p className="text-foreground">
                                           Couldn't load hotels — the search failed, not that there
                                           aren't any.
                                         </p>
@@ -2304,14 +2304,14 @@ export default function TripDetail() {
                                           type="button"
                                           onClick={() => refetchHotels()}
                                           data-testid="button-retry-hotels"
-                                          className="text-[var(--ink-blue-text)] hover:underline mt-1"
+                                          className="text-foreground hover:underline mt-1"
                                         >
                                           Try again
                                         </button>
                                       </div>
                                     ) : (
                                       (!hotelResults || hotelResults.length === 0) && (
-                                        <div className="text-muted-foreground text-xs italic">
+                                        <div className="text-muted-foreground text-[0.8125rem] italic">
                                           No hotels found
                                         </div>
                                       )
@@ -2326,12 +2326,12 @@ export default function TripDetail() {
                           {showRestaurants && (
                             <div>
                               <div className="flex items-center gap-2 mb-3 text-foreground font-semibold border-b border pb-2">
-                                <i className="fas fa-utensils text-[var(--transit-green-text)]"></i>{" "}
+                                <i className="fas fa-utensils text-foreground"></i>{" "}
                                 Restaurants
                               </div>
                               {placesTarget?.category === "food" && (
                                 <div
-                                  className="text-xs text-muted-foreground mb-2 flex items-center gap-2"
+                                  className="text-[0.8125rem] text-muted-foreground mb-2 flex items-center gap-2"
                                   data-testid="places-target-banner"
                                 >
                                   Showing results for "{placesTarget.name}"
@@ -2339,7 +2339,7 @@ export default function TripDetail() {
                                     type="button"
                                     onClick={() => setPlacesTarget(null)}
                                     data-testid="button-show-all-restaurants"
-                                    className="text-[var(--ink-blue-text)] hover:underline"
+                                    className="text-foreground hover:underline"
                                   >
                                     Show all restaurants
                                   </button>
@@ -2347,7 +2347,7 @@ export default function TripDetail() {
                               )}
                               <div className="space-y-3">
                                 {foodLoading ? (
-                                  <div className="text-muted-foreground text-xs">
+                                  <div className="text-muted-foreground text-[0.8125rem]">
                                     Loading restaurants...
                                   </div>
                                 ) : (
@@ -2365,7 +2365,7 @@ export default function TripDetail() {
                                       return (
                                         <div
                                           key={`f-${i.id}`}
-                                          className={`text-sm text-foreground bg-muted/50 rounded-xl p-3 hover:bg-muted/50 transition-colors ${isTarget ? "ring-2 ring-[var(--explorer-blue)]" : ""}`}
+                                          className={`text-sm text-foreground bg-muted/50 rounded p-3 hover:bg-muted/50 transition-colors ${isTarget ? "ring-2 ring-ring" : ""}`}
                                         >
                                           <div className="font-semibold">
                                             {String(
@@ -2377,7 +2377,7 @@ export default function TripDetail() {
                                                 "Unknown Place",
                                             )}
                                           </div>
-                                          <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                                          <div className="text-[0.8125rem] text-muted-foreground mt-1 line-clamp-2">
                                             {String(
                                               i.address ||
                                                 (i.display_name?.includes(",")
@@ -2395,8 +2395,8 @@ export default function TripDetail() {
                                       );
                                     })}
                                     {foodError ? (
-                                      <div className="text-xs" data-testid="error-restaurants">
-                                        <p className="text-[var(--stamp-red-text)]">
+                                      <div className="text-[0.8125rem]" data-testid="error-restaurants">
+                                        <p className="text-foreground">
                                           Couldn't load restaurants — the search failed, not that
                                           there aren't any.
                                         </p>
@@ -2404,14 +2404,14 @@ export default function TripDetail() {
                                           type="button"
                                           onClick={() => refetchFood()}
                                           data-testid="button-retry-restaurants"
-                                          className="text-[var(--ink-blue-text)] hover:underline mt-1"
+                                          className="text-foreground hover:underline mt-1"
                                         >
                                           Try again
                                         </button>
                                       </div>
                                     ) : (
                                       (!foodResults || foodResults.length === 0) && (
-                                        <div className="text-muted-foreground text-xs italic">
+                                        <div className="text-muted-foreground text-[0.8125rem] italic">
                                           No restaurants found
                                         </div>
                                       )
@@ -2426,11 +2426,11 @@ export default function TripDetail() {
                           {showSpots && (
                             <div>
                               <div className="flex items-center gap-2 mb-3 text-foreground font-semibold border-b border pb-2">
-                                <i className="fas fa-camera text-amber-500"></i> Tourist Spots
+                                <i className="fas fa-camera text-foreground"></i> Tourist Spots
                               </div>
                               <div className="space-y-3">
                                 {sightsLoading ? (
-                                  <div className="text-muted-foreground text-xs">
+                                  <div className="text-muted-foreground text-[0.8125rem]">
                                     Loading spots...
                                   </div>
                                 ) : (
@@ -2438,7 +2438,7 @@ export default function TripDetail() {
                                     {(sightsResults || []).slice(0, 5).map((i: any) => (
                                       <div
                                         key={`s-${i.id}`}
-                                        className="text-sm text-foreground bg-muted/50 rounded-xl p-3 hover:bg-muted/50 transition-colors"
+                                        className="text-sm text-foreground bg-muted/50 rounded p-3 hover:bg-muted/50 transition-colors"
                                       >
                                         <div className="font-semibold">
                                           {String(
@@ -2450,7 +2450,7 @@ export default function TripDetail() {
                                               "Unknown Place",
                                           )}
                                         </div>
-                                        <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                                        <div className="text-[0.8125rem] text-muted-foreground mt-1 line-clamp-2">
                                           {String(
                                             i.address ||
                                               (i.display_name?.includes(",")
@@ -2467,8 +2467,8 @@ export default function TripDetail() {
                                       </div>
                                     ))}
                                     {sightsError ? (
-                                      <div className="text-xs" data-testid="error-spots">
-                                        <p className="text-[var(--stamp-red-text)]">
+                                      <div className="text-[0.8125rem]" data-testid="error-spots">
+                                        <p className="text-foreground">
                                           Couldn't load spots — the search failed, not that there
                                           aren't any.
                                         </p>
@@ -2476,14 +2476,14 @@ export default function TripDetail() {
                                           type="button"
                                           onClick={() => refetchSights()}
                                           data-testid="button-retry-spots"
-                                          className="text-[var(--ink-blue-text)] hover:underline mt-1"
+                                          className="text-foreground hover:underline mt-1"
                                         >
                                           Try again
                                         </button>
                                       </div>
                                     ) : (
                                       (!sightsResults || sightsResults.length === 0) && (
-                                        <div className="text-muted-foreground text-xs italic">
+                                        <div className="text-muted-foreground text-[0.8125rem] italic">
                                           No spots found
                                         </div>
                                       )
@@ -2523,7 +2523,7 @@ export default function TripDetail() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="bg-muted/50 border text-foreground hover:bg-card"
+                     
                     >
                       View All
                     </Button>
@@ -2534,12 +2534,12 @@ export default function TripDetail() {
             <CardContent>
               <div className="space-y-4">
                 {tripJournalEntries.slice(0, 3).map((entry) => (
-                  <div key={entry.id} className="bg-muted/50 rounded-xl p-4">
+                  <div key={entry.id} className="bg-muted/50 rounded p-4">
                     <h4 className="font-bold text-foreground mb-2">{entry.title}</h4>
                     <p className="text-sm text-muted-foreground mb-2 line-clamp-2">
                       {entry.content}
                     </p>
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <div className="flex items-center justify-between text-[0.8125rem] text-muted-foreground">
                       <span>{entry.location}</span>
                       <span>{new Date(entry.createdAt!).toLocaleDateString()}</span>
                     </div>
@@ -2629,7 +2629,7 @@ export default function TripDetail() {
                 <Input
                   readOnly
                   value={`${window.location.origin}/share/${trip.shareId}`}
-                  className="bg-muted border text-foreground font-mono-data text-xs"
+                  className="bg-muted border text-foreground tabular-nums text-[0.8125rem]"
                   onFocus={(e) => e.currentTarget.select()}
                 />
                 <Button
@@ -2645,7 +2645,7 @@ export default function TripDetail() {
                   aria-label="Copy link"
                 >
                   {linkCopied ? (
-                    <Check className="h-4 w-4 text-[var(--transit-green-text)]" />
+                    <Check className="h-4 w-4 text-foreground" />
                   ) : (
                     <Copy className="h-4 w-4" />
                   )}
@@ -2656,7 +2656,7 @@ export default function TripDetail() {
                 size="sm"
                 onClick={() => toggleShare(false)}
                 disabled={shareLoading}
-                className="text-[var(--stamp-red-text)] border-[rgb(var(--stamp-red-rgb)/50%)] hover:bg-[rgb(var(--stamp-red-rgb)/10%)]"
+               
               >
                 {shareLoading ? "Working…" : "Stop sharing"}
               </Button>
@@ -2665,7 +2665,7 @@ export default function TripDetail() {
             <Button
               onClick={() => toggleShare(true)}
               disabled={shareLoading}
-              className="bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white w-full"
+              className="w-full"
             >
               {shareLoading ? "Creating link…" : "Create public link"}
             </Button>

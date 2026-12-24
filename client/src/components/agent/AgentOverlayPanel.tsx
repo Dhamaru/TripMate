@@ -5,6 +5,7 @@ import { ChatHeader } from "./ChatHeader";
 import { ChatMessageList } from "./ChatMessageList";
 import { SuggestedActions } from "./SuggestedActions";
 import { ChatInput } from "./ChatInput";
+import "./chat.css";
 
 export function AgentOverlayPanel() {
   const { isChatOpen, toggleChat, setContext, loadConversation, context } = useAgentStore();
@@ -42,15 +43,15 @@ export function AgentOverlayPanel() {
   return (
     <>
       <div
-        className="fixed inset-0 z-50 bg-black/60 md:hidden"
+        className="fixed inset-0 z-50 bg-black/75 md:hidden"
         onClick={toggleChat}
         aria-hidden="true"
       />
       <div
         ref={panelRef}
-        className="fixed inset-0 z-50 flex flex-col md:inset-auto md:right-0 md:top-0 md:h-full md:w-[420px] lg:w-[460px] md:shadow-2xl border-l border-border bg-card"
+        className="chat"
         role="dialog"
-        aria-label="Atlas AI travel assistant"
+        aria-label="Atlas, the travel assistant"
         aria-modal="true"
       >
         <ChatHeader onClose={toggleChat} />

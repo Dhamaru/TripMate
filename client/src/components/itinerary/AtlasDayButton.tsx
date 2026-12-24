@@ -24,7 +24,7 @@ export function AtlasDayButton({ dayIndex, destination, activities, tripId }: Pr
 
   return (
     <button
-      className="w-[calc(100%-2rem)] mx-4 mb-4 py-2 px-4 rounded-lg border border-dashed border-border text-sm text-muted-foreground hover:border-[#163F73]/50 hover:text-[var(--ink-blue-text)] transition-colors flex items-center justify-center gap-2"
+      className="w-[calc(100%-2rem)] mx-4 mb-4 py-2 px-4 rounded border border-dashed border-border text-sm text-muted-foreground hover:border-input hover:text-foreground transition-colors flex items-center justify-center gap-2"
       onClick={handleClick}
       aria-label={`Ask Atlas to help optimize day ${dayIndex + 1}`}
     >

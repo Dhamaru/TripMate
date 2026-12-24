@@ -263,19 +263,19 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
           >
-            <Card className="bg-[rgb(var(--stamp-red-rgb)/10%)] border-[rgb(var(--stamp-red-rgb)/20%)] overflow-hidden">
+            <Card className="bg-muted border-input overflow-hidden">
               <CardContent className="p-4 flex items-start gap-3">
-                <div className="p-2 bg-[rgb(var(--stamp-red-rgb)/20%)] rounded-full text-[var(--stamp-red-text)]">
+                <div className="p-2 bg-muted rounded-full text-foreground">
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div className="flex-1">
                   <div className="flex items-center justify-between">
-                    <h4 className="font-bold text-[var(--stamp-red-text)]">
+                    <h4 className="font-bold text-foreground">
                       High Burn Rate Detected
                     </h4>
                     <Badge
                       variant="outline"
-                      className="text-[var(--stamp-red-text)] border-[rgb(var(--stamp-red-rgb)/50%)] bg-[rgb(var(--stamp-red-rgb)/10%)]"
+                      className="text-foreground border-input bg-muted"
                     >
                       {Math.round((forecast.burnRate - 1) * 100)}% Over Target
                     </Badge>
@@ -304,13 +304,13 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             <div className="flex justify-between mb-4 text-foreground">
               <div>
                 <p className="text-sm text-muted-foreground">Total Budget</p>
-                <p className="text-2xl font-bold font-mono-data tabular-nums">
+                <p className="text-2xl font-bold tabular-nums tabular-nums">
                   {trip.currency || "INR"} {budget.toLocaleString()}
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-sm text-muted-foreground">{spentLabel}</p>
-                <p className="text-2xl font-bold font-mono-data tabular-nums text-[var(--ink-blue-text)]">
+                <p className="text-2xl font-bold tabular-nums tabular-nums text-foreground">
                   {trip.currency || "INR"} {totalSpent.toLocaleString()}
                 </p>
               </div>
@@ -322,7 +322,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
               />
             </div>
             <p
-              className={`text-right mt-2 text-sm font-mono-data tabular-nums ${remaining < 0 ? "text-[var(--stamp-red-text)]" : "text-[var(--transit-green-text)]"}`}
+              className={`text-right mt-2 text-sm tabular-nums tabular-nums ${remaining < 0 ? "text-foreground" : "text-foreground"}`}
             >
               {remaining < 0
                 ? `Over budget by ${Math.abs(remaining).toLocaleString()}`
@@ -330,11 +330,11 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             </p>
             {Object.keys(otherCurrencies).length > 0 && (
               <p
-                className="mt-3 text-xs text-muted-foreground"
+                className="mt-3 text-[0.8125rem] text-muted-foreground"
                 data-testid="other-currency-expenses"
               >
                 Not included above:{" "}
-                <span className="font-mono-data tabular-nums text-foreground">
+                <span className="tabular-nums tabular-nums text-foreground">
                   {formatOther(otherCurrencies)}
                 </span>{" "}
                 in other currencies.
@@ -342,12 +342,12 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             )}
             {transit > 0 && (
               <div
-                className="mt-3 flex items-start justify-between gap-3 text-xs text-muted-foreground"
+                className="mt-3 flex items-start justify-between gap-3 text-[0.8125rem] text-muted-foreground"
                 data-testid="transit-estimate"
               >
                 <p>
                   Includes about{" "}
-                  <span className="font-mono-data tabular-nums text-foreground">
+                  <span className="tabular-nums tabular-nums text-foreground">
                     {trip.currency || "INR"} {transit.toLocaleString()}
                   </span>{" "}
                   to get from {trip.origin} to {trip.destination} and back (rough estimate).
@@ -423,10 +423,10 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       <AnimatePresence>
         {forecast?.pivots?.length > 0 && (
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-            <Card className="bg-[#1D4E89]/5 border-[#1D4E89]/20">
+            <Card className="bg-muted border-input">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <Lightbulb className="w-4 h-4 text-[var(--ink-blue-text)]" />
+                  <Lightbulb className="w-4 h-4 text-foreground" />
                   AI Smart Pivots
                 </CardTitle>
               </CardHeader>
@@ -435,14 +435,14 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                   {forecast.pivots.map((pivot: string, i: number) => (
                     <div
                       key={i}
-                      className="flex gap-3 text-sm text-muted-foreground bg-muted/50 p-3 rounded-lg border border-border/50"
+                      className="flex gap-3 text-sm text-muted-foreground bg-muted/50 p-3 rounded border border-border/50"
                     >
-                      <div className="text-[var(--ink-blue-text)] font-bold">#{i + 1}</div>
+                      <div className="text-foreground font-bold">#{i + 1}</div>
                       <div>{pivot}</div>
                     </div>
                   ))}
                 </div>
-                <div className="mt-4 flex items-center justify-between text-xs pt-4 border-t border-border/50">
+                <div className="mt-4 flex items-center justify-between text-[0.8125rem] pt-4 border-t border-border/50">
                   <div className="flex items-center gap-2 text-muted-foreground">
                     <TrendingUp className="w-4 h-4" />
                     Est. Final Cost:{" "}
@@ -450,7 +450,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                       {trip.currency || "INR"} {forecast?.estimatedFinalCost?.toLocaleString()}
                     </span>
                   </div>
-                  <div className="text-[var(--ink-blue-text)] flex items-center gap-1">
+                  <div className="text-foreground flex items-center gap-1">
                     <i className="fas fa-robot"></i> AI Forecast
                   </div>
                 </div>
@@ -477,11 +477,11 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
         </CardHeader>
         <CardContent>
           {canEdit && isAdding && (
-            <div className="mb-4 p-4 bg-secondary rounded-lg grid gap-4 md:grid-cols-4 items-end">
+            <div className="mb-4 p-4 bg-secondary rounded grid gap-4 md:grid-cols-4 items-end">
               <div>
                 <label
                   htmlFor="expense-description"
-                  className="text-xs text-muted-foreground mb-1 block"
+                  className="text-[0.8125rem] text-muted-foreground mb-1 block"
                 >
                   Description
                 </label>
@@ -496,7 +496,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
               <div>
                 <label
                   htmlFor="expense-amount"
-                  className="text-xs text-muted-foreground mb-1 block"
+                  className="text-[0.8125rem] text-muted-foreground mb-1 block"
                 >
                   Amount
                 </label>
@@ -511,7 +511,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
               <div>
                 <label
                   htmlFor="expense-category"
-                  className="text-xs text-muted-foreground mb-1 block"
+                  className="text-[0.8125rem] text-muted-foreground mb-1 block"
                 >
                   Category
                 </label>
@@ -534,7 +534,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                   </SelectContent>
                 </Select>
               </div>
-              <Button onClick={handleAdd} className="bg-[#1D4E89] hover:bg-[#1D4E89]/90">
+              <Button onClick={handleAdd}>
                 Save
               </Button>
             </div>
@@ -548,12 +548,12 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
               editingId === expense.id ? (
                 <div
                   key={expense.id}
-                  className="p-4 bg-secondary rounded-lg grid gap-4 md:grid-cols-4 items-end"
+                  className="p-4 bg-secondary rounded grid gap-4 md:grid-cols-4 items-end"
                 >
                   <div>
                     <label
                       htmlFor="expense-description-2"
-                      className="text-xs text-muted-foreground mb-1 block"
+                      className="text-[0.8125rem] text-muted-foreground mb-1 block"
                     >
                       Description
                     </label>
@@ -569,7 +569,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                   <div>
                     <label
                       htmlFor="expense-amount-2"
-                      className="text-xs text-muted-foreground mb-1 block"
+                      className="text-[0.8125rem] text-muted-foreground mb-1 block"
                     >
                       Amount
                     </label>
@@ -586,7 +586,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                   <div>
                     <label
                       htmlFor="expense-category-2"
-                      className="text-xs text-muted-foreground mb-1 block"
+                      className="text-[0.8125rem] text-muted-foreground mb-1 block"
                     >
                       Category
                     </label>
@@ -614,7 +614,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                   <div className="flex gap-2">
                     <Button
                       onClick={handleSaveEdit}
-                      className="bg-[#1D4E89] hover:bg-[#1D4E89]/90 flex-1"
+                      className="flex-1"
                     >
                       Save
                     </Button>
@@ -628,10 +628,10 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                   key={expense.id}
                   // Stacked on phones: amount + buttons beside the text left the
                   // description no room at 390px.
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-secondary rounded-lg"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-secondary rounded"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-full bg-[#1D4E89]/10 flex items-center justify-center text-[var(--ink-blue-text)]">
+                    <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-foreground">
                       <i
                         className={`fas fa-${expense.category === "Food" ? "utensils" : expense.category === "Transport" ? "car" : "tag"}`}
                       ></i>
@@ -640,13 +640,13 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                       <div className="font-medium text-foreground truncate">
                         {expense.description}
                       </div>
-                      <div className="text-xs text-muted-foreground truncate">
+                      <div className="text-[0.8125rem] text-muted-foreground truncate">
                         {expense.category} • {new Date(expense.date).toLocaleDateString()}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0 self-end sm:self-auto">
-                    <div className="font-bold text-foreground mr-1 whitespace-nowrap font-mono-data tabular-nums">
+                    <div className="font-bold text-foreground mr-1 whitespace-nowrap tabular-nums tabular-nums">
                       {expense.currency} {Number(expense.amount).toLocaleString()}
                     </div>
                     {canEdit && (
@@ -656,7 +656,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                           size="icon"
                           onClick={() => startEdit(expense)}
                           aria-label={`Edit ${expense.description}`}
-                          className="text-muted-foreground hover:text-foreground hover:bg-muted h-10 w-10"
+                         
                         >
                           <Pencil className="w-4 h-4" />
                         </Button>

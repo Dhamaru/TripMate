@@ -81,7 +81,7 @@ export default function SignUpPage() {
   };
 
   return (
-    <Card className="bg-white/10 backdrop-blur-xl border-white/15 radius-card p-1 shadow-2xl overflow-hidden">
+    <Card className="bg-white/10 backdrop-blur-xl border-white/15 radius-card p-1 overflow-hidden">
       <CardContent className="p-8">
         <div className="flex flex-col items-center text-center mt-2 mb-8">
           <h2 className="text-3xl font-bold text-white mb-2">Sign Up</h2>
@@ -103,7 +103,7 @@ export default function SignUpPage() {
                 value={formData.firstName}
                 onChange={handleChange}
                 required
-                className="bg-white/10 border-white/20 h-14 rounded-xl text-white placeholder:text-white/40 focus:border-[var(--ink-blue-bright)] transition-colors font-medium"
+                className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 focus:border-foreground transition-colors font-medium"
               />
             </div>
             <div className="space-y-2">
@@ -118,7 +118,7 @@ export default function SignUpPage() {
                 value={formData.lastName}
                 onChange={handleChange}
                 required
-                className="bg-white/10 border-white/20 h-14 rounded-xl text-white placeholder:text-white/40 focus:border-[var(--ink-blue-bright)] transition-colors font-medium"
+                className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 focus:border-foreground transition-colors font-medium"
               />
             </div>
           </div>
@@ -135,7 +135,7 @@ export default function SignUpPage() {
               value={formData.email}
               onChange={handleChange}
               required
-              className="bg-white/10 border-white/20 h-14 rounded-xl text-white placeholder:text-white/40 focus:border-[var(--ink-blue-bright)] transition-colors font-medium"
+              className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 focus:border-foreground transition-colors font-medium"
             />
           </div>
 
@@ -154,13 +154,13 @@ export default function SignUpPage() {
                 value={formData.password}
                 onChange={handleChange}
                 required
-                className="bg-white/10 border-white/20 h-14 rounded-xl text-white placeholder:text-white/40 focus:border-[var(--ink-blue-bright)] transition-colors font-medium pr-12"
+                className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 focus:border-foreground transition-colors font-medium pr-12"
               />
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="absolute right-2 top-1/2 -translate-y-1/2 h-10 w-10 p-0 hover:bg-transparent text-white/60"
+                className="absolute right-2 top-1/2"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
@@ -182,13 +182,13 @@ export default function SignUpPage() {
                 value={formData.confirmPassword}
                 onChange={handleChange}
                 required
-                className="bg-white/10 border-white/20 h-14 rounded-xl text-white placeholder:text-white/40 focus:border-[var(--ink-blue-bright)] transition-colors font-medium pr-12"
+                className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 focus:border-foreground transition-colors font-medium pr-12"
               />
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="absolute right-2 top-1/2 -translate-y-1/2 h-10 w-10 p-0 hover:bg-transparent text-white/60"
+                className="absolute right-2 top-1/2"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
               >
@@ -203,8 +203,8 @@ export default function SignUpPage() {
               animate={{ opacity: 1, scale: 1 }}
               className="mt-4"
             >
-              <Alert className="bg-red-900/10 border-red-500/50 py-3 rounded-xl">
-                <AlertDescription className="text-red-400 text-sm font-medium">
+              <Alert className="bg-muted border-input py-3 rounded">
+                <AlertDescription className="text-foreground text-sm font-medium">
                   {error}
                 </AlertDescription>
               </Alert>
@@ -214,7 +214,7 @@ export default function SignUpPage() {
           <Button
             type="submit"
             disabled={isLoading}
-            className="w-full h-14 bg-[#163F73] hover:bg-[#0F2C52] active:scale-[0.98] transition-all rounded-xl font-bold text-lg shadow-lg shadow-[#163F73]/30"
+            className="w-full"
           >
             {isLoading ? "Creating Account..." : "Create Account"}
           </Button>
@@ -224,7 +224,7 @@ export default function SignUpPage() {
               <Button
                 type="button"
                 variant="outline"
-                className="w-full h-14 bg-white/10 border-white/20 rounded-xl hover:bg-white/10 transition-all font-bold text-lg text-white flex items-center justify-center gap-3"
+                className="w-full flex"
               >
                 <svg className="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24">
                   <path
@@ -254,20 +254,20 @@ export default function SignUpPage() {
           <div className="absolute inset-0 flex items-center">
             <div className="w-full border-t border-white/10"></div>
           </div>
-          <div className="relative flex justify-center text-[11px] uppercase tracking-widest font-bold">
+          <div className="relative flex justify-center text-[0.8125rem] font-bold">
             <span className="bg-transparent px-3 text-white/40">Already have an account?</span>
           </div>
         </div>
 
         <Button
           variant="outline"
-          className="h-14 bg-white/10 border-white/20 rounded-xl hover:bg-white/10 smooth-transition w-full font-bold text-lg text-white"
+          className="w-full"
           onClick={() => navigate("/signin")}
         >
           Sign In Instead
         </Button>
 
-        <p className="mt-8 text-center text-[11px] text-white/60 font-medium uppercase tracking-widest px-8">
+        <p className="mt-8 text-center text-[0.8125rem] text-white/60 font-medium px-8">
           By creating an account, you agree to our Terms of Service and Privacy Policy.
         </p>
       </CardContent>

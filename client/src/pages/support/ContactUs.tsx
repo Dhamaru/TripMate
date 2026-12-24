@@ -55,11 +55,11 @@ export default function ContactUs() {
           <div className="flex items-center justify-between h-16">
             <Link href="/">
               <div className="cursor-pointer">
-                <TripMateLogo size="md" />
+                <TripMateLogo />
               </div>
             </Link>
             <Link href="/">
-              <Button variant="ghost" className="text-muted-foreground hover:text-foreground">
+              <Button variant="ghost">
                 Back to Home
               </Button>
             </Link>
@@ -77,12 +77,12 @@ export default function ContactUs() {
         </div>
 
         <div className="max-w-xl mx-auto">
-          <div className="bg-card border border-border rounded-xl p-8">
+          <div className="bg-card border border-border rounded p-8">
             <h2 className="text-2xl font-bold text-foreground mb-6">Send a Message</h2>
             {submitted ? (
               <div className="text-center py-12">
                 <div className="w-16 h-16 bg-green-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <i className="fas fa-check text-[var(--transit-green-text)] text-2xl"></i>
+                  <i className="fas fa-check text-foreground text-2xl"></i>
                 </div>
                 <h3 className="text-xl font-bold text-foreground mb-2">Message Sent!</h3>
                 <p className="text-muted-foreground">
@@ -91,7 +91,7 @@ export default function ContactUs() {
                 <Button
                   onClick={() => setSubmitted(false)}
                   variant="outline"
-                  className="mt-6 border-border text-foreground hover:bg-muted"
+                  className="mt-6"
                 >
                   Send Another
                 </Button>
@@ -163,7 +163,7 @@ export default function ContactUs() {
                   type="submit"
                   data-testid="contact-submit"
                   disabled={sending}
-                  className="w-full bg-[#1D4E89] hover:bg-[#163F73]"
+                  className="w-full"
                 >
                   {sending ? "Sending..." : "Send Message"}
                 </Button>

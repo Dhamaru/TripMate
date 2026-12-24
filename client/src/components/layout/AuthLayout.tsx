@@ -23,7 +23,7 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
 
         <div className="relative z-10 p-12 flex flex-col justify-between w-full">
           <header>
-            <TripMateLogo size="lg" showText={true} textClassName="text-white" />
+            <TripMateLogo />
           </header>
 
           <div className="space-y-6 max-w-md">
@@ -37,7 +37,7 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
                   contrast, effectively unreadable (design-audit P0,
                   live-confirmed screenshot). --ink-blue-bright reads
                   clearly against the dark scrim while staying in-family. */}
-              <span className="text-[var(--ink-blue-on-dark)]">Travel Companion</span>
+              <span className="text-foreground">Travel Companion</span>
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 20 }}
@@ -51,25 +51,25 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
 
             <div className="pt-8 grid grid-cols-2 gap-6">
               <div className="space-y-2">
-                <div className="w-10 h-10 rounded-full bg-[#1D4E89]/30 flex items-center justify-center text-[var(--ink-blue-on-dark)]">
+                <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-foreground">
                   <i className="fa-solid fa-wand-magic-sparkles" />
                 </div>
-                <p className="text-xs font-bold uppercase tracking-wider text-white/50">
+                <p className="text-[0.8125rem] font-bold text-white/50">
                   AI Powered
                 </p>
                 <p className="text-sm text-white/80">Smart suggestions tailored to you.</p>
               </div>
               <div className="space-y-2">
-                <div className="w-10 h-10 rounded-full bg-[#163F73]/30 flex items-center justify-center text-[var(--ink-blue-on-dark)]">
+                <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-foreground">
                   <i className="fa-solid fa-map-location-dot" />
                 </div>
-                <p className="text-xs font-bold uppercase tracking-wider text-white/50">Seamless</p>
+                <p className="text-[0.8125rem] font-bold text-white/50">Seamless</p>
                 <p className="text-sm text-white/80">Everything you need for your journey.</p>
               </div>
             </div>
           </div>
 
-          <footer className="text-white/55 text-xs">
+          <footer className="text-white/55 text-[0.8125rem]">
             © 2026 TripMate Intelligence. Explore the world intelligently.
           </footer>
         </div>
@@ -78,7 +78,7 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
       {/* Form Side */}
       <main className="flex-1 flex flex-col p-6 md:p-12 overflow-y-auto">
         <div className="md:hidden mb-8">
-          <TripMateLogo size="md" showText={true} textClassName="text-white" />
+          <TripMateLogo />
         </div>
 
         <div className="flex-1 flex items-center justify-center w-full max-w-[480px] mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500">

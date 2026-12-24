@@ -59,44 +59,33 @@ export function ChatInput() {
   };
 
   return (
-    <div className="flex items-end gap-2 p-3 border-t border-border bg-card">
+    <div className="chat-ask">
       <textarea
         ref={textareaRef}
-        className="flex-1 min-h-10 bg-transparent resize-none outline-none text-sm text-foreground placeholder:text-muted-foreground max-h-32 py-2 focus-visible:ring-2 focus-visible:ring-[rgb(var(--explorer-blue-rgb)/40%)] rounded"
+        className="max-h-32 min-w-0 flex-1 resize-none px-3.5 py-2.5"
         value={text}
         onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
         onKeyDown={handleKeyDown}
         disabled={isLoading}
-        placeholder="Ask Atlas anything..."
+        placeholder="Ask about your trip"
         rows={1}
         aria-label="Message to Atlas"
         aria-disabled={isLoading}
       />
-      {text.length >= COUNTER_THRESHOLD && (
-        <span
-          className="absolute right-16 bottom-14 text-[11px] text-muted-foreground"
-          aria-label={`${MAX_CHARS - text.length} characters remaining`}
-        >
-          {MAX_CHARS - text.length}
-        </span>
-      )}
       <button
-        className="w-10 h-10 rounded-full flex items-center justify-center bg-[var(--explorer-blue)] text-white hover:bg-[var(--explorer-blue-deep)] disabled:opacity-50 disabled:cursor-not-allowed shrink-0 transition-colors"
+        type="button"
+        className="btn btn-main"
         onClick={() => void handleSubmit()}
         disabled={isLoading || !text.trim()}
         aria-label="Send message"
       >
-        {isLoading ? (
-          <span
-            className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin"
-            aria-hidden="true"
-          />
-        ) : (
-          <span className="text-sm font-bold" aria-hidden="true">
-            ↑
-          </span>
-        )}
+        Send
       </button>
+      {text.length >= COUNTER_THRESHOLD && (
+        <p className="w-full text-sm text-muted-foreground">
+          {MAX_CHARS - text.length} characters left
+        </p>
+      )}
     </div>
   );
 }

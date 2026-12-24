@@ -7,7 +7,7 @@ export default function CurrencyPage() {
   return (
     <div className="space-y-6 max-w-md mx-auto">
       <div>
-        <h1 className="text-3xl font-bold text-foreground tracking-tight">Currency Converter</h1>
+        <h1 className="text-3xl font-bold text-foreground ">Currency Converter</h1>
         <p className="text-muted-foreground text-sm mt-0.5">
           Real-time exchange rates for your travels
         </p>

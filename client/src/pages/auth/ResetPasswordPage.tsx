@@ -92,10 +92,10 @@ export default function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <Card className="bg-white/10 backdrop-blur-xl border-white/15 radius-card p-1 shadow-2xl overflow-hidden">
+      <Card className="bg-white/10 backdrop-blur-xl border-white/15 radius-card p-1 overflow-hidden">
         <CardContent className="p-8 text-center pt-12 pb-12">
-          <div className="w-16 h-16 bg-red-500/10 rounded-2xl flex items-center justify-center mx-auto mb-6">
-            <Lock className="w-8 h-8 text-red-500" />
+          <div className="w-16 h-16 bg-red-500/10 rounded flex items-center justify-center mx-auto mb-6">
+            <Lock className="w-8 h-8 text-foreground" />
           </div>
           <h2 className="text-2xl font-bold text-white mb-2">Invalid Token</h2>
           <p className="text-white/60 font-medium mb-8">
@@ -104,7 +104,7 @@ export default function ResetPasswordPage() {
           <Button
             onClick={() => navigate("/signin")}
             variant="outline"
-            className="w-full h-14 bg-white/10 border-white/20 rounded-xl text-white hover:bg-white/10 font-bold"
+            className="w-full"
           >
             Back to Sign In
           </Button>
@@ -114,11 +114,11 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <Card className="bg-white/10 backdrop-blur-xl border-white/15 radius-card p-1 shadow-2xl overflow-hidden">
+    <Card className="bg-white/10 backdrop-blur-xl border-white/15 radius-card p-1 overflow-hidden">
       <CardContent className="p-8">
         <div className="flex flex-col items-center text-center mt-2 mb-8">
-          <div className="w-16 h-16 bg-[#163F73]/20 rounded-2xl flex items-center justify-center mb-6">
-            <Lock className="w-8 h-8 text-[var(--ink-blue-on-dark)]" />
+          <div className="w-16 h-16 bg-muted rounded flex items-center justify-center mb-6">
+            <Lock className="w-8 h-8 text-foreground" />
           </div>
           <h2 className="text-3xl font-bold text-white mb-2">Reset Password</h2>
           <p className="text-white/60 font-medium">Create a strong new password for your account</p>
@@ -140,14 +140,14 @@ export default function ResetPasswordPage() {
                         type={showPassword ? "text" : "password"}
                         placeholder="••••••••"
                         autoFocus
-                        className="bg-white/10 border-white/20 h-14 rounded-xl text-white placeholder:text-white/40 pr-12 focus:border-[var(--ink-blue-bright)] smooth-transition"
+                        className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 pr-12 focus:border-foreground "
                         {...field}
                       />
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 h-10 w-10 p-0 hover:bg-transparent text-white/60 hover:text-white"
+                        className="absolute right-2 top-1/2"
                         onClick={() => setShowPassword(!showPassword)}
                         aria-label={showPassword ? "Hide password" : "Show password"}
                       >
@@ -159,7 +159,7 @@ export default function ResetPasswordPage() {
                       </Button>
                     </div>
                   </FormControl>
-                  <FormMessage className="text-red-400 font-medium ml-1" />
+                  <FormMessage className="text-foreground font-medium ml-1" />
                 </FormItem>
               )}
             />
@@ -176,14 +176,14 @@ export default function ResetPasswordPage() {
                       <Input
                         type={showConfirmPassword ? "text" : "password"}
                         placeholder="••••••••"
-                        className="bg-white/10 border-white/20 h-14 rounded-xl text-white placeholder:text-white/40 pr-12 focus:border-[var(--ink-blue-bright)] smooth-transition"
+                        className="bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 pr-12 focus:border-foreground "
                         {...field}
                       />
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 h-10 w-10 p-0 hover:bg-transparent text-white/60 hover:text-white"
+                        className="absolute right-2 top-1/2"
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                         aria-label={
                           showConfirmPassword ? "Hide confirm password" : "Show confirm password"
@@ -197,14 +197,14 @@ export default function ResetPasswordPage() {
                       </Button>
                     </div>
                   </FormControl>
-                  <FormMessage className="text-red-400 font-medium ml-1" />
+                  <FormMessage className="text-foreground font-medium ml-1" />
                 </FormItem>
               )}
             />
             <Button
               type="submit"
               disabled={isLoading}
-              className="w-full h-14 bg-[#163F73] hover:bg-[#0F2C52] active:scale-[0.98] transition-all rounded-xl font-bold text-lg shadow-lg shadow-[#163F73]/30"
+              className="w-full"
             >
               {isLoading ? (
                 <>
@@ -223,7 +223,7 @@ export default function ResetPasswordPage() {
             <Button
               variant="ghost"
               size="sm"
-              className="text-white/60 hover:text-white hover:bg-transparent font-semibold"
+             
             >
               Back to Sign In
             </Button>

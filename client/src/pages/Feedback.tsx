@@ -184,7 +184,7 @@ export default function Feedback() {
     <div className=" p-6">
       <div>
         <div className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground mb-2">
+          <h1 className="text-3xl font-bold text-foreground mb-2">
             Feedback & Support
           </h1>
           <p className="text-muted-foreground">
@@ -219,8 +219,8 @@ export default function Feedback() {
                       className="text-foreground hover:bg-muted cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-[rgba(61,148,103,0.12)] flex items-center justify-center">
-                          <Heart className="w-4 h-4 text-[var(--transit-green-text)]" />
+                        <div className="w-8 h-8 rounded bg-[rgba(61,148,103,0.12)] flex items-center justify-center">
+                          <Heart className="w-4 h-4 text-foreground" />
                         </div>
                         Share a Trip Experience
                       </div>
@@ -230,8 +230,8 @@ export default function Feedback() {
                       className="text-foreground hover:bg-muted cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-[rgba(29,78,137,0.1)] flex items-center justify-center">
-                          <Lightbulb className="w-4 h-4 text-[var(--ink-blue-text)]" />
+                        <div className="w-8 h-8 rounded bg-muted flex items-center justify-center">
+                          <Lightbulb className="w-4 h-4 text-foreground" />
                         </div>
                         Feedback / Suggestion
                       </div>
@@ -241,8 +241,8 @@ export default function Feedback() {
                       className="text-foreground hover:bg-muted cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-[rgba(179,38,30,0.1)] flex items-center justify-center">
-                          <Bug className="w-4 h-4 text-[var(--stamp-red-text)]" />
+                        <div className="w-8 h-8 rounded bg-[rgba(179,38,30,0.1)] flex items-center justify-center">
+                          <Bug className="w-4 h-4 text-foreground" />
                         </div>
                         Bug Report
                       </div>
@@ -252,8 +252,8 @@ export default function Feedback() {
                       className="text-foreground hover:bg-muted cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-[rgba(29,78,137,0.1)] flex items-center justify-center">
-                          <Sparkles className="w-4 h-4 text-[var(--ink-blue-text)]" />
+                        <div className="w-8 h-8 rounded bg-muted flex items-center justify-center">
+                          <Sparkles className="w-4 h-4 text-foreground" />
                         </div>
                         Feature Request
                       </div>
@@ -263,7 +263,7 @@ export default function Feedback() {
                       className="text-foreground hover:bg-muted cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-muted/20 flex items-center justify-center">
+                        <div className="w-8 h-8 rounded bg-muted/20 flex items-center justify-center">
                           <FileText className="w-4 h-4 text-muted-foreground" />
                         </div>
                         Other
@@ -336,7 +336,7 @@ export default function Feedback() {
                   </SelectContent>
                 </Select>
                 {submitErrors.has("category") && (
-                  <p className="text-xs text-destructive mt-1">Category is required.</p>
+                  <p className="text-[0.8125rem] text-destructive mt-1">Category is required.</p>
                 )}
               </div>
 
@@ -366,7 +366,7 @@ export default function Feedback() {
                   required
                 />
                 {submitErrors.has("email") && (
-                  <p className="text-xs text-destructive mt-1">Email is required.</p>
+                  <p className="text-[0.8125rem] text-destructive mt-1">Email is required.</p>
                 )}
               </div>
 
@@ -396,7 +396,7 @@ export default function Feedback() {
                   required
                 />
                 {submitErrors.has("subject") && (
-                  <p className="text-xs text-destructive mt-1">Subject is required.</p>
+                  <p className="text-[0.8125rem] text-destructive mt-1">Subject is required.</p>
                 )}
               </div>
 
@@ -431,7 +431,7 @@ export default function Feedback() {
                   required
                 />
                 {submitErrors.has("description") && (
-                  <p className="text-xs text-destructive mt-1">Description is required.</p>
+                  <p className="text-[0.8125rem] text-destructive mt-1">Description is required.</p>
                 )}
               </div>
 
@@ -460,7 +460,7 @@ export default function Feedback() {
                   variant="outline"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={attachments.length >= MAX_ATTACHMENTS}
-                  className="gap-2"
+                 
                 >
                   <Paperclip className="w-4 h-4" />
                   Attach Screenshot
@@ -470,7 +470,7 @@ export default function Feedback() {
                     {attachments.map((file, i) => (
                       <div
                         key={i}
-                        className="relative w-20 h-20 rounded-lg overflow-hidden border border-border group"
+                        className="relative w-20 h-20 rounded overflow-hidden border border-border group"
                       >
                         <img
                           src={URL.createObjectURL(file)}
@@ -496,7 +496,7 @@ export default function Feedback() {
                 type="submit"
                 disabled={loading}
                 aria-label="Submit feedback"
-                className="w-full bg-[var(--explorer-blue)] hover:bg-[var(--explorer-blue-deep)] text-white py-3 text-lg font-semibold "
+                className="w-full"
               >
                 {loading ? (
                   <>
@@ -519,7 +519,7 @@ export default function Feedback() {
           <Card className="bg-card border">
             <CardContent className="p-4">
               <div className="flex items-start space-x-3">
-                <i className="fas fa-clock text-[var(--ink-blue-text)] text-xl mt-1"></i>
+                <i className="fas fa-clock text-foreground text-xl mt-1"></i>
                 <div>
                   <h3 className="text-foreground font-semibold mb-1">Response Time</h3>
                   <p className="text-muted-foreground text-sm">
@@ -533,7 +533,7 @@ export default function Feedback() {
           <Card className="bg-card border">
             <CardContent className="p-4">
               <div className="flex items-start space-x-3">
-                <i className="fas fa-shield-alt text-[var(--transit-green-text)] text-xl mt-1"></i>
+                <i className="fas fa-shield-alt text-foreground text-xl mt-1"></i>
                 <div>
                   <h3 className="text-foreground font-semibold mb-1">Privacy</h3>
                   <p className="text-muted-foreground text-sm">

@@ -11,11 +11,11 @@ export default function PrivacyPolicy() {
           <div className="flex items-center justify-between h-16">
             <Link href="/">
               <div className="cursor-pointer">
-                <TripMateLogo size="md" />
+                <TripMateLogo />
               </div>
             </Link>
             <Link href="/">
-              <Button variant="ghost" className="text-muted-foreground hover:text-foreground">
+              <Button variant="ghost">
                 Back to Home
               </Button>
             </Link>

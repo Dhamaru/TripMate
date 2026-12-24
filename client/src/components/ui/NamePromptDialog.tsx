@@ -41,7 +41,7 @@ export function NamePromptDialog({ open, title, defaultValue = "", confirmLabel 
                 />
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-                    <Button onClick={handleConfirm} disabled={!value.trim()} className="bg-[#163F73] hover:bg-[#0F2C52] text-white">{confirmLabel}</Button>
+                    <Button onClick={handleConfirm} disabled={!value.trim()} className="bg-primary hover:bg-action-down text-white">{confirmLabel}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

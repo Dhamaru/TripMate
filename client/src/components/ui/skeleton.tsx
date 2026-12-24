@@ -6,7 +6,7 @@ function Skeleton({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("animate-pulse rounded-md bg-muted", className)}
+      className={cn(" rounded bg-muted", className)}
       {...props}
     />
   )
@@ -14,7 +14,7 @@ function Skeleton({
 
 export function SkeletonCard() {
   return (
-    <div className="bg-card border-border rounded-lg p-6 space-y-4">
+    <div className="space-y-4 py-6">
       <Skeleton className="h-4 w-3/4" />
       <Skeleton className="h-4 w-1/2" />
       <Skeleton className="h-32 w-full" />
@@ -26,7 +26,7 @@ export function SkeletonItinerary() {
   return (
     <div className="space-y-4">
       {[1, 2, 3].map((i) => (
-        <div key={i} className="bg-card border-border rounded-lg p-4 space-y-3">
+        <div key={i} className="space-y-3 py-4">
           <Skeleton className="h-6 w-24" />
           <div className="space-y-2">
             <Skeleton className="h-4 w-full" />

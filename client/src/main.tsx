@@ -30,15 +30,13 @@ const updateSW = registerSW({
     bar.id = "tm-update-banner";
     bar.setAttribute("role", "status");
     bar.style.cssText =
-      "position:fixed;left:12px;right:12px;bottom:88px;z-index:9999;display:flex;" +
-      "align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;" +
-      // Ink blue + IBM Plex Sans (was an off-system orange in Work Sans).
-      "border-radius:14px;background:#1d4e89;color:#fff;font:600 13px/1.3 'IBM Plex Sans',system-ui,sans-serif;" +
-      "box-shadow:0 8px 32px rgba(0,0,0,.4)";
+      "position:fixed;left:12px;right:12px;bottom:calc(var(--toast-clear,0px) + 12px);z-index:9999;" +
+      "display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:26rem;" +
+      "margin-left:auto;padding:8px 8px 8px 16px;border-radius:4px;" +
+      "background:var(--text);color:var(--ground);font:600 1rem/1.3 var(--sans)";
     bar.innerHTML =
       "<span>A new version of TripMate is ready.</span>" +
-      "<button id='tm-update-btn' style=\"flex-shrink:0;background:#fff;color:#1d4e89;border:0;" +
-      'border-radius:8px;padding:7px 14px;font:700 13px system-ui;cursor:pointer">Update</button>';
+      "<button id='tm-update-btn' class='btn btn-main btn-sm'>Update</button>";
     document.body.appendChild(bar);
     document.getElementById("tm-update-btn")?.addEventListener("click", () => {
       updateSW(true); // activates the new SW and reloads
@@ -59,10 +57,7 @@ const el = document.getElementById("root");
 if (!el) throw new Error("Root element #root not found in index.html");
 createRoot(el).render(
   <StrictMode>
-    {/* DESIGN.md's tokens are dark-by-default (":root" is the ink-navy
-        palette; ".light" is the override) — this default only governs a
-        first-time visitor with nothing in localStorage yet, so it can't
-        flip any existing user's already-saved theme choice. */}
+    {/* Dark is the default for a first visit; a saved choice always wins. */}
     <ThemeProvider defaultTheme="dark" storageKey="tripmate-ui-theme">
       <App />
     </ThemeProvider>

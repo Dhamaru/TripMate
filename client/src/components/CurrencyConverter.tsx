@@ -151,16 +151,16 @@ export function CurrencyConverter({ className = "" }: { className?: string }) {
       <CardHeader>
         <CardTitle className="text-lg font-bold text-foreground flex justify-between items-center">
           <span>Currency Converter</span>
-          <div className="flex bg-muted rounded-lg p-1 space-x-1">
+          <div className="flex bg-muted rounded p-1 space-x-1">
             <button
               onClick={() => setActiveTab("convert")}
-              className={`px-3 py-1 rounded text-xs transition-colors ${activeTab === "convert" ? "bg-[var(--explorer-blue)] text-white" : "text-muted-foreground hover:text-foreground"}`}
+              className={`px-3 py-1 rounded text-[0.8125rem] transition-colors ${activeTab === "convert" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground"}`}
             >
               Convert
             </button>
             <button
               onClick={() => setActiveTab("budget")}
-              className={`px-3 py-1 rounded text-xs transition-colors ${activeTab === "budget" ? "bg-[var(--explorer-blue)] text-white" : "text-muted-foreground hover:text-foreground"}`}
+              className={`px-3 py-1 rounded text-[0.8125rem] transition-colors ${activeTab === "budget" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground"}`}
             >
               Budget
             </button>
@@ -239,7 +239,7 @@ export function CurrencyConverter({ className = "" }: { className?: string }) {
             <Button
               onClick={swapCurrencies}
               variant="outline"
-              className="flex-1 bg-muted border text-foreground hover:bg-muted/80"
+              className="flex-1"
               data-testid="button-swap-currencies"
             >
               <i className="fas fa-exchange-alt mr-2"></i>
@@ -269,7 +269,7 @@ export function CurrencyConverter({ className = "" }: { className?: string }) {
               </div>
               <Button
                 onClick={handleConvert}
-                className="w-full bg-[var(--explorer-blue)] hover:bg-[var(--explorer-blue-deep)]"
+                className="w-full"
                 disabled={isLoading}
                 data-testid="button-convert"
               >
@@ -295,9 +295,9 @@ export function CurrencyConverter({ className = "" }: { className?: string }) {
                 />
               </div>
               {conversion && budget && (
-                <div className="p-3 bg-muted rounded-lg border">
+                <div className="p-3 bg-muted rounded border">
                   <div className="text-sm text-muted-foreground">Equivalent in {toCurrency}</div>
-                  <div className="text-xl font-bold text-[var(--transit-green-text)] font-mono-data">
+                  <div className="text-xl font-bold text-foreground tabular-nums">
                     {Math.round(parseFloat(budget) * conversion.rate).toLocaleString()}{" "}
                     {CURRENCIES.find((c) => c.code === toCurrency)?.symbol}
                   </div>
@@ -317,24 +317,24 @@ export function CurrencyConverter({ className = "" }: { className?: string }) {
 
         {conversion && activeTab === "convert" && (
           <div className="space-y-4">
-            <div className="bg-muted rounded-xl p-4" data-testid="conversion-result">
+            <div className="bg-muted rounded p-4" data-testid="conversion-result">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-2xl font-bold text-[var(--ink-blue-text)] font-mono-data">
+                <span className="text-2xl font-bold text-foreground tabular-nums">
                   {(conversion.convertedAmount ?? 0).toLocaleString()}{" "}
                   {CURRENCIES.find((c) => c.code === toCurrency)?.symbol}
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-[0.8125rem] text-muted-foreground">
                 1 {fromCurrency} = {conversion.rate} {toCurrency}
               </p>
-              <p className="text-[11px] text-muted-foreground mt-1 opacity-70">
+              <p className="text-[0.8125rem] text-muted-foreground mt-1 opacity-70">
                 {conversion.disclaimer}
               </p>
             </div>
 
             {/* Historical Chart */}
             <div className="h-[200px] w-full">
-              <p className="text-xs text-muted-foreground mb-2">30-Day Trend</p>
+              <p className="text-[0.8125rem] text-muted-foreground mb-2">30-Day Trend</p>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={historicalData}>
                   <defs>

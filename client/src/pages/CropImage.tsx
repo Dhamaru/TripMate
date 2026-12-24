@@ -345,8 +345,8 @@ export default function CropImagePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center space-x-4">
-              <Button onClick={() => navigate('/app/profile')} variant="ghost" size="sm" className="text-muted-foreground hover:text-white smooth-transition interactive-tap min-tap-target">Back</Button>
-              <TripMateLogo size="md" />
+              <Button onClick={() => navigate('/app/profile')} variant="ghost" size="sm">Back</Button>
+              <TripMateLogo />
             </div>
             <div className="flex items-center space-x-4">
               <Link href="/app/profile">
@@ -402,7 +402,7 @@ export default function CropImagePage() {
                 {/* Transform controls */}
                 <div className="space-y-3">
                   <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Zoom: {zoom.toFixed(1)}x</label>
+                    <label className="text-[0.8125rem] text-muted-foreground mb-1 block">Zoom: {zoom.toFixed(1)}x</label>
                     <input
                       type="range" min="0.5" max="3" step="0.05"
                       value={zoom}
@@ -411,7 +411,7 @@ export default function CropImagePage() {
                     />
                   </div>
                   <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Rotation: {rotation}°</label>
+                    <label className="text-[0.8125rem] text-muted-foreground mb-1 block">Rotation: {rotation}°</label>
                     <input
                       type="range" min="-180" max="180" step="1"
                       value={rotation}
@@ -423,7 +423,7 @@ export default function CropImagePage() {
                     <Button
                       variant={flipH ? "default" : "secondary"}
                       size="sm"
-                      className="flex-1 text-xs"
+                      className="flex-1"
                       onClick={() => setFlipH(f => !f)}
                     >
                       <i className="fas fa-arrows-alt-h mr-1"></i> Flip H
@@ -431,7 +431,7 @@ export default function CropImagePage() {
                     <Button
                       variant={flipV ? "default" : "secondary"}
                       size="sm"
-                      className="flex-1 text-xs"
+                      className="flex-1"
                       onClick={() => setFlipV(f => !f)}
                     >
                       <i className="fas fa-arrows-alt-v mr-1"></i> Flip V
@@ -439,7 +439,7 @@ export default function CropImagePage() {
                     <Button
                       variant="secondary"
                       size="sm"
-                      className="flex-1 text-xs"
+                      className="flex-1"
                       onClick={() => { setRotation(0); setZoom(1); setFlipH(false); setFlipV(false); }}
                     >
                       <i className="fas fa-undo mr-1"></i> Reset

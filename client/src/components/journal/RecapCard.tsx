@@ -47,7 +47,7 @@ export function RecapCard({ recap, destination }: Props) {
       // is the form that actually compiles.
       return "from-[var(--amber-dim)] via-[rgb(var(--amber-rgb)/6%)] to-transparent";
     if (v.includes("mountain") || v.includes("mist"))
-      return "from-[hsl(var(--muted))]/40 via-[hsl(var(--muted))]/20 to-transparent";
+      return "from-muted/40 via-muted/20 to-transparent";
     if (v.includes("sunny") || v.includes("beach") || v.includes("tropical"))
       return "from-[rgb(var(--amber-rgb)/15%)] via-[rgb(var(--amber-rgb)/8%)] to-transparent";
     if (v.includes("green") || v.includes("jungle") || v.includes("forest"))
@@ -60,7 +60,7 @@ export function RecapCard({ recap, destination }: Props) {
       variants={container}
       initial="hidden"
       animate="show"
-      className="recap-card-container relative overflow-hidden rounded-3xl border border-primary/20 bg-card p-1"
+      className="recap-card-container relative overflow-hidden rounded border border-primary/20 bg-card p-1"
     >
       {/* Decorative Vibe Background */}
       <div
@@ -71,11 +71,11 @@ export function RecapCard({ recap, destination }: Props) {
         <CardHeader className="text-center pb-2">
           <motion.div variants={item} className="flex justify-center mb-4">
             <div className="p-3 rounded-full bg-primary/10 border border-primary/20">
-              <Sparkles className="h-8 w-8 text-primary animate-pulse" />
+              <Sparkles className="h-8 w-8 text-primary " />
             </div>
           </motion.div>
           <motion.div variants={item}>
-            <CardTitle className="text-3xl font-extrabold tracking-tight text-foreground">
+            <CardTitle className="text-3xl font-extrabold text-foreground">
               {recap.title}
             </CardTitle>
             <p className="text-muted-foreground font-medium flex items-center justify-center gap-1.5 mt-2">
@@ -96,7 +96,7 @@ export function RecapCard({ recap, destination }: Props) {
           {/* Awards Grid */}
           {recap.awards && recap.awards.length > 0 && (
             <motion.div variants={item} className="space-y-4">
-              <h3 className="text-center text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground/60 flex items-center justify-center gap-2">
+              <h3 className="text-center text-[0.8125rem] font-semibold text-muted-foreground/60 flex items-center justify-center gap-2">
                 <div className="h-[1px] w-8 bg-muted-foreground/20" />
                 Badges Earned
                 <div className="h-[1px] w-8 bg-muted-foreground/20" />
@@ -106,14 +106,14 @@ export function RecapCard({ recap, destination }: Props) {
                   <motion.div
                     key={idx}
                     whileHover={{ y: -5, scale: 1.02 }}
-                    className="flex items-center gap-4 p-4 rounded-2xl bg-primary/5 border border-primary/10 transition-all hover:bg-primary/10 group"
+                    className="flex items-center gap-4 p-4 rounded bg-primary/5 border border-primary/10 transition-all hover:bg-primary/10 group"
                   >
-                    <div className="text-3xl transform transition-transform group-hover:rotate-12 group-hover:scale-110 duration-200">
+                    <div className="text-3xl transform transition-transform group-hover:rotate-12 duration-200">
                       {award.icon}
                     </div>
                     <div>
                       <h4 className="font-bold text-sm text-foreground">{award.title}</h4>
-                      <p className="text-xs text-muted-foreground leading-tight">
+                      <p className="text-[0.8125rem] text-muted-foreground leading-tight">
                         {award.description}
                       </p>
                     </div>
@@ -127,10 +127,10 @@ export function RecapCard({ recap, destination }: Props) {
           <div className="grid grid-cols-2 gap-4">
             <motion.div
               variants={item}
-              className="p-4 rounded-2xl bg-muted/30 border border-border/50 text-center"
+              className="p-4 rounded bg-muted/30 border border-border/50 text-center"
             >
-              <Heart className="h-4 w-4 mx-auto mb-2 text-[var(--stamp-red-text)]" />
-              <p className="text-[11px] uppercase font-bold text-muted-foreground tracking-tighter">
+              <Heart className="h-4 w-4 mx-auto mb-2 text-foreground" />
+              <p className="text-[0.8125rem] font-bold text-muted-foreground ">
                 Memorable Moment
               </p>
               <p className="text-sm font-semibold mt-1 truncate">
@@ -139,10 +139,10 @@ export function RecapCard({ recap, destination }: Props) {
             </motion.div>
             <motion.div
               variants={item}
-              className="p-4 rounded-2xl bg-muted/30 border border-border/50 text-center"
+              className="p-4 rounded bg-muted/30 border border-border/50 text-center"
             >
-              <Calendar className="h-4 w-4 mx-auto mb-2 text-[var(--ink-blue-text)]" />
-              <p className="text-[11px] uppercase font-bold text-muted-foreground tracking-tighter">
+              <Calendar className="h-4 w-4 mx-auto mb-2 text-foreground" />
+              <p className="text-[0.8125rem] font-bold text-muted-foreground ">
                 Atlas Wisdom
               </p>
               <p className="text-sm font-semibold mt-1 truncate">
@@ -156,7 +156,7 @@ export function RecapCard({ recap, destination }: Props) {
             <Button
               variant="outline"
               size="sm"
-              className="rounded-full gap-2 hover:bg-primary hover:text-white transition-all"
+             
             >
               Share My Journey
             </Button>

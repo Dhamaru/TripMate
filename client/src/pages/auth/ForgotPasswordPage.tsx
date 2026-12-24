@@ -68,14 +68,14 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <Card className="bg-white/10 backdrop-blur-xl border-white/15 radius-card p-1 shadow-2xl overflow-hidden">
+    <Card className="bg-white/10 backdrop-blur-xl border-white/15 radius-card p-1 overflow-hidden">
       <CardContent className="p-8">
         <div className="flex items-center mb-6">
           <Link href="/signin">
             <Button
               variant="ghost"
               size="sm"
-              className="pl-0 text-white/60 hover:text-white hover:bg-transparent group"
+             
             >
               <ArrowLeft className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" />
               Back to Sign In
@@ -94,8 +94,8 @@ export default function ForgotPasswordPage() {
             animate={{ opacity: 1, scale: 1 }}
             className="text-center py-6 space-y-6"
           >
-            <div className="mx-auto w-16 h-16 bg-[#163F73]/20 rounded-2xl flex items-center justify-center">
-              <Mail className="w-8 h-8 text-[var(--ink-blue-on-dark)]" />
+            <div className="mx-auto w-16 h-16 bg-muted rounded flex items-center justify-center">
+              <Mail className="w-8 h-8 text-foreground" />
             </div>
             <div className="space-y-2">
               <h3 className="text-xl font-bold text-white">Check your email</h3>
@@ -106,7 +106,7 @@ export default function ForgotPasswordPage() {
             </div>
             <Button
               variant="outline"
-              className="w-full h-14 bg-white/10 border-white/20 rounded-xl text-white hover:bg-white/10 font-bold"
+              className="w-full"
               onClick={() => setIsSubmitted(false)}
             >
               Try another email
@@ -129,19 +129,19 @@ export default function ForgotPasswordPage() {
                         <Input
                           placeholder="your@email.com"
                           autoFocus
-                          className="pl-12 bg-white/10 border-white/20 h-14 rounded-xl text-white placeholder:text-white/40 focus:border-[var(--ink-blue-bright)] smooth-transition"
+                          className="pl-12 bg-white/10 border-white/20 h-14 rounded text-white placeholder:text-white/40 focus:border-foreground "
                           {...field}
                         />
                       </div>
                     </FormControl>
-                    <FormMessage className="text-red-400 font-medium ml-1" />
+                    <FormMessage className="text-foreground font-medium ml-1" />
                   </FormItem>
                 )}
               />
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-14 bg-[#163F73] hover:bg-[#0F2C52] active:scale-[0.98] transition-all rounded-xl font-bold text-lg shadow-lg shadow-[#163F73]/30"
+                className="w-full"
               >
                 {isLoading ? (
                   <>

@@ -109,7 +109,7 @@ export default function Features() {
               className=""
             >
               <Card
-                className="bg-card border-border elev-1 hover-lift smooth-transition cursor-pointer overflow-hidden group radius-md"
+                className="bg-card border-border elev-1 hover-lift cursor-pointer overflow-hidden group radius-md"
                 onClick={() => setSelectedFeature(feature.id)}
               >
                 <div className={`h-32 bg-gradient-to-br ${feature.color} flex items-center justify-center relative overflow-hidden`}>
@@ -123,7 +123,7 @@ export default function Features() {
               </Card>
               <Button
                 size="sm"
-                className="w-full bg-[#1D4E89] hover:bg-[#1D4E89] mt-2 smooth-transition interactive-tap radius-md"
+                className="w-full mt-2"
                 onClick={(e) => {
                   e.stopPropagation();
                   navigate(feature.href);
@@ -143,19 +143,19 @@ export default function Features() {
           <CardContent>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Link href="/app/planner">
-                <Button className="w-full bg-gradient-to-r from-[#1D4E89] to-[#163F73] smooth-transition interactive-tap radius-md">
+                <Button className="w-full" variant="outline">
                   <Plane className="w-4 h-4 mr-2" />
                   Plan New Trip
                 </Button>
               </Link>
               <Link href="/app/journal">
-                <Button variant="outline" className="w-full bg-muted border-border text-foreground hover:bg-card smooth-transition interactive-tap radius-md">
+                <Button variant="outline" className="w-full">
                   <BookOpen className="w-4 h-4 mr-2" />
                   Write Journal Entry
                 </Button>
               </Link>
               <Link href="/app/maps">
-                <Button variant="outline" className="w-full bg-muted border-border text-foreground hover:bg-card smooth-transition interactive-tap radius-md">
+                <Button variant="outline" className="w-full">
                   <Map className="w-4 h-4 mr-2" />
                   View Maps
                 </Button>
@@ -187,7 +187,7 @@ export default function Features() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="absolute top-4 right-4 text-white hover:bg-card/20 smooth-transition interactive-tap min-tap-target"
+                  className="absolute top-4 right-4"
                   onClick={() => setSelectedFeature(null)}
                 >
                   <X className="w-4 h-4" />
@@ -198,7 +198,7 @@ export default function Features() {
                 <p className="text-muted-foreground mb-6">{selectedFeatureData.description}</p>
                 <div className="space-y-3">
                   <Button
-                    className="w-full bg-[#1D4E89] hover:bg-[#1D4E89] smooth-transition interactive-tap radius-md"
+                    className="w-full"
                     onClick={() => {
                       navigate(selectedFeatureData.href);
                       setSelectedFeature(null);
@@ -208,7 +208,7 @@ export default function Features() {
                   </Button>
                   <Button
                     variant="outline"
-                    className="w-full bg-muted border-border text-foreground hover:bg-card smooth-transition interactive-tap radius-md"
+                    className="w-full"
                     onClick={() => setSelectedFeature(null)}
                   >
                     Close

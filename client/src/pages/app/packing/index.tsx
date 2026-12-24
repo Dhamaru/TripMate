@@ -912,7 +912,7 @@ export default function PackingChecklist() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-20 font-sans-clean print:bg-card print:text-black print:pb-0">
+    <div className="min-h-screen bg-background pb-20 print:bg-card print:text-black print:pb-0">
       <style>{`
                 @media print {
                     @page { margin: 1cm; size: auto; }
@@ -959,7 +959,7 @@ export default function PackingChecklist() {
                   className="min-w-0 px-0.5 sm:px-2 rounded-full data-[state=active]:bg-[var(--amber)] data-[state=active]:text-white transition-all duration-300 flex items-center justify-center gap-0.5 sm:gap-2"
                 >
                   {getSeasonIcon(season)}
-                  <span className="text-[11px] sm:text-sm font-medium whitespace-nowrap">
+                  <span className="text-[0.8125rem] sm:text-sm font-medium whitespace-nowrap">
                     {labels[season]}
                   </span>
                 </TabsTrigger>
@@ -969,7 +969,7 @@ export default function PackingChecklist() {
         </Tabs>
 
         {/* TRIP ASSIGNMENT & ACTIONS BAR */}
-        <div className="flex flex-col sm:flex-row gap-4 mb-6 justify-between items-center bg-card p-4 rounded-3xl border border shadow-sm">
+        <div className="flex flex-col sm:flex-row gap-4 mb-6 justify-between items-center bg-card p-4 rounded border border ">
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <MapPin className="text-muted-foreground w-4 h-4" />
             <Select value={selectedTripId} onValueChange={setSelectedTripId}>
@@ -998,7 +998,7 @@ export default function PackingChecklist() {
               title="Smart Suggest (AI)"
               aria-label="Smart Suggest (AI)"
               onClick={handleSmartSuggest}
-              className="border-[var(--amber-hover-border)] text-[var(--ink-blue-text)] hover:bg-[var(--amber-dim)] hover:text-[var(--ink-blue-text)]"
+             
             >
               <Lightbulb className="w-4 h-4" />
             </Button>
@@ -1008,7 +1008,7 @@ export default function PackingChecklist() {
               title={isDirtyGear || isDirtyDocs ? "Save List (unsaved changes)" : "Save List"}
               aria-label={isDirtyGear || isDirtyDocs ? "Save List (unsaved changes)" : "Save List"}
               onClick={handleSave}
-              className={`border hover:bg-muted/50 ${isDirtyGear || isDirtyDocs ? "text-[var(--ink-blue-text)] border-[var(--explorer-blue)]" : "text-muted-foreground"}`}
+              className={`border hover:bg-muted/50 ${isDirtyGear || isDirtyDocs ? "text-foreground border-foreground" : "text-muted-foreground"}`}
             >
               <Save className="w-4 h-4" />
             </Button>
@@ -1018,7 +1018,7 @@ export default function PackingChecklist() {
               title="Duplicate List"
               aria-label="Duplicate List"
               onClick={handleDuplicate}
-              className="border hover:bg-muted/50"
+             
             >
               <Copy className="w-4 h-4 text-muted-foreground" />
             </Button>
@@ -1028,7 +1028,7 @@ export default function PackingChecklist() {
               title="Copy Items to Clipboard"
               aria-label="Copy Items to Clipboard"
               onClick={handleCopyToClipboard}
-              className="border hover:bg-muted/50"
+             
             >
               <ClipboardCopy className="w-4 h-4 text-muted-foreground" />
             </Button>
@@ -1038,7 +1038,7 @@ export default function PackingChecklist() {
               title="Paste Items from Clipboard"
               aria-label="Paste Items from Clipboard"
               onClick={handlePasteFromClipboard}
-              className="border hover:bg-muted/50"
+             
             >
               <ClipboardPaste className="w-4 h-4 text-muted-foreground" />
             </Button>
@@ -1048,7 +1048,7 @@ export default function PackingChecklist() {
               title="Print"
               aria-label="Print"
               onClick={handlePrint}
-              className="border hover:bg-muted/50"
+             
             >
               <Printer className="w-4 h-4 text-muted-foreground" />
             </Button>
@@ -1059,7 +1059,7 @@ export default function PackingChecklist() {
                   size="icon"
                   title="Templates"
                   aria-label="Templates"
-                  className="border hover:bg-muted/50"
+                 
                 >
                   <FolderOpen className="w-4 h-4 text-muted-foreground" />
                 </Button>
@@ -1071,14 +1071,14 @@ export default function PackingChecklist() {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 {!templates || templates.length === 0 ? (
-                  <div className="px-2 py-2 text-xs text-muted-foreground">
+                  <div className="px-2 py-2 text-[0.8125rem] text-muted-foreground">
                     No saved templates yet
                   </div>
                 ) : (
                   templates.map((t: any) => (
                     <div
                       key={getId(t)}
-                      className="flex items-center justify-between px-2 py-1.5 hover:bg-muted/50 rounded-sm"
+                      className="flex items-center justify-between px-2 py-1.5 hover:bg-muted/50 rounded"
                     >
                       <button
                         className="flex-1 text-left text-sm text-foreground truncate"
@@ -1169,12 +1169,12 @@ export default function PackingChecklist() {
               placeholder="Search items..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="bg-card border pl-9 rounded-xl text-foreground"
+              className="bg-card border pl-9 rounded text-foreground"
             />
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="border bg-card rounded-xl text-foreground">
+              <Button variant="outline">
                 <Filter className="w-4 h-4 mr-2" />
                 {filterBy === "all" ? "All" : filterBy === "packed" ? "Packed" : "Unpacked"}
               </Button>
@@ -1190,7 +1190,7 @@ export default function PackingChecklist() {
         </div>
 
         {items.length > 0 && (
-          <div className="bg-card border rounded-3xl p-4 mb-6 shadow-sm">
+          <div className="bg-card border rounded p-4 mb-6 ">
             <div className="flex justify-between items-center mb-2 text-sm">
               <span className="font-medium text-foreground">Packing progress</span>
               <span className="text-muted-foreground">
@@ -1207,7 +1207,7 @@ export default function PackingChecklist() {
             if (displayItems.length === 0) return null;
 
             return (
-              <Card key={category} className="bg-card border rounded-3xl overflow-hidden shadow-sm">
+              <Card key={category} className="bg-card border rounded overflow-hidden ">
                 <div
                   className="flex justify-between items-center p-4 bg-muted/50 cursor-pointer hover:bg-muted transition-colors"
                   onClick={() => toggleCategory(category)}
@@ -1219,7 +1219,7 @@ export default function PackingChecklist() {
                       <ChevronDown className="w-4 h-4 mr-2" />
                     )}
                     {category}
-                    <span className="ml-2 text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full">
+                    <span className="ml-2 text-[0.8125rem] bg-muted text-muted-foreground px-2 py-0.5 rounded-full">
                       {displayItems.length}
                     </span>
                   </h3>
@@ -1284,7 +1284,7 @@ export default function PackingChecklist() {
           />
           <Button
             onClick={handleAdd}
-            className="bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white rounded-full h-12 px-6"
+           
           >
             <Plus className="w-5 h-5 mr-2" /> Add
           </Button>
@@ -1293,7 +1293,7 @@ export default function PackingChecklist() {
         <div className="flex gap-4 justify-center pb-8">
           <Button
             variant="outline"
-            className="border text-muted-foreground hover:bg-muted/50 hover:text-foreground rounded-full"
+           
             onClick={() => {
               const newItems = items.map((i) => ({ ...i, packed: true }));
               updateLocalItems(newItems);
@@ -1303,7 +1303,7 @@ export default function PackingChecklist() {
           </Button>
           <Button
             variant="outline"
-            className="border text-muted-foreground hover:bg-muted/50 hover:text-foreground rounded-full"
+           
             onClick={() => {
               const newItems = items.map((i) => ({ ...i, packed: false }));
               updateLocalItems(newItems);

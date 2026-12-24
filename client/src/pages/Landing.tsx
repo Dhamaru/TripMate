@@ -123,19 +123,19 @@ function DestinationCard({
       // straight into the signup destination field, same as typing it
       // into the hero search.
       onClick={() => navigate(`/signup?destination=${encodeURIComponent(d.destination.trim())}`)}
-      className="stamp-press relative flex-shrink-0 w-64 h-40 rounded-2xl overflow-hidden group border border-[hsl(var(--border))] text-left hover:-translate-y-1 hover:border-[rgb(var(--amber-rgb)/50%)] transition-[transform,border-color] duration-300"
+      className="relative flex-shrink-0 w-64 h-40 rounded overflow-hidden group border border-border text-left hover:-translate-y-1 hover:border-input transition-[transform,border-color] duration-300"
     >
       <img
         src={d.imageUrl}
         alt={d.destination}
         loading="lazy"
         onError={() => setFailed(true)}
-        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+        className="w-full h-full object-cover transition-transform duration-500 "
       />
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
       <div className="absolute bottom-3.5 left-4 right-4">
         <p className="text-white font-semibold text-sm truncate">{d.destination}</p>
-        <p className="text-white/70 text-xs mt-0.5 font-mono-data">
+        <p className="text-white/70 text-[0.8125rem] mt-0.5 tabular-nums">
           {d.tripCount} {d.tripCount === 1 ? "trip" : "trips"} planned
         </p>
       </div>
@@ -184,57 +184,57 @@ function HeroCardStack() {
       >
         {/* back: Atlas chat exchange */}
         <div
-          className="absolute top-2 right-2 w-64 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4"
+          className="absolute top-2 right-2 w-64 rounded border border-border bg-card p-4"
           style={{ transform: "translateZ(-70px) translateX(10px) rotate(4deg)" }}
         >
           <div className="flex items-center gap-2 mb-3">
             <div className="w-6 h-6 rounded-full icon-tint-green flex items-center justify-center flex-shrink-0">
               <Bot className="w-3.5 h-3.5" />
             </div>
-            <span className="text-xs font-semibold text-[hsl(var(--foreground))]">Atlas</span>
+            <span className="text-[0.8125rem] font-semibold text-foreground">Atlas</span>
           </div>
-          <p className="text-xs text-[hsl(var(--muted-foreground))] leading-relaxed mb-2">
+          <p className="text-[0.8125rem] text-muted-foreground leading-relaxed mb-2">
             Weather in Kyoto next Tuesday?
           </p>
-          <p className="text-xs text-[hsl(var(--foreground))] leading-relaxed bg-[hsl(var(--muted))] rounded-lg px-3 py-2">
+          <p className="text-[0.8125rem] text-foreground leading-relaxed bg-muted rounded px-3 py-2">
             18°C, light rain after 3pm — pack a compact umbrella for the Fushimi Inari walk.
           </p>
         </div>
 
         {/* mid: budget line */}
         <div
-          className="absolute top-32 left-0 w-56 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4"
+          className="absolute top-32 left-0 w-56 rounded border border-border bg-card p-4"
           style={{ transform: "translateZ(-10px) translateX(-10px) rotate(-3deg)" }}
         >
           <div className="flex items-center gap-2 mb-2">
-            <Wallet className="w-3.5 h-3.5 text-[var(--ink-blue-text)]" />
-            <span className="label-xs text-[hsl(var(--muted-foreground))]">Budget</span>
+            <Wallet className="w-3.5 h-3.5 text-foreground" />
+            <span className="label-xs text-muted-foreground">Budget</span>
           </div>
-          <p className="font-display text-2xl font-bold text-[hsl(var(--foreground))] font-mono-data">
+          <p className="font-display text-2xl font-bold text-foreground tabular-nums">
             ₹42,600
           </p>
-          <p className="text-[11px] text-[hsl(var(--muted-foreground))] mt-1">
+          <p className="text-[0.8125rem] text-muted-foreground mt-1">
             of ₹55,000 · 6 days
           </p>
         </div>
 
         {/* front: itinerary day */}
         <div
-          className="absolute bottom-0 left-10 w-72 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 perforated-edge"
+          className="absolute bottom-0 left-10 w-72 rounded border border-border bg-card p-4 "
           style={{ transform: "translateZ(60px) translateX(0px) rotate(2deg)" }}
         >
-          <p className="label-xs text-[hsl(var(--muted-foreground))] mb-3">Day 3 · Kyoto</p>
+          <p className="label-xs text-muted-foreground mb-3">Day 3 · Kyoto</p>
           {[
             { time: "09:00", title: "Fushimi Inari Shrine" },
             { time: "13:30", title: "Nishiki Market lunch" },
             { time: "16:00", title: "Kiyomizu-dera" },
           ].map((item) => (
             <div key={item.time} className="flex items-center gap-3 py-1.5">
-              <Clock className="w-3 h-3 text-[hsl(var(--muted-foreground))] flex-shrink-0" />
-              <span className="font-mono-data text-[11px] text-[hsl(var(--muted-foreground))] w-10">
+              <Clock className="w-3 h-3 text-muted-foreground flex-shrink-0" />
+              <span className="tabular-nums text-[0.8125rem] text-muted-foreground w-10">
                 {item.time}
               </span>
-              <span className="text-xs text-[hsl(var(--foreground))]">{item.title}</span>
+              <span className="text-[0.8125rem] text-foreground">{item.title}</span>
             </div>
           ))}
         </div>
@@ -354,18 +354,18 @@ export default function Landing() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))] font-sans-clean">
+    <div className="min-h-screen bg-background text-foreground ">
       {/* ── Navigation ─────────────────────────────────── */}
       <nav
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-200 ${
           scrolled
-            ? "bg-[hsl(var(--background))]/95 backdrop-blur-md border-b border-[hsl(var(--border))]"
+            ? "bg-background/95 backdrop-blur-md border-b border-border"
             : "bg-transparent"
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-20">
-            <TripMateLogo size="md" />
+            <TripMateLogo />
 
             {/* Desktop nav */}
             <div className="hidden md:flex items-center gap-8">
@@ -373,7 +373,7 @@ export default function Landing() {
                 <a
                   key={link.name}
                   href={link.href}
-                  className="text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] text-sm font-medium transition-colors"
+                  className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
                 >
                   {link.name}
                 </a>
@@ -383,13 +383,13 @@ export default function Landing() {
             <div className="hidden md:flex items-center gap-3">
               <button
                 onClick={() => navigate("/signin")}
-                className="stamp-press text-[hsl(var(--foreground))] text-sm font-semibold px-4 py-2 rounded-lg hover:bg-[hsl(var(--muted))] transition-colors"
+                className="text-foreground text-sm font-semibold px-4 py-2 rounded hover:bg-muted transition-colors"
               >
                 Sign In
               </button>
               <button
                 onClick={() => navigate("/signup")}
-                className="stamp-press bg-[var(--amber)] hover:bg-[#0F2C52] text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
+                className="bg-primary hover:bg-action-down text-white text-sm font-semibold px-5 py-2.5 rounded transition-colors"
               >
                 Get Started Free
               </button>
@@ -400,7 +400,7 @@ export default function Landing() {
               onClick={() => setIsMenuOpen(!isMenuOpen)}
               aria-label={isMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={isMenuOpen}
-              className="md:hidden p-2.5 text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] rounded-lg transition-colors"
+              className="md:hidden p-2.5 text-foreground hover:bg-muted rounded transition-colors"
             >
               {isMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -414,7 +414,7 @@ export default function Landing() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              className="md:hidden bg-[hsl(var(--background))] border-b border-[hsl(var(--border))] overflow-hidden"
+              className="md:hidden bg-background border-b border-border overflow-hidden"
             >
               <div className="px-4 py-6 space-y-4">
                 {navLinks.map((link) => (
@@ -422,7 +422,7 @@ export default function Landing() {
                     key={link.name}
                     href={link.href}
                     onClick={() => setIsMenuOpen(false)}
-                    className="block text-base font-medium text-[hsl(var(--foreground))] hover:text-[var(--ink-blue-text)] transition-colors"
+                    className="block text-base font-medium text-foreground hover:text-foreground transition-colors"
                   >
                     {link.name}
                   </a>
@@ -430,13 +430,13 @@ export default function Landing() {
                 <div className="pt-2 flex flex-col gap-3">
                   <button
                     onClick={() => navigate("/signin")}
-                    className="stamp-press w-full border border-[hsl(var(--border))] text-[hsl(var(--foreground))] py-3 rounded-lg text-sm font-semibold hover:bg-[hsl(var(--muted))] transition-colors"
+                    className="w-full border border-border text-foreground py-3 rounded text-sm font-semibold hover:bg-muted transition-colors"
                   >
                     Sign In
                   </button>
                   <button
                     onClick={() => navigate("/signup")}
-                    className="stamp-press w-full bg-[var(--amber)] text-white py-3 rounded-lg text-sm font-semibold hover:bg-[#0F2C52] transition-colors"
+                    className="w-full bg-primary text-white py-3 rounded text-sm font-semibold hover:bg-action-down transition-colors"
                   >
                     Get Started Free
                   </button>
@@ -456,7 +456,7 @@ export default function Landing() {
             transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
           >
             <h1
-              className="font-display text-5xl sm:text-6xl lg:text-6xl font-bold text-[hsl(var(--foreground))] leading-[1.05] tracking-tight mb-6"
+              className="font-display text-5xl sm:text-6xl lg:text-6xl font-bold text-foreground leading-[1.05] mb-6"
               style={{ textWrap: "balance" }}
               data-testid="hero-title"
             >
@@ -464,7 +464,7 @@ export default function Landing() {
             </h1>
 
             <p
-              className="text-lg sm:text-xl text-[hsl(var(--muted-foreground))] mb-10 max-w-xl leading-relaxed"
+              className="text-lg sm:text-xl text-muted-foreground mb-10 max-w-xl leading-relaxed"
               data-testid="hero-description"
             >
               Plan, explore, and experience the world with TripMate's intelligent travel assistant.
@@ -473,8 +473,8 @@ export default function Landing() {
 
             {/* Hero search bar with autocomplete */}
             <div className="max-w-xl mb-8 relative" ref={searchRef}>
-              <div className="flex items-center bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-full px-4 sm:px-6 py-3 sm:py-4 gap-2 sm:gap-4 focus-within:border-[var(--amber)] transition-colors">
-                <MapPin className="w-5 h-5 text-[var(--ink-blue-text)] flex-shrink-0" />
+              <div className="flex items-center bg-card border border-border rounded-full px-4 sm:px-6 py-3 sm:py-4 gap-2 sm:gap-4 focus-within:border-foreground transition-colors">
+                <MapPin className="w-5 h-5 text-foreground flex-shrink-0" />
                 <input
                   aria-label="Where do you want to go?"
                   type="text"
@@ -505,7 +505,7 @@ export default function Landing() {
                     }
                     if (e.key === "Escape") setShowSuggestions(false);
                   }}
-                  className="flex-1 min-w-0 text-[hsl(var(--foreground))] text-sm sm:text-base outline-none bg-transparent placeholder:text-[hsl(var(--muted-foreground))] placeholder:truncate"
+                  className="flex-1 min-w-0 text-foreground text-sm sm:text-base outline-none bg-transparent placeholder:text-muted-foreground placeholder:truncate"
                   data-testid="input-destination"
                   autoComplete="off"
                 />
@@ -515,7 +515,7 @@ export default function Landing() {
                   // almost nothing on a narrow phone (live-confirmed: the
                   // placeholder truncated mid-word). Icon-only below sm,
                   // full label once there's room for both.
-                  className="stamp-press bg-[var(--amber)] hover:bg-[#0F2C52] text-white rounded-full w-10 h-10 sm:w-auto sm:h-auto sm:px-5 sm:py-2.5 text-sm font-semibold flex items-center justify-center gap-2 transition-colors flex-shrink-0"
+                  className="bg-primary hover:bg-action-down text-white rounded-full w-10 h-10 sm:w-auto sm:h-auto sm:px-5 sm:py-2.5 text-sm font-semibold flex items-center justify-center gap-2 transition-colors flex-shrink-0"
                   data-testid="button-get-started"
                   aria-label="Plan Trip"
                 >
@@ -532,26 +532,26 @@ export default function Landing() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute left-0 right-0 top-full mt-2 bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-2xl shadow-2xl overflow-hidden z-50"
+                    className="absolute left-0 right-0 top-full mt-2 bg-card border border-border rounded overflow-hidden z-50"
                   >
                     {suggestions.map((s, idx) => (
                       <button
                         key={idx}
                         type="button"
-                        className={`w-full flex items-center gap-3 px-5 py-3 text-left transition-colors ${activeIndex === idx ? "bg-[hsl(var(--muted))]" : "hover:bg-[hsl(var(--muted))]"}`}
+                        className={`w-full flex items-center gap-3 px-5 py-3 text-left transition-colors ${activeIndex === idx ? "bg-muted" : "hover:bg-muted"}`}
                         onMouseEnter={() => setActiveIndex(idx)}
                         onClick={() => {
                           setDestination(s.name);
                           setShowSuggestions(false);
                         }}
                       >
-                        <MapPin className="w-4 h-4 text-[var(--ink-blue-text)] flex-shrink-0" />
+                        <MapPin className="w-4 h-4 text-foreground flex-shrink-0" />
                         <div>
-                          <span className="text-sm font-medium text-[hsl(var(--foreground))]">
+                          <span className="text-sm font-medium text-foreground">
                             {s.name}
                           </span>
                           {s.country && (
-                            <span className="text-xs text-[hsl(var(--muted-foreground))] ml-2">
+                            <span className="text-[0.8125rem] text-muted-foreground ml-2">
                               {s.country}
                             </span>
                           )}
@@ -569,10 +569,10 @@ export default function Landing() {
                 <button
                   key={style.name}
                   onClick={() => setSelectedStyle(style.name === selectedStyle ? null : style.name)}
-                  className={`stamp-press flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-medium transition-all ${
+                  className={` flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-medium transition-all ${
                     selectedStyle === style.name
-                      ? "bg-[var(--amber)] border-[var(--amber)] text-white"
-                      : "bg-transparent border-[hsl(var(--border))] text-[hsl(var(--foreground))] hover:border-[var(--amber)]"
+                      ? "bg-primary border-foreground text-white"
+                      : "bg-transparent border-border text-foreground hover:border-foreground"
                   }`}
                 >
                   <style.icon className="w-3.5 h-3.5" />
@@ -585,13 +585,13 @@ export default function Landing() {
             <div className="flex flex-col sm:flex-row gap-3">
               <button
                 onClick={goToSignup}
-                className="stamp-press bg-[var(--amber)] hover:bg-[#0F2C52] text-white px-8 py-4 rounded-lg text-base font-semibold transition-colors"
+                className="bg-primary hover:bg-action-down text-white px-8 py-4 rounded text-base font-semibold transition-colors"
               >
                 Get Started Free
               </button>
               <button
                 onClick={() => navigate("/signin")}
-                className="stamp-press bg-transparent border border-[hsl(var(--border))] text-[hsl(var(--foreground))] px-8 py-4 rounded-lg text-base font-semibold hover:bg-[hsl(var(--muted))] transition-colors"
+                className="bg-transparent border border-border text-foreground px-8 py-4 rounded text-base font-semibold hover:bg-muted transition-colors"
               >
                 Sign In
               </button>
@@ -604,7 +604,7 @@ export default function Landing() {
 
       {/* ── Destination showcase ───────────────────────── */}
       {topDestinations.length > 0 && (
-        <section className="py-16 overflow-hidden border-t border-[hsl(var(--border))]">
+        <section className="py-16 overflow-hidden border-t border-border">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -612,20 +612,20 @@ export default function Landing() {
             transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
             className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8"
           >
-            <h2 className="text-2xl md:text-3xl font-bold text-[hsl(var(--foreground))] mb-2">
+            <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-2">
               Real trips, real destinations
             </h2>
             {stats && (
-              <p className="text-[hsl(var(--muted-foreground))] text-sm">
-                <span className="font-mono-data text-[hsl(var(--foreground))]">
+              <p className="text-muted-foreground text-sm">
+                <span className="tabular-nums text-foreground">
                   {stats.tripsPlanned}
                 </span>{" "}
                 trips planned across{" "}
-                <span className="font-mono-data text-[hsl(var(--foreground))]">
+                <span className="tabular-nums text-foreground">
                   {stats.destinationsPlanned}
                 </span>{" "}
                 destinations by{" "}
-                <span className="font-mono-data text-[hsl(var(--foreground))]">
+                <span className="tabular-nums text-foreground">
                   {stats.travelers}
                 </span>{" "}
                 travelers — and counting.
@@ -633,8 +633,8 @@ export default function Landing() {
             )}
           </motion.div>
           <div className="relative">
-            <div className="pointer-events-none absolute inset-y-0 left-0 w-16 sm:w-32 bg-gradient-to-r from-[hsl(var(--background))] to-transparent z-10" />
-            <div className="pointer-events-none absolute inset-y-0 right-0 w-16 sm:w-32 bg-gradient-to-l from-[hsl(var(--background))] to-transparent z-10" />
+            <div className="pointer-events-none absolute inset-y-0 left-0 w-16 sm:w-32 bg-gradient-to-r from-background to-transparent z-10" />
+            <div className="pointer-events-none absolute inset-y-0 right-0 w-16 sm:w-32 bg-gradient-to-l from-background to-transparent z-10" />
             <div className="flex gap-4 w-max animate-marquee">
               {[...topDestinations, ...topDestinations].map((d, i) => (
                 <DestinationCard key={`${d.destination}-${i}`} d={d} />
@@ -647,7 +647,7 @@ export default function Landing() {
       {/* ── Features — a manifest, not a card grid ─────── */}
       <section
         id="features"
-        className="py-20 px-4 sm:px-6 lg:px-8 border-t border-[hsl(var(--border))]"
+        className="py-20 px-4 sm:px-6 lg:px-8 border-t border-border"
       >
         <div className="max-w-4xl mx-auto">
           <motion.div
@@ -657,14 +657,14 @@ export default function Landing() {
             transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
           >
             <h2
-              className="text-3xl md:text-5xl font-bold text-[hsl(var(--foreground))] mb-4"
+              className="text-3xl md:text-5xl font-bold text-foreground mb-4"
               style={{ textWrap: "balance" }}
               data-testid="features-title"
             >
               Everything one trip needs
             </h2>
             <p
-              className="text-[hsl(var(--muted-foreground))] text-lg max-w-xl mb-4"
+              className="text-muted-foreground text-lg max-w-xl mb-4"
               data-testid="features-description"
             >
               Nine tools that would otherwise be nine separate apps — planning, budget, packing,
@@ -680,24 +680,24 @@ export default function Landing() {
                 whileInView={{ opacity: 1, x: 0 }}
                 viewport={{ once: true, margin: "-40px" }}
                 transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1], delay: (i % 4) * 0.06 }}
-                className={`flex flex-col items-start sm:flex-row gap-4 sm:gap-8 py-6 group ${i > 0 ? "perforated-edge" : ""}`}
+                className={`flex flex-col items-start sm:flex-row gap-4 sm:gap-8 py-6 group ${i > 0 ? "" : ""}`}
                 data-testid={`feature-row-${i}`}
               >
                 <div className="flex items-center gap-4 sm:w-64 flex-shrink-0">
                   <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center ${feature.tint} flex-shrink-0 transition-transform duration-300 group-hover:scale-110`}
+                    className={`w-10 h-10 rounded flex items-center justify-center ${feature.tint} flex-shrink-0 transition-transform duration-300 `}
                   >
                     <feature.icon className="w-5 h-5" />
                   </div>
-                  <h3 className="text-base font-semibold text-[hsl(var(--foreground))]">
+                  <h3 className="text-base font-semibold text-foreground">
                     {feature.title}
                   </h3>
                 </div>
-                <p className="text-sm text-[hsl(var(--muted-foreground))] leading-relaxed flex-1">
+                <p className="text-sm text-muted-foreground leading-relaxed flex-1">
                   {feature.description}
                 </p>
                 <span
-                  className="stamp text-[11px] flex-shrink-0"
+                  className="stamp text-[0.8125rem] flex-shrink-0"
                   style={{ color: "var(--ink-blue-text)" }}
                 >
                   {feature.tag}
@@ -711,7 +711,7 @@ export default function Landing() {
       {/* ── How it works ───────────────────────────────── */}
       <section
         id="how-it-works"
-        className="py-20 px-4 sm:px-6 lg:px-8 border-t border-[hsl(var(--border))]"
+        className="py-20 px-4 sm:px-6 lg:px-8 border-t border-border"
       >
         <div className="max-w-5xl mx-auto">
           <motion.div
@@ -721,13 +721,13 @@ export default function Landing() {
             transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
           >
             <h2
-              className="text-3xl md:text-5xl font-bold text-[hsl(var(--foreground))] mb-4"
+              className="text-3xl md:text-5xl font-bold text-foreground mb-4"
               style={{ textWrap: "balance" }}
             >
               Plan your perfect trip
             </h2>
             <p
-              className="text-[hsl(var(--muted-foreground))] text-lg max-w-xl mb-14"
+              className="text-muted-foreground text-lg max-w-xl mb-14"
               data-testid="planner-description"
             >
               Tell us your preferences and let AI create a personalized itinerary just for you.
@@ -758,15 +758,15 @@ export default function Landing() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-40px" }}
                 transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1], delay: i * 0.12 }}
-                className={`pt-6 pr-6 ${i > 0 ? "md:border-l md:border-[hsl(var(--border))] md:pl-8" : ""} border-t-2 border-[var(--amber)]`}
+                className={`pt-6 pr-6 ${i > 0 ? "md:border-l md:border-border md:pl-8" : ""} border-t-2 border-foreground`}
               >
-                <div className="font-mono-data text-sm text-[var(--ink-blue-text)] mb-3">
+                <div className="tabular-nums text-sm text-foreground mb-3">
                   {item.step}
                 </div>
-                <h3 className="font-semibold text-[hsl(var(--foreground))] mb-2 text-lg">
+                <h3 className="font-semibold text-foreground mb-2 text-lg">
                   {item.title}
                 </h3>
-                <p className="text-sm text-[hsl(var(--muted-foreground))] leading-relaxed">
+                <p className="text-sm text-muted-foreground leading-relaxed">
                   {item.desc}
                 </p>
               </motion.div>
@@ -776,7 +776,7 @@ export default function Landing() {
           <div className="mt-14">
             <button
               onClick={() => navigate("/signup")}
-              className="stamp-press inline-flex items-center gap-2 bg-[var(--explorer-blue)] hover:bg-[var(--amber)] text-white px-8 py-4 rounded-lg text-base font-semibold transition-colors"
+              className="inline-flex items-center gap-2 bg-primary hover:bg-action-down text-white px-8 py-4 rounded text-base font-semibold transition-colors"
               data-testid="button-generate-itinerary"
             >
               Start Planning
@@ -787,39 +787,39 @@ export default function Landing() {
       </section>
 
       {/* ── Ready to travel smarter ─────────────────────── */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 border-t border-[hsl(var(--border))]">
+      <section className="py-20 px-4 sm:px-6 lg:px-8 border-t border-border">
         <div className="max-w-5xl mx-auto">
           <motion.div
             initial={{ opacity: 0, scale: 0.98 }}
             whileInView={{ opacity: 1, scale: 1 }}
             viewport={{ once: true, margin: "-80px" }}
             transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-            className="bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-3xl p-10 md:p-16 text-center"
+            className="bg-card border border-border rounded p-10 md:p-16 text-center"
           >
-            <h2 className="text-3xl md:text-4xl font-bold text-[hsl(var(--foreground))] mb-4">
+            <h2 className="text-3xl md:text-4xl font-bold text-foreground mb-4">
               Ready to travel smarter?
             </h2>
-            <p className="text-[hsl(var(--muted-foreground))] text-lg mb-8 max-w-xl mx-auto">
+            <p className="text-muted-foreground text-lg mb-8 max-w-xl mx-auto">
               Plan faster, spend smarter, and explore deeper with TripMate.
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center mb-8">
               <button
                 onClick={() => navigate("/signup")}
-                className="stamp-press bg-[var(--amber)] hover:bg-[#0F2C52] text-white px-8 py-4 rounded-lg text-base font-semibold transition-colors"
+                className="bg-primary hover:bg-action-down text-white px-8 py-4 rounded text-base font-semibold transition-colors"
               >
                 Get Started Free
               </button>
               <button
                 onClick={() => navigate("/signin")}
-                className="stamp-press bg-transparent hover:bg-[hsl(var(--muted))] text-[hsl(var(--foreground))] border border-[hsl(var(--border))] px-8 py-4 rounded-lg text-base font-semibold transition-colors"
+                className="bg-transparent hover:bg-muted text-foreground border border-border px-8 py-4 rounded text-base font-semibold transition-colors"
               >
                 Sign In
               </button>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-4 text-[hsl(var(--muted-foreground))] text-sm">
+            <div className="flex flex-wrap items-center justify-center gap-4 text-muted-foreground text-sm">
               {["No credit card required", "Free to start", "Cancel anytime"].map((point) => (
                 <span key={point} className="flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5 text-[var(--forest)]" />
+                  <Check className="w-3.5 h-3.5 text-foreground" />
                   {point}
                 </span>
               ))}
@@ -831,21 +831,21 @@ export default function Landing() {
       {/* ── Footer ─────────────────────────────────────── */}
       <footer
         id="support"
-        className="border-t border-[hsl(var(--border))] py-14 px-4 sm:px-6 lg:px-8"
+        className="border-t border-border py-14 px-4 sm:px-6 lg:px-8"
       >
         <div className="max-w-7xl mx-auto">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
             <div className="md:col-span-2">
-              <TripMateLogo size="md" className="mb-4" />
-              <p className="text-sm text-[hsl(var(--muted-foreground))] max-w-xs leading-relaxed">
+              <TripMateLogo className="mb-4" />
+              <p className="text-sm text-muted-foreground max-w-xs leading-relaxed">
                 Your intelligent travel companion powered by AI. Plan smarter, travel better, and
                 create unforgettable memories.
               </p>
             </div>
 
             <div>
-              <h3 className="text-[hsl(var(--foreground))] font-semibold text-sm mb-4">Features</h3>
-              <ul className="space-y-2.5 text-sm text-[hsl(var(--muted-foreground))]">
+              <h3 className="text-foreground font-semibold text-sm mb-4">Features</h3>
+              <ul className="space-y-2.5 text-sm text-muted-foreground">
                 {[
                   "Trip Planner",
                   "Atlas AI Assistant",
@@ -858,7 +858,7 @@ export default function Landing() {
                   <li key={f}>
                     <a
                       href="#features"
-                      className="hover:text-[hsl(var(--foreground))] transition-colors"
+                      className="hover:text-foreground transition-colors"
                     >
                       {f}
                     </a>
@@ -868,17 +868,17 @@ export default function Landing() {
             </div>
 
             <div>
-              <h3 className="text-[hsl(var(--foreground))] font-semibold text-sm mb-4">Support</h3>
-              <ul className="space-y-2.5 text-sm text-[hsl(var(--muted-foreground))]">
+              <h3 className="text-foreground font-semibold text-sm mb-4">Support</h3>
+              <ul className="space-y-2.5 text-sm text-muted-foreground">
                 <li>
-                  <a href="/help" className="hover:text-[hsl(var(--foreground))] transition-colors">
+                  <a href="/help" className="hover:text-foreground transition-colors">
                     Help Center
                   </a>
                 </li>
                 <li>
                   <a
                     href="/privacy"
-                    className="hover:text-[hsl(var(--foreground))] transition-colors"
+                    className="hover:text-foreground transition-colors"
                   >
                     Privacy Policy
                   </a>
@@ -886,7 +886,7 @@ export default function Landing() {
                 <li>
                   <a
                     href="/terms"
-                    className="hover:text-[hsl(var(--foreground))] transition-colors"
+                    className="hover:text-foreground transition-colors"
                   >
                     Terms of Service
                   </a>
@@ -894,7 +894,7 @@ export default function Landing() {
                 <li>
                   <a
                     href="/contact"
-                    className="hover:text-[hsl(var(--foreground))] transition-colors"
+                    className="hover:text-foreground transition-colors"
                   >
                     Contact Us
                   </a>
@@ -904,8 +904,8 @@ export default function Landing() {
           </div>
 
           {/* Team */}
-          <div className="border-t border-[hsl(var(--border))] pt-10 mb-10">
-            <h3 className="text-[hsl(var(--foreground))] font-semibold text-center mb-6">
+          <div className="border-t border-border pt-10 mb-10">
+            <h3 className="text-foreground font-semibold text-center mb-6">
               Meet the Team
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl mx-auto">
@@ -931,21 +931,21 @@ export default function Landing() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "-40px" }}
                   transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1], delay: i * 0.1 }}
-                  className="flex items-start gap-4 bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-2xl p-5 hover:border-[rgb(var(--amber-rgb)/40%)] hover:-translate-y-0.5 transition-[transform,border-color] duration-300"
+                  className="flex items-start gap-4 bg-card border border-border rounded p-5 hover:border-input hover:-translate-y-0.5 transition-[transform,border-color] duration-300"
                 >
                   <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${member.tint}`}
+                    className={`w-10 h-10 rounded flex items-center justify-center flex-shrink-0 ${member.tint}`}
                   >
                     <member.icon className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="font-semibold text-[hsl(var(--foreground))] text-sm">
+                    <div className="font-semibold text-foreground text-sm">
                       {member.name}
                     </div>
-                    <div className="text-[var(--ink-blue-text)] text-xs font-medium mb-1">
+                    <div className="text-foreground text-[0.8125rem] font-medium mb-1">
                       {member.role}
                     </div>
-                    <p className="text-xs text-[hsl(var(--muted-foreground))] leading-relaxed">
+                    <p className="text-[0.8125rem] text-muted-foreground leading-relaxed">
                       {member.bio}
                     </p>
                   </div>
@@ -954,7 +954,7 @@ export default function Landing() {
             </div>
           </div>
 
-          <div className="border-t border-[hsl(var(--border))] pt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-[hsl(var(--muted-foreground))]">
+          <div className="border-t border-border pt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-muted-foreground">
             <p>© {new Date().getFullYear()} TripMate. All rights reserved.</p>
             <p>Made for travelers worldwide.</p>
           </div>

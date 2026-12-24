@@ -75,7 +75,7 @@ export function SortablePackingItem({
       style={{ touchAction: "pan-y" }}
     >
       <div
-        className={`group flex items-center p-4 bg-card border rounded-2xl transition-all cursor-pointer ${isPressing ? "border-[#163F73] scale-[0.98]" : "border-border hover:border-[#163F73]/40"}`}
+        className={`group flex items-center p-4 bg-card border rounded transition-all cursor-pointer ${isPressing ? "border-input scale-[0.98]" : "border-border hover:border-input"}`}
         onPointerDown={handlePointerDown}
         onPointerUp={cancelPress}
         onPointerLeave={cancelPress}
@@ -89,11 +89,11 @@ export function SortablePackingItem({
         }}
       >
         <div className="mr-3 text-muted-foreground">
-          <GripVertical className={`w-5 h-5 ${isPressing ? "text-[var(--ink-blue-text)]" : ""}`} />
+          <GripVertical className={`w-5 h-5 ${isPressing ? "text-foreground" : ""}`} />
         </div>
 
         <div
-          className={`w-6 h-6 rounded-full border-2 mr-4 flex items-center justify-center transition-colors ${item.packed ? "bg-[#1D4E89] border-[#1D4E89]" : "border-border group-hover:border-[#163F73]/60"}`}
+          className={`w-6 h-6 rounded-full border-2 mr-4 flex items-center justify-center transition-colors ${item.packed ? "bg-primary border-input" : "border-border group-hover:border-input"}`}
         >
           {item.packed && <CheckCircle2 className="w-4 h-4 text-white" />}
         </div>
@@ -105,22 +105,22 @@ export function SortablePackingItem({
             {item.name}
           </span>
           {item.is_mandatory && (
-            <span className="stamp text-[11px] px-1.5 py-0 border-[var(--stamp-red)] text-[var(--stamp-red-text)]">
+            <span className="stamp text-[0.8125rem] px-1.5 py-0 border-foreground text-foreground">
               Essential
             </span>
           )}
           {item.weatherDriven && (
-            <span className="stamp text-[11px] px-1.5 py-0 border-[var(--transit-green)] text-[var(--transit-green-text)]">
+            <span className="stamp text-[0.8125rem] px-1.5 py-0 border-foreground text-foreground">
               Weather
             </span>
           )}
           {item.activityDriven && (
-            <span className="stamp text-[11px] px-1.5 py-0 border-[var(--customs-blue)] text-[var(--ink-blue-text)]">
+            <span className="stamp text-[0.8125rem] px-1.5 py-0 border-foreground text-foreground">
               Activity
             </span>
           )}
           {item.category && (
-            <span className="text-[11px] font-mono-data text-muted-foreground bg-muted px-2 py-0.5 rounded-[4px] border border-border">
+            <span className="text-[0.8125rem] tabular-nums text-muted-foreground bg-muted px-2 py-0.5 rounded-[4px] border border-border">
               {item.category}
             </span>
           )}
@@ -136,7 +136,7 @@ export function SortablePackingItem({
         <Button
           variant="ghost"
           size="sm"
-          className="text-muted-foreground hover:text-[var(--stamp-red-text)] transition-colors rounded-full h-10 w-10 p-0"
+         
           aria-label="Remove item"
           onClick={(e) => {
             e.stopPropagation();

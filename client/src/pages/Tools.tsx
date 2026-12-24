@@ -56,47 +56,47 @@ export default function Tools() {
   return (
     <div className="space-y-8">
       {/* ── Header ─────────────────────────────────────── */}
-      <div className="animate-fade-up">
-        <p className="label-xs text-[hsl(var(--muted-foreground))] mb-1">Utilities</p>
-        <h1 className="font-display text-4xl font-bold text-[hsl(var(--foreground))] leading-tight">
+      <div className="">
+        <p className="label-xs text-muted-foreground mb-1">Utilities</p>
+        <h1 className="font-display text-4xl font-bold text-foreground leading-tight">
           Travel
           <br />
-          <span className="italic font-normal text-[hsl(var(--muted-foreground))]">Tools</span>
+          <span className="italic font-normal text-muted-foreground">Tools</span>
         </h1>
       </div>
 
       {/* ── Tool list ──────────────────────────────────── */}
-      <div className="space-y-2 animate-fade-up animate-fade-up-delay-1">
+      <div className="space-y-2 ">
         {TOOLS.map((tool) => (
           <Link key={tool.title} href={tool.href}>
-            <div className="bg-[hsl(var(--card))] rounded-xl border border-[hsl(var(--border))] px-5 py-4 flex items-center gap-5 card-hover-glow cursor-pointer group transition-all">
+            <div className="bg-card rounded border border-border px-5 py-4 flex items-center gap-5 cursor-pointer group transition-all">
               {/* Number */}
               <span
                 aria-hidden="true"
-                className="stat-display text-2xl text-[hsl(var(--muted-foreground))]/30 group-hover:text-[var(--ink-blue-text)] transition-colors w-8 flex-shrink-0 leading-none select-none"
+                className="stat-display text-2xl text-muted-foreground/30 group-hover:text-foreground transition-colors w-8 flex-shrink-0 leading-none select-none"
               >
                 {tool.num}
               </span>
 
               {/* Icon */}
               <div
-                className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${tool.tint} group-hover:scale-110 transition-transform duration-200`}
+                className={`w-10 h-10 rounded flex items-center justify-center flex-shrink-0 ${tool.tint} transition-transform duration-200`}
               >
                 <tool.icon className="w-5 h-5" />
               </div>
 
               {/* Text */}
               <div className="flex-1 min-w-0">
-                <h3 className="text-[14px] font-semibold text-[hsl(var(--foreground))] font-sans-clean">
+                <h3 className="text-[14px] font-semibold text-foreground ">
                   {tool.title}
                 </h3>
-                <p className="text-[hsl(var(--muted-foreground))] text-[12px] mt-0.5 font-sans-clean">
+                <p className="text-muted-foreground text-[0.8125rem] mt-0.5 ">
                   {tool.description}
                 </p>
               </div>
 
               {/* Arrow */}
-              <ArrowRight className="w-4 h-4 text-[hsl(var(--muted-foreground))] group-hover:text-[var(--ink-blue-text)] group-hover:translate-x-1 transition-all duration-150 flex-shrink-0" />
+              <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-1 transition-all duration-150 flex-shrink-0" />
             </div>
           </Link>
         ))}

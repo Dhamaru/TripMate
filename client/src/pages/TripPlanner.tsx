@@ -885,7 +885,7 @@ export default function TripPlanner() {
     return (
       <div className="flex items-center justify-center py-12">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--amber)] mx-auto mb-4"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-foreground mx-auto mb-4"></div>
           <p className="text-muted-foreground">Loading...</p>
         </div>
       </div>
@@ -910,18 +910,18 @@ export default function TripPlanner() {
           </p>
         </div>
         {/* Mode Toggle */}
-        <div className="flex gap-2 p-1 bg-card border border rounded-xl mb-6">
+        <div className="flex gap-2 p-1 bg-card border border rounded mb-6">
           <button
             type="button"
             onClick={() => setPlanMode("ai")}
-            className={`flex-1 py-2.5 px-2 sm:px-4 whitespace-nowrap rounded-lg text-sm font-semibold transition-all ${planMode === "ai" ? "bg-[var(--amber)] text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
+            className={`flex-1 py-2.5 px-2 sm:px-4 whitespace-nowrap rounded text-sm font-semibold transition-all ${planMode === "ai" ? "bg-primary text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
           >
             <i className="fas fa-magic mr-2"></i>Let AI Plan
           </button>
           <button
             type="button"
             onClick={() => setPlanMode("import")}
-            className={`flex-1 py-2.5 px-2 sm:px-4 whitespace-nowrap rounded-lg text-sm font-semibold transition-all ${planMode === "import" ? "bg-[var(--amber)] text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
+            className={`flex-1 py-2.5 px-2 sm:px-4 whitespace-nowrap rounded text-sm font-semibold transition-all ${planMode === "import" ? "bg-primary text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
           >
             <i className="fas fa-paste mr-2"></i>Import My Plan
           </button>
@@ -955,7 +955,7 @@ export default function TripPlanner() {
                     htmlFor="import-schedule"
                     className="block text-sm font-semibold text-foreground mb-2"
                   >
-                    Your Schedule <span className="text-[var(--stamp-red-text)]">*</span>
+                    Your Schedule <span className="text-foreground">*</span>
                   </label>
                   <Textarea
                     id="import-schedule"
@@ -970,11 +970,11 @@ export default function TripPlanner() {
                         });
                       }
                     }}
-                    className={`bg-muted border text-foreground placeholder:text-muted-foreground min-h-[200px] font-mono text-sm ${importErrors.scheduleText ? "border-destructive ring-1 ring-destructive" : ""}`}
+                    className={`bg-muted border text-foreground placeholder:text-muted-foreground min-h-[200px] tabular-nums text-sm ${importErrors.scheduleText ? "border-destructive ring-1 ring-destructive" : ""}`}
                     required
                   />
                   {importErrors.scheduleText && (
-                    <p className="text-xs text-destructive mt-1">{importErrors.scheduleText}</p>
+                    <p className="text-[0.8125rem] text-destructive mt-1">{importErrors.scheduleText}</p>
                   )}
                 </div>
 
@@ -1002,7 +1002,7 @@ export default function TripPlanner() {
                       className={`bg-muted border text-foreground placeholder:text-muted-foreground h-11 ${importErrors.startDate ? "border-destructive ring-1 ring-destructive" : ""}`}
                     />
                     {importErrors.startDate && (
-                      <p className="text-xs text-destructive mt-1">{importErrors.startDate}</p>
+                      <p className="text-[0.8125rem] text-destructive mt-1">{importErrors.startDate}</p>
                     )}
                   </div>
                   <div>
@@ -1010,7 +1010,7 @@ export default function TripPlanner() {
                       htmlFor="import-group-size"
                       className="block text-sm font-semibold text-foreground mb-2"
                     >
-                      Group Size <span className="text-[var(--stamp-red-text)]">*</span>
+                      Group Size <span className="text-foreground">*</span>
                     </label>
                     <Select
                       value={importForm.groupSize}
@@ -1052,7 +1052,7 @@ export default function TripPlanner() {
                       </SelectContent>
                     </Select>
                     {importErrors.groupSize && (
-                      <p className="text-xs text-destructive mt-1">{importErrors.groupSize}</p>
+                      <p className="text-[0.8125rem] text-destructive mt-1">{importErrors.groupSize}</p>
                     )}
                   </div>
                   <div>
@@ -1108,7 +1108,7 @@ export default function TripPlanner() {
                 <Button
                   type="submit"
                   disabled={isParsing}
-                  className="w-full bg-[var(--amber)] text-white py-4 text-base font-semibold rounded-xl disabled:opacity-50"
+                  className="w-full"
                 >
                   {isParsing ? (
                     <>
@@ -1140,7 +1140,7 @@ export default function TripPlanner() {
                       htmlFor="plan-origin"
                       className="block text-sm font-semibold text-foreground mb-2"
                     >
-                      Starting Location <span className="text-[var(--stamp-red-text)]">*</span>
+                      Starting Location <span className="text-foreground">*</span>
                     </label>
                     <div className="relative">
                       <Input
@@ -1177,7 +1177,7 @@ export default function TripPlanner() {
                       htmlFor="plan-destination"
                       className="block text-sm font-semibold text-foreground mb-2"
                     >
-                      Destination <span className="text-[var(--stamp-red-text)]">*</span>
+                      Destination <span className="text-foreground">*</span>
                     </label>
                     <div className="relative">
                       <Input
@@ -1271,7 +1271,7 @@ export default function TripPlanner() {
                       htmlFor="plan-duration"
                       className="block text-sm font-semibold text-foreground mb-2"
                     >
-                      Trip Duration <span className="text-[var(--stamp-red-text)]">*</span>
+                      Trip Duration <span className="text-foreground">*</span>
                     </label>
                     <Input
                       id="plan-duration"
@@ -1305,7 +1305,7 @@ export default function TripPlanner() {
                       data-testid="input-start-date"
                     />
                     {tripForm.startDate && tripForm.days && (
-                      <p className="text-xs text-muted-foreground mt-1">
+                      <p className="text-[0.8125rem] text-muted-foreground mt-1">
                         Ends{" "}
                         {new Date(
                           computeEndDate(tripForm.startDate, parseInt(tripForm.days) || 1)!,
@@ -1322,7 +1322,7 @@ export default function TripPlanner() {
                       htmlFor="plan-group-size"
                       className="block text-sm font-semibold text-foreground mb-2"
                     >
-                      Group Size <span className="text-[var(--stamp-red-text)]">*</span>
+                      Group Size <span className="text-foreground">*</span>
                     </label>
                     <Select
                       value={tripForm.groupSize}
@@ -1360,16 +1360,16 @@ export default function TripPlanner() {
                       </SelectContent>
                     </Select>
                     {submitErrors.has("groupSize") && (
-                      <p className="text-xs text-destructive mt-1">Group size is required.</p>
+                      <p className="text-[0.8125rem] text-destructive mt-1">Group size is required.</p>
                     )}
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-sm font-semibold text-foreground mb-2">
-                    Travel Style <span className="text-[var(--stamp-red-text)]">*</span>
+                    Travel Style <span className="text-foreground">*</span>
                   </label>
-                  <p className="text-xs text-muted-foreground mb-2">
+                  <p className="text-[0.8125rem] text-muted-foreground mb-2">
                     Pick as many as fit — planning both a cultural and a culinary trip? Select both.
                   </p>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -1384,10 +1384,10 @@ export default function TripPlanner() {
                             ? { borderColor: style.ink, boxShadow: `0 0 0 2px ${style.ink}33` }
                             : undefined
                         }
-                        className={`stamp-press relative overflow-hidden rounded-xl h-28 md:h-36 flex flex-col items-center justify-center gap-2 transition-all duration-200 border-2 bg-[hsl(var(--card))] ${
+                        className={` relative overflow-hidden rounded h-28 md:h-36 flex flex-col items-center justify-center gap-2 transition-all duration-200 border-2 bg-card ${
                           selectedStyles.includes(style.id)
                             ? "scale-[1.02]"
-                            : "border-[hsl(var(--border))] hover:border-[var(--amber-hover-border)]"
+                            : "border-border hover:border-foreground"
                         }`}
                         data-testid={`travel-style-${style.id}`}
                       >
@@ -1396,15 +1396,15 @@ export default function TripPlanner() {
                         >
                           <style.Icon className="w-5 h-5" />
                         </span>
-                        <span className="text-sm font-bold text-foreground tracking-wide">
+                        <span className="text-sm font-bold text-foreground ">
                           {style.name}
                         </span>
-                        <span className="text-xs text-muted-foreground font-sans-clean tracking-wide">
+                        <span className="text-[0.8125rem] text-muted-foreground ">
                           {style.caption}
                         </span>
                         {selectedStyles.includes(style.id) && (
                           <span
-                            className="stamp absolute top-2 right-2 text-[11px]"
+                            className="stamp absolute top-2 right-2 text-[0.8125rem]"
                             style={{ color: style.ink }}
                           >
                             Chosen
@@ -1435,7 +1435,7 @@ export default function TripPlanner() {
                 <Button
                   type="submit"
                   disabled={createTripMutation.isPending || planTripMutation.isPending}
-                  className="w-full bg-[var(--amber)] text-white py-4 rounded-xl text-lg font-semibold smooth-transition stamp-press disabled:opacity-50"
+                  className="w-full"
                   data-testid="button-create-trip"
                 >
                   {createTripMutation.isPending ? (
@@ -1456,7 +1456,7 @@ export default function TripPlanner() {
                   )}
                 </Button>
                 {(!tripForm.budget || !tripForm.groupSize) && (
-                  <div className="text-xs text-muted-foreground mt-2 text-center">
+                  <div className="text-[0.8125rem] text-muted-foreground mt-2 text-center">
                     Tip: add your{" "}
                     {!tripForm.budget && !tripForm.groupSize
                       ? "budget and group size"
@@ -1484,11 +1484,11 @@ export default function TripPlanner() {
             <CardContent>
               <div className="space-y-4">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="bg-muted border border rounded-lg p-4 space-y-3">
-                    <div className="h-6 w-24 bg-foreground/10 rounded animate-pulse"></div>
+                  <div key={i} className="bg-muted border border rounded p-4 space-y-3">
+                    <div className="h-6 w-24 bg-foreground/10 rounded "></div>
                     <div className="space-y-2">
-                      <div className="h-4 w-full bg-foreground/10 rounded animate-pulse"></div>
-                      <div className="h-4 w-5/6 bg-foreground/10 rounded animate-pulse"></div>
+                      <div className="h-4 w-full bg-foreground/10 rounded "></div>
+                      <div className="h-4 w-5/6 bg-foreground/10 rounded "></div>
                     </div>
                   </div>
                 ))}
@@ -1552,7 +1552,7 @@ export default function TripPlanner() {
                       to compare themselves. */}
                   {tripForm.budget &&
                     planTripMutation.data.totalEstimatedCost > Number(tripForm.budget) * 1.1 && (
-                      <div className="flex items-start gap-2 rounded-lg border border-[var(--warning-amber)] bg-[rgb(var(--warning-amber-rgb)/10%)] p-3 text-sm text-[var(--warning-amber)]">
+                      <div className="flex items-start gap-2 rounded border border-[var(--warning-amber)] bg-muted p-3 text-sm text-foreground">
                         <i className="fas fa-triangle-exclamation mt-0.5 shrink-0"></i>
                         <span>
                           This plan's estimated total is{" "}
@@ -1600,20 +1600,20 @@ export default function TripPlanner() {
                             (stay: any, i: number) => (
                               <div
                                 key={`stay-${i}`}
-                                className="bg-muted border rounded-lg p-3 text-sm"
+                                className="bg-muted border rounded p-3 text-sm"
                               >
                                 <div className="font-semibold text-foreground">{stay.name}</div>
                                 {stay.area && (
-                                  <div className="text-xs text-muted-foreground">{stay.area}</div>
+                                  <div className="text-[0.8125rem] text-muted-foreground">{stay.area}</div>
                                 )}
                                 {stay.priceRange && (
-                                  <div className="text-xs text-[var(--transit-green-text)] mt-1">
+                                  <div className="text-[0.8125rem] text-foreground mt-1">
                                     ~{getCurrencySymbol(planTripMutation.data.currency)}
                                     {stay.priceRange}/night
                                   </div>
                                 )}
                                 {stay.note && (
-                                  <div className="text-xs text-muted-foreground mt-1">
+                                  <div className="text-[0.8125rem] text-muted-foreground mt-1">
                                     {stay.note}
                                   </div>
                                 )}
@@ -1677,13 +1677,13 @@ export default function TripPlanner() {
                                           href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.address)}`}
                                           target="_blank"
                                           rel="noreferrer"
-                                          className="text-xs text-[var(--ink-blue-text)] underline"
+                                          className="text-[0.8125rem] text-foreground underline"
                                         >
                                           {String(a.address)}
                                         </a>
                                       )}
                                     </div>
-                                    <div className="text-sm text-[var(--transit-green-text)]">
+                                    <div className="text-sm text-foreground">
                                       {typeof a.entryFeeINR === "number" && a.entryFeeINR > 0
                                         ? formatMoney(a.entryFeeINR, planTripMutation.data.currency)
                                         : ""}
@@ -1695,7 +1695,7 @@ export default function TripPlanner() {
                                         {a.localFoodRecommendations.map((f: any, i: number) => (
                                           <span
                                             key={`food-${i}`}
-                                            className="text-xs bg-card text-foreground px-2 py-1 rounded-full"
+                                            className="text-[0.8125rem] bg-card text-foreground px-2 py-1 rounded-full"
                                           >
                                             {String(f)}
                                           </span>
@@ -1723,7 +1723,7 @@ export default function TripPlanner() {
                             onClick={() =>
                               setSelectedPackingItems(planTripMutation.data.packingList)
                             }
-                            className="text-xs bg-muted border text-foreground hover:bg-card"
+                           
                             data-testid="button-select-all-packing"
                           >
                             Select All
@@ -1733,7 +1733,7 @@ export default function TripPlanner() {
                             size="sm"
                             variant="outline"
                             onClick={() => setSelectedPackingItems([])}
-                            className="text-xs bg-muted border text-foreground hover:bg-card"
+                           
                             data-testid="button-deselect-all-packing"
                           >
                             Deselect All
@@ -1781,7 +1781,7 @@ export default function TripPlanner() {
                           );
                         })}
                       </ul>
-                      <p className="text-xs text-muted-foreground mt-2">
+                      <p className="text-[0.8125rem] text-muted-foreground mt-2">
                         <i className="fas fa-info-circle mr-1"></i>
                         {selectedPackingItems.length} of {planTripMutation.data.packingList.length}{" "}
                         items selected
@@ -1854,7 +1854,7 @@ export default function TripPlanner() {
                           costBreakdown: planData?.costBreakdown,
                         });
                       }}
-                      className="bg-[var(--amber)]"
+                     
                     >
                       Save Trip
                     </Button>
@@ -1893,7 +1893,7 @@ export default function TripPlanner() {
                       <summary className="text-muted-foreground">
                         View Raw AI Output (dev only)
                       </summary>
-                      <pre className="mt-2 text-xs text-muted-foreground whitespace-pre-wrap bg-muted p-3 rounded-xl">
+                      <pre className="mt-2 text-[0.8125rem] text-muted-foreground whitespace-pre-wrap bg-muted p-3 rounded">
                         {JSON.stringify(planTripMutation.data, null, 2)}
                       </pre>
                     </details>
@@ -1906,7 +1906,7 @@ export default function TripPlanner() {
         {planTripMutation.data && planTripMutation.data.error && (
           <Card className="bg-card border elev-1 mt-8">
             <CardContent className="p-6">
-              <div className="text-[var(--stamp-red-text)] font-semibold mb-2">
+              <div className="text-foreground font-semibold mb-2">
                 We couldn’t parse the plan — try regenerating.
               </div>
               <Button
@@ -1919,7 +1919,7 @@ export default function TripPlanner() {
               {import.meta.env.DEV && (
                 <details className="mt-4">
                   <summary className="text-muted-foreground">View Raw AI Output (dev only)</summary>
-                  <pre className="mt-2 text-xs text-muted-foreground whitespace-pre-wrap bg-muted p-3 rounded-xl">
+                  <pre className="mt-2 text-[0.8125rem] text-muted-foreground whitespace-pre-wrap bg-muted p-3 rounded">
                     {JSON.stringify(planTripMutation.data, null, 2)}
                   </pre>
                 </details>
@@ -1931,7 +1931,7 @@ export default function TripPlanner() {
         <Card className="bg-card border elev-1 mt-8">
           <CardContent className="p-6">
             <div className="flex items-center mb-4">
-              <div className="w-10 h-10 bg-[var(--amber)] rounded-xl flex items-center justify-center mr-3">
+              <div className="w-10 h-10 bg-primary rounded flex items-center justify-center mr-3">
                 <i className="fas fa-lightbulb text-foreground"></i>
               </div>
               <h3 className="text-lg font-bold text-foreground">AI Planning Tips</h3>
@@ -1939,21 +1939,21 @@ export default function TripPlanner() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-muted-foreground">
               <div>
                 <p className="mb-2">
-                  <i className="fas fa-check text-[var(--transit-green-text)] mr-2"></i>
+                  <i className="fas fa-check text-foreground mr-2"></i>
                   The more details you provide, the better your personalized itinerary will be.
                 </p>
                 <p className="mb-2">
-                  <i className="fas fa-check text-[var(--transit-green-text)] mr-2"></i>
+                  <i className="fas fa-check text-foreground mr-2"></i>
                   Budget helps us suggest appropriate accommodations and activities.
                 </p>
               </div>
               <div>
                 <p className="mb-2">
-                  <i className="fas fa-check text-[var(--transit-green-text)] mr-2"></i>
+                  <i className="fas fa-check text-foreground mr-2"></i>
                   Travel style influences the types of experiences we recommend.
                 </p>
                 <p className="mb-2">
-                  <i className="fas fa-check text-[var(--transit-green-text)] mr-2"></i>
+                  <i className="fas fa-check text-foreground mr-2"></i>
                   You can always edit and customize your itinerary after it's generated.
                 </p>
               </div>

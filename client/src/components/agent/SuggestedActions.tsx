@@ -20,11 +20,11 @@ export function SuggestedActions() {
     }
 
     return (
-        <div className="suggested-actions" aria-label="Suggested actions">
+        <div className="flex flex-wrap gap-2 px-5 pb-3" aria-label="Suggested actions">
             {suggestedActions.map((action, i) => (
                 <button
                     key={i}
-                    className="suggested-actions__chip"
+                    className="btn btn-sm"
                     onClick={() => handleAction(action)}
                     aria-label={`Suggested: ${action.label}`}
                 >

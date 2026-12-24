@@ -291,13 +291,13 @@ export default function WeatherPage() {
   return (
     <div className="space-y-6 max-w-2xl mx-auto">
       <div>
-        <h1 className="text-3xl font-bold text-foreground tracking-tight">Weather Insights</h1>
+        <h1 className="text-3xl font-bold text-foreground ">Weather Insights</h1>
         <p className="text-muted-foreground text-sm mt-0.5">
           7-day forecasts and travel weather recommendations
         </p>
       </div>
 
-      <div className="bg-card rounded-2xl border border p-4">
+      <div className="bg-card rounded border border p-4">
         <div className="flex gap-2">
           <Input
             aria-label="Search location"
@@ -328,13 +328,13 @@ export default function WeatherPage() {
               }
             }}
             placeholder="Search location (e.g., Goa, Tokyo)"
-            className="flex-1 min-w-0 bg-muted border text-foreground placeholder:text-muted-foreground focus-visible:ring-[hsl(var(--ring))]"
+            className="flex-1 min-w-0 bg-muted border text-foreground placeholder:text-muted-foreground focus-visible:ring-ring"
             data-testid="input-weather-location"
           />
           <Button
             type="button"
             onClick={() => handleSearch()}
-            className="bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white shrink-0"
+            className="shrink-0"
             data-testid="button-weather-search"
             disabled={loading}
           >
@@ -351,7 +351,7 @@ export default function WeatherPage() {
             type="button"
             variant="outline"
             onClick={() => locateMe()}
-            className="border text-foreground hover:bg-muted shrink-0"
+            className="shrink-0"
             title="Use my location"
           >
             <LocateFixed className="w-4 h-4 sm:hidden" />
@@ -363,14 +363,14 @@ export default function WeatherPage() {
           <div
             role="listbox"
             aria-label="Location suggestions"
-            className="mt-2 bg-card border border rounded-xl shadow-md"
+            className="mt-2 bg-card border border rounded "
           >
             {suggestions.map((s, idx) => (
               <button
                 key={`${s.name}-${idx}`}
                 role="option"
                 aria-selected={activeIndex === idx}
-                className={`w-full text-left px-3 py-2 text-sm text-foreground rounded-xl ${activeIndex === idx ? "bg-muted" : "hover:bg-muted"}`}
+                className={`w-full text-left px-3 py-2 text-sm text-foreground rounded ${activeIndex === idx ? "bg-muted" : "hover:bg-muted"}`}
                 onMouseEnter={() => setActiveIndex(idx)}
                 onClick={() => {
                   setCoords({ lat: s.lat, lon: s.lon });

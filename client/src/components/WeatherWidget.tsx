@@ -104,7 +104,7 @@ function getBackgroundGradient(condition: string, temp: number, isDay: boolean =
     return isDay ? "bg-[var(--ink-lodging)] text-white" : "bg-[var(--ink)] text-white";
   if (cond.includes("clear") || cond.includes("sun")) {
     if (!isDay) return "bg-[var(--ink)] text-white";
-    return temp > 25 ? "bg-[var(--ink-culture)] text-white" : "bg-[var(--ink-blue)] text-white";
+    return temp > 25 ? "bg-[var(--ink-culture)] text-white" : "bg-primary text-white";
   }
   // Every child element in this card hardcodes text-white (title, temp,
   // condition, etc.) rather than reading from this function's text color --
@@ -114,7 +114,7 @@ function getBackgroundGradient(condition: string, temp: number, isDay: boolean =
   if (cond.includes("snow")) return "bg-[var(--ink-transit)] text-white";
   if (cond.includes("storm") || cond.includes("thunder"))
     return "bg-[var(--ink-nightlife)] text-white";
-  return isDay ? "bg-[var(--ink-blue)] text-white" : "bg-[var(--ink)] text-white"; // Default
+  return isDay ? "bg-primary text-white" : "bg-[var(--ink)] text-white"; // Default
 }
 
 export function WeatherWidget({ location, coords = null, className = "" }: WeatherWidgetProps) {
@@ -209,14 +209,14 @@ export function WeatherWidget({ location, coords = null, className = "" }: Weath
         <CardContent>
           <p className="text-muted-foreground text-sm">Unable to load weather data</p>
           {error && (
-            <p className="text-xs text-muted-foreground mt-2" data-testid="weather-error-message">
+            <p className="text-[0.8125rem] text-muted-foreground mt-2" data-testid="weather-error-message">
               {(error as Error).message}
             </p>
           )}
           <div className="mt-3">
             <button
               onClick={() => refetch()}
-              className="px-3 py-1 rounded bg-[#1D4E89] hover:bg-blue-800 text-white text-sm"
+              className="px-3 py-1 rounded bg-primary hover:bg-blue-800 text-white text-sm"
               data-testid="button-weather-retry"
             >
               Retry
@@ -260,7 +260,7 @@ export function WeatherWidget({ location, coords = null, className = "" }: Weath
           <div className="flex items-center gap-2">
             {(weather.source === "ai" || weather.source === "fallback") && (
               <span
-                className="px-2 py-0.5 rounded-[3px] border border-white/60 bg-black/20 text-white text-[11px] font-mono-data uppercase tracking-[0.08em]"
+                className="px-2 py-0.5 rounded-[3px] border border-white/60 bg-black/20 text-white text-[0.8125rem] tabular-nums "
                 title="No live weather provider configured — this forecast is an estimate from typical seasonal patterns, not real data for this location"
                 data-testid="weather-estimated-badge"
               >
@@ -269,7 +269,7 @@ export function WeatherWidget({ location, coords = null, className = "" }: Weath
             )}
             <button
               onClick={toggleUnit}
-              className="px-3 py-1 rounded-full bg-white/20 border border-white/30 text-white text-xs hover:bg-white/30 backdrop-blur-sm transition-colors"
+              className="px-3 py-1 rounded-full bg-white/20 border border-white/30 text-white text-[0.8125rem] hover:bg-white/30 backdrop-blur-sm transition-colors"
               aria-label="Toggle units"
             >
               °{unit}
@@ -280,7 +280,7 @@ export function WeatherWidget({ location, coords = null, className = "" }: Weath
       <CardContent>
         {weather.recommendations && weather.recommendations.length > 0 && (
           <div
-            className="mb-6 bg-black/20 p-3 rounded-lg backdrop-blur-sm"
+            className="mb-6 bg-black/20 p-3 rounded backdrop-blur-sm"
             data-testid="weather-summary"
           >
             <p className="text-sm text-white/90 leading-relaxed max-w-lg">
@@ -293,7 +293,7 @@ export function WeatherWidget({ location, coords = null, className = "" }: Weath
         <div className="flex items-center justify-between mb-8">
           <div>
             <p
-              className="text-6xl font-bold text-white tracking-tighter"
+              className="text-6xl font-bold text-white "
               data-testid="weather-temperature"
               aria-live="polite"
             >
@@ -326,7 +326,7 @@ export function WeatherWidget({ location, coords = null, className = "" }: Weath
           {clothing.map((item, i) => (
             <div
               key={i}
-              className="bg-white/10 backdrop-blur-md rounded-lg p-3 flex items-center gap-3 border border-white/10"
+              className="bg-white/10 backdrop-blur-md rounded p-3 flex items-center gap-3 border border-white/10"
             >
               <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white">
                 <i className={`fas ${item.icon}`}></i>
@@ -338,9 +338,9 @@ export function WeatherWidget({ location, coords = null, className = "" }: Weath
 
         {/* Advanced Metrics (New) */}
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 mb-6">
-          <div className="bg-black/10 rounded-lg p-2 text-center backdrop-blur-sm">
+          <div className="bg-black/10 rounded p-2 text-center backdrop-blur-sm">
             <i className="fas fa-wind text-white/60 mb-1"></i>
-            <p className="text-xs text-white/60">Wind</p>
+            <p className="text-[0.8125rem] text-white/60">Wind</p>
             {/* windSpeed is m/s from OpenWeather; wind_kph is the already-
                 converted value. Reading windSpeed under a "km/h" label
                 understated real wind speed by ~3.6x. */}
@@ -348,41 +348,41 @@ export function WeatherWidget({ location, coords = null, className = "" }: Weath
               {weather.current.wind_kph ?? weather.current.windSpeed} km/h
             </p>
           </div>
-          <div className="bg-black/10 rounded-lg p-2 text-center backdrop-blur-sm">
+          <div className="bg-black/10 rounded p-2 text-center backdrop-blur-sm">
             <i className="fas fa-tint text-white/60 mb-1"></i>
-            <p className="text-xs text-white/60">Humidity</p>
+            <p className="text-[0.8125rem] text-white/60">Humidity</p>
             <p className="text-sm font-bold text-white">{weather.current.humidity}%</p>
           </div>
-          <div className="bg-black/10 rounded-lg p-2 text-center backdrop-blur-sm">
+          <div className="bg-black/10 rounded p-2 text-center backdrop-blur-sm">
             <i className="fas fa-sun text-white/60 mb-1"></i>
-            <p className="text-xs text-white/60">UV Index</p>
+            <p className="text-[0.8125rem] text-white/60">UV Index</p>
             <p className="text-sm font-bold text-white">{weather.current.uv_index ?? "N/A"}</p>
           </div>
-          <div className="bg-black/10 rounded-lg p-2 text-center backdrop-blur-sm hidden sm:block">
+          <div className="bg-black/10 rounded p-2 text-center backdrop-blur-sm hidden sm:block">
             <i className="fas fa-eye text-white/60 mb-1"></i>
-            <p className="text-xs text-white/60">Visibility</p>
+            <p className="text-[0.8125rem] text-white/60">Visibility</p>
             {/* Server already converts meters -> km; dividing by 1000 again
                 here displayed e.g. 0.01 km instead of 10 km. */}
             <p className="text-sm font-bold text-white">{weather.current.visibility ?? 0} km</p>
           </div>
-          <div className="bg-black/10 rounded-lg p-2 text-center backdrop-blur-sm hidden md:block">
+          <div className="bg-black/10 rounded p-2 text-center backdrop-blur-sm hidden md:block">
             <i className="fas fa-arrow-up text-white/60 mb-1"></i>
-            <p className="text-xs text-white/60">Sunrise</p>
+            <p className="text-[0.8125rem] text-white/60">Sunrise</p>
             <p className="text-sm font-bold text-white">{weather.current.sunrise || "--"}</p>
           </div>
-          <div className="bg-black/10 rounded-lg p-2 text-center backdrop-blur-sm hidden md:block">
+          <div className="bg-black/10 rounded p-2 text-center backdrop-blur-sm hidden md:block">
             <i className="fas fa-arrow-down text-white/60 mb-1"></i>
-            <p className="text-xs text-white/60">Sunset</p>
+            <p className="text-[0.8125rem] text-white/60">Sunset</p>
             <p className="text-sm font-bold text-white">{weather.current.sunset || "--"}</p>
           </div>
         </div>
 
         {/* Forecast */}
-        <div className="bg-black/20 rounded-xl p-4 backdrop-blur-sm">
-          <p className="text-xs font-semibold text-white/80 mb-3 uppercase tracking-wider">
+        <div className="bg-black/20 rounded p-4 backdrop-blur-sm">
+          <p className="text-[0.8125rem] font-semibold text-white/80 mb-3 ">
             7-Day Forecast
           </p>
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1 text-xs text-center">
+          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1 text-[0.8125rem] text-center">
             {weather.forecast.map((day, index) => (
               <div
                 key={index}

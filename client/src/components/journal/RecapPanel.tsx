@@ -61,9 +61,9 @@ export function RecapPanel({
       )}
 
       {state === "loading" && (
-        <div className="flex items-center gap-2 text-primary animate-pulse py-2">
+        <div className="flex items-center gap-2 text-primary py-2">
           <Sparkles className="h-4 w-4 animate-spin" />
-          <span className="text-sm font-bold tracking-tight">
+          <span className="text-sm font-bold ">
             Atlas is crafting your journey story...
           </span>
         </div>
@@ -77,7 +77,7 @@ export function RecapPanel({
 
       {state === "done" && !recap && (
         <p
-          className="text-sm text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1 py-2"
+          className="text-sm text-foreground dark:text-foreground font-medium flex items-center gap-1 py-2"
           role="status"
         >
           ✅ Recap saved to your journal

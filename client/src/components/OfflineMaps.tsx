@@ -1276,29 +1276,29 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     >
       {/* Slim top bar — tabs + offline/dark-mode state, not a full page header */}
       <div className="flex-shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-border bg-card">
-        <div className="flex space-x-1 bg-muted p-1 rounded-xl">
+        <div className="flex space-x-1 bg-muted p-1 rounded">
           <button
             onClick={() => setActiveTab("explore")}
-            className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${activeTab === "explore" ? "bg-[rgb(var(--ink-blue-rgb))] text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
+            className={`px-3 py-1.5 rounded text-[0.8125rem] sm:text-sm font-medium transition-all ${activeTab === "explore" ? "bg-[rgb(var(--ink-blue-rgb))] text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
           >
             Explore
           </button>
           <button
             onClick={() => setActiveTab("navigation")}
-            className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${activeTab === "navigation" ? "bg-[rgb(var(--ink-blue-rgb))] text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
+            className={`px-3 py-1.5 rounded text-[0.8125rem] sm:text-sm font-medium transition-all ${activeTab === "navigation" ? "bg-[rgb(var(--ink-blue-rgb))] text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
           >
             Navigation
           </button>
           <button
             onClick={() => setActiveTab("saved")}
-            className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${activeTab === "saved" ? "bg-[rgb(var(--ink-blue-rgb))] text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
+            className={`px-3 py-1.5 rounded text-[0.8125rem] sm:text-sm font-medium transition-all ${activeTab === "saved" ? "bg-[rgb(var(--ink-blue-rgb))] text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
           >
             <span className="whitespace-nowrap">Saved Pins</span>
           </button>
         </div>
         {offlineModeRegion ? (
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase tracking-[0.1em] px-1.5 py-0.5 rounded-[3px] border border-[var(--transit-green-text)] bg-[rgb(var(--transit-green-rgb)/10%)] text-[var(--transit-green-text)] rotate-[-2deg] truncate max-w-[140px] sm:max-w-none">
+            <span className="text-[0.8125rem] font-mono px-1.5 py-0.5 rounded-[3px] border border-foreground bg-muted text-foreground rotate-[-2deg] truncate max-w-[140px] sm:max-w-none">
               Offline: {offlineModeRegion.name}
             </span>
             <Button
@@ -1306,9 +1306,9 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
               size="sm"
               onClick={exitOfflineMap}
               aria-label="Exit offline map"
-              className="h-9 w-9 p-0 rounded-full bg-[rgb(var(--stamp-red-rgb)/10%)] hover:bg-[rgb(var(--stamp-red-rgb)/20%)] text-[var(--stamp-red-text)] border border-[rgb(var(--stamp-red-rgb)/50%)] flex items-center justify-center flex-shrink-0"
+              className="flex flex-shrink-0"
             >
-              <i className="fas fa-times text-xs"></i>
+              <i className="fas fa-times text-[0.8125rem]"></i>
             </Button>
           </div>
         ) : (
@@ -1317,7 +1317,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
               variant="ghost"
               size="sm"
               onClick={() => setMapStyle(mapStyle === "street" ? "topo" : "street")}
-              className="text-muted-foreground hover:text-foreground"
+             
               title={mapStyle === "street" ? "Terrain View" : "Detailed Street View"}
             >
               <i className="fas fa-road"></i>
@@ -1329,7 +1329,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
               variant="ghost"
               size="sm"
               onClick={() => setDarkMode(!darkMode)}
-              className="text-muted-foreground hover:text-foreground"
+             
               title={darkMode ? "Light Mode" : "Dark Mode"}
             >
               {darkMode ? <i className="fas fa-sun"></i> : <i className="fas fa-moon"></i>}
@@ -1349,20 +1349,20 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
           <div ref={mapContainerRef} className="w-full h-full bg-muted" style={{ zIndex: 0 }} />
 
           {!mapReady && (
-            <div className="absolute inset-0 z-[500] flex flex-col items-center justify-center gap-2 bg-[hsl(var(--background))]">
-              <div className="w-6 h-6 border-2 border-[var(--amber)] border-t-transparent rounded-full animate-spin" />
-              <p className="text-sm text-[hsl(var(--muted-foreground))]">Locating you…</p>
+            <div className="absolute inset-0 z-[500] flex flex-col items-center justify-center gap-2 bg-background">
+              <div className="w-6 h-6 border-2 border-foreground border-t-transparent rounded-full animate-spin" />
+              <p className="text-sm text-muted-foreground">Locating you…</p>
             </div>
           )}
 
           {/* Navigation Overlay Controls */}
           {activeTab === "navigation" && (
-            <div className="absolute top-2 left-12 right-2 sm:left-16 sm:right-auto z-[400] bg-card/95 backdrop-blur p-3 rounded-xl border border-border space-y-3 sm:w-64">
+            <div className="absolute top-2 left-12 right-2 sm:left-16 sm:right-auto z-[400] bg-card/95 backdrop-blur p-3 rounded border border-border space-y-3 sm:w-64">
               <div className="flex items-center justify-between">
                 <h4 className="text-foreground font-serif font-bold text-sm">Live Navigation</h4>
                 <div className="flex items-center gap-2">
                   {isNavigating && (
-                    <span className="text-[11px] font-mono uppercase tracking-[0.1em] px-1.5 py-0.5 rounded-[3px] border border-[var(--transit-green-text)] bg-[rgb(var(--transit-green-rgb)/10%)] text-[var(--transit-green-text)] rotate-[-2deg] animate-pulse">
+                    <span className="text-[0.8125rem] tabular-nums px-1.5 py-0.5 rounded-[3px] border border-foreground bg-muted text-foreground rotate-[-2deg] ">
                       Live
                     </span>
                   )}
@@ -1374,13 +1374,13 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                     }
                     className="sm:hidden text-muted-foreground hover:text-foreground p-1 -m-1"
                   >
-                    <i className={`fas fa-chevron-${navPanelExpanded ? "up" : "down"} text-xs`}></i>
+                    <i className={`fas fa-chevron-${navPanelExpanded ? "up" : "down"} text-[0.8125rem]`}></i>
                   </button>
                 </div>
               </div>
               <div className={`${navPanelExpanded ? "" : "hidden sm:block"} space-y-3`}>
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground text-xs">Tracking</span>
+                  <span className="text-muted-foreground text-[0.8125rem]">Tracking</span>
                   <button
                     type="button"
                     role="switch"
@@ -1390,7 +1390,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                     onClick={() => setIsNavigating(!isNavigating)}
                   >
                     <div
-                      className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${isNavigating ? "translate-x-6" : "translate-x-0"}`}
+                      className={`bg-white w-4 h-4 rounded-full transform transition-transform ${isNavigating ? "translate-x-6" : "translate-x-0"}`}
                     />
                   </button>
                 </div>
@@ -1437,13 +1437,13 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                           }
                         }
                       }}
-                      className="w-full bg-muted border border-border rounded px-2 py-1 text-foreground text-xs placeholder:text-muted-foreground focus:outline-none focus:border-[var(--ink-blue-bright)]"
+                      className="w-full bg-muted border border-border rounded px-2 py-1 text-foreground text-[0.8125rem] placeholder:text-muted-foreground focus:outline-none focus:border-foreground"
                     />
                     {showNavDestSuggestions &&
                       (navDestLoading || navDestSuggestions.length > 0) && (
-                        <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-card border border-border rounded-xl max-h-48 overflow-y-auto">
+                        <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-card border border-border rounded max-h-48 overflow-y-auto">
                           {navDestLoading && (
-                            <div className="px-2 py-1.5 text-[11px] text-muted-foreground">
+                            <div className="px-2 py-1.5 text-[0.8125rem] text-muted-foreground">
                               Searching...
                             </div>
                           )}
@@ -1454,7 +1454,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                                 type="button"
                                 onMouseDown={(e) => e.preventDefault()}
                                 onClick={() => selectNavDestSuggestion(s)}
-                                className="w-full text-left px-2 py-1.5 text-[11px] text-foreground hover:bg-muted truncate border-b border-border last:border-b-0"
+                                className="w-full text-left px-2 py-1.5 text-[0.8125rem] text-foreground hover:bg-muted truncate border-b border-border last:border-b-0"
                               >
                                 {s.display_name}
                               </button>
@@ -1462,7 +1462,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                         </div>
                       )}
                     {selectedPlace && (
-                      <p className="text-[11px] text-[var(--ink-blue-text)] truncate">
+                      <p className="text-[0.8125rem] text-foreground truncate">
                         → {selectedPlace.name}
                       </p>
                     )}
@@ -1470,7 +1470,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="flex-1 text-xs border-[var(--ink-blue-text)] text-[var(--ink-blue-text)] hover:bg-[rgb(var(--ink-blue-rgb))] hover:text-white"
+                        className="flex-1"
                         onClick={handleCalculateRoute}
                       >
                         Get Route
@@ -1478,7 +1478,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="flex-1 text-xs border-[rgb(var(--stamp-red-rgb)/50%)] text-[var(--stamp-red-text)] hover:bg-[rgb(var(--stamp-red-rgb)/10%)]"
+                        className="flex-1"
                         onClick={() => {
                           if (routePolylineRef.current) {
                             routePolylineRef.current.remove();
@@ -1511,13 +1511,13 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                 {routeSteps.length > 0 && (
                   <div className="border-t border-border pt-3 space-y-2">
                     {routeArrived ? (
-                      <p className="text-sm font-semibold text-[var(--transit-green-text)]">
+                      <p className="text-sm font-semibold text-foreground">
                         <i className="fas fa-flag-checkered mr-1.5"></i>
                         You've arrived
                       </p>
                     ) : (
                       <>
-                        <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center justify-between text-[0.8125rem]">
                           <span className="text-muted-foreground">
                             {routeDistanceKm != null ? `${routeDistanceKm.toFixed(1)} km` : "—"}
                           </span>
@@ -1528,7 +1528,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                           </span>
                           {isNavigating && (
                             <span
-                              className="text-[11px] text-muted-foreground"
+                              className="text-[0.8125rem] text-muted-foreground"
                               title="Updates automatically while live tracking is on"
                             >
                               <i className="fas fa-sync-alt mr-1"></i>
@@ -1538,7 +1538,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                         </div>
                         {routeSteps[0] && (
                           <p className="text-sm font-semibold text-foreground">
-                            <i className="fas fa-directions mr-1.5 text-[var(--ink-blue-text)]"></i>
+                            <i className="fas fa-directions mr-1.5 text-foreground"></i>
                             {/* The route is recomputed from where you are, so step 0 is
                                 always "Head ..."; the next turn is what matters. */}
                             {routeSteps[1]
@@ -1547,11 +1547,11 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                           </p>
                         )}
                         {routeSteps.length > 1 && (
-                          <ul className="max-h-32 overflow-y-auto text-xs text-muted-foreground space-y-1 pl-1">
+                          <ul className="max-h-32 overflow-y-auto text-[0.8125rem] text-muted-foreground space-y-1 pl-1">
                             {routeSteps.slice(1).map((s, i) => (
                               <li key={i} className="flex justify-between gap-2">
                                 <span className="truncate">{s.instruction}</span>
-                                <span className="flex-shrink-0 font-mono">
+                                <span className="flex-shrink-0 tabular-nums">
                                   {s.distanceM >= 1000
                                     ? `${(s.distanceM / 1000).toFixed(1)} km`
                                     : `${Math.round(s.distanceM)} m`}
@@ -1581,8 +1581,8 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                     setPinDialogOpen(true);
                   }
                 }}
-                className="bg-[rgb(var(--ink-blue-rgb))] hover:bg-[#0F2C52] text-white rounded-xl text-xs sm:text-sm"
-              >
+               
+               variant="outline">
                 <i className="fas fa-plus mr-1 sm:mr-2"></i>
                 <span className="hidden xs:inline">Add Pin</span>
                 <span className="hidden sm:inline"> at Center</span>
@@ -1636,7 +1636,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
             // while the sheet was expanded (no way to re-center without
             // collapsing it first) — now stays visible and just moves
             // higher to clear the expanded sheet instead.
-            className="absolute right-4 z-[400] bg-card text-foreground rounded-full border border-border transition-all"
+            className="absolute right-4 z-[400]"
             style={{ bottom: sheetExpanded ? "calc(65% + 88px)" : 140 }}
             title="Locate Me"
           >
@@ -1650,7 +1650,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
               md:bottom-0 because the desktop sidebar layout has no bottom nav
               to clear. */}
         <motion.div
-          className="absolute left-0 right-0 bottom-[76px] md:bottom-0 z-30 bg-card border-t border-[rgb(var(--ink-blue-rgb)/40%)] rounded-t-2xl flex flex-col overflow-hidden"
+          className="absolute left-0 right-0 bottom-[76px] md:bottom-0 z-30 bg-card border-t border-input rounded-t-2xl flex flex-col overflow-hidden"
           animate={{ height: sheetExpanded ? "65%" : 56 }}
           transition={{ type: "spring", damping: 30, stiffness: 300 }}
           style={{ maxHeight: "80%" }}
@@ -1679,8 +1679,8 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                 <>
                   <i className="fas fa-sliders-h text-muted-foreground text-sm"></i>
                   <span className="text-sm font-medium text-foreground truncate">
-                    <span className="font-mono">{formatBytes(totalSize)}</span> /{" "}
-                    <span className="font-mono">2 GB</span> used
+                    <span className="tabular-nums">{formatBytes(totalSize)}</span> /{" "}
+                    <span className="tabular-nums">2 GB</span> used
                   </span>
                 </>
               )}
@@ -1690,7 +1690,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                   tap or drag to reveal" for a sheet that isn't obviously
                   interactive at a glance. */}
             <i
-              className={`fas fa-chevron-up text-muted-foreground text-xs transition-transform mt-1.5 ${sheetExpanded ? "rotate-180" : "animate-bounce"}`}
+              className={`fas fa-chevron-up text-muted-foreground text-[0.8125rem] transition-transform mt-1.5 ${sheetExpanded ? "rotate-180" : "animate-bounce"}`}
               aria-hidden="true"
             ></i>
           </button>
@@ -1721,8 +1721,8 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                       <Button
                         onClick={() => fetchPlaces(searchQuery)}
                         disabled={placesLoading}
-                        className="bg-[rgb(var(--ink-blue-rgb))] hover:bg-[#0F2C52] rounded-xl w-full sm:w-auto"
-                      >
+                        className="w-full sm:w-auto"
+                       variant="outline">
                         {placesLoading ? "Searching..." : "Search"}
                       </Button>
                     </div>
@@ -1774,7 +1774,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                             }}
                           >
                             {p.photoUrl && (
-                              <div className="w-16 h-16 shrink-0 rounded-md overflow-hidden bg-muted">
+                              <div className="w-16 h-16 shrink-0 rounded overflow-hidden bg-muted">
                                 <img
                                   src={p.photoUrl}
                                   alt={p.name}
@@ -1784,12 +1784,12 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                             )}
                             <div className="flex-1 min-w-0">
                               <div className="font-medium text-foreground truncate">{p.name}</div>
-                              <div className="text-xs text-muted-foreground truncate">
+                              <div className="text-[0.8125rem] text-muted-foreground truncate">
                                 {p.address || p.displayName}
                               </div>
                               {p.category && (
                                 <div className="mt-1">
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-[3px] border border-[var(--ink-blue-text)] rotate-[-2deg] text-[11px] font-mono uppercase tracking-[0.05em] bg-[rgb(var(--ink-blue-rgb)/10%)] text-[var(--ink-blue-text)]">
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-[3px] border border-foreground rotate-[-2deg] text-[0.8125rem] tabular-nums bg-muted text-foreground">
                                     {p.category.replace(/_/g, " ")}
                                   </span>
                                 </div>
@@ -1830,7 +1830,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                 <CardHeader className="pb-2">
                   <div className="flex justify-between items-center">
                     <CardTitle className="text-foreground text-base">Storage Usage</CardTitle>
-                    <span className="text-xs text-muted-foreground font-mono">
+                    <span className="text-[0.8125rem] text-muted-foreground tabular-nums">
                       {formatBytes(totalSize)} / 2 GB
                     </span>
                   </div>
@@ -1840,7 +1840,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                     value={(totalSize / (2 * 1024 * 1024 * 1024)) * 100}
                     className="h-2 bg-muted [&>div]:bg-[rgb(var(--ink-blue-rgb))]"
                   />
-                  <p className="text-[11px] text-muted-foreground mt-2 text-right">
+                  <p className="text-[0.8125rem] text-muted-foreground mt-2 text-right">
                     Offline maps auto-expire 30 days after download
                   </p>
                 </CardContent>
@@ -1853,17 +1853,17 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                 </CardHeader>
                 <CardContent>
                   {mapRegions.length === 0 ? (
-                    <div className="text-muted-foreground text-sm py-8 text-center border-2 border-dashed border-border rounded-lg">
+                    <div className="text-muted-foreground text-sm py-8 text-center border-2 border-dashed border-border rounded">
                       <i className="fas fa-map-marked-alt text-4xl mb-3 opacity-50"></i>
                       <p>No saved regions yet.</p>
-                      <p className="text-xs mt-1">Search for a city above to add it.</p>
+                      <p className="text-[0.8125rem] mt-1">Search for a city above to add it.</p>
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {mapRegions.map((r) => (
                         <div
                           key={r.id}
-                          className="bg-muted rounded-xl overflow-hidden border border-border group relative"
+                          className="bg-muted rounded overflow-hidden border border-border group relative"
                         >
                           {/* Region header — solid ink-navy surface, not a gradient
                       placeholder standing in for a real map thumbnail. */}
@@ -1872,10 +1872,10 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                               <h3 className="font-serif font-bold text-lg text-white leading-tight">
                                 {r.name}
                               </h3>
-                              <p className="text-xs text-white/60">{r.country}</p>
+                              <p className="text-[0.8125rem] text-white/60">{r.country}</p>
                             </div>
                             {r.downloaded && (
-                              <div className="absolute top-2 right-2 text-[11px] font-mono uppercase tracking-[0.1em] px-1.5 py-0.5 rounded-[3px] border border-[var(--transit-green-text)] bg-[rgb(var(--transit-green-rgb)/10%)] text-[var(--transit-green-text)] rotate-[-2deg]">
+                              <div className="absolute top-2 right-2 text-[0.8125rem] tabular-nums px-1.5 py-0.5 rounded-[3px] border border-foreground bg-muted text-foreground rotate-[-2deg]">
                                 Saved
                               </div>
                             )}
@@ -1883,7 +1883,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
 
                           <div className="p-3">
                             <div className="flex justify-between items-center mb-3">
-                              <span className="text-xs text-muted-foreground font-mono-data">
+                              <span className="text-[0.8125rem] text-muted-foreground tabular-nums">
                                 {r.downloaded
                                   ? formatBytes(r.bytes)
                                   : `~${formatBytes(estimateRegionBytes())}`}
@@ -1901,7 +1901,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                                   size="sm"
                                   variant="secondary"
                                   onClick={() => openOfflineMap(r)}
-                                  className="flex-1 rounded-xl bg-[rgb(var(--transit-green-rgb)/10%)] text-[var(--transit-green-text)] hover:bg-[rgb(var(--transit-green-rgb)/20%)] border border-[rgb(var(--transit-green-rgb)/60%)] transition-all font-semibold"
+                                  className="flex-1"
                                 >
                                   <i className="fas fa-map-marked-alt mr-2"></i> Open Map
                                 </Button>
@@ -1911,7 +1911,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                                   disabled={exportingId === r.id}
                                   onClick={() => exportRegion(r.id)}
                                   title="Save as one image file to your device's Downloads folder"
-                                  className="flex-1 rounded-xl border-[var(--ink-blue-text)] text-[var(--ink-blue-text)] hover:bg-[rgb(var(--ink-blue-rgb))] hover:text-white transition-colors"
+                                  className="flex-1"
                                 >
                                   <i
                                     className={`fas ${exportingId === r.id ? "fa-spinner fa-spin" : "fa-file-download"} mr-2`}
@@ -1923,7 +1923,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                               </div>
                             ) : r.downloading ? (
                               <div className="space-y-1">
-                                <div className="flex justify-between text-[11px] font-mono text-[var(--ink-blue-text)]">
+                                <div className="flex justify-between text-[0.8125rem] tabular-nums text-foreground">
                                   <span>Saving...</span>
                                   <span>{Math.round(r.progress)}%</span>
                                 </div>
@@ -1933,7 +1933,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="w-full rounded-xl border-[var(--ink-blue-text)] text-[var(--ink-blue-text)] hover:bg-[rgb(var(--ink-blue-rgb))] hover:text-white transition-colors"
+                                className="w-full"
                                 onClick={() => downloadMap(r.id)}
                               >
                                 <i className="fas fa-download mr-1"></i> Download
@@ -1959,10 +1959,10 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                 </CardHeader>
                 <CardContent>
                   {customPins.length === 0 ? (
-                    <div className="text-muted-foreground text-sm py-8 text-center border-2 border-dashed border-border rounded-lg">
+                    <div className="text-muted-foreground text-sm py-8 text-center border-2 border-dashed border-border rounded">
                       <i className="fas fa-map-pin text-4xl mb-3 opacity-50"></i>
                       <p>No saved pins yet.</p>
-                      <p className="text-xs mt-1">
+                      <p className="text-[0.8125rem] mt-1">
                         Use "Add Pin at Center" above to drop one anywhere.
                       </p>
                     </div>
@@ -1971,7 +1971,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                       {customPins.map((pin) => (
                         <div
                           key={pin.id}
-                          className="flex items-center gap-3 bg-muted rounded-xl border border-border p-3"
+                          className="flex items-center gap-3 bg-muted rounded border border-border p-3"
                         >
                           <span
                             className="w-3 h-3 rounded-full border-2 border-white flex-shrink-0"
@@ -1982,13 +1982,13 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                               {pin.name}
                             </p>
                             {pin.note && (
-                              <p className="text-xs text-muted-foreground truncate">{pin.note}</p>
+                              <p className="text-[0.8125rem] text-muted-foreground truncate">{pin.note}</p>
                             )}
                           </div>
                           <Button
                             size="sm"
                             variant="outline"
-                            className="rounded-lg flex-shrink-0"
+                            className="flex-shrink-0"
                             onClick={() => locatePin(pin)}
                           >
                             <i className="fas fa-location-crosshairs mr-1.5"></i> Locate
@@ -1996,11 +1996,11 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="h-8 w-8 text-[var(--stamp-red-text)] hover:text-[var(--stamp-red-text)] hover:bg-[rgb(var(--stamp-red-rgb)/10%)] flex-shrink-0"
+                            className="flex-shrink-0"
                             onClick={() => handleDeletePin(pin.id)}
                             aria-label={`Delete pin ${pin.name}`}
                           >
-                            <i className="fas fa-trash text-xs"></i>
+                            <i className="fas fa-trash text-[0.8125rem]"></i>
                           </Button>
                         </div>
                       ))}

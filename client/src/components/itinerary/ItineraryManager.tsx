@@ -109,22 +109,22 @@ function SortableActivity({
   // FormattingAgent.ts's zTripPlan) — none of which existed here, so every
   // one fell through the `|| "Activity"` fallback below.
   const typeColors: Record<string, string> = {
-    travel: "border-[rgb(var(--ink-transit-rgb)/50%)] text-[var(--ink-transit-text)]",
-    transport: "border-[rgb(var(--ink-transit-rgb)/50%)] text-[var(--ink-transit-text)]",
-    hotel: "border-[rgb(var(--ink-lodging-rgb)/50%)] text-[var(--ink-lodging-text)]",
-    food: "border-[rgb(var(--ink-dining-rgb)/50%)] text-[var(--ink-dining-text)]",
-    restaurant: "border-[rgb(var(--ink-dining-rgb)/50%)] text-[var(--ink-dining-text)]",
-    cafe: "border-[rgb(var(--ink-dining-rgb)/50%)] text-[var(--ink-dining-text)]",
-    sightseeing: "border-[rgb(var(--ink-sightseeing-rgb)/50%)] text-[var(--ink-sightseeing-text)]",
-    accommodation: "border-[rgb(var(--ink-lodging-rgb)/50%)] text-[var(--ink-lodging-text)]",
-    culture: "border-[rgb(var(--ink-culture-rgb)/50%)] text-[var(--ink-culture-text)]",
-    museum: "border-[rgb(var(--ink-culture-rgb)/50%)] text-[var(--ink-culture-text)]",
-    temple: "border-[rgb(var(--ink-culture-rgb)/50%)] text-[var(--ink-culture-text)]",
-    nature: "border-[rgb(var(--ink-nature-rgb)/50%)] text-[var(--ink-nature-text)]",
-    nightlife: "border-[rgb(var(--ink-nightlife-rgb)/50%)] text-[var(--ink-nightlife-text)]",
-    shopping: "border-[rgb(var(--ink-shopping-rgb)/50%)] text-[var(--ink-shopping-text)]",
-    market: "border-[rgb(var(--ink-shopping-rgb)/50%)] text-[var(--ink-shopping-text)]",
-    activity: "border-[hsl(var(--muted-foreground))]/50 text-[hsl(var(--muted-foreground))]",
+    travel: "border-input text-foreground",
+    transport: "border-input text-foreground",
+    hotel: "border-input text-foreground",
+    food: "border-input text-foreground",
+    restaurant: "border-input text-foreground",
+    cafe: "border-input text-foreground",
+    sightseeing: "border-input text-foreground",
+    accommodation: "border-input text-foreground",
+    culture: "border-input text-foreground",
+    museum: "border-input text-foreground",
+    temple: "border-input text-foreground",
+    nature: "border-input text-foreground",
+    nightlife: "border-input text-foreground",
+    shopping: "border-input text-foreground",
+    market: "border-input text-foreground",
+    activity: "border-muted-foreground/50 text-muted-foreground",
   };
   const typeLabel: Record<string, string> = {
     travel: "Travel",
@@ -151,7 +151,7 @@ function SortableActivity({
       ref={setNodeRef}
       id={`itinerary-activity-${activity.id}`}
       style={style}
-      className={`flex flex-wrap sm:flex-nowrap items-center gap-2 px-3 py-2.5 border-b border-[hsl(var(--border))] last:border-0 transition-colors group ${isHighlighted ? "bg-[rgb(var(--explorer-blue-rgb)/15%)]" : isTravelLeg ? "bg-[rgb(var(--amber-rgb)/5%)]" : "hover:bg-[hsl(var(--muted))]/50"}`}
+      className={`flex flex-wrap sm:flex-nowrap items-center gap-2 px-3 py-2.5 border-b border-border last:border-0 transition-colors group ${isHighlighted ? "bg-muted" : isTravelLeg ? "bg-muted" : "hover:bg-muted/50"}`}
     >
       {/* Drag handle — viewers can't reorder either */}
       {canEdit && (
@@ -159,7 +159,7 @@ function SortableActivity({
           {...attributes}
           {...listeners}
           data-testid={`drag-activity-${activity.id}`}
-          className="shrink-0 text-[hsl(var(--muted-foreground))]/40 cursor-grab active:cursor-grabbing hover:text-[hsl(var(--muted-foreground))] transition-colors"
+          className="shrink-0 text-muted-foreground/40 cursor-grab active:cursor-grabbing hover:text-muted-foreground transition-colors"
         >
           <GripVertical className="w-4 h-4" />
         </div>
@@ -167,7 +167,7 @@ function SortableActivity({
 
       {/* Time badge */}
       {activity.time && (
-        <div className="shrink-0 text-[11px] font-mono-data bg-[hsl(var(--muted))] px-2 py-0.5 rounded text-[hsl(var(--muted-foreground))] w-14 text-center">
+        <div className="shrink-0 text-[0.8125rem] tabular-nums bg-muted px-2 py-0.5 rounded text-muted-foreground w-14 text-center">
           {activity.time}
         </div>
       )}
@@ -213,7 +213,7 @@ function SortableActivity({
                 <span className="text-sm font-medium text-foreground">{activity.from}</span>
               )}
               {activity.from && activity.to && (
-                <span className="text-[var(--ink-blue-text)] text-xs">→</span>
+                <span className="text-foreground text-[0.8125rem]">→</span>
               )}
               {activity.to && (
                 <span className="text-sm font-medium text-foreground">{activity.to}</span>
@@ -224,16 +224,16 @@ function SortableActivity({
               {activity.title || activity.placeName}
             </span>
           )}
-          <span className={`stamp text-[11px] px-1.5 py-0 shrink-0 ${typeClass}`}>
+          <span className={`stamp text-[0.8125rem] px-1.5 py-0 shrink-0 ${typeClass}`}>
             {typeLabel[activity.type || "activity"] || "Activity"}
           </span>
           {activity.bookingRequired && (
-            <span className="stamp text-[11px] px-1.5 py-0 shrink-0 border-[var(--stamp-red)] text-[var(--stamp-red-text)]">
+            <span className="stamp text-[0.8125rem] px-1.5 py-0 shrink-0 border-foreground text-foreground">
               Booking Req.
             </span>
           )}
           {Number(activity.duration_minutes) > 0 && (
-            <span className="text-[11px] font-mono-data text-[hsl(var(--muted-foreground))] shrink-0">
+            <span className="text-[0.8125rem] tabular-nums text-muted-foreground shrink-0">
               <Clock className="inline w-2.5 h-2.5 mr-0.5" />
               {activity.duration_minutes}m
             </span>
@@ -245,7 +245,7 @@ function SortableActivity({
               confirming the trip. */}
           {/* Number > 0: a 0 cost from the add form rendered a stray "0". */}
           {(Number(activity.cost) > 0 || Number(activity.entryFee) > 0) && (
-            <span className="text-[11px] font-mono-data text-[var(--transit-green-text)] shrink-0">
+            <span className="text-[0.8125rem] tabular-nums text-foreground shrink-0">
               ~{getCurrencySymbol(currency)}
               {activity.cost || activity.entryFee}
             </span>
@@ -256,16 +256,16 @@ function SortableActivity({
               AiUtilitiesService.ts), it just never reached any UI. */}
           {activity.routeFromPrevious && (
             <span
-              className="text-[11px] text-[hsl(var(--muted-foreground))] shrink-0"
+              className="text-[0.8125rem] text-muted-foreground shrink-0"
               title={`${activity.routeFromPrevious.distance_km} km from the previous stop`}
             >
-              <i className="fas fa-route text-[11px] mr-0.5" />
+              <i className="fas fa-route text-[0.8125rem] mr-0.5" />
               {activity.routeFromPrevious.mode} · {activity.routeFromPrevious.travel_time_minutes}m
             </span>
           )}
         </div>
         {activity.location && (
-          <div className="flex items-center gap-1 text-[11px] text-[hsl(var(--muted-foreground))] mt-0.5 truncate">
+          <div className="flex items-center gap-1 text-[0.8125rem] text-muted-foreground mt-0.5 truncate">
             <MapPin className="w-2.5 h-2.5 shrink-0" />
             {activity.location}
           </div>
@@ -305,7 +305,7 @@ function SortableActivity({
                 variant="ghost"
                 size="icon"
                 data-testid="button-view-in-places"
-                className="h-10 w-10 text-[hsl(var(--muted-foreground))] hover:text-[var(--ink-blue-text)]"
+               
                 title={
                   type === "accommodation"
                     ? "View in Places (Hotels)"
@@ -328,7 +328,7 @@ function SortableActivity({
                 variant="ghost"
                 size="icon"
                 data-testid="button-view-on-map"
-                className="h-10 w-10 text-[hsl(var(--muted-foreground))] hover:text-[var(--ink-blue-text)]"
+               
                 title="View on map"
               >
                 <Navigation className="w-3.5 h-3.5" />
@@ -351,7 +351,7 @@ function SortableActivity({
             }}
             variant="ghost"
             size="icon"
-            className="h-10 w-10 text-[hsl(var(--muted-foreground))] hover:text-foreground"
+           
             title="Edit"
             aria-label={`Edit ${activity.title || "activity"}`}
             data-testid={`button-edit-activity-${activity.id}`}
@@ -708,7 +708,7 @@ export function ItineraryManager({
       return null; // Next render will show cards
     }
     return (
-      <div className="text-muted-foreground text-center pt-8 pb-8 bg-secondary/20 rounded-xl border border-dashed border-border">
+      <div className="text-muted-foreground text-center pt-8 pb-8 bg-secondary/20 rounded border border-dashed border-border">
         No itinerary generated yet.
       </div>
     );
@@ -740,23 +740,23 @@ export function ItineraryManager({
         return (
           <div
             key={dayIdx}
-            className="bg-[hsl(var(--card))] rounded-xl border border-[hsl(var(--border))] mb-4 overflow-hidden"
+            className="bg-card rounded border border-border mb-4 overflow-hidden"
           >
             {/* Each piece stays on one line and the header wraps between them;
                 at 390px "Day / 1" and the date stamp were splitting mid-word. */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[hsl(var(--muted))]/50 perforated-edge">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-muted/50 ">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <h3 className="font-display font-bold text-foreground tracking-tight whitespace-nowrap">
+                <h3 className="font-display font-bold text-foreground whitespace-nowrap">
                   Day {day.day || dayIdx + 1}
                 </h3>
                 {dateLabel && (
-                  <span className="stamp text-[11px] text-[var(--ink-blue-text)] whitespace-nowrap">
+                  <span className="stamp text-[0.8125rem] text-foreground whitespace-nowrap">
                     {dateLabel}
                   </span>
                 )}
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono-data text-[hsl(var(--muted-foreground))] bg-[hsl(var(--muted))] px-2 py-1 rounded-full whitespace-nowrap">
+                <span className="text-[0.8125rem] tabular-nums text-muted-foreground bg-muted px-2 py-1 rounded-full whitespace-nowrap">
                   {day.activities.length} {day.activities.length === 1 ? "activity" : "activities"}
                 </span>
                 {canEdit && (
@@ -765,7 +765,7 @@ export function ItineraryManager({
                     data-testid={`button-add-activity-${dayIdx}`}
                     aria-label={`Add activity to day ${day.day || dayIdx + 1}`}
                     size="sm"
-                    className="bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white flex items-center gap-1 rounded-lg text-xs font-medium"
+                    className="flex"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Add Activity</span>
@@ -775,8 +775,8 @@ export function ItineraryManager({
             </div>
 
             {day.reasoning && (
-              <div className="px-4 py-1.5 text-xs text-[hsl(var(--muted-foreground))] border-b border-[hsl(var(--border))]/50 bg-[hsl(var(--muted))]/20 italic">
-                <span className="font-semibold not-italic text-[var(--ink-blue-text)] mr-1">
+              <div className="px-4 py-1.5 text-[0.8125rem] text-muted-foreground border-b border-border/50 bg-muted/20 italic">
+                <span className="font-semibold not-italic text-foreground mr-1">
                   Intent:
                 </span>
                 {day.reasoning}

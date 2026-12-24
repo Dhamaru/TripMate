@@ -34,7 +34,7 @@ const PresenceBubbles: React.FC<PresenceBubblesProps> = ({ members }) => {
                     <div className="relative group cursor-pointer">
                       <Avatar className="w-8 h-8 border-2 border-background ring-2 ring-primary/10 transition-all group-hover:ring-primary/40">
                         <AvatarImage src={member.avatar} alt={member.userName} />
-                        <AvatarFallback className="bg-primary/5 text-[11px] font-medium text-[var(--ink-blue-text)]">
+                        <AvatarFallback className="bg-primary/5 text-[0.8125rem] font-medium text-foreground">
                           {member.userName.substring(0, 2).toUpperCase()}
                         </AvatarFallback>
                       </Avatar>
@@ -45,7 +45,7 @@ const PresenceBubbles: React.FC<PresenceBubblesProps> = ({ members }) => {
                       <span className="sr-only">{member.userName} is online</span>
                     </div>
                   </TooltipTrigger>
-                  <TooltipContent side="bottom" className="text-xs">
+                  <TooltipContent side="bottom" className="text-[0.8125rem]">
                     <p className="font-semibold">{member.userName}</p>
                     <p className="text-muted-foreground opacity-80">Currently viewing</p>
                   </TooltipContent>
@@ -55,7 +55,7 @@ const PresenceBubbles: React.FC<PresenceBubblesProps> = ({ members }) => {
           </AnimatePresence>
         </div>
         {members.length > 0 && (
-          <span className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider opacity-60 whitespace-nowrap">
+          <span className="text-[0.8125rem] text-muted-foreground font-medium opacity-60 whitespace-nowrap">
             Online Now
           </span>
         )}

@@ -1,0 +1,233 @@
+.shell {
+  --bar: 60px;
+  --tabs: 0px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.shell-main {
+  position: relative;
+  flex: 1;
+  outline: none;
+}
+.skip {
+  position: fixed;
+  top: -5rem;
+  left: 50%;
+  z-index: 120;
+  background: var(--text);
+  color: var(--ground);
+  transform: translateX(-50%);
+}
+.skip:focus {
+  top: 0.5rem;
+}
+.shell-top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--ground);
+  border-bottom: 1px solid var(--hair);
+}
+.shell-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  height: calc(var(--bar) - 1px);
+  padding: 0 0.625rem 0 1.25rem;
+}
+.shell-mark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.shell-links {
+  display: none;
+}
+.shell-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+.shell-tools .btn-icon {
+  width: 44px;
+}
+.shell-me {
+  display: none;
+}
+.shell-offline {
+  padding: 0.5rem 1.25rem;
+  background: var(--text);
+  color: var(--ground);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* Owns the bottom edge, so page content never runs beneath it. */
+.tabbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--ground);
+  border-top: 1px solid var(--hair);
+}
+.tabbar > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  height: 60px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--soft);
+}
+.tabbar svg,
+.tabbar-me {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.tabbar-me {
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: var(--soft);
+  color: var(--ground);
+  font: 400 1.125rem/1 var(--tall);
+}
+.tabbar > [aria-current] {
+  color: var(--text);
+  box-shadow: inset 0 4px var(--text);
+}
+.tabbar > [aria-current] .tabbar-me {
+  background: var(--text);
+}
+.tabbar > :focus-visible {
+  outline-offset: -4px;
+}
+
+.sheet-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: rgb(0 0 0 / 0.75);
+}
+.sheet {
+  position: absolute;
+  inset: auto 0 calc(60px + env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 8rem);
+  overflow-y: auto;
+  padding: 0.5rem 1.25rem 0.75rem;
+  background: var(--ground);
+  border-top: 4px solid var(--text);
+}
+.sheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sheet li + li {
+  border-top: 1px solid var(--hair);
+}
+.sheet li > * {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 52px;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.sheet [aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
+
+@media (max-width: 767.98px) {
+  .shell {
+    --tabs: calc(60px + env(safe-area-inset-bottom));
+  }
+  body:has(.shell) {
+    --toast-clear: calc(60px + env(safe-area-inset-bottom));
+  }
+}
+@media (min-width: 768px) {
+  .shell {
+    --bar: 72px;
+  }
+  .shell-bar {
+    justify-content: flex-start;
+    padding: 0 2.5rem;
+  }
+  .shell-links {
+    display: flex;
+    align-self: stretch;
+    margin-left: 1.25rem;
+  }
+  .shell-links > * {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0 0.875rem;
+    font-weight: 600;
+    color: var(--soft);
+  }
+  .shell-links > :hover {
+    color: var(--text);
+  }
+  .shell-links > [aria-current] {
+    color: var(--text);
+    box-shadow: inset 0 -4px var(--text);
+  }
+  .shell-links > :focus-visible {
+    outline-offset: -4px;
+  }
+  .shell-tools {
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+  .shell-me {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    min-width: 44px;
+    min-height: 44px;
+    margin-left: 0.25rem;
+  }
+  .tabbar,
+  .sheet-wrap {
+    display: none;
+  }
+}
+@media print {
+  .shell-top,
+  .tabbar {
+    display: none;
+  }
+}
+
+/* Room parts inside the frame: the stage sits under the header. */
+.shell .room {
+  min-height: calc(100dvh - var(--bar) - var(--tabs));
+}
+@container room (min-width: 860px) {
+  .shell .stage {
+    top: var(--bar);
+    height: calc(100dvh - var(--bar));
+  }
+  .shell .daybar {
+    top: var(--bar);
+  }
+}
+@media (max-width: 767.98px) {
+  .shell .daybar {
+    top: var(--bar);
+  }
+}

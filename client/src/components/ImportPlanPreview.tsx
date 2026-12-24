@@ -35,41 +35,41 @@ function ActivityRow({ act }: { act: any }) {
 
   return (
     <div
-      className={`flex gap-3 py-3 pl-3 pr-2 rounded-lg ${
+      className={`flex gap-3 py-3 pl-3 pr-2 rounded ${
         isTimeSensitive
-          ? "border-l-2 border-[var(--amber)] bg-[var(--amber-dim)]"
+          ? "border-l-2 border-foreground bg-muted"
           : "border-l-2 border-transparent"
       }`}
     >
-      <div className="w-16 shrink-0 pt-0.5 text-xs font-mono text-muted-foreground">
+      <div className="w-16 shrink-0 pt-0.5 text-[0.8125rem] tabular-nums text-muted-foreground">
         {show(act.time)}
       </div>
       <div className="shrink-0 pt-0.5">
         {isMeal ? (
-          <Utensils className="w-4 h-4 text-[var(--transit-green-text)]" />
+          <Utensils className="w-4 h-4 text-foreground" />
         ) : isTimeSensitive ? (
-          <Clock className="w-4 h-4 text-[var(--ink-blue-text)]" />
+          <Clock className="w-4 h-4 text-foreground" />
         ) : (
-          <MapPin className="w-4 h-4 text-[var(--ink-blue-text)]" />
+          <MapPin className="w-4 h-4 text-foreground" />
         )}
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <p className="font-semibold text-foreground text-sm truncate">{show(act.title)}</p>
           {(act.cost || act.entryFee) && (
-            <span className="text-xs text-muted-foreground shrink-0">
+            <span className="text-[0.8125rem] text-muted-foreground shrink-0">
               {act.cost || act.entryFee}
             </span>
           )}
         </div>
-        {act.whyVisit && <p className="text-xs text-muted-foreground mt-0.5">{act.whyVisit}</p>}
+        {act.whyVisit && <p className="text-[0.8125rem] text-muted-foreground mt-0.5">{act.whyVisit}</p>}
         {isTimeSensitive && act.timeNote && (
-          <p className="text-xs text-[var(--ink-blue-text)] mt-1 flex items-center gap-1">
+          <p className="text-[0.8125rem] text-foreground mt-1 flex items-center gap-1">
             <Sunrise className="w-3 h-3 shrink-0" /> {act.timeNote}
           </p>
         )}
         {act.localTip && (
-          <p className="text-xs text-muted-foreground/80 italic mt-1">
+          <p className="text-[0.8125rem] text-muted-foreground/80 italic mt-1">
             <Lightbulb className="inline w-3 h-3 mr-1 -mt-0.5" aria-hidden="true" />
             {act.localTip}
           </p>
@@ -97,11 +97,11 @@ function DayCard({ day, defaultOpen }: { day: any; defaultOpen: boolean }) {
                   )}
                 </div>
                 {day.location && (
-                  <p className="text-xs text-muted-foreground mt-0.5">{day.location}</p>
+                  <p className="text-[0.8125rem] text-muted-foreground mt-0.5">{day.location}</p>
                 )}
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <span className="text-xs text-muted-foreground">
+                <span className="text-[0.8125rem] text-muted-foreground">
                   {activities.length} {activities.length === 1 ? "stop" : "stops"}
                 </span>
                 <ChevronDown
@@ -114,12 +114,12 @@ function DayCard({ day, defaultOpen }: { day: any; defaultOpen: boolean }) {
         <CollapsibleContent>
           <CardContent className="pt-0 px-4 pb-4">
             {day.headlineExperience && (
-              <p className="text-sm text-[var(--ink-blue-text)] font-medium mb-2">
+              <p className="text-sm text-foreground font-medium mb-2">
                 <Sparkles className="inline w-3.5 h-3.5 mr-1 -mt-0.5" aria-hidden="true" />
                 {day.headlineExperience}
               </p>
             )}
-            <div className="divide-y divide-[hsl(var(--border))]">
+            <div className="divide-y divide-border">
               {activities.length > 0 ? (
                 activities.map((act: any, i: number) => <ActivityRow key={act.id || i} act={act} />)
               ) : (
@@ -129,9 +129,9 @@ function DayCard({ day, defaultOpen }: { day: any; defaultOpen: boolean }) {
               )}
             </div>
             {day.departureReminder && (
-              <div className="mt-3 rounded-lg border border-[rgb(var(--ios-red-rgb)/40%)] bg-[rgb(var(--ios-red-rgb)/10%)] px-3 py-2.5 flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-[var(--stamp-red-text)] shrink-0 mt-0.5" />
-                <div className="text-xs">
+              <div className="mt-3 rounded border border-input bg-muted px-3 py-2.5 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-foreground shrink-0 mt-0.5" />
+                <div className="text-[0.8125rem]">
                   <p className="font-semibold text-foreground">
                     Depart by {show(day.departureReminder.departBy)} —{" "}
                     {show(day.departureReminder.transport)}
@@ -143,7 +143,7 @@ function DayCard({ day, defaultOpen }: { day: any; defaultOpen: boolean }) {
               </div>
             )}
             {day.weatherNote && (
-              <p className="text-xs text-muted-foreground mt-2">
+              <p className="text-[0.8125rem] text-muted-foreground mt-2">
                 <CloudSun className="inline w-3.5 h-3.5 mr-1 -mt-0.5" aria-hidden="true" />
                 {day.weatherNote}
               </p>
@@ -187,7 +187,7 @@ export function ImportPlanPreview({
                 {plan?.tripStyle ? ` · ${plan.tripStyle}` : ""}
               </p>
             </div>
-            <Badge variant="outline" className="border-[var(--amber)] text-[var(--ink-blue-text)]">
+            <Badge variant="outline" className="border-foreground text-foreground">
               {bracketLabel}
             </Badge>
           </div>
@@ -205,17 +205,17 @@ export function ImportPlanPreview({
         <Card className="bg-card border elev-1">
           <CardContent className="p-4">
             <h3 className="font-semibold text-foreground text-sm mb-3 flex items-center gap-2">
-              <ListChecks className="w-4 h-4 text-[var(--ink-blue-text)]" /> Booking priorities
+              <ListChecks className="w-4 h-4 text-foreground" /> Booking priorities
             </h3>
             <div className="space-y-2">
               {plan.bookingPriorities.map((b: any, i: number) => (
                 <div key={i} className="flex items-start justify-between gap-2 text-sm">
                   <div className="min-w-0">
                     <span className="text-foreground font-medium">{show(b.item)}</span>
-                    {b.reason && <p className="text-xs text-muted-foreground">{b.reason}</p>}
+                    {b.reason && <p className="text-[0.8125rem] text-muted-foreground">{b.reason}</p>}
                   </div>
                   {b.urgency && (
-                    <Badge variant="outline" className="shrink-0 text-xs">
+                    <Badge variant="outline" className="shrink-0 text-[0.8125rem]">
                       {b.urgency}
                     </Badge>
                   )}
@@ -230,7 +230,7 @@ export function ImportPlanPreview({
         <Card className="bg-card border elev-1">
           <CardContent className="p-4">
             <h3 className="font-semibold text-foreground text-sm mb-3 flex items-center gap-2">
-              <Backpack className="w-4 h-4 text-[var(--transit-green-text)]" /> Packing notes
+              <Backpack className="w-4 h-4 text-foreground" /> Packing notes
             </h3>
             <ul className="text-sm text-muted-foreground list-disc list-inside space-y-1">
               {plan.packingNotes.map((p: string, i: number) => (
@@ -259,7 +259,7 @@ export function ImportPlanPreview({
         </Button>
         <Button
           type="button"
-          className="flex-1 bg-[var(--amber)] text-white"
+          className="flex-1"
           onClick={onConfirm}
           disabled={isCreating}
         >

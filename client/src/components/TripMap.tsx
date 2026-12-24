@@ -807,7 +807,7 @@ export function TripMap({
           Map unavailable — could not locate{" "}
           <span className="font-semibold text-foreground">{destination}</span>.
         </p>
-        <p className="text-xs text-muted-foreground mt-1">
+        <p className="text-[0.8125rem] text-muted-foreground mt-1">
           Try editing the trip destination to a more specific city name.
         </p>
       </Card>
@@ -824,7 +824,7 @@ export function TripMap({
                 <Input
                   aria-label="Search for a place to pin"
                   placeholder="Search to pin..."
-                  className="h-8 text-xs pr-7 bg-muted border-border text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-[rgb(var(--amber-rgb)/50%)] focus-visible:border-[rgb(var(--amber-rgb)/50%)] rounded-lg"
+                  className="h-8 text-[0.8125rem] pr-7 bg-muted border-border text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-[rgb(var(--amber-rgb)/50%)] focus-visible:border-input rounded"
                   onKeyDown={async (e) => {
                     if (e.key === "Enter") {
                       const q = (e.currentTarget as HTMLInputElement).value;
@@ -970,9 +970,9 @@ export function TripMap({
                     toast({ title: "No crowd reports nearby yet" });
                   setShowHeatMap(!showHeatMap);
                 }}
-                className={`h-8 px-3 text-xs font-medium rounded-lg gap-1.5 transition-all ${showHeatMap ? "bg-orange-500/15 text-orange-500 hover:bg-orange-500/25" : "text-muted-foreground hover:text-orange-500 hover:bg-orange-500/10"}`}
+                className={`h-8 px-3 text-[0.8125rem] font-medium rounded gap-1.5 transition-all ${showHeatMap ? "bg-orange-500/15 text-foreground hover:bg-orange-500/25" : "text-muted-foreground hover:text-foreground hover:bg-orange-500/10"}`}
               >
-                <i className="fas fa-fire text-[11px]"></i>
+                <i className="fas fa-fire text-[0.8125rem]"></i>
                 {showHeatMap ? "Hide Crowds" : "Heat Map"}
               </Button>
 
@@ -985,9 +985,9 @@ export function TripMap({
                 // elsewhere in this file) — ink-blue text at low opacity on
                 // the dark card ground measures ~1.8:1 contrast, well under
                 // WCAG AA's 4.5:1 floor for normal text.
-                className={`h-8 px-3 text-xs font-medium rounded-lg gap-1.5 transition-all ${showPaths ? "bg-[var(--explorer-blue)] text-white hover:bg-[var(--explorer-blue-deep)]" : "text-muted-foreground hover:text-[var(--ink-blue-text)] hover:bg-[rgb(var(--explorer-blue-rgb)/10%)]"}`}
+                className={`h-8 px-3 text-[0.8125rem] font-medium rounded gap-1.5 transition-all ${showPaths ? "bg-primary text-white hover:bg-action-down" : "text-muted-foreground hover:text-foreground hover:bg-muted"}`}
               >
-                <i className="fas fa-route text-[11px]"></i>
+                <i className="fas fa-route text-[0.8125rem]"></i>
                 {showPaths ? "Hide Route" : "Show Route"}
               </Button>
 
@@ -1006,9 +1006,9 @@ export function TripMap({
                     }
                   }}
                   title={`Navigate live to your next stop: ${nextActivity.label}`}
-                  className={`h-8 px-3 text-xs font-medium rounded-lg gap-1.5 transition-all ${showLiveNav ? "bg-[var(--explorer-blue)] text-white hover:bg-[var(--explorer-blue-deep)]" : "text-muted-foreground hover:text-[var(--ink-blue-text)] hover:bg-[rgb(var(--explorer-blue-rgb)/10%)]"}`}
+                  className={`h-8 px-3 text-[0.8125rem] font-medium rounded gap-1.5 transition-all ${showLiveNav ? "bg-primary text-white hover:bg-action-down" : "text-muted-foreground hover:text-foreground hover:bg-muted"}`}
                 >
-                  <i className="fas fa-location-crosshairs text-[11px]"></i>
+                  <i className="fas fa-location-crosshairs text-[0.8125rem]"></i>
                   {showLiveNav ? "Stop Live Nav" : "Live Nav"}
                 </Button>
               )}
@@ -1018,16 +1018,16 @@ export function TripMap({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-8 px-3 text-xs font-medium rounded-lg gap-1.5 text-muted-foreground hover:text-[var(--transit-green-text)] hover:bg-emerald-500/10 transition-all"
+                   
                   >
-                    <i className="fas fa-bullhorn text-[11px]"></i>
+                    <i className="fas fa-bullhorn text-[0.8125rem]"></i>
                     Report
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="bg-card border-border p-4 w-60 z-[1100]">
                   <div className="space-y-4">
                     <div className="text-sm font-bold text-foreground">Report Crowd Density</div>
-                    <div className="text-xs text-muted-foreground">
+                    <div className="text-[0.8125rem] text-muted-foreground">
                       How crowded is it where you are right now?
                     </div>
                     <Slider
@@ -1038,14 +1038,13 @@ export function TripMap({
                       step={1}
                       className="py-2"
                     />
-                    <div className="flex justify-between text-[11px] text-muted-foreground">
+                    <div className="flex justify-between text-[0.8125rem] text-muted-foreground">
                       <span>Quiet</span>
                       <span>Packed</span>
                     </div>
                     <Button
                       onClick={handleReportCrowd}
-                      className="w-full bg-emerald-600 hover:bg-green-600 h-8 text-xs"
-                    >
+                      className="w-full" variant="outline">
                       Submit Report
                     </Button>
                   </div>
@@ -1059,7 +1058,7 @@ export function TripMap({
         <div className="relative isolate w-full h-[300px] md:h-[400px] overflow-hidden">
           {loading && (
             <div className="absolute inset-0 flex items-center justify-center bg-secondary/50 z-10">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--explorer-blue)]"></div>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground"></div>
             </div>
           )}
           {!coords && !loading && (
@@ -1069,9 +1068,9 @@ export function TripMap({
           )}
           <div ref={mapContainerRef} className="w-full h-full" />
           {showLiveNav && liveEta && nextActivity && (
-            <div className="absolute bottom-3 left-3 z-[500] bg-card/95 border border-border rounded-xl px-3 py-2 shadow-lg text-xs">
+            <div className="absolute bottom-3 left-3 z-[500] bg-card/95 border border-border rounded px-3 py-2 text-[0.8125rem]">
               <p className="font-semibold text-foreground flex items-center gap-1.5">
-                <i className="fas fa-car text-[var(--ink-blue-text)]"></i>
+                <i className="fas fa-car text-foreground"></i>
                 {liveEta.min} min · {liveEta.km.toFixed(1)} km
               </p>
               <p className="text-muted-foreground">to {nextActivity.label}</p>

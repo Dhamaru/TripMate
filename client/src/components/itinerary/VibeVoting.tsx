@@ -87,14 +87,14 @@ export function VibeVoting({
   const formattedVotes = votes > 0 ? `+${votes}` : String(votes);
 
   return (
-    <div className="flex items-center gap-1 shrink-0 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))]/70 p-0.5">
+    <div className="flex items-center gap-1 shrink-0 rounded border border-border bg-background/70 p-0.5">
       <Button
         variant="ghost"
         size="icon"
-        className={`min-h-[44px] min-w-[44px] rounded-lg border transition-colors ${
+        className={`min-h-[44px] min-w-[44px] rounded border transition-colors ${
           userVote === 1
-            ? "border-[var(--transit-green-text)] text-[var(--transit-green-text)] bg-[rgb(var(--transit-green-rgb)/16%)]"
-            : "border-transparent text-muted-foreground hover:text-[var(--transit-green-text)] hover:bg-[rgb(var(--transit-green-rgb)/12%)]"
+            ? "border-foreground text-foreground bg-muted"
+            : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted"
         }`}
         onClick={() => void handleVote(1)}
         title="Vote up"
@@ -109,11 +109,11 @@ export function VibeVoting({
         animate={{ scale: 1 }}
         transition={{ duration: 0.2 }}
         data-testid={`vote-count-${activityId}`}
-        className={`font-mono-data text-xs font-semibold min-w-[1.75rem] text-center ${
+        className={`tabular-nums text-[0.8125rem] font-semibold min-w-[1.75rem] text-center ${
           votes > 0
-            ? "text-[var(--transit-green-text)]"
+            ? "text-foreground"
             : votes < 0
-              ? "text-[var(--stamp-red-text)]"
+              ? "text-foreground"
               : "text-muted-foreground"
         }`}
       >
@@ -122,10 +122,10 @@ export function VibeVoting({
       <Button
         variant="ghost"
         size="icon"
-        className={`min-h-[44px] min-w-[44px] rounded-lg border transition-colors ${
+        className={`min-h-[44px] min-w-[44px] rounded border transition-colors ${
           userVote === -1
-            ? "border-[var(--stamp-red-text)] text-[var(--stamp-red-text)] bg-[rgb(var(--stamp-red-rgb)/16%)]"
-            : "border-transparent text-muted-foreground hover:text-[var(--stamp-red-text)] hover:bg-[rgb(var(--stamp-red-rgb)/12%)]"
+            ? "border-foreground text-foreground bg-muted"
+            : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted"
         }`}
         onClick={() => void handleVote(-1)}
         title="Vote down"

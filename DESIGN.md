@@ -1,148 +1,118 @@
 ---
 name: TripMate
-description: Your passport, stamped at every stage of a trip.
+description: See where you're going, who's in, and vote.
 colors:
-  ink-blue: "#163F73"
-  ink-blue-deep: "#0F2C52"
-  stamp-red: "#B3261E"
-  customs-blue: "#1D4E89"
-  customs-blue-deep: "#122A47"
-  transit-green: "#3D9467"
-  ink-navy: "#0D1B2E"
-  ink-navy-card: "hsl(211 40% 15%)"
-  kraft-paper: "hsl(42 38% 90%)"
-  kraft-card: "hsl(40 35% 96%)"
-  parchment-text: "#EDE6D6"
-  ink-text: "hsl(211 40% 14%)"
+  ground: "#12100E"
+  text: "#F6F0E6"
+  soft: "#B8AFA4"
+  edge: "#83796E"
+  hair: "#2D2824"
+  raise: "#1E1A17"
+  action: "#CF1D17"
+  action-down: "#A81410"
+colors-light:
+  ground: "#F6F0E6"
+  text: "#12100E"
+  soft: "#5B534B"
+  edge: "#80766B"
+  hair: "#DDD3C5"
+  raise: "#EBE2D4"
 typography:
-  display:
-    fontFamily: "IBM Plex Serif, Georgia, serif"
-    fontWeight: 700
-    lineHeight: 1.18
-    letterSpacing: "-0.01em"
-  body:
-    fontFamily: "IBM Plex Sans, -apple-system, system-ui, sans-serif"
-    fontWeight: 400
-    lineHeight: 1.55
-  data:
-    fontFamily: "IBM Plex Mono, ui-monospace, monospace"
-    letterSpacing: "0.01em"
-rounded:
-  xs: "4px"
-  sm: "8px"
-  md: "14px"
-  lg: "20px"
-  xl: "12px"
-  3xl: "24px"
-  full: "9999px"
-components:
-  button-primary:
-    backgroundColor: "{colors.ink-blue}"
-    textColor: "#FFFFFF"
-    rounded: "{rounded.xl}"
-    padding: "12px 24px"
-  button-primary-hover:
-    backgroundColor: "{colors.ink-blue-deep}"
-  status-badge:
-    rounded: "3px"
-    padding: "2px 8px"
+  tall: "League Gothic, width 75 to 100, weight 400 only"
+  sans: "Anek Latin, 400 to 700"
+rounded: "4px everywhere"
 ---
 
-# Design System: TripMate
+# TripMate design
 
-## Overview
+A trip is a place, a few friends and a list of decisions. The interface shows those three things as large as it can and stays out of the way of everything else.
 
-**Creative North Star: "The Passport & Visa Stamp System"**
+## Rules that decide everything
 
-TripMate refuses the generic photo-card-and-gradient SaaS travel app. Instead, the product behaves like the traveler's own passport: trip cards read as bio-data pages, status changes are ink stamps pressed into the page, and forms carry the register of a customs declaration. The dark theme is the passport checked under a customs-desk lamp at night — cool ink-navy ground, warm parchment text. The light theme is the same passport in daylight — kraft/parchment paper, ink-navy text. Both themes are the same object, lit differently, not two disconnected palettes.
+1. **The place is the picture.** A destination gets a full-bleed photo we hold a licence for, with its credit visible. No licence, no photo: the name is set as a poster, printed in the inverse of the page. Never an empty box, a gradient or a stock stand-in.
+2. **Red means "do this".** `--action` fills the one main action on a screen, and the moment that follows it. Nothing else is red: not errors, not links, not badges, not charts. A screen with two red buttons is wrong.
+3. **People are initials, votes are bars.** Friends are tall initial tiles (`Crew`). A count of people is a tally you can see, with the number beside it.
+4. **Tall type is for names, times and numbers.** Destinations, page titles, day numbers, clock times and totals. Everything you read or tap is Anek Latin.
+5. **Nothing loops.** One moment plays when someone votes in. Everything else moves only to show what a tap changed. Loading states are still.
+6. **Dense screens are quiet.** Budget, packing, maps and forms use the same type and colour with one tall heading, then rows. No photo, no poster.
 
-The system is Operate-mode disciplined: this is task-completion software (planning a trip, checking a budget, reading a forecast), so the passport metaphor lives in color, texture, and named components — never in decoration that would slow down reading a form or a data table. Confirmed visual rejections: no gradient hero cards as a stand-in for real content, no `text-black` on a saturated accent (previously present, corrected), no warm-amber "AI badge" cliché.
+## Colour
 
-**Key Characteristics:**
-- Four named ink roles instead of a single brand accent: ink-blue (primary/CTA), customs-blue (planning), transit-green (active), stamp-red (completed/alert), and the neutral ink/parchment ground.
-- IBM Plex type family throughout — serif for display, sans for body, mono for anything that reads like official data (dates, prices, codes).
-- Status is always a stamp: rotated slightly, bordered in its own ink color, never a flat SaaS pill.
+Tokens live in `client/src/index.css` as `--ground --text --soft --edge --hair --raise --action --action-down --on-action`. The older shadcn names (`--background`, `--card`, `--border` and so on) are set from the same values, so Tailwind classes such as `bg-card` and `text-muted-foreground` follow.
 
-## Colors
+| Token | Use | Contrast on ground, dark / light |
+| --- | --- | --- |
+| `text` | Copy, icons, pressed state fill | 16.8 / 16.8 |
+| `soft` | Secondary copy | 8.8 / 6.7 |
+| `edge` | Outline of anything you can operate | 4.5 / 3.9 |
+| `hair` | Rules between rows, never a control | decoration |
+| `raise` | A surface above the page: tiles, sheets, fields in use | decoration |
+| `action` | The main action | white on it 5.5 |
 
-An ink-and-paper palette: one authoritative red for action, blue and green for status, warm parchment or cool ink-navy for the ground depending on theme.
+Meaning never rests on colour. Errors are bold and say what to do. Status is written out. Selected controls invert to `text` on `ground` and set `aria-pressed` or `aria-current`.
 
-### Primary
-- **Ink Blue** (`#163F73`): the primary action ink. Every CTA, primary button, and the brand's single loudest color — a deep official-stamp blue, deliberately deeper than the lighter customs-blue used for the "planning" status role.
+Never write `[var(--x)]/50` with a hex token; Tailwind drops it silently. Use `color-mix()` in CSS or the `rgb(var(--x-rgb)/50%)` form.
 
-### Secondary
-- **Customs Blue** (`#1D4E89`): the "planning" status ink and a secondary navigational accent (links, informational icons).
-- **Transit Green** (`#3D9467`): the "active"/in-progress status ink and positive/success states.
+## Type
 
-### Neutral
-- **Ink-Navy** (`#0D1B2E`, dark mode background): the passport-under-a-lamp ground. Cards sit one step lighter (`hsl(211 40% 15%)`).
-- **Kraft Parchment** (`hsl(42 38% 90%)`, light mode background): the daylight paper ground. Cards sit on a slightly whiter "fresh stamp page" (`hsl(40 35% 96%)`).
-- **Parchment Text** (`#EDE6D6`, dark mode foreground): warm aged-paper text against the cool ink ground — the deliberate light/dark tension that makes the dark theme feel like paper under lamplight rather than a generic OLED-black app.
+| Role | Class | Size |
+| --- | --- | --- |
+| Destination | `Stage` | Fitted to its column by `fitLine` |
+| Page title | `PageHead` | 3.5 to 6.5rem tall |
+| Section title | `.h-tall` | 2.25 to 3rem tall |
+| Number or time | `.num` | 1.5rem and up, tall |
+| Row title | `h3` | 1.0625 to 1.1875rem, 600 |
+| Copy | body | 1.0625rem / 1.45 |
+| Small | `.small` | 0.875rem, never below 0.8125rem |
 
-### Named Rules
-**The One Ink Rule.** Ink Blue is the only fully saturated color allowed on a primary action per screen. If two elements compete for it, one loses to a neutral ink.
-**The Stamp, Not Pill Rule.** Any status/state indicator is bordered and slightly rotated (`-2deg` to `-3deg`), never a plain rounded-full pill in a flat tint.
+Sentence case. No tracked capitals, no eyebrows above titles, no monospace, no middle dots or arrows as decoration, no single coloured word in a headline. League Gothic has one weight; `font-synthesis` is off so a stray `font-bold` can't fake another.
 
-## Typography
+## Shape and space
 
-**Display Font:** IBM Plex Serif (with Georgia, serif fallback)
-**Body Font:** IBM Plex Sans (with system-ui fallback)
-**Label/Mono Font:** IBM Plex Mono (with ui-monospace fallback)
-
-**Character:** A single type family (three weights of the same system) rather than a display/body pairing from two different foundries — reads as one coherent official-document type system, the way a real passport uses one typeface across the photo page, the visa stamps, and the machine-readable zone.
-
-### Hierarchy
-- **Display** (700, page/section H1-H2, 1.18 line-height, -0.01em tracking): trip destination names, page titles.
-- **Body** (400, 1.55 line-height): all prose, descriptions, form labels.
-- **Label** (600, 10px, 0.1em tracking, uppercase, mono): section eyebrows ("Quick actions", "Recent trips") — reads like a stamped form-field label.
-- **Data** (mono, tabular numerals): dates, prices, durations, group sizes — anything that is a discrete fact rather than prose, so it lines up like a manifest.
-
-### Named Rules
-**The One Family Rule.** Every weight and role comes from IBM Plex (Serif/Sans/Mono). No second display typeface is introduced for "personality."
+- Corners are 4px. Controls have a 2px `edge` outline and are at least 48px tall; nothing you tap is under 44px.
+- Structure comes from rules and space. No shadows, and no boxes round groups of content. A box means "separate object": a sheet, a dialog, a menu.
+- Lists are rows with a hairline, not grids of equal cards.
+- Side padding is 1.25rem on phones, 2.5 to 3rem on wide screens.
 
 ## Layout
 
-Mobile-first responsive grid, unchanged from the prior system's spacing rhythm (the redesign replaced color and material, not the app's information architecture). Cards remain the primary content unit; dashboards use a 2-4 column responsive grid for quick actions and trip cards.
+- **Phone:** one column. Stage or title first, then the thing to do. The tab bar is flush with the bottom edge and owns its space, so nothing sits under it.
+- **Wide (860px of room):** two columns. What it's about stays on the left, what you do scrolls on the right. Dense screens keep a narrow left column for the title, filters and totals.
+- **Atlas** is a button in the header, in the same place on every screen. It never floats over content.
+- **Toasts** rise from the bottom, above the tab bar and any fixed action. They never cover the header or a button.
+- Nothing scrolls sideways at 320px. Rows of chips or days may scroll inside themselves.
 
-## Elevation & Depth
+## Shared parts
 
-Flat-by-default with ink-role borders doing the work shadows would otherwise do. A card's border color, not its shadow, signals its ink role (a `status-planning` card border reads customs-blue at 55% opacity). `--shadow-hover` still exists for interactive lift on hover, now tinted toward ink-blue instead of amber.
+| Part | Where |
+| --- | --- |
+| `Room`, `Stage`, `Crew`, `SpotTime`, `RoomNotice`, `RoomLoading` | `components/room/RoomParts.tsx` |
+| `PageHead`, `Empty`, `Still` | `components/page/PageParts.tsx` |
+| Controls (`Button`, `Input`, `Select`, `Tabs`, `Dialog`, toasts) | `components/ui/` |
+| `.btn`, `.btn-main`, `.h-tall`, `.num`, `.rows`, `.split` | `client/src/index.css` |
 
-### Named Rules
-**The Border-Is-Status Rule.** Status and role are conveyed by a 2px bordered ink color first; shadow is a hover-only affordance, never the primary signal.
+One `default` button per screen: it is the red one. Everything else is `outline` or `ghost`. A destructive confirm is red only inside its own dialog, where it is the main action.
 
-## Shapes
+## States
 
-Corners stay moderate (`rounded-xl`/`12px` on buttons, `rounded-2xl`/`16-24px` on cards) — soft enough to stay "Operate" friendly, not the sharp-cornered severity of a pure bureaucratic-document pastiche. Stamps and badges use a much tighter `3px` radius deliberately, so a stamp visually reads as "stamped," distinct from the surrounding soft-cornered UI chrome.
+- **Loading:** say what is loading, with still bars where content will land.
+- **Empty:** a tall line that says what goes here, one sentence, one action.
+- **Error:** what happened, then a way forward. No apology.
+- **Offline:** a full-width line under the header, in inverse.
+- **Expired or missing:** the `RoomNotice` poster.
 
-## Components
+## Motion
 
-### Buttons
-- **Shape:** `rounded-xl` (12px).
-- **Primary:** Ink Blue fill (`#163F73`), white text — never black-on-color.
-- **Hover:** darkens to `#0F2C52` (ink-blue-deep), the "pressed ink" state.
+Under 250ms, ease-out, and only as an answer to a tap. The "I'm in" moment is the exception at 1050ms. With reduced motion everything lands in its final state at once.
 
-### Status Badge ("the stamp")
-- **Style:** 2px border in the status's ink color, background at 10% opacity of that ink, `-2deg` rotation, uppercase mono text, `3px` radius.
-- **Roles:** `status-planning` (customs-blue), `status-active` (transit-green, pulses), `status-completed` (stamp-red, an alert/closed ink distinct from the primary blue).
+## Access
 
-### Cards / Containers
-- **Corner Style:** `rounded-2xl` (16px) for dashboard cards, `rounded-xl` for smaller tiles.
-- **Background:** `hsl(var(--card))` — ink-navy-elevated in dark mode, fresh-parchment in light mode.
-- **Border:** 1px `hsl(var(--border))`, a cool-ink hairline in dark mode, warm-kraft hairline in light mode.
-- **Signature texture:** `.perforated-edge` (dashed top border) marks a boarding-pass-style tear line between a card's image/hero region and its data footer.
+Focus is a 3px `text` ring with a `ground` gap, on everything. Hold actions also work by holding Space or Enter. Icon-only buttons have a name. Heading order follows the page.
 
-### Navigation
-Sidebar/tab bar inherits the ink-navy (dark) / kraft (light) surface tokens directly; the active-item indicator is a 2px Ink Blue left bar (`.nav-active-bar`).
+## Photos
 
-## Do's and Don'ts
+Listed in `client/src/lib/destinationPhoto.ts` with author, licence and source, and in `client/src/assets/fonts/LICENSES.md` for type. Add one only with a licence that allows commercial use and changes, and show its credit wherever it appears.
 
-### Do:
-- **Do** use `formatMoney()`-style currency-aware formatting with `.font-mono-data` for any price, date, or count.
-- **Do** border status/role indicators in their ink color at 2px; let opacity-10% background carry the tint.
-- **Do** keep Ink Blue to one primary action per view.
+## Voice
 
-### Don't:
-- **Don't** use `text-black` on Ink Blue, Stamp Red, or any saturated ink-role background — always white text.
-- **Don't** introduce a second display typeface; IBM Plex Serif/Sans/Mono covers every role.
-- **Don't** render a gradient block as a placeholder for missing photo content on a hero/first-viewport element — use a textured ink-role surface instead.
+Plain verbs, what happens next, the same word all the way through a flow. Demo content is labelled as a demo. No invented numbers, quotes or users.

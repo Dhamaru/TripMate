@@ -61,7 +61,7 @@ const JournalImageCarousel = ({
   if (!livePhotos || livePhotos.length === 0) {
     return (
       <div
-        className={`${height} overflow-hidden relative bg-[hsl(var(--muted))] flex items-center justify-center`}
+        className={`${height} overflow-hidden relative bg-muted flex items-center justify-center`}
       >
         <ImageIcon className="text-muted-foreground w-8 h-8" />
         {children}
@@ -71,7 +71,7 @@ const JournalImageCarousel = ({
 
   const safeIndex = index % livePhotos.length;
   return (
-    <div className={`${height} overflow-hidden relative bg-[hsl(var(--muted))]`}>
+    <div className={`${height} overflow-hidden relative bg-muted`}>
       <AnimatePresence mode="wait">
         <motion.img
           key={livePhotos[safeIndex]}
@@ -420,7 +420,7 @@ export default function Journal() {
   if (authLoading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[var(--amber)]" />
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-foreground" />
       </div>
     );
   }
@@ -430,7 +430,7 @@ export default function Journal() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-3xl font-bold text-foreground tracking-tight">Travel Journal</h1>
+          <h1 className="text-3xl font-bold text-foreground ">Travel Journal</h1>
           <p className="text-muted-foreground text-sm mt-0.5">
             Capture your travel memories and experiences
           </p>
@@ -439,7 +439,7 @@ export default function Journal() {
         <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
           <DialogTrigger asChild>
             <Button
-              className="bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white rounded-xl gap-2"
+             
               data-testid="button-new-entry"
               onClick={() => {
                 setEditingEntry(null);
@@ -469,7 +469,7 @@ export default function Journal() {
                   value={entryForm.title}
                   onChange={(e) => setEntryForm((prev) => ({ ...prev, title: e.target.value }))}
                   placeholder="Enter a title for your journal entry"
-                  className="bg-muted/50 border text-foreground placeholder:text-muted-foreground focus-visible:ring-[hsl(var(--ring))]"
+                  className="bg-muted/50 border text-foreground placeholder:text-muted-foreground focus-visible:ring-ring"
                   required
                   data-testid="input-title"
                 />
@@ -508,7 +508,7 @@ export default function Journal() {
                       size="sm"
                       onClick={handleAiEnhance}
                       disabled={isAugmenting}
-                      className="text-[var(--ink-blue-text)] hover:text-[var(--ink-blue-text)] hover:bg-[var(--amber-dim)] h-7 text-xs gap-1"
+                     
                     >
                       <Sparkles className="w-3 h-3" />
                       {isAugmenting ? "Enhancing…" : "AI Enhance"}
@@ -518,7 +518,7 @@ export default function Journal() {
                       variant="ghost"
                       size="sm"
                       onClick={isListening ? stopListening : startListening}
-                      className={`h-7 text-xs gap-1 ${isListening ? "text-destructive animate-pulse" : "text-[var(--ink-blue-text)] hover:bg-[var(--amber-dim)]"}`}
+                      className={`h-7 text-[0.8125rem] gap-1 ${isListening ? "text-destructive " : "text-foreground hover:bg-muted"}`}
                     >
                       {isListening ? <Square className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
                       {isListening ? "Stop" : "Dictate"}
@@ -538,7 +538,7 @@ export default function Journal() {
                   // callback's own append, producing scrambled/duplicated
                   // text — lock the field until Stop is pressed.
                   disabled={isListening}
-                  className="bg-muted/50 border text-foreground placeholder:text-muted-foreground min-h-[140px] focus-visible:ring-[hsl(var(--ring))] disabled:opacity-80 disabled:cursor-not-allowed"
+                  className="bg-muted/50 border text-foreground placeholder:text-muted-foreground min-h-[140px] focus-visible:ring-ring disabled:opacity-80 disabled:cursor-not-allowed"
                   required
                   data-testid="textarea-content"
                 />
@@ -560,18 +560,18 @@ export default function Journal() {
                   multiple
                   accept="image/*"
                   onChange={(e) => setPhotos(e.target.files)}
-                  className="bg-muted/50 border text-foreground file:bg-[var(--amber)] file:text-white file:border-0 file:rounded-md file:px-2 file:py-1 file:mr-2 file:hover:bg-[var(--airbnb-primary-active)] cursor-pointer"
+                  className="bg-muted/50 border text-foreground file:bg-[var(--amber)] file:text-white file:border-0 file:rounded file:px-2 file:py-1 file:mr-2 file:hover:bg-action-down cursor-pointer"
                 />
                 {photos && photos.length > 0 && (
-                  <div className="mt-2 p-3 bg-[var(--amber-dim)] border border-[var(--amber-hover-border)] rounded-xl">
-                    <p className="text-sm text-[var(--ink-blue-text)] font-semibold mb-1">
+                  <div className="mt-2 p-3 bg-muted border border-foreground rounded">
+                    <p className="text-sm text-foreground font-semibold mb-1">
                       {photos.length} file{photos.length > 1 ? "s" : ""} selected
                     </p>
-                    <ul className="text-xs text-muted-foreground space-y-0.5">
+                    <ul className="text-[0.8125rem] text-muted-foreground space-y-0.5">
                       {Array.from(photos).map((file, i) => (
                         <li key={i} className="flex items-center gap-2">
                           <Check
-                            className="w-3.5 h-3.5 text-[var(--transit-green-text)] shrink-0"
+                            className="w-3.5 h-3.5 text-foreground shrink-0"
                             aria-hidden="true"
                           />
                           <span className="truncate">{file.name}</span>
@@ -588,10 +588,10 @@ export default function Journal() {
                     {keptPhotos.map((photo, i) => (
                       <div
                         key={i}
-                        className="relative w-20 h-20 rounded-xl overflow-hidden group border border"
+                        className="relative w-20 h-20 rounded overflow-hidden group border border"
                       >
                         {failedKeptPhotos.has(photo) ? (
-                          <div className="w-full h-full flex items-center justify-center bg-[hsl(var(--muted))]">
+                          <div className="w-full h-full flex items-center justify-center bg-muted">
                             <ImageIcon className="w-5 h-5 text-muted-foreground" />
                           </div>
                         ) : (
@@ -607,7 +607,7 @@ export default function Journal() {
                           onClick={() =>
                             setKeptPhotos((prev) => prev.filter((_, idx) => idx !== i))
                           }
-                          className="absolute top-0 right-0 p-1 bg-[rgb(var(--ios-red-rgb)/80%)] text-white rounded-bl-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                          className="absolute top-0 right-0 p-1 bg-muted text-white rounded-bl-lg opacity-0 group-hover:opacity-100 transition-opacity"
                         >
                           ×
                         </button>
@@ -622,7 +622,7 @@ export default function Journal() {
                   type="button"
                   onClick={handleCancel}
                   variant="outline"
-                  className="flex-1 border text-muted-foreground hover:bg-muted/50"
+                  className="flex-1"
                   data-testid="button-cancel"
                 >
                   Cancel
@@ -630,7 +630,7 @@ export default function Journal() {
                 <Button
                   type="submit"
                   disabled={createEntryMutation.isPending || updateEntryMutation.isPending}
-                  className="flex-1 bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white"
+                  className="flex-1"
                   data-testid="button-save"
                 >
                   {createEntryMutation.isPending || updateEntryMutation.isPending
@@ -648,11 +648,11 @@ export default function Journal() {
       {/* Entries */}
       {isLoading ? (
         <div className="flex items-center justify-center py-20">
-          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[var(--amber)]" />
+          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-foreground" />
         </div>
       ) : entriesError && !isUnauthorizedError(entriesError as Error) ? (
         // Was falling through to the empty "Start Your Travel Journal" state.
-        <div className="bg-card rounded-3xl border border p-16 text-center">
+        <div className="bg-card rounded border border p-16 text-center">
           <h3 className="text-xl font-bold text-foreground mb-2">Couldn't load your journal</h3>
           <p className="text-muted-foreground text-sm mb-6">
             Your memories are safe — check your connection and try again.
@@ -694,17 +694,17 @@ export default function Journal() {
             )
             .map(([date, entries]) => (
               <div key={date} className="relative pl-6 md:pl-10">
-                <div className="absolute -left-[9px] top-1 w-4 h-4 rounded-full bg-[var(--amber)] border-4 border-background shadow-sm" />
+                <div className="absolute -left-[9px] top-1 w-4 h-4 rounded-full bg-primary border-4 border-background " />
                 <h3 className="text-base font-semibold text-foreground mb-4 opacity-70">{date}</h3>
                 <div className="grid grid-cols-1 gap-4">
                   {entries.map((entry) => (
                     <div
                       key={entry.id}
-                      className="bg-card rounded-3xl border border hover:border-[var(--amber-hover-border)] hover:shadow-md transition-all cursor-pointer group overflow-hidden"
+                      className="bg-card rounded border border hover:border-foreground transition-all cursor-pointer group overflow-hidden"
                       onClick={() => navigate(`/app/journal/${entry.id}`)}
                     >
                       <div className="flex flex-col sm:flex-row sm:h-40">
-                        <div className="h-32 sm:h-auto w-full sm:w-1/3 sm:min-w-[100px] border-b sm:border-b-0 sm:border-r border-[hsl(var(--border))] flex-shrink-0">
+                        <div className="h-32 sm:h-auto w-full sm:w-1/3 sm:min-w-[100px] border-b sm:border-b-0 sm:border-r border-border flex-shrink-0">
                           {entry.photos && entry.photos.length > 0 ? (
                             <JournalImageCarousel
                               photos={entry.photos}
@@ -726,7 +726,7 @@ export default function Journal() {
                                   size="sm"
                                   variant="ghost"
                                   aria-label="Edit entry"
-                                  className="h-10 w-10 bg-black/40 text-white hover:bg-black/60 rounded-full p-0 text-xs"
+                                 
                                 >
                                   <Pencil className="w-4 h-4" aria-hidden="true" />
                                 </Button>
@@ -738,14 +738,14 @@ export default function Journal() {
                                   size="sm"
                                   variant="ghost"
                                   aria-label="Delete entry"
-                                  className="h-10 w-10 bg-[rgb(var(--stamp-red-rgb)/50%)] text-white hover:bg-[rgb(var(--stamp-red-rgb)/70%)] rounded-full p-0 text-xs"
+                                 
                                 >
                                   <X className="w-4 h-4" aria-hidden="true" />
                                 </Button>
                               </div>
                             </JournalImageCarousel>
                           ) : (
-                            <div className="h-full bg-[hsl(var(--muted))] flex items-center justify-center relative">
+                            <div className="h-full bg-muted flex items-center justify-center relative">
                               <ImageIcon className="w-6 h-6 icon-tint-amber" />
                               <div className="absolute top-1 right-1 flex space-x-1 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                                 <Button
@@ -756,7 +756,7 @@ export default function Journal() {
                                   size="sm"
                                   variant="ghost"
                                   aria-label="Edit entry"
-                                  className="h-10 w-10 p-0 text-muted-foreground hover:bg-[hsl(var(--muted))]/50 text-xs"
+                                 
                                 >
                                   <Pencil className="w-4 h-4" aria-hidden="true" />
                                 </Button>
@@ -768,7 +768,7 @@ export default function Journal() {
                                   size="sm"
                                   variant="ghost"
                                   aria-label="Delete entry"
-                                  className="h-10 w-10 p-0 text-[var(--stamp-red-text)] hover:bg-[rgb(var(--stamp-red-rgb)/10%)] text-xs"
+                                 
                                 >
                                   <X className="w-4 h-4" aria-hidden="true" />
                                 </Button>
@@ -782,24 +782,24 @@ export default function Journal() {
                             <div className="flex justify-between items-start mb-1 gap-2">
                               <h4 className="font-bold text-foreground text-sm sm:text-base truncate">
                                 {entry.isRecap && (
-                                  <span className="stamp text-[11px] mr-2 align-middle border-[var(--ink-blue-text)] text-[var(--ink-blue-text)]">
+                                  <span className="stamp text-[0.8125rem] mr-2 align-middle border-foreground text-foreground">
                                     Recap
                                   </span>
                                 )}
                                 {entry.title}
                               </h4>
                               {entry.location && (
-                                <span className="text-[11px] text-[var(--ink-blue-text)] bg-[var(--amber-dim)] px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center border border-[var(--amber-hover-border)]">
+                                <span className="text-[0.8125rem] text-foreground bg-muted px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center border border-foreground">
                                   <MapPin className="w-2.5 h-2.5 mr-1" />
                                   <span className="truncate max-w-[80px]">{entry.location}</span>
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs sm:text-sm text-muted-foreground line-clamp-2 sm:line-clamp-3 whitespace-pre-wrap leading-relaxed">
+                            <p className="text-[0.8125rem] sm:text-sm text-muted-foreground line-clamp-2 sm:line-clamp-3 whitespace-pre-wrap leading-relaxed">
                               {entry.content}
                             </p>
                           </div>
-                          <div className="flex items-center justify-between text-[11px] text-muted-foreground mt-2">
+                          <div className="flex items-center justify-between text-[0.8125rem] text-muted-foreground mt-2">
                             <span className="flex items-center gap-1">
                               <Clock className="w-3 h-3" />
                               {new Date(entry.createdAt).toLocaleTimeString([], {
@@ -822,10 +822,10 @@ export default function Journal() {
         </div>
       ) : (
         <div
-          className="bg-card rounded-3xl border border p-16 text-center"
+          className="bg-card rounded border border p-16 text-center"
           data-testid="no-journal-entries"
         >
-          <div className="w-16 h-16 bg-[var(--amber-dim)] rounded-3xl flex items-center justify-center mx-auto mb-5">
+          <div className="w-16 h-16 bg-muted rounded flex items-center justify-center mx-auto mb-5">
             <Book className="h-8 w-8 icon-tint-amber" />
           </div>
           <h3 className="text-xl font-bold text-foreground mb-2">Start Your Travel Journal</h3>
@@ -841,7 +841,7 @@ export default function Journal() {
             }}
             // Secondary: "New Entry" in the header is the page's one primary action.
             variant="outline"
-            className="rounded-xl gap-2"
+           
             data-testid="button-create-first-entry"
           >
             <Plus className="h-4 w-4" /> Create Your First Entry

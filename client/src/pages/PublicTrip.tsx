@@ -48,14 +48,14 @@ export default function PublicTripPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))] font-sans-clean">
-      <header className="border-b border-[hsl(var(--border))] px-4 sm:px-6 py-4 flex items-center justify-between">
+    <div className="min-h-screen bg-background text-foreground ">
+      <header className="border-b border-border px-4 sm:px-6 py-4 flex items-center justify-between">
         <Link href="/">
-          <TripMateLogo size="sm" />
+          <TripMateLogo />
         </Link>
         <Link
           href="/signup"
-          className="stamp-press bg-[var(--amber)] hover:bg-[#0F2C52] text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors flex items-center gap-1.5"
+          className="bg-primary hover:bg-action-down text-white text-sm font-semibold px-4 py-2 rounded transition-colors flex items-center gap-1.5"
         >
           Plan your own trip <ArrowRight className="w-3.5 h-3.5" />
         </Link>
@@ -64,19 +64,19 @@ export default function PublicTripPage() {
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
         {isLoading && (
           <div className="flex items-center justify-center py-24">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[var(--ink-blue)]" />
+            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-foreground" />
           </div>
         )}
 
         {!isLoading && error && (error as any)?.status !== 404 && (
           <div className="text-center py-24">
             <h1 className="font-display text-2xl font-bold mb-2">Couldn't load this trip</h1>
-            <p className="text-[hsl(var(--muted-foreground))] mb-6">
+            <p className="text-muted-foreground mb-6">
               Check your connection and try again.
             </p>
             <button
               onClick={() => refetch()}
-              className="text-[var(--ink-blue-text)] font-semibold hover:underline"
+              className="text-foreground font-semibold hover:underline"
             >
               Try again
             </button>
@@ -86,10 +86,10 @@ export default function PublicTripPage() {
         {!isLoading && (error ? (error as any)?.status === 404 : !trip) && (
           <div className="text-center py-24">
             <h1 className="font-display text-2xl font-bold mb-2">Trip not found</h1>
-            <p className="text-[hsl(var(--muted-foreground))] mb-6">
+            <p className="text-muted-foreground mb-6">
               This link is invalid, or the trip is no longer shared publicly.
             </p>
-            <Link href="/" className="text-[var(--ink-blue-text)] font-semibold hover:underline">
+            <Link href="/" className="text-foreground font-semibold hover:underline">
               Go to TripMate
             </Link>
           </div>
@@ -97,7 +97,7 @@ export default function PublicTripPage() {
 
         {!isLoading && trip && (
           <>
-            <div className="rounded-2xl overflow-hidden border border-[hsl(var(--border))] mb-8 relative h-56">
+            <div className="rounded overflow-hidden border border-border mb-8 relative h-56">
               {trip.imageUrl ? (
                 <OptimizedImage
                   src={trip.imageUrl}
@@ -110,7 +110,7 @@ export default function PublicTripPage() {
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
               <div className="absolute bottom-4 left-5 right-5">
-                <span className="stamp text-[11px] mb-2 inline-block bg-[hsl(var(--card))] text-foreground">
+                <span className="stamp text-[0.8125rem] mb-2 inline-block bg-card text-foreground">
                   Shared itinerary
                 </span>
                 <h1 className="font-display text-3xl font-bold text-white leading-tight">
@@ -119,7 +119,7 @@ export default function PublicTripPage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-5 mb-10 text-sm text-[hsl(var(--muted-foreground))]">
+            <div className="flex flex-wrap items-center gap-5 mb-10 text-sm text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <Clock className="w-4 h-4" /> {trip.days} days
               </span>
@@ -135,23 +135,23 @@ export default function PublicTripPage() {
             {Array.isArray(trip.itinerary) && trip.itinerary.length > 0 ? (
               <div className="space-y-8">
                 {trip.itinerary.map((day, i) => (
-                  <div key={i} className="perforated-edge pb-8 last:border-0">
+                  <div key={i} className="pb-8 last:border-0">
                     <h2 className="font-display text-xl font-bold mb-3">
                       Day {day.day ?? (day.dayIndex != null ? day.dayIndex + 1 : i + 1)}
                     </h2>
                     <div className="space-y-2">
                       {!day.activities?.length && (
-                        <p className="text-sm text-[hsl(var(--muted-foreground))]">
+                        <p className="text-sm text-muted-foreground">
                           Free day, nothing planned yet.
                         </p>
                       )}
                       {(day.activities || []).map((activity, j) => (
                         <div
                           key={activity.id ?? j}
-                          className="flex items-center gap-3 py-1.5 border-b border-[hsl(var(--border))] last:border-0"
+                          className="flex items-center gap-3 py-1.5 border-b border-border last:border-0"
                         >
                           {activity.time && (
-                            <span className="font-mono-data text-xs text-[hsl(var(--muted-foreground))] w-14 flex-shrink-0">
+                            <span className="tabular-nums text-[0.8125rem] text-muted-foreground w-14 flex-shrink-0">
                               {activity.time}
                             </span>
                           )}
@@ -163,18 +163,18 @@ export default function PublicTripPage() {
                 ))}
               </div>
             ) : (
-              <p className="text-[hsl(var(--muted-foreground))] text-center py-12">
+              <p className="text-muted-foreground text-center py-12">
                 No itinerary details shared yet.
               </p>
             )}
 
-            <div className="mt-12 text-center border-t border-[hsl(var(--border))] pt-8">
-              <p className="text-sm text-[hsl(var(--muted-foreground))] mb-3">
+            <div className="mt-12 text-center border-t border-border pt-8">
+              <p className="text-sm text-muted-foreground mb-3">
                 Want to plan a trip like this?
               </p>
               <Link
                 href="/signup"
-                className="stamp-press inline-flex items-center gap-2 bg-[var(--amber)] hover:bg-[#0F2C52] text-white px-6 py-3 rounded-lg text-sm font-semibold transition-colors"
+                className="inline-flex items-center gap-2 bg-primary hover:bg-action-down text-white px-6 py-3 rounded text-sm font-semibold transition-colors"
               >
                 Get started with TripMate <ArrowRight className="w-4 h-4" />
               </Link>

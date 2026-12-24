@@ -124,11 +124,11 @@ export function EmergencyServices({
   }, [coords, emergencyServices]);
 
   const serviceIcons: Record<EmergencyService["type"], { icon: string; color: string }> = {
-    hospital: { icon: "fas fa-hospital", color: "text-[var(--stamp-red-text)]" },
-    police: { icon: "fas fa-shield-alt", color: "text-[var(--ink-blue-text)] dark:text-blue-400" },
-    embassy: { icon: "fas fa-building", color: "text-[var(--ink-blue-text)]" },
-    fire: { icon: "fas fa-fire-extinguisher", color: "text-[var(--stamp-red-text)]" },
-    pharmacy: { icon: "fas fa-pills", color: "text-[var(--transit-green-text)]" },
+    hospital: { icon: "fas fa-hospital", color: "text-foreground" },
+    police: { icon: "fas fa-shield-alt", color: "text-foreground dark:text-foreground" },
+    embassy: { icon: "fas fa-building", color: "text-foreground" },
+    fire: { icon: "fas fa-fire-extinguisher", color: "text-foreground" },
+    pharmacy: { icon: "fas fa-pills", color: "text-foreground" },
   };
 
   // A laptop/desktop browser has nothing to dial with: tel: either opens a
@@ -204,7 +204,7 @@ export function EmergencyServices({
               <i className="fas fa-shield-alt text-destructive mr-2"></i>
               Emergency Services
             </span>
-            <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-normal whitespace-nowrap">
+            <span className="text-[0.8125rem] bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-normal whitespace-nowrap">
               {countryCode === "Unknown" ? "Finding your area…" : `${countryCode} numbers`}
             </span>
           </CardTitle>
@@ -212,7 +212,7 @@ export function EmergencyServices({
             variant="ghost"
             size="sm"
             onClick={handleShareLocation}
-            className="text-[var(--ink-blue-text)] hover:underline flex-shrink-0"
+            className="flex-shrink-0"
           >
             <i className="fas fa-share-alt mr-1"></i> Share
           </Button>
@@ -230,13 +230,13 @@ export function EmergencyServices({
         {/* Big Red SOS Button */}
         <Button
           onClick={handleSOSCall}
-          className="w-full bg-[var(--stamp-red)] hover:bg-[var(--stamp-red-deep)] text-white font-bold py-6 text-xl border border-[var(--stamp-red-deep)] active:scale-95 transition-transform"
+          className="w-full"
           data-testid="button-sos"
-        >
-          <i className="fas fa-phone-volume mr-3 text-2xl animate-pulse"></i>
+         variant="outline">
+          <i className="fas fa-phone-volume mr-3 text-2xl "></i>
           <div>
             <div>SOS EMERGENCY</div>
-            <div className="text-xs font-normal opacity-80 mt-1">Dial {sosNumbers.common}</div>
+            <div className="text-[0.8125rem] font-normal opacity-80 mt-1">Dial {sosNumbers.common}</div>
           </div>
         </Button>
 
@@ -268,7 +268,7 @@ export function EmergencyServices({
             servicesWithDistance.map((service, idx) => (
               <motion.div
                 key={service.id}
-                className="bg-muted/50 rounded-xl p-4 border"
+                className="bg-muted/50 rounded p-4 border"
                 data-testid={`emergency-service-${service.id}`}
                 initial={{ opacity: 0, scale: 0.95 }}
                 whileInView={{ opacity: 1, scale: 1 }}
@@ -287,7 +287,7 @@ export function EmergencyServices({
                   return (
                     <div className="flex items-start justify-between mb-2">
                       <div className="flex items-center space-x-3">
-                        <div className={`text-xl ${icon.color} bg-muted p-2 rounded-lg`}>
+                        <div className={`text-xl ${icon.color} bg-muted p-2 rounded`}>
                           <i className={icon.icon}></i>
                         </div>
                         <div>
@@ -296,13 +296,13 @@ export function EmergencyServices({
                             {service.address}
                           </p>
                           {service.distance && (
-                            <p className="text-xs text-muted-foreground mt-1 flex items-center">
+                            <p className="text-[0.8125rem] text-muted-foreground mt-1 flex items-center">
                               <i className="fas fa-map-marker-alt mr-1"></i> {service.distance}
                             </p>
                           )}
                         </div>
                       </div>
-                      <span className="text-xs text-[var(--ink-blue-text)] bg-[#1D4E89]/10 px-2 py-1 rounded">
+                      <span className="text-[0.8125rem] text-foreground bg-muted px-2 py-1 rounded">
                         {service.type.charAt(0).toUpperCase() + service.type.slice(1)}
                       </span>
                     </div>
@@ -313,18 +313,18 @@ export function EmergencyServices({
                   <Button
                     onClick={() => handleCallService(service)}
                     size="sm"
-                    className="flex-1 bg-green-600 hover:bg-green-700 h-8"
-                  >
-                    <i className="fas fa-phone mr-2 text-xs"></i> Call
+                    className="flex-1"
+                   variant="outline">
+                    <i className="fas fa-phone mr-2 text-[0.8125rem]"></i> Call
                   </Button>
                   <Button
                     onClick={() => handleGetDirections(service)}
                     disabled={service.latitude == null || service.longitude == null}
                     size="sm"
                     variant="secondary"
-                    className="flex-1 h-8"
+                    className="flex-1"
                   >
-                    <i className="fas fa-location-arrow mr-2 text-xs"></i> Route
+                    <i className="fas fa-location-arrow mr-2 text-[0.8125rem]"></i> Route
                   </Button>
                 </div>
               </motion.div>
@@ -332,12 +332,12 @@ export function EmergencyServices({
         </div>
 
         {/* Local Numbers Reference */}
-        <div className="bg-[#1D4E89]/10 rounded-xl p-4 border border-[#1D4E89]/20">
-          <h4 className="font-medium text-[var(--ink-blue-text)] mb-2 flex items-center text-sm">
+        <div className="bg-muted rounded p-4 border border-input">
+          <h4 className="font-medium text-foreground mb-2 flex items-center text-sm">
             <i className="fas fa-info-circle mr-2"></i>
             Local Emergency Stats ({countryCode})
           </h4>
-          <div className="grid grid-cols-3 gap-2 text-xs text-center">
+          <div className="grid grid-cols-3 gap-2 text-[0.8125rem] text-center">
             <div className="bg-muted p-2 rounded">
               <div className="text-muted-foreground mb-1">Police</div>
               <div className="font-bold text-foreground">{sosNumbers.police}</div>

@@ -217,7 +217,7 @@ export default function JournalDetail() {
     return (
       <div className=" flex items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--explorer-blue)] mx-auto mb-4"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-foreground mx-auto mb-4"></div>
           <p className="text-muted-foreground">Loading memory...</p>
         </div>
       </div>
@@ -233,7 +233,7 @@ export default function JournalDetail() {
           <CardContent className="p-8 text-center">
             <h2 className="text-xl font-bold text-foreground mb-2">Couldn't load this memory</h2>
             <p className="text-muted-foreground mb-6">Check your connection and try again.</p>
-            <Button onClick={() => refetch()} className="bg-[var(--explorer-blue)] w-full">
+            <Button onClick={() => refetch()} className="w-full">
               Try again
             </Button>
           </CardContent>
@@ -256,7 +256,7 @@ export default function JournalDetail() {
             </p>
             <Button
               onClick={() => navigate("/app/journal")}
-              className="bg-[var(--explorer-blue)] w-full"
+              className="w-full"
             >
               Back to Journal
             </Button>
@@ -288,7 +288,7 @@ export default function JournalDetail() {
           <Button
             variant="ghost"
             onClick={() => navigate("/app/journal")}
-            className="text-muted-foreground hover:text-foreground p-0 h-auto hover:bg-transparent"
+            className="h-auto"
           >
             <ChevronLeft className="w-5 h-5 mr-1" />
             Back to Journal
@@ -301,7 +301,7 @@ export default function JournalDetail() {
                   variant="outline"
                   size="sm"
                   onClick={handleShare}
-                  className="bg-card border text-foreground hover:bg-muted/50"
+                 
                 >
                   <Share2 className="w-4 h-4 mr-2" />
                   Share
@@ -311,7 +311,7 @@ export default function JournalDetail() {
                   size="sm"
                   onClick={() => setIsEditing(true)}
                   data-testid="button-edit-journal"
-                  className="bg-card border text-foreground hover:bg-muted/50"
+                 
                 >
                   <Edit className="w-4 h-4 mr-2" />
                   Edit
@@ -324,7 +324,7 @@ export default function JournalDetail() {
                       deleteEntryMutation.mutate(entry.id);
                     }
                   }}
-                  className="bg-card border-[var(--ios-red)] text-[var(--stamp-red-text)] hover:bg-[var(--ios-red)] hover:text-white"
+                 
                 >
                   <Trash2 className="w-4 h-4 mr-2" />
                   Delete
@@ -336,7 +336,7 @@ export default function JournalDetail() {
 
         {isEditing ? (
           <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}>
-            <Card className="bg-card border rounded-3xl overflow-hidden mb-8">
+            <Card className="bg-card border rounded overflow-hidden mb-8">
               <CardHeader>
                 <CardTitle className="text-foreground">Edit Memory</CardTitle>
               </CardHeader>
@@ -352,7 +352,7 @@ export default function JournalDetail() {
                       value={entryForm.title}
                       onChange={(e) => setEntryForm((prev) => ({ ...prev, title: e.target.value }))}
                       data-testid="input-journal-title"
-                      className="w-full bg-muted/50 border border rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-[var(--explorer-blue)]"
+                      className="w-full bg-muted/50 border border rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ring"
                       required
                     />
                   </div>
@@ -367,7 +367,7 @@ export default function JournalDetail() {
                       onChange={(e) =>
                         setEntryForm((prev) => ({ ...prev, location: e.target.value }))
                       }
-                      className="w-full bg-muted/50 border border rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-[var(--explorer-blue)]"
+                      className="w-full bg-muted/50 border border rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ring"
                     />
                   </div>
                   <div className="space-y-2">
@@ -380,7 +380,7 @@ export default function JournalDetail() {
                       onChange={(e) =>
                         setEntryForm((prev) => ({ ...prev, content: e.target.value }))
                       }
-                      className="w-full bg-muted/50 border border rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-[var(--explorer-blue)] min-h-[200px]"
+                      className="w-full bg-muted/50 border border rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ring min-h-[200px]"
                       required
                     />
                   </div>
@@ -405,10 +405,10 @@ export default function JournalDetail() {
                       {keptPhotos.map((photo, i) => (
                         <div
                           key={i}
-                          className="relative w-20 h-20 rounded-xl overflow-hidden group"
+                          className="relative w-20 h-20 rounded overflow-hidden group"
                         >
                           {failedPhotos.has(photo) ? (
-                            <div className="w-full h-full flex items-center justify-center bg-[hsl(var(--muted))]">
+                            <div className="w-full h-full flex items-center justify-center bg-muted">
                               <ImageIcon className="w-5 h-5 text-muted-foreground" />
                             </div>
                           ) : (
@@ -424,7 +424,7 @@ export default function JournalDetail() {
                             onClick={() =>
                               setKeptPhotos((prev) => prev.filter((_, idx) => idx !== i))
                             }
-                            className="absolute top-1 right-1 bg-[rgb(var(--ios-red-rgb)/80%)] p-1 rounded-full text-white"
+                            className="absolute top-1 right-1 bg-muted p-1 rounded-full text-white"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -437,7 +437,7 @@ export default function JournalDetail() {
                       type="button"
                       variant="outline"
                       onClick={() => setIsEditing(false)}
-                      className="flex-1 border text-foreground"
+                      className="flex-1"
                     >
                       Cancel
                     </Button>
@@ -445,7 +445,7 @@ export default function JournalDetail() {
                       type="submit"
                       data-testid="button-save-journal"
                       disabled={updateEntryMutation.isPending}
-                      className="flex-1 bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white"
+                      className="flex-1"
                     >
                       {updateEntryMutation.isPending ? "Saving..." : "Save Changes"}
                     </Button>
@@ -461,10 +461,10 @@ export default function JournalDetail() {
               entry.photos && entry.photos.filter((p) => !failedPhotos.has(p)).length > 0 ? (
                 <motion.div
                   variants={itemVariants}
-                  className="relative h-64 md:h-96 rounded-3xl overflow-hidden mb-8 border border-[hsl(var(--border))]"
+                  className="relative h-64 md:h-96 rounded overflow-hidden mb-8 border border-border"
                 >
                   {failedPhotos.has(entry.photos[activePhotoIndex]) ? (
-                    <div className="w-full h-full flex items-center justify-center bg-[hsl(var(--muted))]">
+                    <div className="w-full h-full flex items-center justify-center bg-muted">
                       <ImageIcon className="w-8 h-8 text-muted-foreground" />
                     </div>
                   ) : (
@@ -517,7 +517,7 @@ export default function JournalDetail() {
                     variants={itemVariants}
                     className="flex items-center bg-card px-3 py-1.5 rounded-full border border"
                   >
-                    <MapPin className="w-4 h-4 mr-2 text-[var(--ink-blue-text)]" />
+                    <MapPin className="w-4 h-4 mr-2 text-foreground" />
                     <span className="text-sm font-medium text-foreground">{entry.location}</span>
                   </motion.div>
                 )}
@@ -539,7 +539,7 @@ export default function JournalDetail() {
                   variants={itemVariants}
                   className="flex items-center bg-card px-3 py-1.5 rounded-full border border"
                 >
-                  <Clock className="w-4 h-4 mr-2 text-[var(--transit-green-text)]" />
+                  <Clock className="w-4 h-4 mr-2 text-foreground" />
                   <span className="text-sm font-medium text-foreground">
                     {new Date(entry.createdAt).toLocaleTimeString([], {
                       hour: "2-digit",
@@ -552,7 +552,7 @@ export default function JournalDetail() {
 
             {/* Large Content Section */}
             <motion.div variants={itemVariants}>
-              <Card className="bg-card border rounded-3xl overflow-hidden backdrop-blur-sm bg-opacity-80">
+              <Card className="bg-card border rounded overflow-hidden backdrop-blur-sm bg-opacity-80">
                 <CardContent className="p-6 md:p-10">
                   <div className="prose dark:prose-invert max-w-none text-lg leading-relaxed text-foreground whitespace-pre-wrap">
                     {entry.content}

@@ -64,7 +64,7 @@ export default function Sessions() {
         <button
           type="button"
           onClick={() => navigate("/app/profile")}
-          className="text-sm text-[var(--ink-blue-text)] hover:underline"
+          className="text-sm text-foreground hover:underline"
           data-testid="link-back-profile"
         >
           ← Back to profile
@@ -84,7 +84,7 @@ export default function Sessions() {
                 Couldn't load your sessions.{" "}
                 <button
                   onClick={loadSessions}
-                  className="text-[var(--ink-blue-text)] font-semibold hover:underline"
+                  className="text-foreground font-semibold hover:underline"
                 >
                   Try again
                 </button>
@@ -96,13 +96,13 @@ export default function Sessions() {
                 {sessions.map((s) => (
                   <div
                     key={s.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-md border border-border"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded border border-border"
                   >
                     <div className="text-sm min-w-0">
                       <div className="font-medium flex items-center gap-2 flex-wrap">
                         {s.device || "Web browser"}
                         {s.isCurrent && (
-                          <span className="text-xs font-normal text-primary bg-primary/10 rounded-full px-2 py-0.5">
+                          <span className="text-[0.8125rem] font-normal text-primary bg-primary/10 rounded-full px-2 py-0.5">
                             This device
                           </span>
                         )}
@@ -118,7 +118,7 @@ export default function Sessions() {
                             minute: "2-digit",
                           })}`}
                       </div>
-                      <div className="text-muted-foreground text-xs break-words">{s.userAgent}</div>
+                      <div className="text-muted-foreground text-[0.8125rem] break-words">{s.userAgent}</div>
                     </div>
                     <Button
                       variant="destructive"

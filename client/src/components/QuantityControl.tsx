@@ -21,13 +21,13 @@ export function QuantityControl({ quantity, onChange, min = 1, max = 99 }: Quant
 
   return (
     <div
-      className="flex items-center space-x-2 bg-muted rounded-md p-1"
+      className="flex items-center space-x-2 bg-muted rounded p-1"
       onClick={(e) => e.stopPropagation()}
     >
       <Button
         variant="ghost"
         size="icon"
-        className="h-9 w-9 text-muted-foreground hover:text-foreground hover:bg-muted/80"
+       
         aria-label="Decrease quantity"
         onClick={handleDecrement}
         disabled={quantity <= min}
@@ -38,7 +38,7 @@ export function QuantityControl({ quantity, onChange, min = 1, max = 99 }: Quant
       <Button
         variant="ghost"
         size="icon"
-        className="h-9 w-9 text-muted-foreground hover:text-foreground hover:bg-muted/80"
+       
         aria-label="Increase quantity"
         onClick={handleIncrement}
         disabled={quantity >= max}

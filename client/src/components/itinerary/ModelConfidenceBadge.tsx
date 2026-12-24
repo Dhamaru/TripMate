@@ -15,7 +15,7 @@ export function ModelConfidenceBadge({ confidence }: Props) {
   const cfg = CONFIDENCE_CONFIG[confidence];
   return (
     <span
-      className="stamp text-[11px]"
+      className="stamp text-[0.8125rem]"
       style={{ color: cfg.color }}
       aria-label={`AI confidence: ${cfg.label}`}
       title={cfg.label}

@@ -151,7 +151,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2">
+        <Button variant="outline" size="sm">
           <Users className="w-4 h-4" />
           Trip Team
         </Button>
@@ -167,7 +167,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
         <div className="space-y-6 pt-4">
           {isOwner && showResetPrompt && (
             <div
-              className="rounded-xl border border-[var(--stamp-red-text)]/40 bg-[rgb(var(--stamp-red-rgb)/8%)] p-3 text-xs space-y-2"
+              className="rounded border border-foreground bg-muted p-3 text-[0.8125rem] space-y-2"
               data-testid="reset-invite-prompt"
             >
               <p className="font-medium text-foreground">
@@ -178,7 +178,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
                   type="button"
                   size="sm"
                   variant="destructive"
-                  className="h-8 gap-1.5"
+                 
                   disabled={inviteMutation.isPending}
                   onClick={() => inviteMutation.mutate(true)}
                 >
@@ -189,7 +189,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="h-8"
+                 
                   onClick={() => setShowResetPrompt(false)}
                 >
                   Keep link
@@ -199,8 +199,8 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
           )}
 
           {isOwner && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-border/60 p-3 bg-secondary/20">
-              <div className="text-xs">
+            <div className="flex items-center justify-between gap-2 rounded border border-border/60 p-3 bg-secondary/20">
+              <div className="text-[0.8125rem]">
                 <p className="font-semibold">Room invite link</p>
                 <p className="text-muted-foreground">Anyone with the link can join & vote</p>
               </div>
@@ -208,7 +208,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
                 type="button"
                 size="sm"
                 variant="outline"
-                className="gap-1.5 shrink-0"
+                className="shrink-0"
                 disabled={inviteMutation.isPending}
                 onClick={() => inviteMutation.mutate(false)}
               >
@@ -241,7 +241,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
                   </Select>
                 </div>
               </div>
-              <Button type="submit" className="w-full gap-2" disabled={addMutation.isPending}>
+              <Button type="submit" className="w-full" disabled={addMutation.isPending}>
                 <UserPlus className="w-4 h-4" />
                 {addMutation.isPending ? "Inviting..." : "Add to Team"}
               </Button>
@@ -263,7 +263,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
                       initial={{ opacity: 0, x: -10 }}
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, scale: 0.95 }}
-                      className="flex items-center justify-between p-2 rounded-lg bg-secondary/30 border border-border/50"
+                      className="flex items-center justify-between p-2 rounded bg-secondary/30 border border-border/50"
                     >
                       <div className="flex items-center gap-3">
                         <Avatar className="h-8 w-8">
@@ -275,11 +275,11 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
                             {col.userId?.firstName} {col.userId?.lastName}
                             {getCollaboratorUserId(col) === String(user?.id || "") && " (You)"}
                           </span>
-                          <span className="text-xs text-muted-foreground">{col.userId?.email}</span>
+                          <span className="text-[0.8125rem] text-muted-foreground">{col.userId?.email}</span>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Badge variant="secondary" className="text-[11px] uppercase tracking-wider">
+                        <Badge variant="secondary" className="text-[0.8125rem] ">
                           {col.role === "editor" ? (
                             <Edit2 className="w-3 h-3 mr-1" />
                           ) : (
@@ -291,7 +291,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                           
                             aria-label={isOwner ? "Remove from trip" : "Leave this trip"}
                             title={isOwner ? "Remove from trip" : "Leave this trip"}
                             onClick={() => {
@@ -313,7 +313,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
                   ))}
                 </AnimatePresence>
               ) : (
-                <div className="text-center py-8 border-2 border-dashed rounded-xl border-border/50">
+                <div className="text-center py-8 border-2 border-dashed rounded border-border/50">
                   <Shield className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
                   <p className="text-sm text-muted-foreground">No team members yet.</p>
                 </div>

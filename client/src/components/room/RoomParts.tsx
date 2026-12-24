@@ -14,7 +14,7 @@ export function Room({ children, ...rest }: { children: ReactNode; "data-testid"
   );
 }
 
-function ThemeToggle() {
+export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
   return (
     <button
@@ -59,14 +59,14 @@ function toLines(name: string): string[] {
  * The destination, as large as the space allows. Over a photo every line
  * shares one size; on the poster each line is set to the full width.
  */
-function StageName({ name, poster }: { name: string; poster: boolean }) {
+function StageName({ name, poster, as: Tag }: { name: string; poster: boolean; as: "h1" | "h2" }) {
   const lines = toLines(name).map((text) => ({ text, ...fitLine(text) }));
   const smallest = Math.min(...lines.map((l) => l.size));
   const sizes = lines.map((l) => (poster ? l.size : smallest));
   const total = sizes.reduce((a, b) => a + b, 0);
   const whole = fitLine(name);
   return (
-    <h1
+    <Tag
       className={`stage-name${/[gjpqy]/.test(lines[lines.length - 1]?.text ?? "") ? " stage-name-low" : ""}`}
       style={{ "--one": `${whole.size}cqi`, "--one-stretch": whole.stretch } as CSSProperties}
     >
@@ -90,7 +90,7 @@ function StageName({ name, poster }: { name: string; poster: boolean }) {
           </span>
         );
       })}
-    </h1>
+    </Tag>
   );
 }
 
@@ -98,10 +98,13 @@ interface StageProps {
   destination?: string;
   children?: ReactNode;
   compact?: boolean;
+  /** Replaces the wordmark row; pass null inside the app frame. */
+  top?: ReactNode;
+  heading?: "h1" | "h2";
 }
 
 /** Photo with credit when we hold a licensed one, otherwise a type poster. */
-export function Stage({ destination = "", children, compact }: StageProps) {
+export function Stage({ destination = "", children, compact, top, heading = "h1" }: StageProps) {
   const [place, ...region] = destination.split(",").map((s) => s.trim());
   const photo = destinationPhoto(destination);
   return (
@@ -117,11 +120,17 @@ export function Stage({ destination = "", children, compact }: StageProps) {
         />
       )}
       <div className="stage-top">
-        <span className="room-wordmark">TripMate</span>
-        <ThemeToggle />
+        {top === undefined ? (
+          <>
+            <span className="room-wordmark">TripMate</span>
+            <ThemeToggle />
+          </>
+        ) : (
+          top
+        )}
       </div>
       <div className="stage-foot">
-        <StageName name={place} poster={!photo} />
+        <StageName name={place} poster={!photo} as={heading} />
         {region.length > 0 && <p className="stage-region">{region.join(", ")}</p>}
         {children}
         {photo && (

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { useQuery } from "@tanstack/react-query";
 import {
   Crew,
   Room,
@@ -11,10 +10,10 @@ import {
   sortByTime,
   tripDates,
 } from "@/components/room/RoomParts";
+import { useCrew } from "@/hooks/useCrew";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import type { PresenceMember } from "@/hooks/usePresence";
 import { apiRequestJson } from "@/lib/queryClient";
-import { recallHost } from "@/lib/roomHost";
 import { useAuthStore } from "@/store";
 import type { Trip } from "@/types/api.types";
 
@@ -151,27 +150,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
     return () => seen.disconnect();
   }, [dayCount]);
 
-  // The trip itself only carries member ids; this list has their names.
-  const { data: members } = useQuery<any[]>({
-    queryKey: ["trips", tripId, "collaborators"],
-    queryFn: () => apiRequestJson("GET", `/api/v1/trips/${tripId}/collaborators`),
-  });
-  const idOf = (c: any) => String(c.userId?.id || c.userId?._id || c.userId || "");
-  const others = (members ?? []).filter((c) => !c.isSelf && idOf(c) !== String(user?.id));
-  const here = new Set(presenceMembers.map((m) => m.userId));
-  const known = new Set([...(members ?? []).map(idOf), String(user?.id)]);
-  // The owner isn't in that list. If they're here now presence names them,
-  // otherwise use the name from the invite this device opened.
-  const owner = members && presenceMembers.find((m) => !known.has(m.userId));
-  const host = owner?.userName.split(/\s+/)[0] || recallHost(tripId);
-  const people = [
-    { name: me, here: isOnline },
-    ...(host ? [{ name: host, here: Boolean(owner) }] : []),
-    ...others.map((c) => ({
-      name: String(c.userId?.firstName || "Guest"),
-      here: here.has(idOf(c)),
-    })),
-  ];
+  const people = useCrew(tripId, { id: user?.id, name: me, here: isOnline }, presenceMembers);
 
   return (
     <Room data-testid="guest-room-view">

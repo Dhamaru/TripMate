@@ -1,50 +1,10 @@
-@font-face {
-  font-family: "League Gothic";
-  src: url("../../assets/fonts/league-gothic.woff2") format("woff2");
-  font-stretch: 75% 100%;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Anek Latin";
-  src: url("../../assets/fonts/anek-latin.woff2") format("woff2");
-  font-weight: 400 700;
-  font-display: swap;
-}
-
-/* Tokens are scoped here until the design is approved; stage 2 moves them app-wide. */
-.room,
-.stage {
-  --ground: #12100e;
-  --text: #f6f0e6;
-  --soft: #b8afa4;
-  --edge: #83796e; /* control outlines, 3:1+ on --ground */
-  --hair: #2d2824;
-  --raise: #1e1a17;
-  --action: #cf1d17;
-  --action-down: #a81410;
-  --on-action: #fff;
-  --tall: "League Gothic", Impact, "Arial Narrow", sans-serif;
-  --sans: "Anek Latin", system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-.light .room {
-  --ground: #f6f0e6;
-  --text: #12100e;
-  --soft: #5b534b;
-  --edge: #80766b;
-  --hair: #ddd3c5;
-  --raise: #ebe2d4;
-}
 /* The stage is a lit screen in both themes. */
-.light .room .stage {
+.stage {
   --ground: #12100e;
   --text: #f6f0e6;
   --soft: #cfc6ba;
   --edge: #83796e;
 }
-html:has(.room) {
-  background: #12100e;
-}
-
 .room {
   container: room / inline-size;
   min-height: 100vh;
@@ -52,20 +12,6 @@ html:has(.room) {
   background: var(--ground);
   color: var(--text);
   font: 400 1.0625rem/1.4 var(--sans);
-}
-.room h1,
-.room h2,
-.room h3 {
-  color: inherit;
-  letter-spacing: 0;
-}
-.room :focus-visible {
-  outline: 3px solid var(--text);
-  outline-offset: 3px;
-  box-shadow: 0 0 0 3px var(--ground);
-}
-.room button {
-  touch-action: manipulation;
 }
 
 /* ── Stage ─────────────────────────────── */
@@ -182,11 +128,17 @@ html:not(.light) .stage-poster {
   display: block;
   font-weight: 400;
 }
+.stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
 .stage-credit {
   display: flex;
   flex-wrap: wrap;
   column-gap: 0.75rem;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: #e2dacf;
 }
 .stage-credit a {
@@ -245,41 +197,6 @@ html:not(.light) .stage-poster {
 }
 
 /* ── Buttons and fields ────────────────── */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: 48px;
-  padding: 0 1.25rem;
-  border: 2px solid var(--edge);
-  border-radius: 4px;
-  font: 600 1.0625rem/1 var(--sans);
-  color: var(--text);
-}
-.btn:hover:not(:disabled) {
-  border-color: var(--text);
-}
-.btn[aria-pressed="true"] {
-  background: var(--text);
-  border-color: var(--text);
-  color: var(--ground);
-}
-.btn-main {
-  background: var(--action);
-  border-color: var(--action);
-  color: var(--on-action);
-}
-.btn-main:hover:not(:disabled) {
-  background: var(--action-down);
-  border-color: var(--action-down);
-}
-.btn:disabled {
-  cursor: not-allowed;
-  background: none;
-  border: 2px dashed var(--edge);
-  color: var(--soft);
-}
 .join {
   display: grid;
   gap: 1rem;
@@ -382,6 +299,16 @@ html:not(.light) .stage-poster {
 .spot-skipped h3,
 .spot-skipped .spot-time {
   color: var(--soft);
+}
+
+.spot-line {
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+  align-items: baseline;
+  padding: 0.75rem 0;
+}
+.spot-line .spot-time {
+  font-size: 2rem;
 }
 
 /* One upright bar per person; yours carries your initial. */
@@ -536,6 +463,26 @@ html:not(.light) .stage-poster {
   font: 400 3rem/0.95 var(--tall);
 }
 
+/* ── Side column: sections with a rule between ── */
+.side {
+  padding: 1.75rem 1.25rem 3rem;
+}
+.side > section {
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--hair);
+}
+.side-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.side-title {
+  font: 400 clamp(3rem, 14cqi, 5.5rem) / 0.88 var(--tall);
+}
+
 /* ── Notices ───────────────────────────── */
 .room-notice {
   display: flex;
@@ -632,6 +579,9 @@ html:not(.light) .stage-poster {
   }
   .plan {
     padding: 0 3rem 6rem;
+  }
+  .side {
+    padding: 2.5rem 3rem 5rem;
   }
   .room .plan-day h2 {
     font-size: 4rem;
