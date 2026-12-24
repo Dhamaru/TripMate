@@ -11,4 +11,4 @@
 - Reports under 150 words.
 
 ## STATUS
-C, A and B built. Next: vote sync.
+C, A, B and live vote sync built. Next: Open Graph preview (D).

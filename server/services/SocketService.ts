@@ -319,7 +319,18 @@ export class SocketService {
           });
         }
       } else {
-        sock.emit("trip-mutation", mutation);
+        if (isTripPayload && tripSnapshot && String(tripSnapshot.userId) !== String(sock.userId)) {
+          const safeTrip =
+            typeof mutation.data?.toJSON === "function"
+              ? mutation.data.toJSON()
+              : { ...mutation.data };
+          delete safeTrip.inviteToken;
+          delete safeTrip.inviteEnabled;
+          delete safeTrip.inviteExpiresAt;
+          sock.emit("trip-mutation", { ...mutation, data: safeTrip });
+        } else {
+          sock.emit("trip-mutation", mutation);
+        }
       }
     }
   }

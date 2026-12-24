@@ -183,7 +183,7 @@ export const inviteLimiter = rateLimit({
 // Trip hero "refresh image": its own budget per user, separate from the
 // photo proxy (sharing one counter let browsing photos block a refresh).
 export const tripImageLimiter = rateLimit({
-  windowMs: 60 * 1000,
+  windowMs: 60 * 60 * 1000,
   max: testMultiplier(6),
   standardHeaders: true,
   legacyHeaders: false,
@@ -192,4 +192,41 @@ export const tripImageLimiter = rateLimit({
     res
       .status(429)
       .json({ ...rateLimitResponse(60), error: "Please wait a minute before refreshing again." }),
+});
+
+export const invitePreviewLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: testMultiplier(120),
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) =>
+    res.status(429).json({
+      ...rateLimitResponse(15 * 60),
+      error: "Too many invite preview requests. Please wait a moment and try again.",
+    }),
+});
+
+export const inviteTokenJoinLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: testMultiplier(20),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.params.inviteToken || "unknown"),
+  handler: (req, res) =>
+    res.status(429).json({
+      ...rateLimitResponse(15 * 60),
+      error: "Too many joins for this invite link. Please wait a moment and try again.",
+    }),
+});
+
+export const inviteIpJoinLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: testMultiplier(45),
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) =>
+    res.status(429).json({
+      ...rateLimitResponse(15 * 60),
+      error: "Too many join attempts from this network. Please wait a moment and try again.",
+    }),
 });

@@ -6,7 +6,7 @@ import { AtlasTriggerButton } from "./components/agent/AtlasTriggerButton";
 import { useLocation } from "wouter";
 
 function App() {
-  const { checkSession, isAuthenticated } = useAuthStore();
+  const { checkSession, isAuthenticated, user } = useAuthStore();
   const isChatOpen = useAgentStore((s) => s.isChatOpen);
   const [location] = useLocation();
 
@@ -14,8 +14,9 @@ function App() {
     void checkSession();
   }, [checkSession]);
 
-  // Only show Atlas on authenticated app pages.
-  const showAtlas = isAuthenticated && location.startsWith("/app");
+  // Only show Atlas on authenticated app pages for non-room-guest users.
+  const showAtlas =
+    isAuthenticated && !(user as any)?.isRoomGuest && location.startsWith("/app");
   // /app/maps runs its own full-bleed "focus mode" layout with a bottom
   // sheet that already occupies the same bottom-right zone the floating
   // trigger button would float in — hide just the button there. /app/profile

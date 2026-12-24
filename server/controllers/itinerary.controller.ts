@@ -6,7 +6,11 @@ import { nanoid } from "nanoid";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants } from "../notifications";
 import { ACTIVITY_FIELD_NAMES } from "../schemas/itinerary.schemas";
-import { shouldSanitizeTripForUser, sanitizeTripForGuest } from "../utils/tripSanitizer";
+import {
+  shouldSanitizeTripForUser,
+  sanitizeTripForGuest,
+  attachMyVoteToTrip,
+} from "../utils/tripSanitizer";
 
 // Was a hand-maintained {time, title, location, notes, latitude,
 // longitude} list that fell out of sync with updateActivitySchema the
@@ -425,7 +429,7 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
       res.json(
         trip && shouldSanitizeTripForUser(trip, userId, isRoomGuest)
           ? sanitizeTripForGuest(trip, userId)
-          : trip,
+          : attachMyVoteToTrip(trip, userId),
       );
       return;
     }
@@ -459,7 +463,7 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
       res.json(
         shouldSanitizeTripForUser(trip, userId, isRoomGuest)
           ? sanitizeTripForGuest(trip, userId)
-          : trip,
+          : attachMyVoteToTrip(trip, userId),
       );
       return;
     }

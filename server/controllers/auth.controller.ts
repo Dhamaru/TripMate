@@ -50,7 +50,7 @@ const ALLOWED_PROFILE_FIELDS = new Set([
   "mutedNotificationTypes",
 ]);
 
-function setAuthCookie(req: Request, res: Response, token: string) {
+export function setAuthCookie(req: Request, res: Response, token: string) {
   const isLocalhost = req.hostname === "localhost" || req.hostname === "127.0.0.1";
   const isSecure = config.NODE_ENV === "production" && !isLocalhost;
 
@@ -82,7 +82,7 @@ function signToken(userId: string, sessionId: string, extra: Record<string, unkn
  * signin/signup/reset path needs both, and previously only the stateless
  * JWT existed, which meant "log out this other device" was structurally
  * impossible (nothing tracked which tokens were live). */
-async function issueSession(req: Request, userId: string, extra: Record<string, unknown> = {}) {
+export async function issueSession(req: Request, userId: string, extra: Record<string, unknown> = {}) {
   const sessionId = nanoid();
   const token = signToken(userId, sessionId, extra);
   const expiresAt = new Date(Date.now() + COOKIE_MAX_AGE);

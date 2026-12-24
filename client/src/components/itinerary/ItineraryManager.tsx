@@ -278,6 +278,7 @@ function SortableActivity({
         dayIndex={dayIndex}
         activityId={activity.id}
         initialVotes={activity.votes}
+        initialMyVote={(activity as any).myVote}
       />
 
       {/* View on Map / View in Places — a read action, so shown to
@@ -815,22 +816,24 @@ export function ItineraryManager({
 
             <div className="mt-4">
               {/* Atlas Day Optimization + AI Metadata */}
-              <AtlasDayButton
-                dayIndex={dayIdx}
-                destination={trip.destination}
-                activities={
-                  (day.activities || []).map((a) => ({
-                    id: String(a.id),
-                    time: a.time || "",
-                    placeName: a.title || a.placeName || "",
-                    location: a.location || "",
-                    type: a.type || "activity",
-                    lat: "lat" in a ? Number(a.lat) : 0,
-                    lon: "lon" in (a as any) ? Number((a as any).lon) : 0,
-                  })) as any[]
-                }
-                tripId={String(trip.id)}
-              />
+              {canEdit && (
+                <AtlasDayButton
+                  dayIndex={dayIdx}
+                  destination={trip.destination}
+                  activities={
+                    (day.activities || []).map((a) => ({
+                      id: String(a.id),
+                      time: a.time || "",
+                      placeName: a.title || a.placeName || "",
+                      location: a.location || "",
+                      type: a.type || "activity",
+                      lat: "lat" in a ? Number(a.lat) : 0,
+                      lon: "lon" in (a as any) ? Number((a as any).lon) : 0,
+                    })) as any[]
+                  }
+                  tripId={String(trip.id)}
+                />
+              )}
               {(day.confidenceScore || day.reasoning) && (
                 <div className="px-4 pb-4 flex flex-col gap-2">
                   {day.confidenceScore && (

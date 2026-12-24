@@ -122,6 +122,8 @@ export default function TripDetail() {
     return cId === currentUserId;
   });
   const canEditTrip = isOwner || collaboratorEntry?.role === "editor";
+  const isRoomGuest = Boolean((user as any)?.isRoomGuest);
+  const isInviteViewer = isRoomGuest || (trip as any)?.myRole === "viewer";
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   // Share link — UX-audit finding: shareTrip/getPublicTrip were fully
   // built and hardened server-side with zero client entry point. Owner
@@ -383,7 +385,7 @@ export default function TripDetail() {
     isError: weatherError,
   } = useQuery<any>({
     queryKey: ["weather_forecast", tripForm.destination],
-    enabled: !!tripForm.destination,
+    enabled: !!tripForm.destination && !isRoomGuest,
     queryFn: async () => {
       const url = `/api/v1/weather?city=${encodeURIComponent(String(tripForm.destination || ""))}&units=metric&lang=en`;
       const r = await apiRequest("GET", url);
@@ -402,7 +404,7 @@ export default function TripDetail() {
     isError: hacksFailed,
   } = useQuery<any>({
     queryKey: ["trip_hacks", id],
-    enabled: !!id && isAuthenticated,
+    enabled: !!id && isAuthenticated && !isRoomGuest,
     retry: false,
     queryFn: () => apiRequestJson("GET", `/api/v1/trips/${id}/hacks`),
   });
@@ -413,7 +415,7 @@ export default function TripDetail() {
     isError: quietFailed,
   } = useQuery<any>({
     queryKey: ["trip_quiet_places", id],
-    enabled: !!id && isAuthenticated,
+    enabled: !!id && isAuthenticated && !isRoomGuest,
     retry: false,
     queryFn: () => apiRequestJson("GET", `/api/v1/trips/${id}/quiet-places`),
   });
@@ -536,7 +538,7 @@ export default function TripDetail() {
   const { data: tripJournalEntries = [] } = useQuery<JournalEntry[]>({
     queryKey: ["/api/v1/journal", "trip", id],
     queryFn: () => apiRequestJson("GET", `/api/v1/journal?tripId=${encodeURIComponent(id)}`),
-    enabled: !!id,
+    enabled: !!id && !isRoomGuest,
   });
 
   const trimItineraryMutation = useMutation({
@@ -1191,11 +1193,15 @@ export default function TripDetail() {
                 <span className="font-mono-data text-xs">
                   {trip.days} {Number(trip.days) === 1 ? "day" : "days"}
                 </span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono-data text-xs">
-                  {getCurrencySymbol(trip.currency)}
-                  {Number(trip.budget || 0).toLocaleString()}
-                </span>
+                {!isInviteViewer && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-data text-xs">
+                      {getCurrencySymbol(trip.currency)}
+                      {Number(trip.budget || 0).toLocaleString()}
+                    </span>
+                  </>
+                )}
                 <span aria-hidden="true">·</span>
                 <span className="capitalize">
                   {String(trip.groupSize || "Solo").replace("-", " ")}
@@ -1737,22 +1743,26 @@ export default function TripDetail() {
               <i className="fas fa-map-marked-alt max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
               Map
             </TabsTrigger>
-            <TabsTrigger
-              value="budget"
-              data-testid="tab-budget"
-              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
-            >
-              <i className="fas fa-wallet max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
-              Budget
-            </TabsTrigger>
-            <TabsTrigger
-              value="places"
-              data-testid="tab-places"
-              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
-            >
-              <i className="fas fa-search-location max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
-              Places
-            </TabsTrigger>
+            {!isInviteViewer && (
+              <TabsTrigger
+                value="budget"
+                data-testid="tab-budget"
+                className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
+              >
+                <i className="fas fa-wallet max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
+                Budget
+              </TabsTrigger>
+            )}
+            {!isRoomGuest && (
+              <TabsTrigger
+                value="places"
+                data-testid="tab-places"
+                className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
+              >
+                <i className="fas fa-search-location max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
+                Places
+              </TabsTrigger>
+            )}
           </TabsList>
 
           {/* ── Overview tab ─────────────────────────────────── */}
@@ -1831,14 +1841,16 @@ export default function TripDetail() {
                     <p className="text-sm text-muted-foreground">Duration</p>
                     <p className="font-bold text-foreground">{trip.days} days</p>
                   </div>
-                  <div className="text-center p-4 bg-muted/50 rounded-xl">
-                    <i className="fas fa-wallet text-[var(--transit-green-text)] text-xl mb-2"></i>
-                    <p className="text-sm text-muted-foreground">Budget</p>
-                    <p className="font-bold text-foreground">
-                      {getCurrencySymbol(trip.currency)}
-                      {Number(trip.budget || 0).toLocaleString()}
-                    </p>
-                  </div>
+                  {!isInviteViewer && (
+                    <div className="text-center p-4 bg-muted/50 rounded-xl">
+                      <i className="fas fa-wallet text-[var(--transit-green-text)] text-xl mb-2"></i>
+                      <p className="text-sm text-muted-foreground">Budget</p>
+                      <p className="font-bold text-foreground">
+                        {getCurrencySymbol(trip.currency)}
+                        {Number(trip.budget || 0).toLocaleString()}
+                      </p>
+                    </div>
+                  )}
                   <div className="text-center p-4 bg-muted/50 rounded-xl">
                     <i className="fas fa-users text-amber-500 text-xl mb-2"></i>
                     <p className="text-sm text-muted-foreground">Group</p>
@@ -1907,39 +1919,42 @@ export default function TripDetail() {
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setContext({ currentTripId: id, currentPage: "trip-detail" });
-                    if (!isChatOpen) toggleChat();
-                    void sendMessage(
-                      `Generate a packing list for my trip to ${trip.destination} and save it to this trip. ` +
-                        `Check the destination's weather for the trip dates first and tailor the list to it ` +
-                        `(rain gear, warm layers, sun protection as appropriate).`,
-                    );
-                    // Land on the packing page with this trip pre-selected so
-                    // the list Atlas saves shows up where the user works on it.
-                    setLocation(`/app/packing?tripId=${id}`);
-                  }}
-                  className="mt-6 w-full text-left flex items-center justify-between p-4 bg-muted/50 hover:bg-muted rounded-xl cursor-pointer transition-colors group"
-                  aria-label="Have Atlas build a weather-aware packing list for this trip"
-                >
-                  <div className="flex items-center gap-3">
-                    <i className="fas fa-suitcase-rolling text-[var(--ink-blue-text)] text-lg"></i>
-                    <div>
-                      <p className="font-semibold text-foreground">Smart packing list</p>
-                      <p className="text-xs text-muted-foreground">
-                        Atlas suggests items based on the destination's weather
-                      </p>
+                {!isRoomGuest && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setContext({ currentTripId: id, currentPage: "trip-detail" });
+                      if (!isChatOpen) toggleChat();
+                      void sendMessage(
+                        `Generate a packing list for my trip to ${trip.destination} and save it to this trip. ` +
+                          `Check the destination's weather for the trip dates first and tailor the list to it ` +
+                          `(rain gear, warm layers, sun protection as appropriate).`,
+                      );
+                      // Land on the packing page with this trip pre-selected so
+                      // the list Atlas saves shows up where the user works on it.
+                      setLocation(`/app/packing?tripId=${id}`);
+                    }}
+                    className="mt-6 w-full text-left flex items-center justify-between p-4 bg-muted/50 hover:bg-muted rounded-xl cursor-pointer transition-colors group"
+                    aria-label="Have Atlas build a weather-aware packing list for this trip"
+                  >
+                    <div className="flex items-center gap-3">
+                      <i className="fas fa-suitcase-rolling text-[var(--ink-blue-text)] text-lg"></i>
+                      <div>
+                        <p className="font-semibold text-foreground">Smart packing list</p>
+                        <p className="text-xs text-muted-foreground">
+                          Atlas suggests items based on the destination's weather
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <i className="fas fa-chevron-right text-muted-foreground group-hover:text-foreground transition-colors"></i>
-                </button>
+                    <i className="fas fa-chevron-right text-muted-foreground group-hover:text-foreground transition-colors"></i>
+                  </button>
+                )}
               </CardContent>
             </Card>
 
             {/* Travel Smart Section */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {!isRoomGuest && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Travel Hacks */}
               <Card className="bg-card border-border">
                 <CardHeader>
@@ -2067,7 +2082,8 @@ export default function TripDetail() {
                   </div>
                 </CardContent>
               </Card>
-            </div>
+              </div>
+            )}
           </TabsContent>
 
           {/* ── Itinerary tab ─────────────────────────────────── */}

@@ -119,3 +119,18 @@ export function sanitizeTripForGuest(trip: any, viewerUserId?: string | null): a
     updatedAt: plain.updatedAt,
   };
 }
+
+export function attachMyVoteToTrip(trip: any, viewerUserId?: string | null): any {
+  const plain = toPlain(trip);
+  if (!plain || !viewerUserId || !Array.isArray(plain.itinerary)) return plain;
+  const voteKey = Buffer.from(String(viewerUserId)).toString("base64url");
+  plain.itinerary = plain.itinerary.map((day: any) => ({
+    ...day,
+    activities: (Array.isArray(day?.activities) ? day.activities : []).map((a: any) => {
+      const rawVote = a?.userVotes ? a.userVotes[voteKey] : 0;
+      const myVote = rawVote === 1 || rawVote === -1 ? rawVote : 0;
+      return { ...a, myVote };
+    }),
+  }));
+  return plain;
+}

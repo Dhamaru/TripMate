@@ -253,6 +253,9 @@ export interface ITrip extends Document {
   transitEstimate?: number;
   shareId?: string;
   isPublic?: boolean;
+  inviteToken?: string;
+  inviteEnabled?: boolean;
+  inviteExpiresAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -340,6 +343,9 @@ const tripSchema = new Schema<ITrip>(
     transitEstimate: { type: Number, min: 0 },
     shareId: { type: String, unique: true, sparse: true },
     isPublic: { type: Boolean, default: false },
+    inviteToken: { type: String, unique: true, sparse: true },
+    inviteEnabled: { type: Boolean, default: false },
+    inviteExpiresAt: { type: Date },
     // Zod's insertTripSchema has validated and accepted these on every write
     // since they were added, but Mongoose (strict mode, the default) was
     // silently dropping both — trip.isDraft/syncStatus always read back as

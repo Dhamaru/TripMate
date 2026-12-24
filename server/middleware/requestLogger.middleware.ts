@@ -6,9 +6,10 @@ export const requestLoggerMiddleware = (
 ) => {
     const start = Date.now()
     res.on('finish', () => {
+        const safePath = (req.path || '').replace(/(\/(?:invite|join)\/)[^/?#]+/g, '$1[REDACTED]')
         logger.info('API_REQUEST', {
             method: req.method,
-            path: req.path,
+            path: safePath,
             statusCode: res.statusCode,
             durationMs: Date.now() - start,
             requestId: req.requestId ?? 'unknown',

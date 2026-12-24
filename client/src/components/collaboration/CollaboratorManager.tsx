@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Users, UserPlus, X, Shield, Eye, Edit2 } from "lucide-react";
+import { Users, UserPlus, X, Shield, Eye, Edit2, Link2, RefreshCw } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface CollaboratorManagerProps {
@@ -48,6 +48,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"editor" | "viewer">("viewer");
   const [isOpen, setIsOpen] = useState(false);
+  const [showResetPrompt, setShowResetPrompt] = useState(false);
 
   const isOwner = user?.id === ownerId || (user as any)?._id === ownerId;
   const myId = String(user?.id ?? (user as any)?._id ?? "");
@@ -103,6 +104,7 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
         return;
       }
       queryClient.invalidateQueries({ queryKey: ["trips", tripId, "collaborators"] });
+      if (isOwner) setShowResetPrompt(true);
       toast({
         title: "Collaborator removed",
         description: "The user has been removed from your trip team.",
@@ -112,6 +114,29 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
       toast({
         title: "Failed to remove collaborator",
         description: error.message || "An error occurred while removing the collaborator.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const inviteMutation = useMutation({
+    mutationFn: (rotate: boolean) =>
+      apiRequestJson<{ inviteToken: string }>("POST", `/api/v1/trips/${tripId}/invite`, { rotate }),
+    onSuccess: async (data, rotate) => {
+      const url = `${window.location.origin}/join/${data.inviteToken}`;
+      await navigator.clipboard?.writeText(url).catch(() => {});
+      setShowResetPrompt(false);
+      toast({
+        title: rotate ? "Invite link reset" : "Invite link copied",
+        description: rotate
+          ? "Old link disabled. New link copied to clipboard."
+          : "Share this link in your group chat.",
+      });
+    },
+    onError: (err: any) => {
+      toast({
+        title: "Could not update invite link",
+        description: err?.message || "Please try again.",
         variant: "destructive",
       });
     },
@@ -140,6 +165,59 @@ export function CollaboratorManager({ tripId, ownerId }: CollaboratorManagerProp
         </DialogHeader>
 
         <div className="space-y-6 pt-4">
+          {isOwner && showResetPrompt && (
+            <div
+              className="rounded-xl border border-[var(--stamp-red-text)]/40 bg-[rgb(var(--stamp-red-rgb)/8%)] p-3 text-xs space-y-2"
+              data-testid="reset-invite-prompt"
+            >
+              <p className="font-medium text-foreground">
+                Member removed. Reset the invite link so they can't rejoin?
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  className="h-8 gap-1.5"
+                  disabled={inviteMutation.isPending}
+                  onClick={() => inviteMutation.mutate(true)}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Reset invite link
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-8"
+                  onClick={() => setShowResetPrompt(false)}
+                >
+                  Keep link
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {isOwner && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-border/60 p-3 bg-secondary/20">
+              <div className="text-xs">
+                <p className="font-semibold">Room invite link</p>
+                <p className="text-muted-foreground">Anyone with the link can join & vote</p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="gap-1.5 shrink-0"
+                disabled={inviteMutation.isPending}
+                onClick={() => inviteMutation.mutate(false)}
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                Copy link
+              </Button>
+            </div>
+          )}
+
           {isOwner && (
             <form onSubmit={handleAddCollaborator} className="space-y-4">
               <div className="space-y-2">

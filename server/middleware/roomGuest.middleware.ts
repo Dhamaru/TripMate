@@ -24,6 +24,8 @@ const ROOM_GUEST_ALLOWLIST: AllowlistRule[] = [
   { method: "POST", pattern: /^\/v1\/trips\/[A-Za-z0-9_-]+\/itinerary\/vote$/ },
   { method: "GET", pattern: /^\/v1\/trips\/[A-Za-z0-9_-]+\/collaborators$/ },
   { method: "DELETE", pattern: /^\/v1\/trips\/[A-Za-z0-9_-]+\/collaborators\/[^/]+$/ },
+  { method: "GET", pattern: /^\/v1\/trips\/invite\/[A-Za-z0-9_-]+$/ },
+  { method: "POST", pattern: /^\/v1\/trips\/invite\/[A-Za-z0-9_-]+\/join$/ },
   { method: "GET", pattern: /^\/v1\/places\/photo$/ },
   { method: "GET", pattern: /^\/v1\/public\/stats$/ },
   { method: "GET", pattern: /^\/v1\/public\/top-destinations$/ },

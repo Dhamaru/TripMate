@@ -10,23 +10,31 @@ interface Props {
   dayIndex: number;
   activityId: string;
   initialVotes?: number;
+  initialMyVote?: number;
 }
 
-export function VibeVoting({ tripId, dayIndex, activityId, initialVotes = 0 }: Props) {
+export function VibeVoting({
+  tripId,
+  dayIndex,
+  activityId,
+  initialVotes = 0,
+  initialMyVote,
+}: Props) {
   const [votes, setVotes] = useState(initialVotes);
-  const [userVote, setUserVote] = useState<number | null>(null);
+  const [userVote, setUserVote] = useState<number | null>(
+    initialMyVote === 1 || initialMyVote === -1 ? initialMyVote : null,
+  );
   const { toast } = useToast();
 
-  // initialVotes only seeded state on mount -- when a COLLABORATOR votes on
-  // this same activity, the resulting socket broadcast -> fetchTrip ->
-  // updated trip.itinerary prop never reached this component's own state,
-  // since it has no key forcing a remount. The count stayed frozen at
-  // whatever it was when this component first mounted, until a full page
-  // reload. The reconciliation in handleVote below only ever fires after
-  // the CURRENT user's own vote, not a remote one.
   useEffect(() => {
     setVotes(initialVotes);
   }, [initialVotes]);
+
+  useEffect(() => {
+    if (initialMyVote !== undefined) {
+      setUserVote(initialMyVote === 1 || initialMyVote === -1 ? initialMyVote : null);
+    }
+  }, [initialMyVote]);
 
   const handleVote = async (value: number) => {
     // Toggle logic: If clicking the same vote, clear it (0). Otherwise set to new value.
@@ -90,6 +98,12 @@ export function VibeVoting({ tripId, dayIndex, activityId, initialVotes = 0 }: P
       >
         <ThumbsUp className="h-3 w-3" />
       </Button>
+      <span
+        data-testid={`vote-count-${activityId}`}
+        className="font-mono-data text-xs min-w-[1.25rem] text-center text-muted-foreground"
+      >
+        {votes}
+      </span>
       <Button
         variant="ghost"
         size="icon"

@@ -423,7 +423,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 <Moon className="w-[18px] h-[18px]" />
               )}
             </button>
-            <NotificationBell />
+            {!(user as any)?.isRoomGuest && <NotificationBell />}
             {/* Product-review finding: this whole block was hidden below
                 md, so a guest on mobile — the device most guests would
                 actually use — had zero indication anywhere that their

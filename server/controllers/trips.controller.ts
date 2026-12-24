@@ -10,10 +10,16 @@ import {
   ImportPlanRequestLogModel,
   JournalEntryModel,
   PackingListModel,
+  UserModel,
 } from "@shared/schema";
+import { issueSession, setAuthCookie } from "./auth.controller";
 import { AiUtilitiesService } from "../AiUtilitiesService";
 import { notifyTripParticipants } from "../notifications";
-import { shouldSanitizeTripForUser, sanitizeTripForGuest } from "../utils/tripSanitizer";
+import {
+  shouldSanitizeTripForUser,
+  sanitizeTripForGuest,
+  attachMyVoteToTrip,
+} from "../utils/tripSanitizer";
 
 import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
@@ -102,6 +108,16 @@ export const createTrip = asyncHandler(async (req: Request, res: Response, next:
 // approaches this.
 const MAX_TRIPS_RETURNED = 200;
 
+function stripOwnerInviteFields(doc: any, viewerUserId?: string) {
+  const plain = typeof doc?.toJSON === "function" ? doc.toJSON() : { ...doc };
+  if (String(plain.userId) !== String(viewerUserId || "")) {
+    delete plain.inviteToken;
+    delete plain.inviteEnabled;
+    delete plain.inviteExpiresAt;
+  }
+  return plain;
+}
+
 export const getTrips = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const userId = req.user?._id || req.user?.id;
   const query = TripModel.find({
@@ -121,7 +137,10 @@ export const getTrips = asyncHandler(async (req: Request, res: Response, next: N
   const out = trips.map((t: any) =>
     shouldSanitizeTripForUser(t, userId ? String(userId) : undefined, isRoomGuest)
       ? sanitizeTripForGuest(t, userId ? String(userId) : undefined)
-      : t,
+      : attachMyVoteToTrip(
+          stripOwnerInviteFields(t, userId ? String(userId) : undefined),
+          userId ? String(userId) : undefined,
+        ),
   );
   res.json(out);
 });
@@ -241,7 +260,12 @@ export const getTrip = asyncHandler(async (req: Request, res: Response, next: Ne
     return;
   }
 
-  res.json(trip);
+  res.json(
+    attachMyVoteToTrip(
+      stripOwnerInviteFields(trip, userId ? String(userId) : undefined),
+      userId ? String(userId) : undefined,
+    ),
+  );
 });
 
 // Trip fields an owner/editor is allowed to change through this route.
@@ -374,7 +398,12 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
     return;
   }
 
-  res.json(trip);
+  res.json(
+    attachMyVoteToTrip(
+      stripOwnerInviteFields(trip, userId ? String(userId) : undefined),
+      userId ? String(userId) : undefined,
+    ),
+  );
 });
 
 export const deleteTrip = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
@@ -449,7 +478,12 @@ export const shareTrip = asyncHandler(async (req: Request, res: Response, next: 
     return;
   }
 
-  res.json(trip);
+  res.json(
+    attachMyVoteToTrip(
+      stripOwnerInviteFields(trip, userId ? String(userId) : undefined),
+      userId ? String(userId) : undefined,
+    ),
+  );
 });
 
 export const generateItinerary = asyncHandler(
@@ -973,6 +1007,241 @@ export const getPublicTrip = asyncHandler(
     res.json(json);
   },
 );
+
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const createOrRotateInvite = asyncHandler(
+  async (req: Request, res: Response, _next: NextFunction) => {
+    const userId = req.user?._id || req.user?.id;
+    const rotate = Boolean(req.body?.rotate);
+    const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
+
+    let trip;
+    if (rotate) {
+      trip = await TripModel.findOneAndUpdate(
+        { _id: req.params.id, userId },
+        {
+          $set: {
+            inviteToken: nanoid(12),
+            inviteEnabled: true,
+            inviteExpiresAt: expiresAt,
+          },
+        },
+        { new: true },
+      );
+    } else {
+      await TripModel.findOneAndUpdate(
+        { _id: req.params.id, userId, inviteToken: { $exists: false } },
+        { $set: { inviteToken: nanoid(12) } },
+      );
+      trip = await TripModel.findOneAndUpdate(
+        { _id: req.params.id, userId },
+        { $set: { inviteEnabled: true, inviteExpiresAt: expiresAt } },
+        { new: true },
+      );
+    }
+
+    if (!trip) throw new NotFoundError("Trip not found or access denied");
+
+    res.json({
+      inviteToken: trip.inviteToken,
+      inviteEnabled: Boolean(trip.inviteEnabled),
+      inviteExpiresAt: trip.inviteExpiresAt,
+    });
+  },
+);
+
+export const disableInvite = asyncHandler(
+  async (req: Request, res: Response, _next: NextFunction) => {
+    const userId = req.user?._id || req.user?.id;
+    const trip = await TripModel.findOneAndUpdate(
+      { _id: req.params.id, userId },
+      { $set: { inviteEnabled: false }, $unset: { inviteToken: "", inviteExpiresAt: "" } },
+      { new: true },
+    );
+    if (!trip) throw new NotFoundError("Trip not found or access denied");
+
+    res.json({ inviteEnabled: false });
+  },
+);
+
+export const getInvitePreview = asyncHandler(
+  async (req: Request, res: Response, _next: NextFunction) => {
+    const { inviteToken } = req.params;
+    const trip = await TripModel.findOne(
+      { inviteToken, inviteEnabled: true },
+      "destination days startDate endDate groupSize travelStyle currency imageUrl imageCaption itinerary collaborators inviteExpiresAt",
+    ).lean();
+
+    if (!trip) throw new NotFoundError("Invite link not found or disabled");
+
+    if (trip.inviteExpiresAt && new Date(trip.inviteExpiresAt).getTime() < Date.now()) {
+      res.status(410).json({ error: "This invite link has expired", code: "INVITE_EXPIRED" });
+      return;
+    }
+
+    const memberCount = 1 + (Array.isArray(trip.collaborators) ? trip.collaborators.length : 0);
+    const itinerary = (Array.isArray(trip.itinerary) ? trip.itinerary : []).map((day: any) => ({
+      day: day?.day,
+      dayIndex: day?.dayIndex,
+      activities: (Array.isArray(day?.activities) ? day.activities : []).map((a: any) => ({
+        id: a?.id,
+        title: a?.title,
+        placeName: a?.placeName,
+        time: a?.time,
+        type: a?.type,
+        votes: typeof a?.votes === "number" ? a.votes : 0,
+      })),
+    }));
+
+    res.json({
+      destination: trip.destination,
+      days: trip.days,
+      ...(trip.startDate ? { startDate: trip.startDate } : {}),
+      ...(trip.endDate ? { endDate: trip.endDate } : {}),
+      groupSize: trip.groupSize,
+      travelStyle: trip.travelStyle,
+      currency: trip.currency,
+      ...(trip.imageUrl ? { imageUrl: trip.imageUrl } : {}),
+      ...(trip.imageCaption ? { imageCaption: trip.imageCaption } : {}),
+      memberCount,
+      itinerary,
+    });
+  },
+);
+
+const pendingGuestJoins = new Map<
+  string,
+  Promise<{
+    status: number;
+    body: any;
+    cookieToken?: string;
+  }>
+>();
+
+export const joinByInvite = asyncHandler(
+  async (req: Request, res: Response, _next: NextFunction) => {
+    const { inviteToken } = req.params;
+    const rawReqId = typeof req.body?.joinRequestId === "string" ? req.body.joinRequestId.trim() : "";
+    const existingUid =
+      req.user?._id || req.user?.id ? String(req.user?._id || req.user?.id) : "";
+
+    if (!existingUid && rawReqId) {
+      const cacheKey = `${inviteToken}:${rawReqId}`;
+      let pending = pendingGuestJoins.get(cacheKey);
+      if (!pending) {
+        pending = executeJoinByInvite(req, inviteToken, "");
+        pendingGuestJoins.set(cacheKey, pending);
+        setTimeout(() => pendingGuestJoins.delete(cacheKey), 30_000);
+      }
+      const result = await pending;
+      if (result.cookieToken) setAuthCookie(req, res, result.cookieToken);
+      res.status(result.status).json(result.body);
+      return;
+    }
+
+    const result = await executeJoinByInvite(req, inviteToken, existingUid);
+    if (result.cookieToken) setAuthCookie(req, res, result.cookieToken);
+    res.status(result.status).json(result.body);
+  },
+);
+
+async function executeJoinByInvite(
+  req: Request,
+  inviteToken: string,
+  existingUid: string,
+): Promise<{ status: number; body: any; cookieToken?: string }> {
+  const trip = await TripModel.findOne({ inviteToken, inviteEnabled: true });
+  if (!trip) throw new NotFoundError("Invite link not found or disabled");
+
+  if (trip.inviteExpiresAt && new Date(trip.inviteExpiresAt).getTime() < Date.now()) {
+    return { status: 410, body: { error: "This invite link has expired", code: "INVITE_EXPIRED" } };
+  }
+
+  let joinUserId = existingUid;
+  let cookieToken: string | undefined;
+  let userPayload: { id: string; firstName: string; isGuest: boolean; isRoomGuest: boolean };
+
+  if (joinUserId) {
+    const existingUser = await UserModel.findById(joinUserId)
+      .select("firstName isGuest isRoomGuest")
+      .lean();
+    userPayload = {
+      id: joinUserId,
+      firstName: existingUser?.firstName || "Traveler",
+      isGuest: Boolean(existingUser?.isGuest),
+      isRoomGuest: Boolean((existingUser as any)?.isRoomGuest),
+    };
+
+    const isOwner = String(trip.userId) === joinUserId;
+    const isAlreadyCollab = (trip.collaborators || []).some(
+      (c: any) => String(c.userId) === joinUserId,
+    );
+    if (isOwner || isAlreadyCollab) {
+      return { status: 200, body: { tripId: String(trip._id), user: userPayload } };
+    }
+  } else {
+    const rawName = typeof req.body?.displayName === "string" ? req.body.displayName : "";
+    const cleanName = rawName.replace(/[<>]/g, "").trim();
+    if (cleanName.length < 2 || cleanName.length > 24) {
+      throw new BadRequestError("Nickname must be between 2 and 24 characters");
+    }
+
+    const guestId = `guest_${nanoid()}`;
+    const guestUser = await UserModel.create({
+      _id: guestId,
+      firstName: cleanName,
+      isGuest: true,
+      isRoomGuest: true,
+    } as any);
+    cookieToken = await issueSession(req, guestUser.id, { isGuest: true, isRoomGuest: true });
+
+    joinUserId = guestUser.id;
+    userPayload = {
+      id: guestUser.id,
+      firstName: cleanName,
+      isGuest: true,
+      isRoomGuest: true,
+    };
+  }
+
+  const updatedTrip = await TripModel.findOneAndUpdate(
+    {
+      _id: trip._id,
+      inviteToken,
+      inviteEnabled: true,
+      "collaborators.userId": { $ne: joinUserId },
+      "collaborators.19": { $exists: false },
+    },
+    {
+      $push: {
+        collaborators: {
+          userId: joinUserId,
+          role: "viewer",
+          joinedVia: "invite",
+          joinedAt: new Date(),
+        },
+      },
+    },
+    { new: true },
+  );
+
+  if (!updatedTrip) {
+    const recheck = await TripModel.findById(trip._id).select("collaborators").lean();
+    const already = recheck?.collaborators?.some((c: any) => String(c.userId) === joinUserId);
+    if (!already) {
+      return { status: 409, body: { error: "This Trip Room is full (20 members max)" } };
+    }
+  } else {
+    socketService.broadcastMutation(
+      String(trip._id),
+      { type: "collaborators-updated", data: updatedTrip },
+      joinUserId,
+    );
+  }
+
+  return { status: 200, body: { tripId: String(trip._id), user: userPayload }, cookieToken };
+}
 
 export const parseSchedule = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {

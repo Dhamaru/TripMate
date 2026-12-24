@@ -48,6 +48,7 @@ const Feedback = lazy(() => import("@/pages/Feedback"));
 const TripsHistory = lazy(() => import("@/pages/TripsHistory"));
 const NotFound = lazy(() => import("@/pages/not-found"));
 const PublicTripPage = lazy(() => import("@/pages/PublicTrip"));
+const TripRoomJoin = lazy(() => import("@/pages/TripRoomJoin"));
 
 import AuthLayout from "@/components/layout/AuthLayout";
 import AppLayout from "@/components/layout/Layout";
@@ -118,6 +119,8 @@ function Router() {
         {/* Public trip share link — no auth, matches server's
           GET /api/v1/trips/public/:shareId */}
         <Route path="/share/:shareId" component={PublicTripPage} />
+        {/* Shareable Trip Room invite link — opens room preview directly */}
+        <Route path="/join/:inviteToken" component={TripRoomJoin} />
 
         {/* Support Routes */}
         <Route path="/help" component={HelpCenter} />
