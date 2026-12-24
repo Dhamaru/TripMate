@@ -134,19 +134,25 @@ html:not(.light) .stage-poster {
   gap: 0.75rem;
   margin-top: 1.25rem;
 }
+/* Its own dark plate, so it reads the same over any photo, in both themes. */
 .stage-credit {
   display: flex;
   flex-wrap: wrap;
   column-gap: 0.75rem;
-  font-size: 0.8125rem;
-  color: #e2dacf;
+  width: fit-content;
+  max-width: calc(100% + 1.25rem);
+  margin: 0.5rem 0 0 -0.625rem;
+  padding: 0 0.625rem;
+  background: rgb(18 16 14 / 0.8);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #f6f0e6;
 }
 .stage-credit a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   text-decoration: underline;
-  text-decoration-color: rgb(246 240 230 / 0.45);
   text-underline-offset: 3px;
 }
 
@@ -510,23 +516,15 @@ html:not(.light) .stage-poster {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
-  margin-top: 0.75rem;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0 -0.875rem;
+}
+.spot-score {
+  display: contents;
 }
 .spot-lit {
   background: var(--raise);
   box-shadow: 0 0 0 1rem var(--raise);
-}
-.votes {
-  display: flex;
-  align-items: center;
-}
-.votes output {
-  min-width: 2.25rem;
-  text-align: center;
-  font: 400 1.75rem/1 var(--tall);
 }
 .day-foot {
   display: flex;

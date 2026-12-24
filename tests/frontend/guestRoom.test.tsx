@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { GuestRoomView, countVotes } from "@/components/trip/GuestRoomView";
+import { GuestRoomView } from "@/components/trip/GuestRoomView";
+import { countVotes } from "@/lib/votes";
 import { topThree } from "@/components/room/Overview";
 import { sortByTime, tripDates } from "@/components/room/RoomParts";
 import { destinationPhoto } from "@/lib/destinationPhoto";

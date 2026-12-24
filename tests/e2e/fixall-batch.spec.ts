@@ -201,6 +201,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
         // The activity row should appear — no crash
         const row = page.getByText("Xyzqfoobar Restaurant");
         await expect(row).toBeVisible({ timeout: 8000 });
+        await page.locator('[data-testid^="button-spot-tools-"]').first().click();
         // No View-on-Map button (activity has no coords) — graceful absence
         const vmBtn = page.getByTestId("button-view-on-map");
         expect(await vmBtn.count(), "no View-on-Map for coord-less activity").toBe(0);
@@ -581,6 +582,8 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
       const itab = page.getByTestId("tab-itinerary");
       await itab.click({ force: true });
       await sleep(1500);
+      const tools = page.locator('[data-testid^="button-spot-tools-"]').first();
+      if ((await tools.count()) > 0) await tools.click();
       const realViewOnMapBtn = page.getByTestId("button-view-on-map").first();
       const realBtnCount = await realViewOnMapBtn.count();
       if (realBtnCount === 0) {

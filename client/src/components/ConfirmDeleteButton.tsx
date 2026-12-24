@@ -11,11 +11,14 @@ export function ConfirmDeleteButton({
   label,
   className,
   testId,
+  text,
 }: {
   onConfirm: () => void;
   label: string;
   className?: string;
   testId?: string;
+  /** Shown beside the icon. */
+  text?: string;
 }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -28,7 +31,7 @@ export function ConfirmDeleteButton({
     <Button
       type="button"
       variant={armed ? "destructive" : "ghost"}
-      size={armed ? "sm" : "icon"}
+      size={armed || text ? "sm" : "icon"}
       onClick={(e) => {
         e.stopPropagation();
         if (armed) {
@@ -40,7 +43,14 @@ export function ConfirmDeleteButton({
       data-testid={testId}
       className={className}
     >
-      {armed ? "Delete?" : <Trash2 aria-hidden />}
+      {armed ? (
+        "Delete?"
+      ) : (
+        <>
+          <Trash2 aria-hidden />
+          {text}
+        </>
+      )}
     </Button>
   );
 }

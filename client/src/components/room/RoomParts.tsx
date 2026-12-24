@@ -152,7 +152,7 @@ export function Stage({
         {photo && (
           <p className="stage-credit">
             <a href={photo.sourceUrl} target="_blank" rel="noreferrer">
-              Photo by {photo.author}
+              Photo: {photo.author}
             </a>
             <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
               {photo.license}, cropped

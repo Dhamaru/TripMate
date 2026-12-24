@@ -22,7 +22,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
-import { Edit2, GripVertical, MapPin } from "lucide-react";
+import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
 import { SpotTime } from "@/components/room/RoomParts";
 import { apiRequest } from "@/lib/queryClient";
 import { ActivityFormDialog } from "./ActivityFormDialog";
@@ -52,6 +52,23 @@ interface ItineraryManagerProps {
   // website) lives. Sightseeing/temple/museum/park/market still go to the
   // map, which is what they're actually well-served by.
   onViewInPlaces?: (category: "food" | "hotels", placeName?: string) => void;
+}
+
+/** Counts a saved vote on this page. The live update only goes to everyone else. */
+function showSavedVote(saved: any) {
+  const { currentTrip, setCurrentTrip } = useTripStore.getState();
+  if (!currentTrip) return;
+  setCurrentTrip({
+    ...currentTrip,
+    itinerary: currentTrip.itinerary.map((d) => ({
+      ...d,
+      activities: d.activities.map((a: any) =>
+        a.id === saved.id
+          ? { ...a, votes: saved.votes, vibeSignals: saved.vibeSignals, myVote: saved.myVote }
+          : a,
+      ),
+    })),
+  });
 }
 
 // Sortable Item Component
@@ -113,6 +130,8 @@ function SortableActivity({
   const viewLat = activity.lat ?? activity.latitude;
   const viewLon = activity.lon ?? activity.lng ?? activity.longitude;
 
+  const [toolsOpen, setToolsOpen] = useState(false);
+
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -139,9 +158,9 @@ function SortableActivity({
   return (
     <li
       ref={setNodeRef}
-      id={`itinerary-activity-${activity.id}`}
+      id={`spot-${activity.id}`}
       style={style}
-      className={`spot${isHighlighted ? " spot-lit" : ""}`}
+      className={`spot spot-vote${isHighlighted ? " spot-lit" : ""}`}
     >
       <SpotTime time={activity.time} />
       <div className="min-w-0">
@@ -150,15 +169,30 @@ function SortableActivity({
         <p className="spot-facts">{facts.join(", ")}</p>
       </div>
 
-      <div className="spot-tools no-print">
-        <VibeVoting
-          tripId={tripId}
-          dayIndex={dayIndex}
-          activityId={activity.id}
-          initialVotes={activity.votes}
-          initialMyVote={(activity as any).myVote}
-        />
-        <div className="flex">
+      <VibeVoting
+        tripId={tripId}
+        dayIndex={dayIndex}
+        activityId={activity.id}
+        title={title}
+        initialVotes={activity.votes}
+        initialMyVote={(activity as any).myVote}
+        signals={(activity as any).vibeSignals}
+        onVoted={showSavedVote}
+      >
+        <button
+          type="button"
+          className="btn btn-icon"
+          aria-expanded={toolsOpen}
+          aria-label={`More for ${title}`}
+          onClick={() => setToolsOpen(!toolsOpen)}
+          data-testid={`button-spot-tools-${activity.id}`}
+        >
+          <MoreHorizontal aria-hidden />
+        </button>
+      </VibeVoting>
+
+      {toolsOpen && (
+        <div className="spot-tools no-print">
           {/* Food and stays have ratings and addresses in Places; the rest go to the map. */}
           {isFoodOrStay && onViewInPlaces ? (
             <Button
@@ -169,13 +203,11 @@ function SortableActivity({
                 )
               }
               variant="ghost"
-              size="icon"
-              className="btn-sm"
+              size="sm"
               data-testid="button-view-in-places"
-              aria-label={`Look up ${title}`}
-              title="Look it up"
             >
               <MapPin aria-hidden />
+              Look up
             </Button>
           ) : (
             onViewOnMap &&
@@ -184,13 +216,11 @@ function SortableActivity({
               <Button
                 onClick={() => onViewOnMap(viewLat as number, viewLon as number)}
                 variant="ghost"
-                size="icon"
-                className="btn-sm"
+                size="sm"
                 data-testid="button-view-on-map"
-                aria-label={`See ${title} on the map`}
-                title="See on map"
               >
                 <MapPin aria-hidden />
+                Map
               </Button>
             )
           )}
@@ -200,18 +230,17 @@ function SortableActivity({
               <Button
                 onClick={onEdit}
                 variant="ghost"
-                size="icon"
-                className="btn-sm"
-                title="Edit"
-                aria-label={`Edit ${activity.title || "activity"}`}
+                size="sm"
                 data-testid={`button-edit-activity-${activity.id}`}
               >
                 <Edit2 aria-hidden />
+                Edit
               </Button>
               <ConfirmDeleteButton
                 onConfirm={onDelete}
                 label={`Delete ${activity.title || "activity"}`}
                 testId={`button-delete-activity-${activity.id}`}
+                text="Delete"
               />
               <button
                 type="button"
@@ -220,14 +249,15 @@ function SortableActivity({
                 aria-label={`Move ${title}`}
                 title="Drag to reorder"
                 data-testid={`drag-activity-${activity.id}`}
-                className="btn btn-ghost btn-sm btn-icon cursor-grab active:cursor-grabbing"
+                className="btn btn-ghost btn-sm cursor-grab active:cursor-grabbing"
               >
                 <GripVertical aria-hidden />
+                Move
               </button>
             </>
           )}
         </div>
-      </div>
+      )}
     </li>
   );
 }
@@ -247,7 +277,7 @@ export function ItineraryManager({
   const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
   useEffect(() => {
     if (!highlightActivityId) return;
-    const el = document.getElementById(`itinerary-activity-${highlightActivityId}`);
+    const el = document.getElementById(`spot-${highlightActivityId}`);
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
     setHighlightedRowId(highlightActivityId);
     const t = setTimeout(() => setHighlightedRowId(null), 2500);
@@ -602,7 +632,7 @@ export function ItineraryManager({
         const n = day.day || dayIdx + 1;
         const sure = { high: "High", medium: "Medium", low: "Low" }[day.confidenceScore as string];
         return (
-          <section key={dayIdx} className="plan-day" style={dayIdx ? undefined : { paddingTop: 0 }}>
+          <section key={dayIdx} className="plan-day" id={`day-${n}`} data-day={dayIdx}>
             <header className="justify-between">
               <div>
                 <h2>Day {n}</h2>

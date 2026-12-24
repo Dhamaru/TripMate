@@ -323,6 +323,38 @@ html.light .room-sheet {
   outline-offset: -4px;
 }
 
+/* ── Trip page: the same hero inside the app frame ── */
+/* The app header scrolls away and the hero's bar takes its place. */
+.shell:has(.hero) .shell-top {
+  position: static;
+}
+html:has(.trip-page) {
+  scroll-padding-top: 7rem;
+}
+.trip-page .trip-tabs {
+  top: 56px;
+  padding: 0 var(--pad);
+}
+.trip-page .room-sheet::before {
+  display: none; /* the tabs already end the bar cleanly */
+}
+.trip-page :is(.trip-tab, .trip-form) {
+  padding-inline: var(--pad);
+}
+.trip-page .spot-actions {
+  grid-template-columns: 1fr 6.5rem 48px;
+}
+.trip-page .room-split {
+  margin-top: 0;
+}
+.trip-page .next-stop {
+  margin: 1rem var(--pad) 0;
+}
+.atlas-busy {
+  padding: 0.75rem var(--pad) 0;
+  color: var(--soft);
+}
+
 /* The smallest phones: the vote button borrows the theme switch's place. */
 @container room (max-width: 379.98px) {
   .hero-bar:has(.hero-lead):has(.btn-main) .room-theme {
@@ -425,6 +457,29 @@ html.light .room-sheet {
     inset-inline: 0;
     padding-inline: 1.5rem;
   }
+  .trip-page .hero {
+    --name-h: calc(50svh - 15.75rem); /* the app header takes its share too */
+  }
+  .trip-page .trip-form {
+    max-width: calc(44rem + 2 * var(--pad));
+  }
+  .trip-page .hero-bar {
+    padding-right: var(--pad);
+  }
+  .trip-page .trip-tabs {
+    top: 64px;
+  }
+  .trip-page .room-split .brief-vote {
+    top: 116px;
+  }
+  .trip-page .room-split .brief {
+    top: calc(116px + var(--prompt));
+  }
+}
+@container room (max-width: 599.98px) {
+  .hero-bar:has([data-testid="vote-jump-bar"]) .bar-invite {
+    display: none;
+  }
 }
 @container plan (min-width: 560px) {
   .room-sheet .spot {
@@ -442,5 +497,11 @@ html.light .room-sheet {
   }
   .room-sheet .spot-vote .score {
     grid-column: 4;
+  }
+  .trip-page .spot-actions {
+    grid-template-columns: 5.5rem 5rem 48px;
+  }
+  .room-sheet .spot-tools {
+    grid-column: 2 / -1;
   }
 }

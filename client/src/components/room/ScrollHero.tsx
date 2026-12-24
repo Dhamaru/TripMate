@@ -1,20 +1,14 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { destinationPhoto } from "@/lib/destinationPhoto";
 import { ThemeToggle, fitLine } from "./RoomParts";
 import "./hero.css";
 
-/** True once `ref` has scrolled up under the bar. */
-export function useScrolledPast(ref: RefObject<HTMLElement | null>) {
+/** `[past, ref]`: past is true once the element has scrolled up under the bar. */
+export function useScrolledPast() {
   const [past, setPast] = useState(false);
+  const [el, ref] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    const el = ref.current;
+    setPast(false);
     if (!el || typeof IntersectionObserver === "undefined") return;
     const seen = new IntersectionObserver(
       ([e]) => setPast(!e.isIntersecting && e.boundingClientRect.top < 0),
@@ -22,8 +16,8 @@ export function useScrolledPast(ref: RefObject<HTMLElement | null>) {
     );
     seen.observe(el);
     return () => seen.disconnect();
-  }, [ref]);
-  return past;
+  }, [el]);
+  return [past, ref] as const;
 }
 
 const prefersStill = () =>
@@ -40,6 +34,9 @@ interface ScrollHeroProps {
   lead?: ReactNode;
   /** Right of the bar, before the theme switch. */
   action?: ReactNode;
+  /** Under the app's own header, which already has the logo and theme switch. */
+  inApp?: boolean;
+  titleTestId?: string;
 }
 
 /**
@@ -47,7 +44,15 @@ interface ScrollHeroProps {
  * backdrop and the name shrinks into the bar. The page carries the name up to
  * the bar by itself, so the name only has to scale on the way.
  */
-export function ScrollHero({ destination = "", compact, children, lead, action }: ScrollHeroProps) {
+export function ScrollHero({
+  destination = "",
+  compact,
+  children,
+  lead,
+  action,
+  inApp,
+  titleTestId,
+}: ScrollHeroProps) {
   const [place, ...region] = destination.split(",").map((s) => s.trim());
   const photo = destinationPhoto(destination);
   const { size, stretch } = fitLine(place || " ");
@@ -175,32 +180,34 @@ export function ScrollHero({ destination = "", compact, children, lead, action }
         <span className="hero-fill" data-hero="fill" />
         {lead}
         <span className="hero-slot">
-          <span className="room-wordmark" data-hero="mark">
-            TripMate
-          </span>
+          {!inApp && (
+            <span className="room-wordmark" data-hero="mark">
+              TripMate
+            </span>
+          )}
           <span className="hero-mini" data-hero="mini" data-name={place} aria-hidden="true" />
         </span>
         {action}
-        <ThemeToggle />
+        {!inApp && <ThemeToggle />}
       </div>
       <header className="hero-open">
-        <h1 data-hero="name">
+        <h1 data-hero="name" data-testid={titleTestId}>
           <span data-hero="ink">{place}</span>
         </h1>
         <div data-hero="lines">
           {region.length > 0 && <p className="stage-region">{region.join(", ")}</p>}
           {children}
-          {photo && (
-            <p className="stage-credit">
-              <a href={photo.sourceUrl} target="_blank" rel="noreferrer">
-                Photo by {photo.author}
-              </a>
-              <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
-                {photo.license}, cropped
-              </a>
-            </p>
-          )}
         </div>
+        {photo && (
+          <p className="stage-credit">
+            <a href={photo.sourceUrl} target="_blank" rel="noreferrer">
+              Photo: {photo.author}
+            </a>
+            <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
+              {photo.license}, cropped
+            </a>
+          </p>
+        )}
       </header>
     </div>
   );

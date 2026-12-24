@@ -1,6 +1,12 @@
-import { useEffect, useState, type AnimationEvent, type CSSProperties } from "react";
-import { ThumbsUp, ThumbsDown } from "lucide-react";
-import { fitLine } from "@/components/room/RoomParts";
+import {
+  useEffect,
+  useState,
+  type AnimationEvent,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { Score, fitLine } from "@/components/room/RoomParts";
+import { asVote, tally, type Vote } from "@/lib/votes";
 import { useAuthStore } from "@/store";
 import { apiRequestJson } from "../../lib/queryClient";
 import type { Trip } from "../../types/api.types";
@@ -10,21 +16,29 @@ interface Props {
   tripId: string;
   dayIndex: number;
   activityId: string;
+  title?: string;
   initialVotes?: number;
   initialMyVote?: number;
+  signals?: string[];
+  /** The saved spot, so the rest of the page can count it. */
+  onVoted?: (activity: any) => void;
+  /** More buttons for the same row. */
+  children?: ReactNode;
 }
 
+/** A spot's score and vote buttons: two cells of its `.spot-vote` row. */
 export function VibeVoting({
   tripId,
   dayIndex,
   activityId,
+  title = "this spot",
   initialVotes = 0,
   initialMyVote,
+  signals,
+  onVoted,
+  children,
 }: Props) {
-  const [votes, setVotes] = useState(initialVotes);
-  const [userVote, setUserVote] = useState<number | null>(
-    initialMyVote === 1 || initialMyVote === -1 ? initialMyVote : null,
-  );
+  const [mine, setMine] = useState<Vote>(asVote(initialMyVote));
   // Counts up on each "in" so the moment replays; 0 means it isn't playing.
   const [moment, setMoment] = useState(0);
   const endMoment = (e: AnimationEvent) => {
@@ -32,42 +46,24 @@ export function VibeVoting({
   };
   const { toast } = useToast();
 
-  useEffect(() => {
-    setVotes(initialVotes);
-  }, [initialVotes]);
+  useEffect(() => setMine(asVote(initialMyVote)), [initialMyVote]);
 
-  useEffect(() => {
-    if (initialMyVote !== undefined) {
-      const next = initialMyVote === 1 || initialMyVote === -1 ? initialMyVote : null;
-      setUserVote(next);
-    }
-  }, [initialMyVote]);
-
-  const handleVote = async (value: number) => {
-    const newValue = userVote === value ? 0 : value;
-    const diff = newValue - (userVote || 0);
-    const nextUserVote = newValue === 0 ? null : newValue;
-
+  const handleVote = async (value: 1 | -1) => {
+    const next: Vote = mine === value ? 0 : value;
+    setMine(next);
+    setMoment((m) => (next === 1 ? m + 1 : 0));
     try {
-      setVotes((prev) => prev + diff);
-      setUserVote(nextUserVote);
-      setMoment((m) => (newValue === 1 ? m + 1 : 0));
-
       const updated = await apiRequestJson<Trip>("POST", `/api/v1/trips/${tripId}/itinerary/vote`, {
         dayIndex,
         activityId,
-        vote: newValue,
+        vote: next,
       });
-
-      const serverActivity = updated?.itinerary
-        ?.find((d) => d.dayIndex === dayIndex)
-        ?.activities.find((a: any) => a.id === activityId);
-      if (typeof serverActivity?.votes === "number") {
-        setVotes(serverActivity.votes);
-      }
+      const saved = updated?.itinerary
+        ?.flatMap((d) => d.activities)
+        .find((a: any) => a.id === activityId);
+      if (saved) onVoted?.(saved);
     } catch {
-      setVotes((prev) => prev - diff);
-      setUserVote(userVote);
+      setMine(mine);
       setMoment(0);
       toast({
         title: "That vote didn't save",
@@ -79,32 +75,37 @@ export function VibeVoting({
 
   const me = useAuthStore((state) => state.user?.firstName);
   const cheer = me ? `${me}'s in` : "You're in";
+  const { net, voted, words } = tally(
+    { votes: initialVotes, vibeSignals: signals, myVote: initialMyVote },
+    mine,
+  );
 
   return (
-    <div className="votes" role="group" aria-label="Your vote">
-      <button
-        type="button"
-        className="btn btn-sm btn-icon"
-        onClick={() => void handleVote(1)}
-        title="Vote up"
-        aria-label="Vote up"
-        aria-pressed={userVote === 1}
-      >
-        <ThumbsUp aria-hidden />
-      </button>
-      <output data-testid={`vote-count-${activityId}`} aria-live="off">
-        {votes > 0 ? `+${votes}` : votes}
-      </output>
-      <button
-        type="button"
-        className="btn btn-sm btn-icon"
-        onClick={() => void handleVote(-1)}
-        title="Vote down"
-        aria-label="Vote down"
-        aria-pressed={userVote === -1}
-      >
-        <ThumbsDown aria-hidden />
-      </button>
+    <>
+      <div data-testid={`vote-count-${activityId}`} className="spot-score">
+        <Score net={net} voted={voted} detail={words && <span className="sr-only">{words}</span>} />
+      </div>
+      <div className="spot-actions no-print" role="group" aria-label={`Vote on ${title}`}>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => void handleVote(1)}
+          aria-pressed={mine === 1}
+          data-testid={`vote-in-${activityId}`}
+        >
+          I'm in
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => void handleVote(-1)}
+          aria-pressed={mine === -1}
+          data-testid={`vote-skip-${activityId}`}
+        >
+          Skip
+        </button>
+        {children}
+      </div>
       {moment > 0 && (
         <div className="im-in" key={moment} aria-hidden="true" onAnimationEnd={endMoment}>
           <span
@@ -119,6 +120,6 @@ export function VibeVoting({
           </span>
         </div>
       )}
-    </div>
+    </>
   );
 }

@@ -77,7 +77,7 @@ Sentence case. No tracked capitals, no eyebrows above titles, no monospace, no m
 ## Layout
 
 - **Phone:** one column. Stage or title first, then the thing to do. The tab bar is flush with the bottom edge and owns its space, so nothing sits under it.
-- **Trip rooms** open with `ScrollHero`: photo and name first, then full-width content. The photo dims to a backdrop and the name shrinks into the bar as you scroll. Each photo has a `veil`, set by measuring 4.5:1 for the text over it.
+- **Trip rooms** open with `ScrollHero`: photo and name first, then full-width content. The photo dims to a backdrop and the name shrinks into the bar as you scroll. Each photo has a `veil`, set by measuring 4.5:1 for the text over it. The photo credit sits on its own dark plate and never fades. Inside the app (`inApp`) the app header scrolls away and the hero's bar replaces it.
 - **Wide (860px of room):** two columns on the other screens. What it's about stays on the left, what you do scrolls on the right. Dense screens keep a narrow left column for the title, filters and totals.
 - **Atlas** is a button in the header, in the same place on every screen. It never floats over content.
 - **Toasts** rise from the bottom, above the tab bar and any fixed action. They never cover the header or a button.
@@ -89,7 +89,7 @@ Sentence case. No tracked capitals, no eyebrows above titles, no monospace, no m
 | --- | --- |
 | `Room`, `Stage`, `Crew`, `SpotTime`, `RoomNotice`, `RoomLoading` | `components/room/RoomParts.tsx` |
 | `ScrollHero`, `useScrolledPast` | `components/room/ScrollHero.tsx` |
-| `Overview`, `DayStrip` | `components/room/Overview.tsx` |
+| `VotePrompt`, `TripBrief`, `DayStrip` | `components/room/Overview.tsx` |
 | `PageHead`, `Empty`, `Still` | `components/page/PageParts.tsx` |
 | Controls (`Button`, `Input`, `Select`, `Tabs`, `Dialog`, toasts) | `components/ui/` |
 | `.btn`, `.btn-main`, `.h-tall`, `.num`, `.rows`, `.split` | `client/src/index.css` |

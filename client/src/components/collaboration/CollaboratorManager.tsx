@@ -28,6 +28,8 @@ interface CollaboratorManagerProps {
   ownerId: string;
   /** False only when the trip is known to have no live invite link. */
   hasInviteLink?: boolean;
+  /** Outlined, when something else is the main action. */
+  quiet?: boolean;
 }
 
 // Every model's toJSON (shared/schema.ts baseToJSON) rewrites _id -> id, so
@@ -44,6 +46,7 @@ export function CollaboratorManager({
   tripId,
   ownerId,
   hasInviteLink = true,
+  quiet = false,
 }: CollaboratorManagerProps) {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
@@ -161,7 +164,12 @@ export function CollaboratorManager({
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button variant={isOwner ? "default" : "outline"} data-testid="button-trip-team">
+        <Button
+          size="sm"
+          className="bar-invite"
+          variant={isOwner && !quiet ? "default" : "outline"}
+          data-testid="button-trip-team"
+        >
           {isOwner ? "Invite friends" : "Who's in"}
         </Button>
       </DialogTrigger>

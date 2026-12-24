@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
 import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
@@ -17,41 +17,13 @@ import { useCrew } from "@/hooks/useCrew";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import type { PresenceMember } from "@/hooks/usePresence";
 import { apiRequestJson } from "@/lib/queryClient";
+import { asVote, tally, type Vote } from "@/lib/votes";
 import { useAuthStore } from "@/store";
 import type { Trip } from "@/types/api.types";
 
 interface GuestRoomViewProps {
   trip: Trip;
   presenceMembers: PresenceMember[];
-}
-
-type Vote = 1 | -1 | 0;
-const asVote = (v: unknown): Vote => (v === 1 || v === -1 ? v : 0);
-
-/** Everyone else's votes from the server, plus whatever you've just tapped. */
-export function countVotes(act: any, mine: Vote) {
-  const serverMine = asVote(act.myVote);
-  const signals: string[] | null = Array.isArray(act.vibeSignals) ? act.vibeSignals : null;
-  const net = act.votes ?? 0;
-  // Older trips only stored the net score; that can't be split into in/skip.
-  const split = Boolean(signals?.length) || net === 0 || net === serverMine;
-  const ups = signals?.length ? signals.filter((s) => s === "High Vibe").length : +(net > 0);
-  const downs = signals?.length ? signals.length - ups : +(net < 0);
-  return {
-    split,
-    net: net - serverMine + mine,
-    othersIn: Math.max(0, ups - +(serverMine === 1)),
-    othersSkip: Math.max(0, downs - +(serverMine === -1)),
-  };
-}
-
-/** Net score for a spot, and the words behind it when the trip stored them. */
-function tally(act: any, mine: Vote) {
-  const { split, net, othersIn, othersSkip } = countVotes(act, mine);
-  const going = othersIn + +(mine === 1);
-  const skipping = othersSkip + +(mine === -1);
-  const words = [going && `${going} in`, skipping && `${skipping} skipping`].filter(Boolean);
-  return { net, voted: !split || words.length > 0, words: split ? words.join(", ") : "" };
 }
 
 export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
@@ -125,29 +97,13 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
     ),
   );
 
-  const status = useRef<HTMLElement>(null);
-  const statusGone = useScrolledPast(status);
+  const [statusGone, status] = useScrolledPast();
   const jump = () => {
     const next = spots.find((a) => a.id && voteOf(a) === 0);
     const row = next && document.getElementById(`spot-${next.id}`);
     row?.scrollIntoView({ block: "center" });
     row?.querySelector("button")?.focus({ preventScroll: true });
   };
-
-  const [currentDay, setCurrentDay] = useState(plan[0]?.index);
-  const dayCount = plan.length;
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-    const seen = new IntersectionObserver(
-      (entries) => {
-        const hit = entries.find((e) => e.isIntersecting);
-        if (hit) setCurrentDay(Number((hit.target as HTMLElement).dataset.day));
-      },
-      { rootMargin: "-25% 0px -70% 0px" },
-    );
-    document.querySelectorAll(".plan-day[data-day]").forEach((el) => seen.observe(el));
-    return () => seen.disconnect();
-  }, [dayCount]);
 
   const people = useCrew(
     tripId,
@@ -197,10 +153,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
           <VotePrompt total={spots.length} left={left} onJump={jump} statusRef={status} />
           <div className="room-plan">
             {spots.length > 0 && (
-              <DayStrip
-                current={currentDay}
-                days={plan.map((d) => ({ ...d, count: d.spots.length }))}
-              />
+              <DayStrip days={plan.map((d) => ({ ...d, count: d.spots.length }))} />
             )}
             <section className="plan" aria-label="Spots to vote on">
               {spots.length > 0 &&

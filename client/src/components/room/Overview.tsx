@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
 
 export interface Spot {
   id: string;
@@ -19,7 +19,7 @@ interface VotePromptProps {
   total: number;
   left: number;
   onJump: () => void;
-  statusRef?: RefObject<HTMLElement>;
+  statusRef?: Ref<HTMLElement>;
 }
 
 /** What needs you, and the way to it. */
@@ -82,10 +82,25 @@ export function TripBrief({ top, children }: { top: Spot[]; children: ReactNode 
 
 interface DayStripProps {
   days: Array<{ index: number; label: number | string; count: number }>;
-  current?: number;
 }
 
-export function DayStrip({ days, current }: DayStripProps) {
+/** Jumps to a day, and marks the `.plan-day[data-day]` you're reading. */
+export function DayStrip({ days }: DayStripProps) {
+  const [current, setCurrent] = useState(days[0]?.index);
+  const dayCount = days.length;
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const seen = new IntersectionObserver(
+      (entries) => {
+        const hit = entries.find((e) => e.isIntersecting);
+        if (hit) setCurrent(Number((hit.target as HTMLElement).dataset.day));
+      },
+      { rootMargin: "-25% 0px -70% 0px" },
+    );
+    document.querySelectorAll(".plan-day[data-day]").forEach((el) => seen.observe(el));
+    return () => seen.disconnect();
+  }, [dayCount]);
+
   return (
     <nav className="day-strip" aria-label="Days">
       {days.map((d) => (

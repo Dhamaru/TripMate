@@ -19,7 +19,7 @@ describe("VibeVoting", () => {
     );
 
     expect(screen.getByTestId("vote-count-a1")).toHaveTextContent("3");
-    expect(screen.getByLabelText("Vote up")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByLabelText("Vote down")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "I'm in" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Skip" })).toHaveAttribute("aria-pressed", "false");
   });
 });

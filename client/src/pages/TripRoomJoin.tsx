@@ -42,7 +42,9 @@ interface InvitePreview {
 
 /** Once the form has scrolled away, the way back to it sits in the bar. */
 function JoinLink({ form }: { form: RefObject<HTMLFormElement> }) {
-  if (!useScrolledPast(form)) return null;
+  const [past, watch] = useScrolledPast();
+  useEffect(() => watch(form.current), [form, watch]);
+  if (!past) return null;
   return (
     <button
       type="button"

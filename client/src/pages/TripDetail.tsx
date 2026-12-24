@@ -23,8 +23,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Empty, Still } from "@/components/page/PageParts";
-import { Crew, Room, Stage, sortByTime, tripDates } from "@/components/room/RoomParts";
+import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
+import { Crew, sortByTime, tripDates } from "@/components/room/RoomParts";
+import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
+import { asVote } from "@/lib/votes";
 import { useCrew } from "@/hooks/useCrew";
+import { ArrowLeft, MoreHorizontal } from "lucide-react";
 import { parseTimeToMinutes } from "@/lib/time";
 import {
   Select,
@@ -133,6 +137,7 @@ export default function TripDetail() {
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [shareLoading, setShareLoading] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [statusGone, status] = useScrolledPast();
   const { toast, dismiss } = useToast();
   const activeToastId = useRef<string | null>(null);
   const queryClient = useQueryClient();
@@ -1224,80 +1229,133 @@ export default function TripDetail() {
     today &&
     sortByTime(today.activities).find((a) => a.time && parseTimeToMinutes(a.time) >= nowMinutes);
 
+  const plan = (Array.isArray(trip.itinerary) ? trip.itinerary : []).map((d, i) => ({
+    index: i,
+    label: d.day || i + 1,
+    spots: (d.activities || []) as any[],
+  }));
+  const spots = plan.flatMap((d) => d.spots);
+  const unvoted = spots.filter((a) => a.id && asVote(a.myVote) === 0);
+  const left = activeMainTab === "itinerary" && !isEditing ? unvoted.length : 0;
+  const top = topThree(
+    plan.flatMap((d) =>
+      d.spots.map((a) => ({
+        id: String(a.id),
+        title: a.title || a.placeName,
+        day: d.label,
+        score: a.votes ?? 0,
+      })),
+    ),
+  );
+  const jump = () => {
+    const row = document.getElementById(`spot-${unvoted[0]?.id}`);
+    row?.scrollIntoView({ block: "center" });
+    row?.querySelector("button")?.focus({ preventScroll: true });
+  };
+
   return (
-    <Room>
+    <div className="room trip-page">
       <style>{`
         @media print {
           @page { margin: 1cm; size: auto; }
           :root { --ground: #fff; --text: #000; --soft: #333; --hair: #ccc; }
-          .stage, .no-print, button, [role="tablist"], .crew { display: none !important; }
-          .room-grid { display: block !important; }
+          .hero, .no-print, button, [role="tablist"], .day-strip, .brief-vote, .brief { display: none !important; }
+          .room-split { display: block !important; }
+          .room-sheet { background: none !important; }
         }
       `}</style>
-      <Stage destination={trip.destination} top={null} compact titleTestId="trip-title">
-        <p className="stage-line">
-          {tripDates(trip.days, trip.startDate, trip.endDate)}
-          {trip.origin && <span>From {trip.origin}</span>}
-        </p>
-        {!isEditing && (
-          <div className="stage-actions">
-            {id && (
-              <CollaboratorManager
-                tripId={id}
-                ownerId={trip.userId}
-                hasInviteLink={(trip as any).inviteEnabled !== false}
-              />
-            )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button type="button" className="btn" data-testid="button-trip-more">
-                  More
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64">
-                {/* Edit is for the owner and editors; the server only lets the
-                    owner share or delete. */}
-                {canEditTrip && (
-                  <DropdownMenuItem
-                    onSelect={() => setIsEditing(true)}
-                    data-testid="button-edit-trip"
-                  >
-                    Edit trip details
-                  </DropdownMenuItem>
-                )}
-                {isOwner && (
-                  <DropdownMenuItem
-                    onSelect={() => setShareDialogOpen(true)}
-                    data-testid="button-share-trip"
-                  >
-                    Share a read-only copy
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  onSelect={() => {
-                    setActiveMainTab("itinerary");
-                    // Let the menu close and the plan mount before printing.
-                    setTimeout(() => window.print(), 300);
-                  }}
-                  data-testid="button-print-itinerary"
+      <ScrollHero
+        compact
+        inApp
+        destination={trip.destination}
+        titleTestId="trip-title"
+        lead={
+          <Link href="/app/trips" className="hero-lead" aria-label="Your trips">
+            <ArrowLeft aria-hidden size={22} />
+          </Link>
+        }
+        action={
+          !isEditing && (
+            <>
+              {statusGone && left > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-main btn-sm"
+                  onClick={jump}
+                  data-testid="vote-jump-bar"
                 >
-                  Print the plan
-                </DropdownMenuItem>
-                {isOwner && (
-                  <DropdownMenuItem
-                    onSelect={() => setDeleteConfirmOpen(true)}
-                    data-testid="button-delete-trip"
+                  {left} to vote
+                </button>
+              )}
+              {id && (
+                <CollaboratorManager
+                  tripId={id}
+                  ownerId={trip.userId}
+                  hasInviteLink={(trip as any).inviteEnabled !== false}
+                  quiet={left > 0}
+                />
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-icon"
+                    aria-label="More for this trip"
+                    data-testid="button-trip-more"
                   >
-                    Delete trip
+                    <MoreHorizontal aria-hidden />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-64">
+                  <DropdownMenuItem onSelect={toggleChat} data-testid="button-trip-atlas">
+                    Ask Atlas
                   </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )}
-      </Stage>
+                  {/* Edit is for the owner and editors; the server only lets the
+                    owner share or delete. */}
+                  {canEditTrip && (
+                    <DropdownMenuItem
+                      onSelect={() => setIsEditing(true)}
+                      data-testid="button-edit-trip"
+                    >
+                      Edit trip details
+                    </DropdownMenuItem>
+                  )}
+                  {isOwner && (
+                    <DropdownMenuItem
+                      onSelect={() => setShareDialogOpen(true)}
+                      data-testid="button-share-trip"
+                    >
+                      Share a read-only copy
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setActiveMainTab("itinerary");
+                      // Let the menu close and the plan mount before printing.
+                      setTimeout(() => window.print(), 300);
+                    }}
+                    data-testid="button-print-itinerary"
+                  >
+                    Print the plan
+                  </DropdownMenuItem>
+                  {isOwner && (
+                    <DropdownMenuItem
+                      onSelect={() => setDeleteConfirmOpen(true)}
+                      data-testid="button-delete-trip"
+                    >
+                      Delete trip
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          )
+        }
+      >
+        <p className="stage-line">{tripDates(trip.days, trip.startDate, trip.endDate)}</p>
+      </ScrollHero>
 
-      <div className="room-main trip-main">
+      <div className="room-sheet">
         {isEditing ? (
           <form
             className="trip-form"
@@ -1486,14 +1544,6 @@ export default function TripDetail() {
           </form>
         ) : (
           <>
-            <div className="crew-wrap">
-              <Crew people={people} />
-              {isAtlasThinking && (
-                <p className="mt-3 text-muted-foreground" role="status">
-                  Atlas is working on this trip
-                </p>
-              )}
-            </div>
             <Tabs value={activeMainTab} onValueChange={setActiveMainTab}>
               <TabsList className="trip-tabs">
                 <TabsTrigger value="itinerary" data-testid="tab-itinerary">
@@ -1513,24 +1563,46 @@ export default function TripDetail() {
                 </TabsTrigger>
               </TabsList>
 
-              <TabsContent value="itinerary" className="trip-tab">
-                {today && (
-                  <div className="next-stop">
-                    <p>{nextStop ? "Next stop today" : "Nothing else planned today"}</p>
-                    {nextStop && (
-                      <p className="h-tall mt-1">
-                        {nextStop.time} {nextStop.title || nextStop.placeName}
-                      </p>
-                    )}
-                  </div>
-                )}
-                <ItineraryManager
-                  trip={trip}
-                  onViewOnMap={handleViewOnMap}
-                  highlightActivityId={highlightActivityId}
-                  highlightNonce={highlightNonce}
-                  onViewInPlaces={handleViewInPlaces}
+              {isAtlasThinking && (
+                <p className="atlas-busy" role="status">
+                  Atlas is working on this trip
+                </p>
+              )}
+
+              <TabsContent value="itinerary" className="room-split">
+                <VotePrompt
+                  total={spots.length}
+                  left={unvoted.length}
+                  onJump={jump}
+                  statusRef={status}
                 />
+                <div className="room-plan">
+                  {today && (
+                    <div className="next-stop">
+                      <p>{nextStop ? "Next stop today" : "Nothing else planned today"}</p>
+                      {nextStop && (
+                        <p className="h-tall mt-1">
+                          {nextStop.time} {nextStop.title || nextStop.placeName}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {spots.length > 0 && (
+                    <DayStrip days={plan.map((d) => ({ ...d, count: d.spots.length }))} />
+                  )}
+                  <section className="plan" aria-label="The plan">
+                    <ItineraryManager
+                      trip={trip}
+                      onViewOnMap={handleViewOnMap}
+                      highlightActivityId={highlightActivityId}
+                      highlightNonce={highlightNonce}
+                      onViewInPlaces={handleViewInPlaces}
+                    />
+                  </section>
+                </div>
+                <TripBrief top={top}>
+                  <Crew people={people} />
+                </TripBrief>
               </TabsContent>
 
               <TabsContent value="map" className="trip-tab">
@@ -1895,6 +1967,6 @@ export default function TripDetail() {
           )}
         </DialogContent>
       </Dialog>
-    </Room>
+    </div>
   );
 }
