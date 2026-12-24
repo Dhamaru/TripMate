@@ -120,7 +120,7 @@ MongoDB (Mongoose) — shared/schema.ts is the single source of truth for models
 - **Trip Planner** — AI-generated multi-day itineraries, or parse a pasted free-text schedule into one
 - **Real-time collaboration** — invite collaborators, live itinerary/expense/journal updates over Socket.io, presence bubbles, in-app + toast notifications with per-type mute preferences
 - **Sessions & account** — real per-device session tracking (list/revoke from Profile), full data export, member-since, cascading account deletion
-- **Offline maps** — download a region for offline navigation, custom pins, live turn-by-turn navigation with OpenTopoMap tiles (no external map API key required for tiles)
+- **Maps** — trip map with custom pins on OpenTopoMap tiles (no map API key needed), and directions that open in Google Maps. Downloading maps for offline use is parked; maps already saved still open
 - **Smart Packing List** — AI-generated, weather-aware, save-on-click (no autosave)
 - **Journal AI** — entry contextualization, prose enhancement, trip recap generation
 - **Translator, currency converter, weather, emergency services** — each with a real-data fallback chain, not just an LLM guess

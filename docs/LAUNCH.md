@@ -1,0 +1,166 @@
+# Launching Trip Rooms
+
+For whoever deploys TripMate. Work through it in order: backup, staging, merge,
+and rollback only if needed. Nothing here has been run on the live site yet.
+
+## 1. Before anything else: a backup that works
+
+No backup of the live database exists yet, because the two GitHub secrets were
+never added. Follow [BACKUP.md](BACKUP.md): add `MONGODB_URI` and
+`BACKUP_PASSPHRASE`, run **Database Backup** once by hand, and restore the
+result into a scratch database. Don't merge until that has worked.
+
+## 2. Staging
+
+A second Render service, on its own database, for the WhatsApp test.
+
+1. In MongoDB Atlas, create a **separate project** with its own free cluster
+   and database user. A second database on the live cluster would let a
+   mistake on staging reach live data. Start it empty; don't copy live users.
+2. In Render, create a web service from this repo, branch
+   `feat/trip-rooms-pivot`, using the `Dockerfile`. Turn auto-deploy off.
+   Check first that your Render plan covers a second service.
+3. Set the health check path to `/api/v1/health`.
+4. Set these variables:
+
+   | Variable | Staging value |
+   | --- | --- |
+   | `NODE_ENV` | `production` (secure cookies, built client) |
+   | `MONGODB_URI` | the staging cluster |
+   | `MONGODB_DB_NAME` | `tripmate_staging`. Always set it: with `NODE_ENV=production` the server does not stop you using the live name |
+   | `JWT_SECRET`, `SESSION_SECRET` | new random values, not the live ones |
+   | `FRONTEND_URL`, `BACKEND_URL`, `CORS_ALLOWED_ORIGINS` | the staging address. Link previews use it for the image |
+   | `CONTACT_EMAIL` | the address to give OpenStreetMap, Wikipedia and MyMemory |
+   | `GEMINI_API_KEY`, `GOOGLE_API_KEY` | blank. Atlas and Google places stay off |
+   | Email, push and `ADMIN_*` settings | blank, so staging contacts nobody |
+
+5. Check on a real Android phone:
+   - Create a trip and an invite, and send the link in WhatsApp. The preview
+     shows the trip and a picture.
+   - Open it inside WhatsApp, join with a nickname and vote. The organiser
+     sees the vote without reloading.
+   - Close WhatsApp and open the link again: same guest, no second join.
+   - Reset the invite: the old link says it no longer works.
+   - As the guest, confirm there is no budget, notes, journal or packing.
+
+## 3. Merge checklist
+
+Before:
+
+- [ ] Section 1 done, and a backup taken today.
+- [ ] Staging checks passed, with the owner's approval to merge and deploy.
+- [ ] CI is green on the last commit of the branch.
+- [ ] `CONTACT_EMAIL` is set on the live Render service. Without it, outside
+      services get the site address instead and backup translation drops to
+      MyMemory's smaller anonymous limit.
+- [ ] The live service has `MONGODB_DB_NAME` unset or `tripmate`, and its
+      health check path is `/api/v1/health`.
+- [ ] **Share ID `TESTPARIS1`.** An old test script on `main` could make a
+      trip to Paris public under this ID. The script is now read-only, but
+      merging does not undo what it did. Look for the trip. If it is public
+      and shouldn't be, its owner turns sharing off in the app, or the
+      project owner approves a change to that one trip.
+- [ ] Note the current live commit and Render deploy, for rollback.
+
+Merge and deploy:
+
+- [ ] Open a pull request to `main` and merge it with a merge commit, so one
+      revert undoes it. Check whether Render deploys `main` by itself.
+- [ ] No data migration runs. The four startup migrations are the ones already
+      on `main`, and each runs once. New trip and user fields are optional;
+      Mongoose adds one unique index on `trips.inviteToken`, which skips trips
+      without an invite.
+
+After:
+
+- [ ] `/api/v1/health` answers 200 and the log has no index error.
+- [ ] Sign in, open an existing trip, and check its itinerary, budget and photo.
+- [ ] Create an invite, join from another browser, vote, then delete the
+      test trip and accounts.
+- [ ] `/share/TESTPARIS1` behaves as decided above.
+- [ ] Open the Windows and Android apps. Both load the live site, so they need
+      no new build; check that the new version appears.
+- [ ] Remove `feat/trip-rooms-pivot` from the triggers in
+      `.github/workflows/ci.yml`.
+- [ ] Watch the log for a day.
+
+## 4. Rollback
+
+**Do not only redeploy the old version.** `main` before this merge has no
+limits for people who joined by invite link. Tested locally: on that version an
+invited guest can read the trip's budget, expenses and invite token.
+
+If the problem is small, fix it on the new version instead. Otherwise:
+
+1. Take a backup (**Database Backup**, Run workflow).
+2. In `mongosh`, on the live database and with the owner's approval, set
+   invited people aside. They lose access until step 6; votes are kept.
+
+   ```js
+   db.trips.aggregate([
+     { $match: { "collaborators.joinedVia": "invite" } },
+     { $project: { collaborators: 1 } },
+     { $out: "rollback_invited" },
+   ]);
+   db.trips.updateMany(
+     {},
+     { $pull: { collaborators: { joinedVia: "invite", role: "viewer" } } },
+   );
+   ```
+
+3. In Render, roll back to the deploy noted before the merge.
+4. Run only the `updateMany` again, for anyone who joined in between.
+5. Revert the merge on `main`, so the next deploy doesn't bring it back.
+   Check `/api/v1/health` and open a trip.
+6. When Trip Rooms is live again, put invited people back:
+
+   ```js
+   db.rollback_invited.find().forEach((t) =>
+     t.collaborators
+       .filter((c) => c.joinedVia === "invite" && c.role === "viewer")
+       .forEach((c) =>
+         db.trips.updateOne(
+           { _id: t._id, "collaborators.userId": { $ne: c.userId } },
+           { $push: { collaborators: c } },
+         ),
+       ),
+   );
+   ```
+
+What to expect on the old version:
+
+- Browsers move back by themselves on the next visit, and saved maps are kept.
+  Tested locally in both directions.
+- Invite links stop working.
+- Trip photos found through Google may be missing, because the old version
+  can't look a photo up by place ID.
+
+## 5. Proposal: counting what matters (not built, needs approval)
+
+Four daily totals, kept in our own database: **trip created, invite shared,
+guest joined, first vote**. Together they show where groups drop out.
+
+- One number per event per day, such as "guest joined, 24 December: 7". No
+  user, trip, destination, IP address, device or cookie is stored.
+- "First vote" counts once per trip, when its first vote arrives.
+- No new service or cost, and nothing extra sent from the browser except a
+  small signal when someone copies or shares the invite.
+- Limit: totals only. It can't say whether the same group went from one step
+  to the next.
+
+Umami Cloud also has a free plan and gives charts, but it is another company
+receiving visits, and the privacy policy would have to name it.
+
+## 6. Proposal: error reporting (not built, needs approval)
+
+Sentry's free Developer plan: one user and 5,000 errors a month, with 30 days
+of history ([pricing](https://sentry.io/pricing/), checked 24 December 2026).
+It needs an account.
+
+- Send the error, the page pattern (`/join/:token`, never the real link) and
+  the app version. Strip user details, cookies, request bodies, addresses and
+  invite or share tokens. No session recording.
+- Load it after the page is ready, so it doesn't slow the first visit.
+- Add Sentry to the privacy policy in the same change.
+
+Without it, errors are only in Render's log, where nobody is alerted.

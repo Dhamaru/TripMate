@@ -16,15 +16,15 @@
 
 ## In progress
 
-- Redesign on `feat/trip-rooms-pivot`, local commits only, not pushed. All five stages done, unused files removed, contact email moved to `CONTACT_EMAIL`, currency budget restored (454/454 tests, typecheck and build clean). Next: owner sets up a staging service with its own database, says when to push the branch, then tries it on a real phone from a real WhatsApp link. Unverified items are listed in CONTEXT.md.
+- Trip Rooms on `feat/trip-rooms-pivot`: built, tested and pushed; CI runs on it. Not merged or deployed. Backup, staging, merge and rollback steps are in `docs/LAUNCH.md`.
 
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 
 ## Exact next command
 
-None queued. Atlas audit items are deliberately untouched until the owner says otherwise; owner-only items are listed in CONTEXT.md.
+`gh workflow run db-backup.yml`, once the owner has added the two backup secrets (`docs/BACKUP.md`). Then staging. Atlas audit items are deliberately untouched until the owner says otherwise; owner-only items are listed in CONTEXT.md.
 
 ## Blocked on / decisions
 
 - Atlas summary + iteration cap are unit-tested only; a live check spends AI credit.
-- Backups, error tracking and an uptime monitor need owner accounts; set Render's health check path to `/api/v1/health`.
+- Owner decisions: backup secrets, staging service, share ID `TESTPARIS1`, analytics and error reporting (proposals in `docs/LAUNCH.md`), Mongoose 9 and jsdom 29. An uptime monitor needs an owner account; set Render's health check path to `/api/v1/health`.

@@ -116,7 +116,7 @@ TripMate/
   /journal              Journal list
   /journal/:id          Journal entry detail + AI recap
   /packing              SmartPackingList
-  /maps                 Maps — trip maps, offline regions, turn-by-turn navigation
+  /maps                 Maps — trip maps, saved offline maps (new downloads parked), Google Maps directions link
   /tools                Tools hub
   /currency             CurrencyConverter
   /weather              WeatherWidget

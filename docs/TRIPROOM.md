@@ -2,7 +2,7 @@
 
 ## RULES
 - Branch: `feat/trip-rooms-pivot`
-- No push or deploy without asking.
+- Push only this branch. No merge or deploy without asking.
 - Tests first for permissions and data.
 - Never weaken a test.
 - Guests are deny by default.
@@ -11,7 +11,7 @@
 - Reports under 150 words.
 
 ## STATUS
-C, A, B and live vote sync built. Redesign stage 1 approved. Stages 1 to 5 built and committed locally; see the checklist below.
+Built, approved and pushed; not merged or deployed. Next: staging and a real WhatsApp link test. Steps, merge checklist and rollback are in `docs/LAUNCH.md`.
 
 ## REDESIGN CHECKLIST
 Tick a screen only after looking at it at 390px and 1440px, in the approved look.
@@ -79,7 +79,16 @@ Second pass: scroll hero and overview. Tick only after the owner approves.
 After those screens, in this order:
 - [x] Photos: hand-picked, then Wikipedia, then Google Places, then poster. Landscape, 1200px or wider for banners, credit shown. Save the Google place ID, not the photo reference.
 - [x] Maps: hide offline download and export, keep saved data. Replace in-app turn-by-turn with a Google Maps directions link.
-- [ ] Decision Record: solo and family added, Trip Rooms metric unchanged, offline maps parked.
+- [x] Decision Record: solo and family added, Trip Rooms metric unchanged, offline maps parked.
+
+## DECISION RECORD
+24 December 2026.
+
+**1. Solo and family travellers are part of the product.** The landing page and trip overview speak to any traveller first and to groups second. Why: most of the app (plan, "Before you go", budget, packing) is just as useful to one person, and a solo planner may invite friends to the next trip. Cost: the opening message is less sharp about groups.
+
+**2. The success metric is unchanged: Trip Rooms.** We judge the product by groups that get from invite to votes: trip created, invite shared, guest joined, first vote. Solo use is welcome but doesn't count as success, and work on Trip Rooms goes first. These steps aren't measured yet; the proposal is in `docs/LAUNCH.md`.
+
+**3. Offline maps are parked.** Downloading and exporting are hidden (`CAN_DOWNLOAD` in `OfflineMaps.tsx`). Maps people already saved still open and can be deleted. In-app turn-by-turn is replaced by a Google Maps link. Why: phones already do both better, and neither helps a group decide. Look again if travellers ask for offline maps, or if a map provider that allows bulk downloads is chosen.
 
 ## BROWSER TEST
 `tests/e2e/fixall-batch.spec.ts` runs against a local server with a throwaway database. Its header lists the settings. It creates and deletes trips, so never aim it at the live site without the owner's say-so.
