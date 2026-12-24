@@ -5,6 +5,7 @@ import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
 import { sendCollaboratorInviteEmail } from "../email";
 import { notifyUser } from "../notifications";
+import { removeVotes } from "../services/removeVotes";
 import {
   shouldSanitizeTripForUser,
   sanitizeTripForGuest,
@@ -124,53 +125,16 @@ export const removeCollaborator = asyncHandler(
       isRoomGuest,
     );
 
-    // Remove the collaborator AND purge their votes from every activity,
-    // recalculating net vote counts and vibeSignals.
-    const voteKey = Buffer.from(targetCollaboratorId).toString("base64url");
-    let votesChanged = false;
-    const cleanedItinerary = (Array.isArray(trip.itinerary) ? trip.itinerary : []).map(
-      (day: any) => {
-        const plainDay = typeof day?.toObject === "function" ? day.toObject() : { ...day };
-        plainDay.activities = (Array.isArray(plainDay.activities) ? plainDay.activities : []).map(
-          (act: any) => {
-            if (!act?.userVotes || typeof act.userVotes !== "object") return act;
-            if (!Object.prototype.hasOwnProperty.call(act.userVotes, voteKey)) return act;
-            votesChanged = true;
-            const userVotes: Record<string, 1 | -1> = {};
-            for (const [k, v] of Object.entries(act.userVotes)) {
-              if (k !== voteKey && (v === 1 || v === -1)) userVotes[k] = v;
-            }
-            const upCount = Object.values(userVotes).filter((v) => v === 1).length;
-            const downCount = Object.values(userVotes).filter((v) => v === -1).length;
-            return {
-              ...act,
-              userVotes,
-              votes: upCount - downCount,
-              vibeSignals: [
-                ...Array(upCount).fill("High Vibe"),
-                ...Array(downCount).fill("Low Vibe"),
-              ],
-            };
-          },
-        );
-        return plainDay;
-      },
-    );
-
-    const updateDoc: any = {
-      $pull: { collaborators: { userId: targetCollaboratorId } },
-    };
-    if (votesChanged) {
-      updateDoc.$set = { itinerary: cleanedItinerary };
-    }
-
-    // Only someone actually on the trip can be removed (and notified).
-    const updatedTrip = await TripModel.findOneAndUpdate(
+    // Only someone actually on the trip can be removed (and notified). They
+    // leave the member list first, so they can't vote again, then their votes go.
+    const removed = await TripModel.findOneAndUpdate(
       { _id: tripId, "collaborators.userId": targetCollaboratorId },
-      updateDoc,
-      { new: true },
+      { $pull: { collaborators: { userId: targetCollaboratorId } } },
     );
-    if (!updatedTrip) throw new NotFoundError("That person isn't on this trip");
+    if (!removed) throw new NotFoundError("That person isn't on this trip");
+    await removeVotes(targetCollaboratorId, tripId);
+    const updatedTrip = await TripModel.findById(tripId);
+    if (!updatedTrip) throw new NotFoundError("Trip not found or access denied");
 
     // Out of the room first, so the removed user doesn't get this last update.
     socketService.removeFromTrip(targetCollaboratorId, tripId);

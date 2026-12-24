@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useAuthStore } from "@/store";
 import TripRoomJoin from "@/pages/TripRoomJoin";
 
+const navigate = vi.fn();
 let mockToken = "tok123";
 vi.mock("wouter", () => ({
   useParams: () => ({ inviteToken: mockToken }),
-  useLocation: () => [`/join/${mockToken}`, vi.fn()],
+  useLocation: () => [`/join/${mockToken}`, navigate],
   Link: ({ href, children, className }: any) => (
     <a href={href} className={className}>
       {children}
@@ -45,6 +47,19 @@ describe("TripRoomJoin (/join/:inviteToken)", () => {
       })),
     );
     expect(await screen.findByTestId("invite-expired")).toBeInTheDocument();
+  });
+
+  it("takes someone already on the trip straight in when the link has expired", async () => {
+    useAuthStore.setState({ isAuthenticated: true, user: { id: "u1", firstName: "Priya" } as any });
+    renderJoin(
+      vi.fn(async (_url: any, init: any) => {
+        return init?.method === "POST"
+          ? new Response(JSON.stringify({ tripId: "t9" }))
+          : new Response(JSON.stringify({ error: "expired" }), { status: 410 });
+      }),
+    );
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/app/trips/t9", { replace: true }));
+    useAuthStore.setState({ isAuthenticated: false, user: null });
   });
 
   it("renders invalid state on 404", async () => {

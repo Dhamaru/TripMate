@@ -17,6 +17,7 @@ import {
 import { AgentJob } from "../models/AgentJob";
 import { TripSuggestion } from "../models/TripSuggestion";
 import { UserMemoryModel } from "./UserMemoryService";
+import { removeVotes } from "./removeVotes";
 
 export async function deleteUserData(deletedUserId: string): Promise<void> {
   // Previously only User + Session rows were removed — every trip, journal
@@ -27,6 +28,16 @@ export async function deleteUserData(deletedUserId: string): Promise<void> {
   // first pass at this cascade matched exportUserData's model list, but
   // that list itself was incomplete — MapPin, CrowdDensity, AgentJob, and
   // TripSuggestion all carry a userId field too and were still orphaned.
+  // Off other people's trips first, so no new vote can land, then their votes.
+  // If that fails nothing else is gone yet, and deleting again finishes it.
+  // Leaving isn't activity on the trip, so updatedAt stays put.
+  await TripModel.updateMany(
+    { "collaborators.userId": deletedUserId },
+    { $pull: { collaborators: { userId: deletedUserId } } },
+    { timestamps: false },
+  );
+  await removeVotes(deletedUserId);
+
   // Trips this account owns go away; so do their packing lists (even ones
   // collaborators created), and collaborators' journal entries are kept
   // but detached from the deleted trip.
@@ -61,15 +72,6 @@ export async function deleteUserData(deletedUserId: string): Promise<void> {
     // so signing up again would otherwise re-link the old devices.
     PushSubscriptionModel.deleteMany({ userId: deletedUserId }),
     ImportPlanRequestLogModel.deleteMany({ userId: deletedUserId }),
-    // TripModel.deleteMany above only removes trips this account owned —
-    // a trip they were invited onto as a collaborator belongs to someone
-    // else and stays, but the deleted account's userId was lingering
-    // forever in that trip's collaborators array (a phantom participant
-    // other real collaborators would still see listed).
-    TripModel.updateMany(
-      { "collaborators.userId": deletedUserId },
-      { $pull: { collaborators: { userId: deletedUserId } } },
-    ),
   ]);
   await UserModel.findByIdAndDelete(deletedUserId);
 }

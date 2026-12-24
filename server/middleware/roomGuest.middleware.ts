@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { config } from "../config";
 import { SessionModel } from "@shared/schema";
+import { renewRoomGuestSession } from "../controllers/auth.controller";
 
 interface AllowlistRule {
   method: string;
@@ -57,15 +58,15 @@ export async function blockRoomGuestsExceptAllowlist(
       return next();
     }
 
-    if (!decoded.sid) {
-      return res.status(401).json({ error: "Session expired, please sign in again" });
-    }
-
-    const session = await SessionModel.findOne({ sessionId: decoded.sid })
-      .select("revoked expiresAt")
-      .lean();
+    const session = decoded.sid
+      ? await SessionModel.findOne({ sessionId: decoded.sid }).select("revoked expiresAt").lean()
+      : null;
     if (!session || session.revoked || session.expiresAt.getTime() < Date.now()) {
-      return res.status(401).json({ error: "Session expired, please sign in again" });
+      // A dead session is nobody: anything private still answers 401, but the
+      // cookie mustn't stop its owner opening an invite and joining again.
+      if (req.cookies) delete req.cookies.token;
+      delete req.headers.authorization;
+      return next();
     }
 
     if (!isRoomGuestRouteAllowed(req.method, req.path)) {
@@ -73,6 +74,14 @@ export async function blockRoomGuestsExceptAllowlist(
         error: "Create a free account to use this feature",
         code: "ROOM_GUEST_RESTRICTED",
       });
+    }
+
+    if (decoded.sub) {
+      await renewRoomGuestSession(req, res, {
+        userId: decoded.sub,
+        sessionId: decoded.sid!,
+        expiresAt: session.expiresAt,
+      }).catch((e) => console.error("[roomGuest] session renewal failed:", e));
     }
 
     return next();

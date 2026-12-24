@@ -1146,13 +1146,13 @@ export const joinByInvite = asyncHandler(
         setTimeout(() => pendingGuestJoins.delete(cacheKey), 30_000);
       }
       const result = await pending;
-      if (result.cookieToken) setAuthCookie(req, res, result.cookieToken);
+      if (result.cookieToken) setAuthCookie(req, res, result.cookieToken, true);
       res.status(result.status).json(result.body);
       return;
     }
 
     const result = await executeJoinByInvite(req, inviteToken, existingUid);
-    if (result.cookieToken) setAuthCookie(req, res, result.cookieToken);
+    if (result.cookieToken) setAuthCookie(req, res, result.cookieToken, true);
     res.status(result.status).json(result.body);
   },
 );
@@ -1165,7 +1165,16 @@ async function executeJoinByInvite(
   const trip = await TripModel.findOne({ inviteToken, inviteEnabled: true });
   if (!trip) throw new NotFoundError("Invite link not found or disabled");
 
-  if (trip.inviteExpiresAt && new Date(trip.inviteExpiresAt).getTime() < Date.now()) {
+  // An expired link still works for people already on the trip.
+  const isMember =
+    Boolean(existingUid) &&
+    (String(trip.userId) === existingUid ||
+      (trip.collaborators || []).some((c: any) => String(c.userId) === existingUid));
+  if (
+    !isMember &&
+    trip.inviteExpiresAt &&
+    new Date(trip.inviteExpiresAt).getTime() < Date.now()
+  ) {
     return { status: 410, body: { error: "This invite link has expired", code: "INVITE_EXPIRED" } };
   }
 
@@ -1184,11 +1193,7 @@ async function executeJoinByInvite(
       isRoomGuest: Boolean((existingUser as any)?.isRoomGuest),
     };
 
-    const isOwner = String(trip.userId) === joinUserId;
-    const isAlreadyCollab = (trip.collaborators || []).some(
-      (c: any) => String(c.userId) === joinUserId,
-    );
-    if (isOwner || isAlreadyCollab) {
+    if (isMember) {
       return { status: 200, body: { tripId: String(trip._id), user: userPayload } };
     }
   } else {

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, Link, useLocation } from "wouter";
 import { useAuthStore } from "@/store";
@@ -87,6 +87,24 @@ export default function TripRoomJoin() {
     enabled: Boolean(inviteToken) && isOnline,
   });
 
+  // Someone already on the trip can still come back through an expired link.
+  const expired = (error as any)?.status === 410;
+  const { data: back, isLoading: isReturning } = useQuery({
+    queryKey: ["invite-return", inviteToken],
+    queryFn: () =>
+      apiRequestJson<{ tripId: string }>(
+        "POST",
+        `/api/v1/trips/invite/${encodeURIComponent(inviteToken || "")}/join`,
+        {},
+      ),
+    enabled: expired && isAuthenticated,
+    retry: false,
+  });
+  const backTo = back?.tripId;
+  useEffect(() => {
+    if (backTo) navigate(`/app/trips/${backTo}`, { replace: true });
+  }, [backTo, navigate]);
+
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     setJoinError("");
@@ -136,7 +154,8 @@ export default function TripRoomJoin() {
         />
       );
     }
-    if (isLoading) return <RoomLoading testId="invite-loading" label="Opening your invite" />;
+    if (isLoading || isReturning || backTo)
+      return <RoomLoading testId="invite-loading" label="Opening your invite" />;
     if (status === 410) {
       return (
         <RoomNotice

@@ -36,6 +36,10 @@ const bodyToken = (token: string) => (config.NODE_ENV === "test" ? { token } : {
 
 const JWT_EXPIRY = "7d";
 const COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+// A room guest has no password to sign back in with, so their session lasts as
+// long as browsers keep a cookie. It ends when the guest is deleted
+// (purgeOldGuests), and it only ever opens trips they're still on.
+const ROOM_GUEST_MAX_AGE = 400 * 24 * 60 * 60 * 1000;
 
 const ALLOWED_PROFILE_FIELDS = new Set([
   "firstName",
@@ -50,7 +54,7 @@ const ALLOWED_PROFILE_FIELDS = new Set([
   "mutedNotificationTypes",
 ]);
 
-export function setAuthCookie(req: Request, res: Response, token: string) {
+export function setAuthCookie(req: Request, res: Response, token: string, isRoomGuest = false) {
   const isLocalhost = req.hostname === "localhost" || req.hostname === "127.0.0.1";
   const isSecure = config.NODE_ENV === "production" && !isLocalhost;
 
@@ -58,7 +62,7 @@ export function setAuthCookie(req: Request, res: Response, token: string) {
     httpOnly: true,
     secure: isSecure,
     sameSite: "lax",
-    maxAge: COOKIE_MAX_AGE,
+    maxAge: isRoomGuest ? ROOM_GUEST_MAX_AGE : COOKIE_MAX_AGE,
     path: "/",
   });
 }
@@ -74,7 +78,7 @@ function hashResetToken(token: string): string {
 function signToken(userId: string, sessionId: string, extra: Record<string, unknown> = {}) {
   return jwt.sign({ sub: userId, sid: sessionId, ...extra }, config.JWT_SECRET, {
     algorithm: "HS256",
-    expiresIn: JWT_EXPIRY,
+    expiresIn: extra.isRoomGuest ? ROOM_GUEST_MAX_AGE / 1000 : JWT_EXPIRY,
   });
 }
 
@@ -85,7 +89,7 @@ function signToken(userId: string, sessionId: string, extra: Record<string, unkn
 export async function issueSession(req: Request, userId: string, extra: Record<string, unknown> = {}) {
   const sessionId = nanoid();
   const token = signToken(userId, sessionId, extra);
-  const expiresAt = new Date(Date.now() + COOKIE_MAX_AGE);
+  const expiresAt = new Date(Date.now() + (extra.isRoomGuest ? ROOM_GUEST_MAX_AGE : COOKIE_MAX_AGE));
   await SessionModel.create({
     userId,
     sessionId,
@@ -96,6 +100,24 @@ export async function issueSession(req: Request, userId: string, extra: Record<s
     revoked: false,
   });
   return token;
+}
+
+/** Pushes a visiting room guest's session forward, at most once a day. Never
+ * for someone who isn't on any trip, and never for a revoked session. */
+export async function renewRoomGuestSession(
+  req: Request,
+  res: Response,
+  guest: { userId: string; sessionId: string; expiresAt: Date },
+) {
+  const expiresAt = new Date(Date.now() + ROOM_GUEST_MAX_AGE);
+  if (expiresAt.getTime() - guest.expiresAt.getTime() < 24 * 60 * 60 * 1000) return;
+  if (!(await TripModel.exists({ "collaborators.userId": guest.userId }))) return;
+  const token = signToken(guest.userId, guest.sessionId, { isGuest: true, isRoomGuest: true });
+  const renewed = await SessionModel.updateOne(
+    { sessionId: guest.sessionId, revoked: { $ne: true }, expiresAt: { $gt: new Date() } },
+    { $set: { expiresAt, tokenHash: crypto.createHash("sha256").update(token).digest("hex") } },
+  );
+  if (renewed.matchedCount) setAuthCookie(req, res, token, true);
 }
 
 export const signup = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
