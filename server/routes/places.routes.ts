@@ -4,6 +4,7 @@ import { apiProxyLimiter, placesPhotoLimiter } from "../middleware/rateLimit.mid
 import { config } from "../config";
 import { googleFetch } from "../services/billedQuota";
 import { placePhoto } from "../services/tripPhoto";
+import { TripModel } from "@shared/schema";
 
 const router = Router();
 
@@ -61,6 +62,15 @@ router.get("/photo", placesPhotoLimiter, async (req, res) => {
       res.setHeader("Content-Type", hit.type);
       res.setHeader("Cache-Control", "public, max-age=86400");
       return res.send(hit.body);
+    }
+
+    // Signed out, only photos already saved on a trip (older covers on shared
+    // trips and invites): otherwise anyone could make us pay for any photo.
+    if (!req.user) {
+      const saved = `/api/v1/places/photo?ref=${encodeURIComponent(ref)}`;
+      const exact = saved.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (!(await TripModel.exists({ imageUrl: { $regex: `^${exact}(&|$)` } })))
+        return res.status(404).end();
     }
 
     const upstream = await googleFetch(

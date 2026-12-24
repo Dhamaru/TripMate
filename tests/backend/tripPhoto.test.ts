@@ -173,4 +173,22 @@ describe("Trip photos", () => {
       expect((await TripModel.findById(trip.id).lean())?.imageCredit?.author).toBe("Asha & Co"),
     );
   });
+
+  it("won't look up an old photo reference for signed-out callers unless a trip uses it", async () => {
+    google();
+    const photo = (ref: string) => request(app).get("/api/v1/places/photo").query({ ref });
+    const s = await request(app).post("/api/v1/auth/signup").send(createUser());
+    await TripModel.create({
+      ...createTrip(s.body.user.id),
+      imageUrl: "/api/v1/places/photo?ref=saved.ref%2B1&w=1200",
+    });
+    expect((await photo("anything")).status).toBe(404);
+    expect((await photo("saved")).status).toBe(404);
+    expect((await photo("savedXref+1")).status).toBe(404);
+    expect(calls).toEqual([]);
+    expect((await photo("saved.ref+1")).status).toBe(200);
+    const mine = await photo("anything").set({ Authorization: `Bearer ${s.body.token}` });
+    expect(mine.status).toBe(200);
+    expect(calls).toEqual(["photo:saved.ref+1", "photo:anything"]);
+  });
 });
