@@ -32,6 +32,7 @@ export interface IBaseUser {
   failedLoginAttempts?: number;
   lockUntil?: Date;
   isGuest?: boolean;
+  isRoomGuest?: boolean;
   homeCity?: string;
   dietaryPreferences?: string[];
   cuisinePreferences?: string[];
@@ -63,6 +64,7 @@ const userSchema = new Schema<IUser>(
     failedLoginAttempts: { type: Number, default: 0 },
     lockUntil: { type: Date },
     isGuest: { type: Boolean, default: false },
+    isRoomGuest: { type: Boolean, default: false },
     homeCity: { type: String },
     dietaryPreferences: { type: [String], default: [] },
     cuisinePreferences: { type: [String], default: [] },
@@ -328,6 +330,7 @@ const tripSchema = new Schema<ITrip>(
       {
         userId: { type: String, required: true, ref: "User" },
         role: { type: String, required: true, enum: ["editor", "viewer"], default: "editor" },
+        joinedVia: { type: String, enum: ["email", "invite"], default: "email" },
         joinedAt: { type: Date, default: Date.now },
       },
     ],

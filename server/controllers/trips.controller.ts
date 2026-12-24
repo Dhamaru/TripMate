@@ -13,6 +13,7 @@ import {
 } from "@shared/schema";
 import { AiUtilitiesService } from "../AiUtilitiesService";
 import { notifyTripParticipants } from "../notifications";
+import { shouldSanitizeTripForUser, sanitizeTripForGuest } from "../utils/tripSanitizer";
 
 import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
@@ -115,7 +116,14 @@ export const getTrips = asyncHandler(async (req: Request, res: Response, next: N
       "userId origin destination imageUrl imageCaption currency budget days groupSize travelStyle status startDate endDate collaborators createdAt updatedAt",
     );
   }
-  res.json(await query);
+  const trips = await query;
+  const isRoomGuest = Boolean((req.user as any)?.isRoomGuest);
+  const out = trips.map((t: any) =>
+    shouldSanitizeTripForUser(t, userId ? String(userId) : undefined, isRoomGuest)
+      ? sanitizeTripForGuest(t, userId ? String(userId) : undefined)
+      : t,
+  );
+  res.json(out);
 });
 
 export const getTrip = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
@@ -225,6 +233,12 @@ export const getTrip = asyncHandler(async (req: Request, res: Response, next: Ne
   // changed since (updateTrip clears it).
   if (trip.origin && trip.transitEstimate === undefined) {
     setImmediate(() => refreshTransitEstimate(String(trip.id)));
+  }
+
+  const isRoomGuest = Boolean((req.user as any)?.isRoomGuest);
+  if (shouldSanitizeTripForUser(trip, userId ? String(userId) : undefined, isRoomGuest)) {
+    res.json(sanitizeTripForGuest(trip, userId ? String(userId) : undefined));
+    return;
   }
 
   res.json(trip);
@@ -354,6 +368,12 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
     });
   }
 
+  const isRoomGuest = Boolean((req.user as any)?.isRoomGuest);
+  if (shouldSanitizeTripForUser(trip, userId ? String(userId) : undefined, isRoomGuest)) {
+    res.json(sanitizeTripForGuest(trip, userId ? String(userId) : undefined));
+    return;
+  }
+
   res.json(trip);
 });
 
@@ -422,6 +442,12 @@ export const shareTrip = asyncHandler(async (req: Request, res: Response, next: 
     { type: "trip-updated", data: trip },
     String(userId),
   );
+
+  const isRoomGuest = Boolean((req.user as any)?.isRoomGuest);
+  if (shouldSanitizeTripForUser(trip, userId ? String(userId) : undefined, isRoomGuest)) {
+    res.json(sanitizeTripForGuest(trip, userId ? String(userId) : undefined));
+    return;
+  }
 
   res.json(trip);
 });

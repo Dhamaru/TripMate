@@ -6,6 +6,7 @@ import { nanoid } from "nanoid";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants } from "../notifications";
 import { ACTIVITY_FIELD_NAMES } from "../schemas/itinerary.schemas";
+import { shouldSanitizeTripForUser, sanitizeTripForGuest } from "../utils/tripSanitizer";
 
 // Was a hand-maintained {time, title, location, notes, latitude,
 // longitude} list that fell out of sync with updateActivitySchema the
@@ -420,7 +421,12 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
     if (previous === desired) {
       // No-op — already in the desired state. Nothing to write.
       const trip = await TripModel.findById(tripId);
-      res.json(trip);
+      const isRoomGuest = Boolean((req.user as any)?.isRoomGuest);
+      res.json(
+        trip && shouldSanitizeTripForUser(trip, userId, isRoomGuest)
+          ? sanitizeTripForGuest(trip, userId)
+          : trip,
+      );
       return;
     }
     if (desired === 0) delete userVotes[voteKey];
@@ -449,7 +455,12 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
         { type: "itinerary-updated", data: trip.itinerary },
         userId,
       );
-      res.json(trip);
+      const isRoomGuest = Boolean((req.user as any)?.isRoomGuest);
+      res.json(
+        shouldSanitizeTripForUser(trip, userId, isRoomGuest)
+          ? sanitizeTripForGuest(trip, userId)
+          : trip,
+      );
       return;
     }
     // Lost the race (someone else updated the trip between our read and

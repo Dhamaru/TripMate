@@ -23,6 +23,7 @@ import { requestIdMiddleware } from "./middleware/requestId.middleware";
 import { requestLoggerMiddleware } from "./middleware/requestLogger.middleware";
 import { errorHandler } from "./middleware/errorHandler.middleware";
 import { generalLimiter } from "./middleware/rateLimit.middleware";
+import { blockRoomGuestsExceptAllowlist } from "./middleware/roomGuest.middleware";
 import { csrfMiddleware } from "./middleware/csrf.middleware";
 import swaggerUi from "swagger-ui-express";
 import { swaggerSpec } from "./swagger";
@@ -115,6 +116,7 @@ app.use(csrfMiddleware);
 // mounted outside "/api" without it being obviously wrong), without the
 // over-broad blast radius.
 app.use("/api", generalLimiter);
+app.use("/api", blockRoomGuestsExceptAllowlist);
 
 // Uploads (journal photos, feedback attachments) are served through
 // authenticated/ownership-checked proxy routes now — GET /api/v1/journal/
