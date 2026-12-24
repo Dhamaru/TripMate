@@ -32,7 +32,8 @@ import { distanceToPolylineMeters, haversineMeters } from "@/lib/geo";
 const TILE_URL = "https://a.tile.opentopomap.org/{z}/{x}/{y}.png";
 const TILE_ATTRIBUTION =
   "&copy; <a href='https://www.openstreetmap.org/copyright' target='_blank'>OpenStreetMap contributors</a> &copy; <a href='https://opentopomap.org' target='_blank'>OpenTopoMap</a>";
-const DARK_TILE_FILTER = "invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9)";
+const DARK_TILE_FILTER =
+  "invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.3)";
 
 // One ink for every route and pin; the number says which day.
 const ROUTE_INK = "#12100e";

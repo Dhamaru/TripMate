@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-// Map (Leaflet) and budget (recharts) load only when their tab is opened.
+// Map (Leaflet) and budget load only when their tab is opened.
 const TripMap = lazy(() => import("@/components/TripMap").then((m) => ({ default: m.TripMap })));
 const BudgetTracker = lazy(() =>
   import("@/components/budget/BudgetTracker").then((m) => ({ default: m.BudgetTracker })),

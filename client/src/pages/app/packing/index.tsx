@@ -1,49 +1,9 @@
-import { SortablePackingItem } from "@/components/SortablePackingItem";
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Reorder } from "framer-motion";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Progress } from "@/components/ui/progress";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-  Plus,
-  Trash2,
-  CheckCircle2,
-  Sun,
-  Snowflake,
-  CloudRain,
-  Leaf,
-  Search,
-  Copy,
-  Printer,
-  Filter,
-  ChevronDown,
-  ChevronRight,
-  Save,
-  MapPin,
-  FolderOpen,
-  ClipboardCopy,
-  ClipboardPaste,
-  Lightbulb,
-} from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { Field, PageHead, Still } from "@/components/page/PageParts";
+import { SortablePackingItem } from "@/components/SortablePackingItem";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -54,7 +14,21 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -63,12 +37,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { useLocation } from "wouter";
-import { apiRequest, throwIfResNotOk } from "@/lib/queryClient";
-import { IPackingListItem, PackingList, Trip } from "@shared/schema";
-import { AnimatePresence, motion } from "framer-motion";
-import { useSocket } from "@/hooks/useSocket";
 import { usePresence } from "@/hooks/usePresence";
+import { useSocket } from "@/hooks/useSocket";
+import { apiRequest, throwIfResNotOk } from "@/lib/queryClient";
+import type { IPackingListItem, PackingList, Trip } from "@shared/schema";
+import "./packing.css";
 
 type PackingItem = IPackingListItem & { is_mandatory?: boolean; category?: string };
 
@@ -91,6 +64,9 @@ type Season = (typeof SEASONS)[number];
 // duplicated inside every season's own list, which used to mean checking
 // off "Passport" in Summer didn't carry over to Winter at all.
 const DOCUMENTS_SEASON = "Documents";
+
+// The name saved with existing lists; shown as "Documents".
+const ID_CATEGORY = "Government / ID Documents";
 
 const MANDATORY_ITEMS = [
   { name: "Aadhaar Card", is_mandatory: true },
@@ -142,7 +118,6 @@ const SEASONAL_DEFAULTS: Record<Season, { name: string; category: string }[]> = 
 class ListConflictError extends Error {}
 
 export default function PackingChecklist() {
-  const [, navigate] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [activeSeason, setActiveSeason] = useState<Season>("Summer");
@@ -154,6 +129,7 @@ export default function PackingChecklist() {
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
   const [selectedTripId, setSelectedTripId] = useState<string>("none");
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [templateToLoad, setTemplateToLoad] = useState<any>(null);
 
@@ -324,7 +300,7 @@ export default function PackingChecklist() {
             ...i,
             quantity: 1,
             packed: !!prior,
-            category: "Government / ID Documents",
+            category: ID_CATEGORY,
             is_mandatory: true,
           };
         }) as PackingItem[],
@@ -401,13 +377,13 @@ export default function PackingChecklist() {
     },
     onSuccess: () => {
       setIsDirtyGear(false);
-      toast({ title: "List Saved", description: "Your packing list has been saved successfully." });
+      toast({ title: "List saved" });
     },
     onError: (err, newItems, context) => {
       queryClient.setQueryData(["/api/v1/packing-lists"], context?.previousLists);
       toast({
-        title: "Error",
-        description: "Failed to create packing list",
+        title: "List not saved",
+        description: "Your ticks are still here. Try again.",
         variant: "destructive",
       });
     },
@@ -459,16 +435,15 @@ export default function PackingChecklist() {
     onSuccess: () => {
       setIsDirtyGear(false);
       toast({
-        title: "List Saved",
-        description: "Your packing list has been updated successfully.",
+        title: "List saved",
       });
     },
     onError: (err, variables, context) => {
       queryClient.setQueryData(["/api/v1/packing-lists"], context?.previousLists);
       toast({
-        title: err instanceof ListConflictError ? "List changed" : "Error",
+        title: err instanceof ListConflictError ? "List changed" : "List not saved",
         description:
-          err instanceof ListConflictError ? err.message : "Failed to update packing list",
+          err instanceof ListConflictError ? err.message : "Your ticks are still here. Try again.",
         variant: "destructive",
       });
     },
@@ -511,7 +486,11 @@ export default function PackingChecklist() {
     },
     onError: (err, newItems, context) => {
       queryClient.setQueryData(["/api/v1/packing-lists"], context?.previousLists);
-      toast({ title: "Error", description: "Failed to save documents", variant: "destructive" });
+      toast({
+        title: "Documents not saved",
+        description: "Try again in a moment.",
+        variant: "destructive",
+      });
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/v1/packing-lists"] });
@@ -539,8 +518,9 @@ export default function PackingChecklist() {
     onError: (err, variables, context) => {
       queryClient.setQueryData(["/api/v1/packing-lists"], context?.previousLists);
       toast({
-        title: err instanceof ListConflictError ? "List changed" : "Error",
-        description: err instanceof ListConflictError ? err.message : "Failed to save documents",
+        title: err instanceof ListConflictError ? "List changed" : "List not saved",
+        description:
+          err instanceof ListConflictError ? err.message : "Your ticks are still here. Try again.",
         variant: "destructive",
       });
     },
@@ -549,28 +529,37 @@ export default function PackingChecklist() {
     },
   });
 
+  const didNotWork = () =>
+    void toast({
+      title: "That didn't work",
+      description: "Try again in a moment.",
+      variant: "destructive",
+    });
+
   const duplicateListMutation = useMutation({
     mutationFn: async (listId: string) => {
       const res = await apiRequest("POST", `/api/v1/packing-lists/${listId}/duplicate`);
+      await throwIfResNotOk(res);
       return res.json();
     },
     onSuccess: (newList) => {
       queryClient.invalidateQueries({ queryKey: ["/api/v1/packing-lists"] });
-      toast({ title: "List Duplicated", description: `Created copy: ${newList.name}` });
+      toast({ title: "List copied", description: newList.name });
     },
+    onError: didNotWork,
   });
 
   const handleCopyToClipboard = async () => {
     try {
       await navigator.clipboard.writeText(JSON.stringify(items, null, 2));
       toast({
-        title: "Copied to Clipboard",
-        description: "Items copied! You can now paste them into another trip.",
+        title: "Items copied",
+        description: "Open another trip's list and paste them there.",
       });
     } catch (err) {
       toast({
-        title: "Copy Failed",
-        description: "Could not copy items to clipboard.",
+        title: "Not copied",
+        description: "Your browser blocked it.",
         variant: "destructive",
       });
     }
@@ -601,17 +590,17 @@ export default function PackingChecklist() {
 
       if (addedCount > 0) {
         updateLocalItems(newItems);
-        toast({ title: "Items Pasted", description: `Successfully added ${addedCount} items.` });
+        toast({ title: `${addedCount} ${addedCount === 1 ? "item" : "items"} added` });
       } else {
         toast({
-          title: "No New Items",
-          description: "All items in clipboard already exist in this list.",
+          title: "Nothing new",
+          description: "Everything you copied is already here.",
         });
       }
     } catch (err) {
       toast({
-        title: "Paste Failed",
-        description: "Clipboard content is not a valid item list.",
+        title: "Nothing to paste",
+        description: "Copy the items from another list first.",
         variant: "destructive",
       });
     }
@@ -620,6 +609,7 @@ export default function PackingChecklist() {
   const createTemplateMutation = useMutation({
     mutationFn: async (data: { name: string; items: IPackingListItem[] }) => {
       const res = await apiRequest("POST", `/api/v1/packing-lists/templates`, data);
+      await throwIfResNotOk(res);
       return res.json();
     },
     onSuccess: () => {
@@ -627,20 +617,21 @@ export default function PackingChecklist() {
       setIsTemplateModalOpen(false);
       setTemplateName("");
       toast({
-        title: "Template Saved",
-        description: "You can now reuse this list for future trips.",
+        title: "Template saved",
       });
     },
+    onError: didNotWork,
   });
 
   const deleteTemplateMutation = useMutation({
     mutationFn: async (id: string) => {
-      await apiRequest("DELETE", `/api/v1/packing-lists/templates/${id}`);
+      await throwIfResNotOk(await apiRequest("DELETE", `/api/v1/packing-lists/templates/${id}`));
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/v1/packing-lists/templates"] });
-      toast({ title: "Template Deleted" });
+      toast({ title: "Template deleted" });
     },
+    onError: didNotWork,
   });
 
   // Documents and gear are two separate underlying lists — Save writes
@@ -703,11 +694,12 @@ export default function PackingChecklist() {
       ...template.items.map((i: any) => ({ ...i, packed: false })),
     ];
     updateLocalItems(newItems);
-    toast({ title: "Template Loaded", description: `Loaded items from ${template.name}` });
+    toast({ title: `${template.name} is now your list` });
   };
 
   const handlePrint = () => {
-    window.print();
+    setCollapsedCategories(new Set());
+    setTimeout(() => window.print(), 100);
   };
 
   const handleSmartSuggest = async () => {
@@ -719,7 +711,7 @@ export default function PackingChecklist() {
         ...i,
         quantity: 1,
         packed: false,
-        category: "Government / ID Documents",
+        category: ID_CATEGORY,
         is_mandatory: true,
       })),
       ...SEASONAL_DEFAULTS[activeSeason].map((i) => ({ ...i, quantity: 1, packed: false })),
@@ -732,8 +724,7 @@ export default function PackingChecklist() {
       if (trip && trip.destination) {
         try {
           toast({
-            title: "Analyzing Weather...",
-            description: `Checking forecast for ${trip.destination}...`,
+            title: `Checking the weather in ${trip.destination}`,
           });
           const res = await apiRequest(
             "GET",
@@ -777,8 +768,8 @@ export default function PackingChecklist() {
         } catch (e) {
           console.error("Weather fetch failed", e);
           toast({
-            title: "Weather Check Failed",
-            description: "Could not fetch weather data, using standard seasonal list.",
+            title: "No forecast",
+            description: "Used the usual list for the season instead.",
             variant: "destructive",
           });
         }
@@ -802,13 +793,12 @@ export default function PackingChecklist() {
     if (addedCount > 0) {
       updateLocalItems(newItems);
       toast({
-        title: "Suggestions Added",
-        description: `Added ${addedCount} items based on ${activeSeason} ${selectedTripId !== "none" ? "& Weather" : ""}.`,
+        title: `${addedCount} ${addedCount === 1 ? "item" : "items"} added`,
       });
     } else {
       toast({
-        title: "No New Suggestions",
-        description: "Your list already contains all recommended items.",
+        title: "Nothing to add",
+        description: "You already have everything we'd suggest.",
       });
     }
   };
@@ -816,9 +806,8 @@ export default function PackingChecklist() {
   const handleDelete = (index: number) => {
     if (items[index].is_mandatory) {
       toast({
-        title: "Cannot Delete",
-        description: "This is a mandatory government document.",
-        variant: "destructive",
+        title: "That one stays",
+        description: "It's part of every documents list.",
       });
       return;
     }
@@ -849,7 +838,7 @@ export default function PackingChecklist() {
     let cursor = 0;
     const updated = items.map((item) => {
       let cat = item.category || "Misc";
-      if (cat === "Documents") cat = "Government / ID Documents";
+      if (cat === "Documents") cat = ID_CATEGORY;
       if (cat === category && inThisDrag.has(item)) {
         return newOrder[cursor++];
       }
@@ -870,7 +859,7 @@ export default function PackingChecklist() {
     (acc, item) => {
       // Rename 'Documents' category to 'Government / ID Documents' for display if needed
       let cat = item.category || "Misc";
-      if (cat === "Documents") cat = "Government / ID Documents";
+      if (cat === "Documents") cat = ID_CATEGORY;
 
       if (!acc[cat]) acc[cat] = [];
       acc[cat].push(item);
@@ -894,425 +883,302 @@ export default function PackingChecklist() {
     }
   }, [itemsByCategory]);
 
-  const getSeasonIcon = (season: Season) => {
-    // No margin here — the TabsTrigger's flex `gap` already spaces icon
-    // from label; a redundant mr-2 on top of that gap was eating the width
-    // the label needed to fit without truncating at 375px.
-    const iconClass = "w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0";
-    switch (season) {
-      case "Summer":
-        return <Sun className={iconClass} />;
-      case "Winter":
-        return <Snowflake className={iconClass} />;
-      case "Spring":
-        return <Leaf className={iconClass} />;
-      case "Autumn":
-        return <CloudRain className={iconClass} />;
-    }
+  /** Keyboard version of dragging: swap an item with its neighbour. */
+  const moveItem = (category: string, shown: PackingItem[], item: PackingItem, by: number) => {
+    const from = shown.indexOf(item);
+    const to = from + by;
+    if (to < 0 || to >= shown.length) return;
+    const next = [...shown];
+    [next[from], next[to]] = [next[to], next[from]];
+    handleReorderCategory(category, next);
   };
 
+  const dirty = isDirtyGear || isDirtyDocs;
+  const saving = createListMutation.isPending || updateListMutation.isPending;
+  const setAll = (packed: boolean) => updateLocalItems(items.map((i) => ({ ...i, packed })));
+
   return (
-    <div className="min-h-screen bg-background pb-20 print:bg-card print:text-black print:pb-0">
-      <style>{`
-                @media print {
-                    @page { margin: 1cm; size: auto; }
-                    body, #root, main, .min-h-screen { 
-                        background-color: white !important; 
-                        color: black !important; 
-                        overflow: visible !important; 
-                        height: auto !important; 
-                        width: auto !important;
-                        position: relative !important;
-                        display: block !important;
-                    }
-                    .no-print, button, [role="tablist"], header, nav, .fixed { display: none !important; }
-                    .print-visible { display: block !important; }
-                    /* Expands scrollable areas */
-                    .overflow-y-auto, .overflow-hidden { overflow: visible !important; height: auto !important; }
-                }
-            `}</style>
-      <div className="max-w-3xl mx-auto px-4 pt-6">
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-foreground mb-2">Smart Packing List</h1>
-          <p className="text-muted-foreground">
-            Review your customized packing checklist based on the season.
-          </p>
-        </div>
+    <div className="packing">
+      <div className="split">
+        <div className="split-stay grid gap-6">
+          <PageHead title="Packing" />
+          <div>
+            <p className="packed-count" aria-live="polite">
+              {packedCount}
+              <span>of {items.length} packed</span>
+            </p>
+            <div className="meter mt-3">
+              <span
+                style={{ width: `${items.length ? (packedCount / items.length) * 100 : 0}%` }}
+              />
+            </div>
+          </div>
 
-        <Tabs
-          value={activeSeason}
-          onValueChange={(v) => setActiveSeason(v as Season)}
-          className="mb-8"
-        >
-          <TabsList className="grid grid-cols-4 w-full bg-card border border rounded-full p-1 h-12">
-            {SEASONS.map((season) => {
-              const labels = {
-                Summer: "Summer",
-                Winter: "Winter",
-                Spring: "Spring",
-                Autumn: "Autumn",
-              };
-              return (
-                <TabsTrigger
-                  key={season}
-                  value={season}
-                  className="min-w-0 px-0.5 sm:px-2 rounded-full data-[state=active]:bg-[var(--amber)] data-[state=active]:text-white transition-all duration-300 flex items-center justify-center gap-0.5 sm:gap-2"
-                >
-                  {getSeasonIcon(season)}
-                  <span className="text-[0.8125rem] sm:text-sm font-medium whitespace-nowrap">
-                    {labels[season]}
-                  </span>
-                </TabsTrigger>
-              );
-            })}
-          </TabsList>
-        </Tabs>
-
-        {/* TRIP ASSIGNMENT & ACTIONS BAR */}
-        <div className="flex flex-col sm:flex-row gap-4 mb-6 justify-between items-center bg-card p-4 rounded border border ">
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <MapPin className="text-muted-foreground w-4 h-4" />
-            <Select value={selectedTripId} onValueChange={setSelectedTripId}>
-              <SelectTrigger className="w-full sm:w-[200px] bg-muted/50 border">
-                <SelectValue placeholder="Assign to Trip" />
-              </SelectTrigger>
-              <SelectContent className="bg-card border text-foreground">
-                <SelectItem value="none">General List (No Trip)</SelectItem>
-                {userTrips?.map((trip) => {
-                  const tId = String(trip._id || (trip as any).id || "unknown");
-                  return (
-                    <SelectItem key={tId} value={tId}>
-                      {trip.destination}{" "}
-                      {trip.startDate ? `(${new Date(trip.startDate).toLocaleDateString()})` : ""}
+          <div className="no-print grid gap-5">
+            <Field id="packing-trip" label="Which trip?">
+              <Select value={selectedTripId} onValueChange={setSelectedTripId}>
+                <SelectTrigger id="packing-trip">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Any trip</SelectItem>
+                  {userTrips?.map((trip) => (
+                    <SelectItem key={getId(trip)} value={getId(trip)}>
+                      {trip.destination}
+                      {trip.startDate &&
+                        `, ${new Date(trip.startDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`}
                     </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex flex-wrap justify-center gap-2 w-full">
-            <Button
-              variant="outline"
-              size="icon"
-              title="Smart Suggest (AI)"
-              aria-label="Smart Suggest (AI)"
-              onClick={handleSmartSuggest}
-             
-            >
-              <Lightbulb className="w-4 h-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              title={isDirtyGear || isDirtyDocs ? "Save List (unsaved changes)" : "Save List"}
-              aria-label={isDirtyGear || isDirtyDocs ? "Save List (unsaved changes)" : "Save List"}
-              onClick={handleSave}
-              className={`border hover:bg-muted/50 ${isDirtyGear || isDirtyDocs ? "text-foreground border-foreground" : "text-muted-foreground"}`}
-            >
-              <Save className="w-4 h-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              title="Duplicate List"
-              aria-label="Duplicate List"
-              onClick={handleDuplicate}
-             
-            >
-              <Copy className="w-4 h-4 text-muted-foreground" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              title="Copy Items to Clipboard"
-              aria-label="Copy Items to Clipboard"
-              onClick={handleCopyToClipboard}
-             
-            >
-              <ClipboardCopy className="w-4 h-4 text-muted-foreground" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              title="Paste Items from Clipboard"
-              aria-label="Paste Items from Clipboard"
-              onClick={handlePasteFromClipboard}
-             
-            >
-              <ClipboardPaste className="w-4 h-4 text-muted-foreground" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              title="Print"
-              aria-label="Print"
-              onClick={handlePrint}
-             
-            >
-              <Printer className="w-4 h-4 text-muted-foreground" />
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  title="Templates"
-                  aria-label="Templates"
-                 
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <div className="seasons" role="group" aria-label="Season">
+              {SEASONS.map((season) => (
+                <button
+                  key={season}
+                  type="button"
+                  className="btn"
+                  aria-pressed={activeSeason === season}
+                  onClick={() => setActiveSeason(season)}
                 >
-                  <FolderOpen className="w-4 h-4 text-muted-foreground" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="bg-card border text-foreground w-64">
-                <DropdownMenuLabel>Templates</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => setIsTemplateModalOpen(true)}>
-                  <Save className="w-4 h-4 mr-2" /> Save Current List As Template
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                {!templates || templates.length === 0 ? (
-                  <div className="px-2 py-2 text-[0.8125rem] text-muted-foreground">
-                    No saved templates yet
-                  </div>
-                ) : (
-                  templates.map((t: any) => (
-                    <div
-                      key={getId(t)}
-                      className="flex items-center justify-between px-2 py-1.5 hover:bg-muted/50 rounded"
-                    >
-                      <button
-                        className="flex-1 text-left text-sm text-foreground truncate"
-                        onClick={() => setTemplateToLoad(t)}
-                      >
-                        {t.name}
-                      </button>
-                      <button
-                        className="text-muted-foreground hover:text-destructive p-1"
-                        title="Delete template"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deleteTemplateMutation.mutate(getId(t));
-                        }}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  {season}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <Button variant="outline" onClick={handleSmartSuggest}>
+                Suggest items
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline">More</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem onSelect={() => setIsTemplateModalOpen(true)}>
+                    Templates
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={handleDuplicate}>
+                    Duplicate this list
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={handleCopyToClipboard}>Copy items</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={handlePasteFromClipboard}>
+                    Paste items
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={handlePrint}>Print</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setAll(true)}>Tick everything</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setAll(false)}>
+                    Untick everything
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
         </div>
 
-        <Dialog open={isTemplateModalOpen} onOpenChange={setIsTemplateModalOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Save as Template</DialogTitle>
-              <DialogDescription>Reuse this list's items for future trips.</DialogDescription>
-            </DialogHeader>
-            <div>
-              <Label htmlFor="template-name">Template Name</Label>
+        <div>
+          <form
+            className="no-print grid grid-cols-[minmax(0,1fr)_auto] gap-2.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAdd();
+            }}
+          >
+            <Input
+              aria-label="Add an item"
+              placeholder="Add an item"
+              value={newItemName}
+              onChange={(e) => setNewItemName(e.target.value)}
+            />
+            <Button type="submit" variant="outline">
+              Add
+            </Button>
+          </form>
+          <div className="no-print mt-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-2.5">
+            <Input
+              type="search"
+              aria-label="Find an item"
+              placeholder="Find an item"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+            <Button variant="outline" aria-pressed={editing} onClick={() => setEditing((v) => !v)}>
+              {editing ? "Done" : "Edit"}
+            </Button>
+          </div>
+          <div className="tabline no-print mt-4" role="group" aria-label="Show">
+            {(
+              [
+                ["all", "Everything"],
+                ["unpacked", "Still to pack"],
+                ["packed", "Packed"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={filterBy === value}
+                onClick={() => setFilterBy(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {isLoading ? (
+            <Still label="Opening your list" />
+          ) : filteredItems.length === 0 ? (
+            <p className="py-8 text-muted-foreground">
+              {searchTerm
+                ? `Nothing called “${searchTerm}”.`
+                : filterBy === "packed"
+                  ? "Nothing packed yet."
+                  : "All packed. Nothing left to do."}
+            </p>
+          ) : (
+            <div className="rows">
+              {Object.entries(itemsByCategory).map(([category, shown]) => {
+                const open =
+                  !collapsedCategories.has(category) || !!searchTerm || filterBy !== "all";
+                return (
+                  <section key={category}>
+                    <h2>
+                      <button
+                        type="button"
+                        className="pack-head"
+                        aria-expanded={open}
+                        onClick={() => toggleCategory(category)}
+                      >
+                        {category === ID_CATEGORY ? "Documents" : category}
+                        <span>
+                          {shown.filter((i) => i.packed).length} of {shown.length}
+                          {open ? (
+                            <ChevronDown aria-hidden="true" />
+                          ) : (
+                            <ChevronRight aria-hidden="true" />
+                          )}
+                        </span>
+                      </button>
+                    </h2>
+                    {open && (
+                      <Reorder.Group
+                        axis="y"
+                        values={shown}
+                        onReorder={(next) => handleReorderCategory(category, next as PackingItem[])}
+                        className="pb-4"
+                      >
+                        {shown.map((item, i) => {
+                          const at = items.indexOf(item);
+                          return (
+                            <SortablePackingItem
+                              // Not the position: moving a row must not remount it and lose focus.
+                              key={`${item.name}-${shown.slice(0, i).filter((s) => s.name === item.name).length}`}
+                              item={item}
+                              editing={editing}
+                              onToggle={() => handleToggle(at)}
+                              onDelete={() => handleDelete(at)}
+                              onQuantity={(qty) => handleQuantityChange(at, qty)}
+                              onMove={(by) => moveItem(category, shown, item, by)}
+                            />
+                          );
+                        })}
+                      </Reorder.Group>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {dirty && (
+        <div className="save-bar no-print">
+          <p role="status">You have unsaved changes.</p>
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? "Saving" : "Save list"}
+          </Button>
+        </div>
+      )}
+
+      <Dialog open={isTemplateModalOpen} onOpenChange={setIsTemplateModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Templates</DialogTitle>
+            <DialogDescription>Keep a list to start your next trip with.</DialogDescription>
+          </DialogHeader>
+          {templates && templates.length > 0 && (
+            <ul className="rows">
+              {templates.map((t: any) => (
+                <li key={getId(t)} className="flex items-center gap-2.5 py-2.5">
+                  <span className="min-w-0 flex-1 font-semibold">{t.name}</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setIsTemplateModalOpen(false);
+                      setTemplateToLoad(t);
+                    }}
+                  >
+                    Use
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Delete ${t.name}`}
+                    onClick={() => deleteTemplateMutation.mutate(getId(t))}
+                  >
+                    Delete
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveTemplate();
+            }}
+          >
+            <Field id="template-name" label="Save this list as">
               <Input
                 id="template-name"
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
-                placeholder="e.g. Beach Trip Essentials"
-                className="mt-2"
+                placeholder="Beach weekend"
               />
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setIsTemplateModalOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                onClick={handleSaveTemplate}
-                disabled={!templateName || createTemplateMutation.isPending}
-              >
-                {createTemplateMutation.isPending ? "Saving..." : "Save Template"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            </Field>
+            <Button type="submit" disabled={!templateName || createTemplateMutation.isPending}>
+              {createTemplateMutation.isPending ? "Saving" : "Save template"}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-        <AlertDialog
-          open={!!templateToLoad}
-          onOpenChange={(open) => !open && setTemplateToLoad(null)}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Load "{templateToLoad?.name}"?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This replaces your current items (mandatory documents are kept). This can't be
-                undone.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  if (templateToLoad) handleLoadTemplate(templateToLoad);
-                  setTemplateToLoad(null);
-                }}
-              >
-                Load Template
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-
-        {/* SEARCH & FILTER */}
-        <div className="flex gap-2 mb-6">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              aria-label="Search items"
-              placeholder="Search items..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="bg-card border pl-9 rounded text-foreground"
-            />
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline">
-                <Filter className="w-4 h-4 mr-2" />
-                {filterBy === "all" ? "All" : filterBy === "packed" ? "Packed" : "Unpacked"}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="bg-card border text-foreground">
-              <DropdownMenuItem onClick={() => setFilterBy("all")}>All Items</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setFilterBy("packed")}>Packed Only</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setFilterBy("unpacked")}>
-                Unpacked Only
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-
-        {items.length > 0 && (
-          <div className="bg-card border rounded p-4 mb-6 ">
-            <div className="flex justify-between items-center mb-2 text-sm">
-              <span className="font-medium text-foreground">Packing progress</span>
-              <span className="text-muted-foreground">
-                {packedCount} / {items.length} packed
-              </span>
-            </div>
-            <Progress value={(packedCount / items.length) * 100} className="h-2" />
-          </div>
-        )}
-
-        <div className="space-y-6 mb-8">
-          {Object.entries(itemsByCategory).map(([category, catItems]) => {
-            const displayItems = catItems;
-            if (displayItems.length === 0) return null;
-
-            return (
-              <Card key={category} className="bg-card border rounded overflow-hidden ">
-                <div
-                  className="flex justify-between items-center p-4 bg-muted/50 cursor-pointer hover:bg-muted transition-colors"
-                  onClick={() => toggleCategory(category)}
-                >
-                  <h3 className="font-semibold text-lg flex items-center">
-                    {collapsedCategories.has(category) ? (
-                      <ChevronRight className="w-4 h-4 mr-2" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 mr-2" />
-                    )}
-                    {category}
-                    <span className="ml-2 text-[0.8125rem] bg-muted text-muted-foreground px-2 py-0.5 rounded-full">
-                      {displayItems.length}
-                    </span>
-                  </h3>
-                  <div className="text-sm text-muted-foreground">
-                    {displayItems.filter((i) => i.packed).length}/{displayItems.length} packed
-                  </div>
-                </div>
-
-                <AnimatePresence>
-                  {!collapsedCategories.has(category) && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                      <CardContent className="p-4 space-y-2">
-                        <Reorder.Group
-                          axis="y"
-                          values={displayItems}
-                          onReorder={(newOrder) =>
-                            handleReorderCategory(category, newOrder as PackingItem[])
-                          }
-                          className="space-y-2"
-                        >
-                          {displayItems.map((item) => (
-                            <SortablePackingItem
-                              key={`${item.name}-${items.indexOf(item)}`}
-                              item={item}
-                              handleToggle={() => {
-                                const idx = items.indexOf(item);
-                                if (idx !== -1) handleToggle(idx);
-                              }}
-                              handleDelete={() => {
-                                const idx = items.indexOf(item);
-                                if (idx !== -1) handleDelete(idx);
-                              }}
-                              handleQuantityChange={(qty) => {
-                                const idx = items.indexOf(item);
-                                if (idx !== -1) handleQuantityChange(idx, qty);
-                              }}
-                            />
-                          ))}
-                        </Reorder.Group>
-                      </CardContent>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </Card>
-            );
-          })}
-        </div>
-
-        <div className="flex gap-3 mb-12">
-          <Input
-            aria-label="Add a custom item"
-            placeholder="Add custom item..."
-            value={newItemName}
-            onChange={(e) => setNewItemName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-            className="bg-card border text-foreground rounded-full h-12 px-6"
-          />
-          <Button
-            onClick={handleAdd}
-           
-          >
-            <Plus className="w-5 h-5 mr-2" /> Add
-          </Button>
-        </div>
-
-        <div className="flex gap-4 justify-center pb-8">
-          <Button
-            variant="outline"
-           
-            onClick={() => {
-              const newItems = items.map((i) => ({ ...i, packed: true }));
-              updateLocalItems(newItems);
-            }}
-          >
-            <CheckCircle2 className="w-4 h-4 mr-2" /> Mark All Packed
-          </Button>
-          <Button
-            variant="outline"
-           
-            onClick={() => {
-              const newItems = items.map((i) => ({ ...i, packed: false }));
-              updateLocalItems(newItems);
-            }}
-          >
-            Clear All
-          </Button>
-        </div>
-      </div>
+      <AlertDialog
+        open={!!templateToLoad}
+        onOpenChange={(open) => !open && setTemplateToLoad(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Switch to {templateToLoad?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              It replaces the items you have now. Your documents stay.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep my list</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (templateToLoad) handleLoadTemplate(templateToLoad);
+                setTemplateToLoad(null);
+              }}
+            >
+              Use template
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

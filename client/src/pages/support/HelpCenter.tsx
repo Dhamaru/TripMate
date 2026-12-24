@@ -1,39 +1,22 @@
 import { useMemo, useState } from "react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { TripMateLogo } from "@/components/TripMateLogo";
 import { Link } from "wouter";
-import { Layout, Globe, Users, Search } from "lucide-react";
+import { Field, PageHead } from "@/components/page/PageParts";
+import { PublicPage } from "@/components/page/PublicPage";
+import { Input } from "@/components/ui/input";
 
 type Topic = "start" | "offline" | "sharing";
 
-const TOPICS: { id: Topic; title: string; blurb: string; icon: typeof Layout }[] = [
-  {
-    id: "start",
-    title: "Getting started",
-    blurb: "Accounts, planning a trip and finding your way around.",
-    icon: Layout,
-  },
-  {
-    id: "offline",
-    title: "Offline maps",
-    blurb: "Downloading regions and using TripMate without a connection.",
-    icon: Globe,
-  },
-  {
-    id: "sharing",
-    title: "Trips & sharing",
-    blurb: "Inviting people, share links, budgets and packing lists.",
-    icon: Users,
-  },
+const TOPICS: { id: Topic; title: string; blurb: string }[] = [
+  { id: "start", title: "Getting started", blurb: "Accounts, planning and finding your way." },
+  { id: "offline", title: "Offline maps", blurb: "Saving areas and travelling without signal." },
+  { id: "sharing", title: "Trips and sharing", blurb: "Inviting people, links and budgets." },
 ];
 
 const FAQS: { topic: Topic; q: string; a: string }[] = [
   {
     topic: "start",
     q: "How do I create a new trip?",
-    a: "On Home, tap “Plan a trip” (or “New trip”). Enter where you're starting from, where you're going, your dates and budget, and TripMate drafts a day-by-day plan you can edit.",
+    a: "On Home, tap New trip. Enter where you're going, your dates and budget, then write the plan yourself or let Atlas draft one you can edit.",
   },
   {
     topic: "start",
@@ -43,22 +26,22 @@ const FAQS: { topic: Topic; q: string; a: string }[] = [
   {
     topic: "start",
     q: "How do I change or reorder activities?",
-    a: "Open the trip's Itinerary tab. Drag activities to reorder them, or use the edit and delete buttons on each one.",
+    a: "Open the trip's plan. Drag activities to reorder them, or use the edit and delete buttons on each one.",
   },
   {
     topic: "offline",
     q: "Can I use TripMate offline?",
-    a: "Yes. In Offline Maps, download the area you need before you lose signal. Trips you've opened recently also stay readable offline.",
+    a: "Yes. In Maps, download the area you need before you lose signal. Trips you've opened recently also stay readable offline.",
   },
   {
     topic: "offline",
     q: "My downloaded map is blank offline. What happened?",
-    a: "The download may not have finished, or your browser cleared its storage. Reconnect, open Offline Maps and download the region again.",
+    a: "The download may not have finished, or your browser cleared its storage. Reconnect, open Maps and download the region again.",
   },
   {
     topic: "sharing",
     q: "How do I plan a trip with friends?",
-    a: "Open the trip and tap Trip Team. Invite people by the email they signed up with, as an editor (can change things) or a viewer (can only look).",
+    a: "Open the trip and tap Invite friends. Send the link to your group, and they can vote without an account. To let someone change the plan, invite them by email as an editor.",
   },
   {
     topic: "sharing",
@@ -91,107 +74,61 @@ export default function HelpCenter() {
   }, [query, topic]);
 
   return (
-    <div className="min-h-screen bg-muted text-foreground">
-      {/* Header */}
-      <nav className="fixed top-0 left-0 right-0 z-50 backdrop-blur-md bg-muted/80 border-b border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <Link href="/">
-              <div className="cursor-pointer">
-                <TripMateLogo />
-              </div>
-            </Link>
-            <div className="flex items-center space-x-4">
-              <Link href="/">
-                <Button variant="ghost">
-                  Back to Home
-                </Button>
-              </Link>
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      <main className="pt-24 pb-20 max-w-4xl mx-auto px-4">
-        <div className="text-center mb-12">
-          <h1 className="text-4xl font-bold mb-4">How can we help you?</h1>
-          <div className="max-w-lg mx-auto relative">
-            <Search
-              className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none"
-              aria-hidden="true"
-            />
+    <PublicPage>
+      <div className="split">
+        <div className="split-stay grid gap-6">
+          <PageHead title="Help" />
+          <Field id="help-search" label="Search the answers">
             <Input
+              id="help-search"
               type="search"
-              aria-label="Search help"
-              placeholder="Search for answers..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="pl-10 bg-card border-border text-foreground h-12 rounded"
               data-testid="input-help-search"
             />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
-          {TOPICS.map((t) => {
-            const Icon = t.icon;
-            const active = topic === t.id;
-            return (
+          </Field>
+          <div className="grid gap-2" role="group" aria-label="Topics">
+            {TOPICS.map((t) => (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTopic(active ? null : t.id)}
-                aria-pressed={active}
-                className="text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="pick"
+                onClick={() => setTopic(topic === t.id ? null : t.id)}
+                aria-pressed={topic === t.id}
                 data-testid={`help-topic-${t.id}`}
               >
-                <Card
-                  className={`h-full bg-card transition-colors ${active ? "border-2 border-foreground" : "border-border hover:border-foreground"}`}
-                >
-                  <CardContent className="p-6 text-center">
-                    <div className="w-12 h-12 icon-tint-blue rounded-full flex items-center justify-center mx-auto mb-4">
-                      <Icon className="w-6 h-6" aria-hidden="true" />
-                    </div>
-                    <h2 className="font-semibold text-lg mb-2 text-foreground">{t.title}</h2>
-                    <p className="text-muted-foreground text-sm">{t.blurb}</p>
-                  </CardContent>
-                </Card>
+                <strong>{t.title}</strong>
+                <span>{t.blurb}</span>
               </button>
-            );
-          })}
+            ))}
+          </div>
         </div>
 
-        <div className="space-y-4">
-          <h2 className="text-2xl font-bold mb-2">
-            {topic ? TOPICS.find((t) => t.id === topic)!.title : "Frequently asked questions"}
-          </h2>
+        <div>
+          <h2>{topic ? TOPICS.find((t) => t.id === topic)!.title : "Common questions"}</h2>
           {shown.length === 0 ? (
-            <p className="text-muted-foreground" data-testid="help-no-results">
+            <p className="mt-4 text-muted-foreground" data-testid="help-no-results">
               Nothing matches “{query}”.{" "}
-              <Link href="/contact" className="text-foreground hover:underline">
+              <Link href="/contact" className="text-foreground underline">
                 Ask us directly
               </Link>
               .
             </p>
           ) : (
-            shown.map((faq) => (
-              <Card key={faq.q} className="bg-card border-border">
-                <CardContent className="p-6 space-y-2">
-                  <h3 className="text-lg font-semibold text-foreground">{faq.q}</h3>
-                  <p className="text-muted-foreground">{faq.a}</p>
-                </CardContent>
-              </Card>
-            ))
+            <div className="rows answers mt-2">
+              {shown.map((faq) => (
+                <article key={faq.q}>
+                  <h3>{faq.q}</h3>
+                  <p>{faq.a}</p>
+                </article>
+              ))}
+            </div>
           )}
-          <p className="text-sm text-muted-foreground pt-4">
-            Still stuck?{" "}
-            <Link href="/contact" className="text-foreground hover:underline">
-              Contact us
-            </Link>
-            .
-          </p>
+          <Link href="/contact" className="btn mt-4">
+            Still stuck? Write to us
+          </Link>
         </div>
-      </main>
-    </div>
+      </div>
+    </PublicPage>
   );
 }

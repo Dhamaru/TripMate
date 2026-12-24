@@ -1,8 +1,6 @@
 import { useState } from "react";
-import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { useQuery } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -12,8 +10,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { guessHomeCurrency } from "@/lib/homeCurrency";
+import { apiRequest } from "@/lib/queryClient";
+import "./tools.css";
 
 const CURRENCIES = [
   { code: "USD", name: "US Dollar", symbol: "$" },
@@ -34,15 +33,69 @@ interface ConversionResult {
   disclaimer: string;
 }
 
-export function CurrencyConverter({ className = "" }: { className?: string }) {
+/** The rate's path as one line, drawn to fit whatever range it covered. */
+function Trend({ data }: { data: Array<{ date: string; rate: number }> }) {
+  const rates = data.map((d) => d.rate);
+  const low = Math.min(...rates);
+  const high = Math.max(...rates);
+  const y = (r: number) => (high === low ? 50 : 100 - ((r - low) / (high - low)) * 100);
+  const day = (d: string) =>
+    new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return (
+    <div>
+      <h2>Last 30 days</h2>
+      <p className="mb-4 mt-2 text-muted-foreground">
+        {low === high ? `Steady at ${low}` : `Between ${low} and ${high}`}
+      </p>
+      <svg className="trend" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <polyline
+          points={rates.map((r, i) => `${(i / (rates.length - 1)) * 100},${y(r)}`).join(" ")}
+        />
+      </svg>
+      <p className="trend-ends">
+        <span>{day(data[0].date)}</span>
+        <span>{day(data[data.length - 1].date)}</span>
+      </p>
+    </div>
+  );
+}
+
+function CurrencySelect({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  return (
+    <Field id={`currency-${id}`} label={label}>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={`currency-${id}`} data-testid={`select-${id}-currency`}>
+          <SelectValue>{value}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {CURRENCIES.map((c) => (
+            <SelectItem key={c.code} value={c.code}>
+              {c.code}, {c.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+export function CurrencyConverter() {
   const [amount, setAmount] = useState("100");
   // Foreign money into the traveler's home currency (was always USD -> EUR).
   const [fromCurrency, setFromCurrency] = useState(() =>
     guessHomeCurrency() === "USD" ? "EUR" : "USD",
   );
   const [toCurrency, setToCurrency] = useState(guessHomeCurrency);
-  const [budget, setBudget] = useState("");
-  const [activeTab, setActiveTab] = useState<"convert" | "budget">("convert");
 
   const { data: historicalData = [] } = useQuery<{ date: string; rate: number }[]>({
     queryKey: ["/api/v1/currency/history", fromCurrency, toCurrency],
@@ -60,17 +113,9 @@ export function CurrencyConverter({ className = "" }: { className?: string }) {
     staleTime: 60 * 60 * 1000,
   });
 
-  const {
-    data: conversion,
-    isLoading,
-    refetch,
-  } = useQuery<ConversionResult>({
+  const { data: conversion, isLoading } = useQuery<ConversionResult>({
     queryKey: ["/api/v1/currency", fromCurrency, toCurrency, amount],
-    // TanStack Query refetches automatically whenever the queryKey changes —
-    // amount is part of it, so every keystroke (including a negative or
-    // empty value) triggered a real conversion regardless of the Convert
-    // button or handleConvert's own guard, which only gated the manual
-    // refetch() call and never actually stopped this.
+    // Converts as you type; an empty or negative amount asks for nothing.
     enabled: !!amount && parseFloat(amount) > 0 && !!fromCurrency && !!toCurrency,
     queryFn: async ({ queryKey }) => {
       const [, from, to, amt] = queryKey as [string, string, string, string];
@@ -105,7 +150,7 @@ export function CurrencyConverter({ className = "" }: { className?: string }) {
             rate: cachedRate,
             convertedAmount: Math.round(amtNum * cachedRate * 100) / 100,
             currencyName: to,
-            disclaimer: "Offline mode: Using cached rate",
+            disclaimer: "You're offline, so this uses the last rate we saved.",
           };
         }
 
@@ -129,245 +174,66 @@ export function CurrencyConverter({ className = "" }: { className?: string }) {
           rate,
           convertedAmount: Math.round(amtNum * rate * 100) / 100,
           currencyName: to,
-          disclaimer: "Offline mode: Using estimated rate",
+          disclaimer: "We couldn't get today's rate. This is a rough estimate.",
         } as ConversionResult;
       }
     },
   });
-
-  const handleConvert = () => {
-    if (amount && parseFloat(amount) > 0 && fromCurrency && toCurrency) {
-      refetch();
-    }
-  };
 
   const swapCurrencies = () => {
     setFromCurrency(toCurrency);
     setToCurrency(fromCurrency);
   };
 
+  const symbol = CURRENCIES.find((c) => c.code === toCurrency)?.symbol ?? "";
+
   return (
-    <Card className={`bg-card border ${className}`} data-testid="currency-converter">
-      <CardHeader>
-        <CardTitle className="text-lg font-bold text-foreground flex justify-between items-center">
-          <span>Currency Converter</span>
-          <div className="flex bg-muted rounded p-1 space-x-1">
-            <button
-              onClick={() => setActiveTab("convert")}
-              className={`px-3 py-1 rounded text-[0.8125rem] transition-colors ${activeTab === "convert" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Convert
-            </button>
-            <button
-              onClick={() => setActiveTab("budget")}
-              className={`px-3 py-1 rounded text-[0.8125rem] transition-colors ${activeTab === "budget" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Budget
-            </button>
-          </div>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Converter / Budget Tab */}
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="currency-from"
-                className="block text-sm font-medium text-foreground mb-1"
-              >
-                From
-              </label>
-              <Select value={fromCurrency} onValueChange={setFromCurrency}>
-                <SelectTrigger
-                  id="currency-from"
-                  className="bg-muted border text-foreground"
-                  data-testid="select-from-currency"
-                >
-                  {/* The full "USD - US Dollar" label only fits in the open
-                      list — at 375px this grid-cols-2 column is ~160px wide,
-                      not enough for the closed trigger to show both parts
-                      without clipping. Just the code here; full name stays
-                      in the dropdown list below. */}
-                  <SelectValue>{fromCurrency}</SelectValue>
-                </SelectTrigger>
-                <SelectContent className="bg-card border text-foreground">
-                  {CURRENCIES.map((currency) => (
-                    <SelectItem
-                      key={currency.code}
-                      value={currency.code}
-                      className="text-foreground"
-                    >
-                      {currency.code} - {currency.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="currency-to"
-                className="block text-sm font-medium text-foreground mb-1"
-              >
-                To
-              </label>
-              <Select value={toCurrency} onValueChange={setToCurrency}>
-                <SelectTrigger
-                  id="currency-to"
-                  className="bg-muted border text-foreground"
-                  data-testid="select-to-currency"
-                >
-                  <SelectValue>{toCurrency}</SelectValue>
-                </SelectTrigger>
-                <SelectContent className="bg-card border text-foreground">
-                  {CURRENCIES.map((currency) => (
-                    <SelectItem
-                      key={currency.code}
-                      value={currency.code}
-                      className="text-foreground"
-                    >
-                      {currency.code} - {currency.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="flex space-x-2">
-            <Button
-              onClick={swapCurrencies}
-              variant="outline"
-              className="flex-1"
-              data-testid="button-swap-currencies"
-            >
-              <i className="fas fa-exchange-alt mr-2"></i>
-              Swap
-            </Button>
-          </div>
-
-          {activeTab === "convert" ? (
-            <div className="space-y-3">
-              <div>
-                <label
-                  htmlFor="currency-amount"
-                  className="block text-sm font-medium text-foreground mb-1"
-                >
-                  Amount
-                </label>
-                <Input
-                  id="currency-amount"
-                  type="number"
-                  min="0"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="Enter amount"
-                  className="bg-muted border text-foreground"
-                  data-testid="input-amount"
-                />
-              </div>
-              <Button
-                onClick={handleConvert}
-                className="w-full"
-                disabled={isLoading}
-                data-testid="button-convert"
-              >
-                {isLoading ? "Converting..." : "Convert"}
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div>
-                <label
-                  htmlFor="currency-budget"
-                  className="block text-sm font-medium text-foreground mb-1"
-                >
-                  Trip Budget ({fromCurrency})
-                </label>
-                <Input
-                  id="currency-budget"
-                  type="number"
-                  value={budget}
-                  onChange={(e) => setBudget(e.target.value)}
-                  placeholder="Total budget"
-                  className="bg-muted border text-foreground"
-                />
-              </div>
-              {conversion && budget && (
-                <div className="p-3 bg-muted rounded border">
-                  <div className="text-sm text-muted-foreground">Equivalent in {toCurrency}</div>
-                  <div className="text-xl font-bold text-foreground tabular-nums">
-                    {Math.round(parseFloat(budget) * conversion.rate).toLocaleString()}{" "}
-                    {CURRENCIES.find((c) => c.code === toCurrency)?.symbol}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+    <div className="split" data-testid="currency-converter">
+      <div className="split-stay grid gap-6">
+        <PageHead title="Currency">What a price is in your own money.</PageHead>
+        <Field id="currency-amount" label="Amount">
+          <Input
+            id="currency-amount"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            data-testid="input-amount"
+          />
+        </Field>
+        <div className="swap">
+          <CurrencySelect id="from" label="From" value={fromCurrency} onChange={setFromCurrency} />
+          <Button variant="outline" onClick={swapCurrencies} data-testid="button-swap-currencies">
+            Swap
+          </Button>
+          <CurrencySelect id="to" label="To" value={toCurrency} onChange={setToCurrency} />
         </div>
+      </div>
 
-        {/* Result & Chart */}
-        {isLoading && (
-          <div className="space-y-2" data-testid="conversion-loading">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-3/4" />
+      <div className="grid content-start gap-10">
+        {isLoading ? (
+          <div data-testid="conversion-loading">
+            <Still label="Getting the rate" />
           </div>
-        )}
-
-        {conversion && activeTab === "convert" && (
-          <div className="space-y-4">
-            <div className="bg-muted rounded p-4" data-testid="conversion-result">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-2xl font-bold text-foreground tabular-nums">
-                  {(conversion.convertedAmount ?? 0).toLocaleString()}{" "}
-                  {CURRENCIES.find((c) => c.code === toCurrency)?.symbol}
-                </span>
-              </div>
-              <p className="text-[0.8125rem] text-muted-foreground">
-                1 {fromCurrency} = {conversion.rate} {toCurrency}
-              </p>
-              <p className="text-[0.8125rem] text-muted-foreground mt-1 opacity-70">
-                {conversion.disclaimer}
-              </p>
-            </div>
-
-            {/* Historical Chart */}
-            <div className="h-[200px] w-full">
-              <p className="text-[0.8125rem] text-muted-foreground mb-2">30-Day Trend</p>
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={historicalData}>
-                  <defs>
-                    <linearGradient id="colorRate" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="var(--explorer-blue)" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="var(--explorer-blue)" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="date" hide />
-                  <YAxis hide domain={["auto", "auto"]} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--card))",
-                      borderColor: "hsl(var(--border))",
-                      color: "hsl(var(--foreground))",
-                    }}
-                    itemStyle={{ color: "var(--ink-blue-text)" }}
-                    formatter={(value: number) => [value, "Rate"]}
-                    labelStyle={{ color: "hsl(var(--muted-foreground))" }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="rate"
-                    stroke="var(--explorer-blue)"
-                    fillOpacity={1}
-                    fill="url(#colorRate)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+        ) : conversion ? (
+          <div data-testid="conversion-result" aria-live="polite">
+            <p className="answer">
+              {symbol}
+              {(conversion.convertedAmount ?? 0).toLocaleString(
+                toCurrency === "INR" ? "en-IN" : "en-US",
+              )}
+            </p>
+            <p className="mt-4 text-lg font-semibold">
+              1 {fromCurrency} is {conversion.rate} {toCurrency}
+            </p>
+            <p className="mt-1 text-muted-foreground">{conversion.disclaimer}</p>
           </div>
+        ) : (
+          <p className="text-muted-foreground">Type an amount to see what it's worth.</p>
         )}
-      </CardContent>
-    </Card>
+        {historicalData.length > 1 && <Trend data={historicalData} />}
+      </div>
+    </div>
   );
 }

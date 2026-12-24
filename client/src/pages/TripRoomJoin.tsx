@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, Link, useLocation } from "wouter";
 import { useAuthStore } from "@/store";
-import { apiRequestJson } from "@/lib/queryClient";
+import { apiRequestJson, inviteQuery } from "@/lib/queryClient";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { rememberHost } from "@/lib/roomHost";
 import {
@@ -61,19 +61,11 @@ export default function TripRoomJoin() {
     isLoading,
     error,
     refetch,
-  } = useQuery<InvitePreview>({
-    queryKey: [`/api/v1/trips/invite/${inviteToken}`],
-    queryFn: async () => {
-      const res = await fetch(`/api/v1/trips/invite/${encodeURIComponent(inviteToken || "")}`);
-      if (!res.ok) {
-        const err: any = new Error(res.statusText || "Failed to load invite");
-        err.status = res.status;
-        throw err;
-      }
-      return res.json();
-    },
+  } = useQuery({
+    ...inviteQuery<InvitePreview>(inviteToken || ""),
+    // main.tsx has already asked; don't ask twice.
+    staleTime: 10_000,
     enabled: Boolean(inviteToken) && isOnline,
-    retry: false,
   });
 
   const handleJoin = async (e: React.FormEvent) => {

@@ -16,7 +16,7 @@
 
 ## In progress
 
-- Redesign on `feat/trip-rooms-pivot`, local commits only, not pushed. Stages 1-4 done (443/443 tests). Next: stage 5, every remaining screen. The first unticked line in `docs/TRIPROOM.md` is the next screen.
+- Redesign on `feat/trip-rooms-pivot`, local commits only, not pushed. All five stages done (443/443 tests, typecheck and build clean). Next: owner tries it on a real phone from a real WhatsApp link, then decides on push. Unverified items and unused files are listed in CONTEXT.md.
 
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 

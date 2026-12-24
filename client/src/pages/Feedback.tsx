@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { appendCompressed } from "@/lib/compressImage";
+import { X } from "lucide-react";
+import { Field, PageHead } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -11,10 +10,36 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
+import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
+import { appendCompressed } from "@/lib/compressImage";
 import { apiRequest } from "@/lib/queryClient";
-import { Lightbulb, Bug, Sparkles, FileText, Paperclip, X, Heart } from "lucide-react";
+
+const TYPES = [
+  ["feedback", "An idea or opinion"],
+  ["bug", "Something is broken"],
+  ["feature", "Something is missing"],
+  ["trip-experience", "How a trip went"],
+  ["other", "Something else"],
+];
+const CATEGORIES = [
+  ["trip-experience", "My trip"],
+  ["trip-planner", "Trip planner"],
+  ["journal", "Journal"],
+  ["packing-list", "Packing list"],
+  ["weather", "Weather"],
+  ["translator", "Translator"],
+  ["maps", "Maps"],
+  ["profile", "Profile"],
+  ["ui-ux", "How it looks or works"],
+  ["performance", "Speed"],
+  ["other", "Other"],
+];
+const PROMPTS: Record<string, string> = {
+  bug: "What were you doing, and what happened instead?",
+  "trip-experience": "Favourite moments, surprises, what you'd tell a friend going there",
+};
 
 const MAX_ATTACHMENTS = 3;
 const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024; // 5MB, matches the server's multer limit
@@ -53,12 +78,7 @@ export default function Feedback() {
   const [attachments, setAttachments] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { toast } = useToast();
-  // The Description textarea dominates the form visually, so a real user
-  // naturally fills it in and hits Submit — the toast telling them Category
-  // and Subject are also required disappears after a few seconds with no
-  // lasting sign of which field to fix. Same fix already applied to
-  // TripPlanner's Group Size field: a persistent highlighted state instead
-  // of relying on the toast alone.
+  // What's missing stays marked on the field itself until it's filled in.
   const [submitErrors, setSubmitErrors] = useState<Set<string>>(new Set());
 
   const handleFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -97,40 +117,14 @@ export default function Feedback() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const missing: string[] = [];
-    const missingFields = new Set<string>();
-    if (!form.category) {
-      missing.push("Category");
-      missingFields.add("category");
-    }
-    if (!form.subject.trim()) {
-      missing.push("Subject");
-      missingFields.add("subject");
-    }
-    if (!form.description.trim()) {
-      missing.push("Description");
-      missingFields.add("description");
-    }
-    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
-    if (!form.email.trim()) {
-      missing.push("Email");
-      missingFields.add("email");
-    } else if (!emailValid) {
-      setSubmitErrors(new Set(["email"]));
-      toast({
-        title: "Invalid email",
-        description: "Please enter a valid email address.",
-        variant: "destructive",
-      });
-      return;
-    }
-    if (missing.length > 0) {
-      setSubmitErrors(missingFields);
-      toast({
-        title: "Missing required fields",
-        description: `Please fill in: ${missing.join(", ")}.`,
-        variant: "destructive",
-      });
+    const missing = new Set<string>();
+    if (!form.category) missing.add("category");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) missing.add("email");
+    if (!form.subject.trim()) missing.add("subject");
+    if (!form.description.trim()) missing.add("description");
+    if (missing.size > 0) {
+      setSubmitErrors(missing);
+      document.getElementById(`feedback-${[...missing][0]}`)?.focus();
       return;
     }
     setSubmitErrors(new Set());
@@ -154,8 +148,8 @@ export default function Feedback() {
 
       if (response.ok) {
         toast({
-          title: "Thank you!",
-          description: "Your feedback has been submitted successfully.",
+          title: "Sent",
+          description: "Thanks for telling us.",
         });
         setForm({
           type: "feedback",
@@ -171,8 +165,8 @@ export default function Feedback() {
       }
     } catch (error) {
       toast({
-        title: "Error",
-        description: "Failed to submit feedback. Please try again.",
+        title: "Not sent",
+        description: "Your message is still here. Try again in a moment.",
         variant: "destructive",
       });
     } finally {
@@ -180,370 +174,145 @@ export default function Feedback() {
     }
   };
 
+  const set = (key: keyof typeof form, value: string) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setSubmitErrors((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  };
+  const bad = (key: string) => submitErrors.has(key);
+
   return (
-    <div className=" p-6">
-      <div>
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-foreground mb-2">
-            Feedback & Support
-          </h1>
-          <p className="text-muted-foreground">
-            Help us improve TripMate by sharing your feedback or reporting issues
-          </p>
-        </div>
-
-        <Card className="bg-card border">
-          <CardHeader>
-            <CardTitle className="text-foreground">Submit Feedback or Report Issue</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} noValidate className="space-y-6">
-              {/* Type Selection */}
-              <div>
-                <label
-                  htmlFor="feedback-type"
-                  className="block text-sm font-semibold text-foreground mb-2"
-                >
-                  Type <span className="text-destructive">*</span>
-                </label>
-                <Select
-                  value={form.type}
-                  onValueChange={(value) => setForm({ ...form, type: value })}
-                >
-                  <SelectTrigger id="feedback-type" className="bg-muted/50 border text-foreground">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-card border">
-                    <SelectItem
-                      value="trip-experience"
-                      className="text-foreground hover:bg-muted cursor-pointer"
+    <div className="page">
+      <div className="split">
+        <PageHead title="Tell us" className="split-stay">
+          What broke, what's missing, or how your trip went.
+        </PageHead>
+        <form onSubmit={handleSubmit} noValidate className="grid max-w-xl gap-5">
+          <Field id="feedback-type" label="What is it?">
+            <Select value={form.type} onValueChange={(v) => set("type", v)}>
+              <SelectTrigger id="feedback-type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TYPES.map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field
+            id="feedback-category"
+            label="Which part of TripMate?"
+            error={bad("category") && "Choose one."}
+          >
+            <Select value={form.category} onValueChange={(v) => set("category", v)}>
+              <SelectTrigger id="feedback-category" aria-invalid={bad("category")}>
+                <SelectValue placeholder="Choose" />
+              </SelectTrigger>
+              <SelectContent>
+                {CATEGORIES.map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field
+            id="feedback-email"
+            label="Your email"
+            error={bad("email") && "Enter an email like you@example.com."}
+          >
+            <Input
+              id="feedback-email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={form.email}
+              onChange={(e) => set("email", e.target.value)}
+              aria-invalid={bad("email")}
+            />
+          </Field>
+          <Field
+            id="feedback-subject"
+            label="In a few words"
+            error={bad("subject") && "Add a short title."}
+          >
+            <Input
+              id="feedback-subject"
+              value={form.subject}
+              onChange={(e) => set("subject", e.target.value)}
+              aria-invalid={bad("subject")}
+            />
+          </Field>
+          <Field
+            id="feedback-description"
+            label="The details"
+            error={bad("description") && "Tell us a little more."}
+          >
+            <Textarea
+              id="feedback-description"
+              className="min-h-40"
+              placeholder={PROMPTS[form.type]}
+              value={form.description}
+              onChange={(e) => set("description", e.target.value)}
+              aria-invalid={bad("description")}
+            />
+          </Field>
+          <div>
+            <input
+              id="feedback-screenshots"
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              aria-label="Screenshots"
+              onChange={handleFilesSelected}
+              className="hidden"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={attachments.length >= MAX_ATTACHMENTS}
+            >
+              Add screenshots
+            </Button>
+            <p className="mt-1.5 text-muted-foreground">
+              Up to {MAX_ATTACHMENTS}, if they help. 5MB each.
+            </p>
+            {attachments.length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-3">
+                {attachments.map((file, i) => (
+                  <li key={i} className="relative h-28 w-28 overflow-hidden rounded">
+                    <img
+                      src={URL.createObjectURL(file)}
+                      alt={file.name}
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeAttachment(i)}
+                      aria-label={`Remove ${file.name}`}
+                      className="absolute right-0 top-0 grid h-11 w-11 place-items-center bg-background"
                     >
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded bg-[rgba(61,148,103,0.12)] flex items-center justify-center">
-                          <Heart className="w-4 h-4 text-foreground" />
-                        </div>
-                        Share a Trip Experience
-                      </div>
-                    </SelectItem>
-                    <SelectItem
-                      value="feedback"
-                      className="text-foreground hover:bg-muted cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded bg-muted flex items-center justify-center">
-                          <Lightbulb className="w-4 h-4 text-foreground" />
-                        </div>
-                        Feedback / Suggestion
-                      </div>
-                    </SelectItem>
-                    <SelectItem
-                      value="bug"
-                      className="text-foreground hover:bg-muted cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded bg-[rgba(179,38,30,0.1)] flex items-center justify-center">
-                          <Bug className="w-4 h-4 text-foreground" />
-                        </div>
-                        Bug Report
-                      </div>
-                    </SelectItem>
-                    <SelectItem
-                      value="feature"
-                      className="text-foreground hover:bg-muted cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded bg-muted flex items-center justify-center">
-                          <Sparkles className="w-4 h-4 text-foreground" />
-                        </div>
-                        Feature Request
-                      </div>
-                    </SelectItem>
-                    <SelectItem
-                      value="other"
-                      className="text-foreground hover:bg-muted cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded bg-muted/20 flex items-center justify-center">
-                          <FileText className="w-4 h-4 text-muted-foreground" />
-                        </div>
-                        Other
-                      </div>
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Category */}
-              <div>
-                <label
-                  htmlFor="feedback-category"
-                  className="block text-sm font-semibold text-foreground mb-2"
-                >
-                  Category <span className="text-destructive">*</span>
-                </label>
-                <Select
-                  value={form.category}
-                  onValueChange={(value) => {
-                    setForm({ ...form, category: value });
-                    setSubmitErrors((prev) => {
-                      if (!prev.has("category")) return prev;
-                      const next = new Set(prev);
-                      next.delete("category");
-                      return next;
-                    });
-                  }}
-                >
-                  <SelectTrigger
-                    id="feedback-category"
-                    className={`bg-muted/50 border text-foreground ${submitErrors.has("category") ? "border-destructive ring-1 ring-destructive" : ""}`}
-                  >
-                    <SelectValue placeholder="Select category" />
-                  </SelectTrigger>
-                  <SelectContent className="bg-card border">
-                    <SelectItem value="trip-experience" className="text-foreground hover:bg-muted">
-                      Trip Experience
-                    </SelectItem>
-                    <SelectItem value="trip-planner" className="text-foreground hover:bg-muted">
-                      Trip Planner
-                    </SelectItem>
-                    <SelectItem value="journal" className="text-foreground hover:bg-muted">
-                      Travel Journal
-                    </SelectItem>
-                    <SelectItem value="packing-list" className="text-foreground hover:bg-muted">
-                      Packing List
-                    </SelectItem>
-                    <SelectItem value="weather" className="text-foreground hover:bg-muted">
-                      Weather Tools
-                    </SelectItem>
-                    <SelectItem value="translator" className="text-foreground hover:bg-muted">
-                      Translator
-                    </SelectItem>
-                    <SelectItem value="maps" className="text-foreground hover:bg-muted">
-                      Maps & Navigation
-                    </SelectItem>
-                    <SelectItem value="profile" className="text-foreground hover:bg-muted">
-                      User Profile
-                    </SelectItem>
-                    <SelectItem value="ui-ux" className="text-foreground hover:bg-muted">
-                      UI/UX Design
-                    </SelectItem>
-                    <SelectItem value="performance" className="text-foreground hover:bg-muted">
-                      Performance
-                    </SelectItem>
-                    <SelectItem value="other" className="text-foreground hover:bg-muted">
-                      Other
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-                {submitErrors.has("category") && (
-                  <p className="text-[0.8125rem] text-destructive mt-1">Category is required.</p>
-                )}
-              </div>
-
-              {/* Email */}
-              <div>
-                <label
-                  htmlFor="feedback-email"
-                  className="block text-sm font-semibold text-foreground mb-2"
-                >
-                  Email <span className="text-destructive">*</span>
-                </label>
-                <Input
-                  id="feedback-email"
-                  type="email"
-                  placeholder="your.email@example.com"
-                  value={form.email}
-                  onChange={(e) => {
-                    setForm({ ...form, email: e.target.value });
-                    setSubmitErrors((prev) => {
-                      if (!prev.has("email")) return prev;
-                      const next = new Set(prev);
-                      next.delete("email");
-                      return next;
-                    });
-                  }}
-                  className={`bg-muted border-border text-foreground placeholder:text-muted-foreground ${submitErrors.has("email") ? "border-destructive ring-1 ring-destructive" : ""}`}
-                  required
-                />
-                {submitErrors.has("email") && (
-                  <p className="text-[0.8125rem] text-destructive mt-1">Email is required.</p>
-                )}
-              </div>
-
-              {/* Subject */}
-              <div>
-                <label
-                  htmlFor="feedback-subject"
-                  className="block text-sm font-semibold text-foreground mb-2"
-                >
-                  Subject <span className="text-destructive">*</span>
-                </label>
-                <Input
-                  id="feedback-subject"
-                  type="text"
-                  placeholder="Brief summary of your feedback or issue"
-                  value={form.subject}
-                  onChange={(e) => {
-                    setForm({ ...form, subject: e.target.value });
-                    setSubmitErrors((prev) => {
-                      if (!prev.has("subject")) return prev;
-                      const next = new Set(prev);
-                      next.delete("subject");
-                      return next;
-                    });
-                  }}
-                  className={`bg-muted border-border text-foreground placeholder:text-muted-foreground ${submitErrors.has("subject") ? "border-destructive ring-1 ring-destructive" : ""}`}
-                  required
-                />
-                {submitErrors.has("subject") && (
-                  <p className="text-[0.8125rem] text-destructive mt-1">Subject is required.</p>
-                )}
-              </div>
-
-              {/* Description */}
-              <div>
-                <label
-                  htmlFor="feedback-description"
-                  className="block text-sm font-semibold text-foreground mb-2"
-                >
-                  Description <span className="text-destructive">*</span>
-                </label>
-                <Textarea
-                  id="feedback-description"
-                  placeholder={
-                    form.type === "bug"
-                      ? "Please describe the issue:\n\n1. What were you trying to do?\n2. What happened instead?\n3. Steps to reproduce (if applicable)"
-                      : form.type === "trip-experience"
-                        ? "How was the trip? Favorite moments, anything that surprised you, what you'd tell a friend planning the same trip..."
-                        : "Please provide detailed information about your feedback or suggestion"
-                  }
-                  value={form.description}
-                  onChange={(e) => {
-                    setForm({ ...form, description: e.target.value });
-                    setSubmitErrors((prev) => {
-                      if (!prev.has("description")) return prev;
-                      const next = new Set(prev);
-                      next.delete("description");
-                      return next;
-                    });
-                  }}
-                  className={`bg-muted border-border text-foreground placeholder:text-muted-foreground min-h-[200px] ${submitErrors.has("description") ? "border-destructive ring-1 ring-destructive" : ""}`}
-                  required
-                />
-                {submitErrors.has("description") && (
-                  <p className="text-[0.8125rem] text-destructive mt-1">Description is required.</p>
-                )}
-              </div>
-
-              {/* Attachments */}
-              <div>
-                <label
-                  htmlFor="feedback-screenshots"
-                  className="block text-sm font-semibold text-foreground mb-2"
-                >
-                  Screenshots{" "}
-                  <span className="text-muted-foreground font-normal">
-                    (optional, up to {MAX_ATTACHMENTS})
-                  </span>
-                </label>
-                <input
-                  id="feedback-screenshots"
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={handleFilesSelected}
-                  className="hidden"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={attachments.length >= MAX_ATTACHMENTS}
-                 
-                >
-                  <Paperclip className="w-4 h-4" />
-                  Attach Screenshot
-                </Button>
-                {attachments.length > 0 && (
-                  <div className="flex flex-wrap gap-3 mt-3">
-                    {attachments.map((file, i) => (
-                      <div
-                        key={i}
-                        className="relative w-20 h-20 rounded overflow-hidden border border-border group"
-                      >
-                        <img
-                          src={URL.createObjectURL(file)}
-                          alt={file.name}
-                          className="w-full h-full object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => removeAttachment(i)}
-                          aria-label={`Remove ${file.name}`}
-                          className="absolute top-0.5 right-0.5 bg-black/60 hover:bg-black/80 text-white rounded-full p-0.5"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Submit Button */}
-              <Button
-                type="submit"
-                disabled={loading}
-                aria-label="Submit feedback"
-                className="w-full"
-              >
-                {loading ? (
-                  <>
-                    <i className="fas fa-spinner fa-spin mr-2"></i>
-                    Submitting...
-                  </>
-                ) : (
-                  <>
-                    <i className="fas fa-paper-plane mr-2"></i>
-                    Submit Feedback
-                  </>
-                )}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        {/* Info Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
-          <Card className="bg-card border">
-            <CardContent className="p-4">
-              <div className="flex items-start space-x-3">
-                <i className="fas fa-clock text-foreground text-xl mt-1"></i>
-                <div>
-                  <h3 className="text-foreground font-semibold mb-1">Response Time</h3>
-                  <p className="text-muted-foreground text-sm">
-                    We typically respond within 24-48 hours
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-card border">
-            <CardContent className="p-4">
-              <div className="flex items-start space-x-3">
-                <i className="fas fa-shield-alt text-foreground text-xl mt-1"></i>
-                <div>
-                  <h3 className="text-foreground font-semibold mb-1">Privacy</h3>
-                  <p className="text-muted-foreground text-sm">
-                    Your feedback is confidential and secure
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+                      <X size={20} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <Button type="submit" size="lg" disabled={loading}>
+            {loading ? "Sending" : "Send"}
+          </Button>
+        </form>
       </div>
     </div>
   );

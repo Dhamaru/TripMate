@@ -320,6 +320,10 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
     margin-inline: auto;
     padding: 1.75rem 1.25rem 3rem;
   }
+  /* The layout already is a page; one inside it keeps its container only. */
+  .page .page {
+    padding: 0;
+  }
   .page-head h1 {
     font-size: clamp(3.5rem, 2.4rem + 5.2vw, 6.5rem);
     line-height: 0.88;
@@ -436,6 +440,34 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
     color: inherit;
   }
 
+  /* Two short fields side by side when they fit. */
+  .trip-form-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+    gap: 1.25rem 0.75rem;
+  }
+
+  /* Label and value, one per line. */
+  .facts {
+    display: grid;
+    margin-top: 0.75rem;
+  }
+  .facts > div {
+    display: grid;
+    grid-template-columns: 8rem minmax(0, 1fr);
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--hair);
+  }
+  .facts dt {
+    color: var(--soft);
+  }
+  .facts dd {
+    font-weight: 600;
+  }
+  .facts dd::first-letter {
+    text-transform: uppercase;
+  }
+
   /* Initial in place of a face. */
   .face {
     display: grid;
@@ -500,8 +532,12 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
 }
 
 .leaflet-popup-content {
-  margin: 0.75rem 1rem !important;
-  font: 400 1rem/1.35 var(--sans);
+  margin: 0.75rem 2.75rem 0.75rem 1rem !important;
+  font: 400 1rem/1.35 var(--sans) !important;
+}
+.leaflet-popup-content small {
+  font-size: 0.9375rem;
+  color: var(--soft);
 }
 .leaflet-popup-content :is(strong, span) {
   display: block;
@@ -513,10 +549,10 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
   margin: 0.5rem 0.5rem 0 0;
 }
 .leaflet-container a.leaflet-popup-close-button {
-  width: 44px;
-  height: 44px;
-  color: var(--text);
-  line-height: 44px;
+  width: 44px !important;
+  height: 44px !important;
+  color: var(--text) !important;
+  line-height: 44px !important;
 }
 .map-stop + .map-stop {
   margin-top: 0.75rem;

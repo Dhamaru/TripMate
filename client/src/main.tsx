@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import App from "./App";
 import "./index.css";
-import "./icons.css";
+import { inviteQuery, queryClient } from "./lib/queryClient";
 
 import { ThemeProvider } from "./components/layout/ThemeProvider";
 
@@ -52,6 +52,14 @@ const updateSW = registerSW({
     await reg?.update();
   } catch {}
 };
+
+// Friends arrive from a WhatsApp link on slow phones: ask for the page and the
+// invite now, not after the first render.
+const invite = location.pathname.match(/^\/join\/([^/]+)\/?$/)?.[1];
+if (invite) {
+  void import("./pages/TripRoomJoin").catch(() => {});
+  if (navigator.onLine) void queryClient.prefetchQuery(inviteQuery(decodeURIComponent(invite)));
+}
 
 const el = document.getElementById("root");
 if (!el) throw new Error("Root element #root not found in index.html");

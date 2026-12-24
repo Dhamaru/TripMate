@@ -17,8 +17,8 @@ interface AuthStore {
 // Whenever the account changes, drop everything cached for the previous one
 // so the next person on a shared device can't be shown their trips. The
 // service worker's trips cache also serves offline, outliving the tab.
-function clearUserCaches() {
-  queryClient.clear();
+function clearUserCaches(hadUser = true) {
+  if (hadUser) queryClient.clear();
   if (typeof caches !== "undefined") caches.delete("trips-api-cache").catch(() => {});
 }
 
@@ -65,7 +65,9 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         // Expired or revoked session: the next person must not see its data.
         // (A signed-out bootstrap 401 is expected; we clear to signed-out state
         // without surfacing it as an error.)
-        clearUserCaches();
+        // Nobody was signed in: memory holds only public data, such as
+        // the invite this visitor is looking at.
+        clearUserCaches(Boolean(get().user));
         set({ user: null, isAuthenticated: false, isLoading: false });
       } else if (status === 0 && typeof navigator !== "undefined" && !navigator.onLine) {
         // Offline cold start: trust the last confirmed sign-in so downloaded

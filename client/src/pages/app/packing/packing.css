@@ -1,0 +1,148 @@
+.packed-count {
+  font: 400 6rem/0.85 var(--tall);
+}
+.packed-count span {
+  margin-left: 0.625rem;
+  font: 500 1.125rem/1 var(--sans);
+}
+.seasons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+.seasons .btn {
+  padding-inline: 0;
+}
+.pack-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 72px;
+  text-align: left;
+}
+.pack-head span {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font: 500 1rem/1 var(--sans);
+  color: var(--soft);
+}
+.pack-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: var(--ground);
+}
+.pack-tick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.875rem;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0.375rem 0;
+  text-align: left;
+}
+.pack-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--edge);
+  border-radius: 4px;
+}
+.pack-tick:hover .pack-box {
+  border-color: var(--text);
+}
+.pack-tick[aria-checked="true"] .pack-box {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--ground);
+}
+.pack-tick[aria-checked="true"] .pack-name {
+  color: var(--soft);
+  text-decoration: line-through;
+}
+.pack-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pack-name small {
+  display: block;
+  font-size: 0.9375rem;
+  color: var(--soft);
+}
+.pack-grip,
+.pack-quantity button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--soft);
+}
+.pack-grip {
+  touch-action: none;
+}
+.pack-grip:first-child {
+  margin-left: -0.75rem;
+  cursor: grab;
+}
+.pack-grip:hover,
+.pack-quantity button:hover:not(:disabled) {
+  color: var(--text);
+}
+.pack-quantity {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.pack-quantity button:disabled {
+  opacity: 0.4;
+}
+.pack-quantity output {
+  min-width: 1.25rem;
+  font: 400 1.625rem/1 var(--tall);
+  text-align: center;
+}
+/* Saving is by hand, so the button follows until it's done. */
+.save-bar {
+  position: sticky;
+  bottom: calc(var(--tabs) + 0.75rem);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding: 0.625rem 0.625rem 0.625rem 1rem;
+  border: 2px solid var(--text);
+  border-radius: 4px;
+  background: var(--ground);
+}
+@container page (min-width: 860px) {
+  .save-bar {
+    width: fit-content;
+    margin-left: auto;
+  }
+}
+@media print {
+  :root,
+  .light {
+    --ground: #fff;
+    --text: #000;
+    --soft: #333;
+  }
+  .no-print,
+  .shell-top,
+  .tabbar,
+  .pack-grip,
+  .pack-quantity,
+  .packing .meter,
+  .pack-head svg,
+  body ol[tabindex] {
+    display: none !important;
+  }
+}

@@ -500,29 +500,6 @@ html:not(.light) .stage-poster {
   gap: 1.25rem;
   padding: 1.75rem 1.25rem 3rem;
 }
-.trip-form-pair {
-  display: grid;
-  gap: 1.25rem 0.75rem;
-}
-.facts {
-  display: grid;
-  margin-top: 0.75rem;
-}
-.facts > div {
-  display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
-  padding: 0.75rem 0;
-  border-top: 1px solid var(--hair);
-}
-.facts dt {
-  color: var(--soft);
-}
-.facts dd {
-  font-weight: 600;
-}
-.facts dd::first-letter {
-  text-transform: uppercase;
-}
 .next-stop {
   margin-bottom: 1.5rem;
   padding: 1rem 1.25rem;
@@ -574,11 +551,6 @@ html:not(.light) .stage-poster {
   max-width: 60ch;
   color: var(--soft);
 }
-@container plan (min-width: 420px) {
-  .trip-form-pair {
-    grid-template-columns: 1fr 1fr;
-  }
-}
 
 /* ── Notices ───────────────────────────── */
 .room-notice {
@@ -599,7 +571,7 @@ html:not(.light) .stage-poster {
 }
 .notice-body p {
   max-width: 34ch;
-  margin: 1rem 0 1.5rem;
+  margin: 1.5rem 0;
   font-size: 1.1875rem;
 }
 .loading-bar {

@@ -1179,27 +1179,29 @@ export default function TripPlanner() {
                   }}
                 />
               </Field>
-              <Field id="plan-budget" label="Budget for the trip (optional)">
-                <div className="flex gap-3">
-                  <CurrencySelect
-                    value={tripForm.currency}
-                    onChange={(currency) => {
-                      currencyTouchedRef.current = true;
-                      setTripForm((prev) => ({ ...prev, currency }));
-                    }}
-                  />
-                  <Input
-                    id="plan-budget"
-                    type="number"
-                    inputMode="numeric"
-                    placeholder="Amount"
-                    value={tripForm.budget}
-                    onChange={(e) => setTripForm((prev) => ({ ...prev, budget: e.target.value }))}
-                    min="0"
-                    data-testid="input-budget"
-                  />
-                </div>
-              </Field>
+              <div className="col-span-full">
+                <Field id="plan-budget" label="Budget for the trip (optional)">
+                  <div className="flex gap-3">
+                    <CurrencySelect
+                      value={tripForm.currency}
+                      onChange={(currency) => {
+                        currencyTouchedRef.current = true;
+                        setTripForm((prev) => ({ ...prev, currency }));
+                      }}
+                    />
+                    <Input
+                      id="plan-budget"
+                      type="number"
+                      inputMode="numeric"
+                      placeholder="Amount"
+                      value={tripForm.budget}
+                      onChange={(e) => setTripForm((prev) => ({ ...prev, budget: e.target.value }))}
+                      min="0"
+                      data-testid="input-budget"
+                    />
+                  </div>
+                </Field>
+              </div>
             </div>
 
             <fieldset id="plan-style">

@@ -20,7 +20,9 @@ function keepClear(stack: HTMLElement) {
   const box = stack.getBoundingClientRect();
   const header = document.querySelector(".shell-top")?.getBoundingClientRect().bottom ?? 0;
   const taken = Array.from(
-    document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, h1"),
+    document.querySelectorAll<HTMLElement>(
+      "button, a[href], input, select, textarea, h1, [role=dialog] h2",
+    ),
   )
     .filter((el) => !stack.contains(el) && el.checkVisibility?.())
     .map((el) => el.getBoundingClientRect())
@@ -57,10 +59,13 @@ export function Toaster() {
     };
     window.addEventListener("scroll", settle, { passive: true });
     window.addEventListener("resize", settle);
+    // A dialog opening moves focus into it.
+    window.addEventListener("focusin", settle);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("scroll", settle);
       window.removeEventListener("resize", settle);
+      window.removeEventListener("focusin", settle);
     };
   }, [toasts]);
 

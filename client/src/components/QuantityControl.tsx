@@ -1,50 +1,39 @@
-import { Button } from "@/components/ui/button";
 import { Minus, Plus } from "lucide-react";
 
 interface QuantityControlProps {
   quantity: number;
   onChange: (newQuantity: number) => void;
+  label: string;
   min?: number;
   max?: number;
 }
 
-export function QuantityControl({ quantity, onChange, min = 1, max = 99 }: QuantityControlProps) {
-  const handleDecrement = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (quantity > min) onChange(quantity - 1);
-  };
-
-  const handleIncrement = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (quantity < max) onChange(quantity + 1);
-  };
-
+export function QuantityControl({
+  quantity,
+  onChange,
+  label,
+  min = 1,
+  max = 99,
+}: QuantityControlProps) {
   return (
-    <div
-      className="flex items-center space-x-2 bg-muted rounded p-1"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <Button
-        variant="ghost"
-        size="icon"
-       
-        aria-label="Decrease quantity"
-        onClick={handleDecrement}
+    <div className="pack-quantity" role="group" aria-label={`How many: ${label}`}>
+      <button
+        type="button"
+        aria-label="One fewer"
+        onClick={() => onChange(quantity - 1)}
         disabled={quantity <= min}
       >
-        <Minus className="h-3 w-3" />
-      </Button>
-      <span className="text-sm font-medium w-4 text-center text-foreground">{quantity}</span>
-      <Button
-        variant="ghost"
-        size="icon"
-       
-        aria-label="Increase quantity"
-        onClick={handleIncrement}
+        <Minus size={18} aria-hidden="true" />
+      </button>
+      <output>{quantity}</output>
+      <button
+        type="button"
+        aria-label="One more"
+        onClick={() => onChange(quantity + 1)}
         disabled={quantity >= max}
       >
-        <Plus className="h-3 w-3" />
-      </Button>
+        <Plus size={18} aria-hidden="true" />
+      </button>
     </div>
   );
 }

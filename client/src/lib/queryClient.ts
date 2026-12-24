@@ -201,3 +201,18 @@ export function invalidateTrips() {
       typeof query.queryKey[0] === "string" && query.queryKey[0].startsWith("/api/v1/trips"),
   });
 }
+
+/** The public invite preview. Shared so main.tsx can ask for it early. */
+export const inviteQuery = <T = unknown>(token: string) => ({
+  queryKey: [`/api/v1/trips/invite/${token}`],
+  queryFn: async (): Promise<T> => {
+    const res = await fetch(`/api/v1/trips/invite/${encodeURIComponent(token)}`);
+    if (!res.ok) {
+      const err: any = new Error(res.statusText || "Failed to load invite");
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  },
+  retry: false as const,
+});

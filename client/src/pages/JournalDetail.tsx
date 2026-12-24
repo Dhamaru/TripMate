@@ -1,25 +1,17 @@
-import { useState, useEffect } from "react";
-import { appendCompressed } from "@/lib/compressImage";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useParams, useLocation } from "wouter";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useParams } from "wouter";
+import { EntryPhotos } from "@/components/journal/EntryPhotos";
+import { Empty, Field, PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
-import { isUnauthorizedError } from "@/lib/authUtils";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
+import { isUnauthorizedError } from "@/lib/authUtils";
+import { appendCompressed } from "@/lib/compressImage";
+import { apiRequest } from "@/lib/queryClient";
 import type { JournalEntry, User } from "@shared/schema";
-import {
-  ChevronLeft,
-  Edit,
-  Trash2,
-  MapPin,
-  Calendar,
-  Clock,
-  Share2,
-  Image as ImageIcon,
-} from "lucide-react";
-import { motion } from "framer-motion";
 
 export default function JournalDetail() {
   const { id } = useParams<{ id: string }>();
@@ -31,7 +23,6 @@ export default function JournalDetail() {
   };
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   // A journal photo can 404 (file no longer exists server-side) — the bare
   // browser broken-image icon + raw alt text read as a rendering bug.
   const [failedPhotos, setFailedPhotos] = useState<Set<string>>(new Set());
@@ -75,41 +66,6 @@ export default function JournalDetail() {
     }
   }, [entry]);
 
-  // A new or shorter photo list must not leave the carousel pointing past
-  // its end (blank image after a photo was removed).
-  useEffect(() => {
-    setActivePhotoIndex(0);
-  }, [entry?.photos?.length]);
-
-  // Auto-advance photo carousel
-  useEffect(() => {
-    const photos = entry?.photos;
-    if (!photos || photos.length <= 1 || isEditing) return;
-
-    const photoCount = photos.length;
-    const interval = setInterval(() => {
-      setActivePhotoIndex((prev) => (prev + 1) % photoCount);
-    }, 4000); // 4 seconds per slide
-
-    return () => clearInterval(interval);
-  }, [entry?.photos, isEditing]);
-
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1,
-        delayChildren: 0.2,
-      },
-    },
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: { opacity: 1, y: 0 },
-  };
-
   const deleteEntryMutation = useMutation({
     mutationFn: async (id: string) => {
       const res = await apiRequest("DELETE", `/api/v1/journal/${id}`);
@@ -118,22 +74,22 @@ export default function JournalDetail() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/v1/journal"] });
-      toast({ title: "Entry Deleted", description: "Your journal entry has been deleted." });
+      toast({ title: "Entry deleted" });
       navigate("/app/journal");
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {
         toast({
-          title: "Unauthorized",
-          description: "Your session expired. Please log in again.",
+          title: "You're signed out",
+          description: "Sign in again to carry on.",
           variant: "destructive",
         });
         navigate("/signin");
         return;
       }
       toast({
-        title: "Error",
-        description: "Failed to delete journal entry.",
+        title: "Entry not deleted",
+        description: "Try again in a moment.",
         variant: "destructive",
       });
     },
@@ -148,17 +104,14 @@ export default function JournalDetail() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/v1/journal/${id}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/v1/journal"] });
-      toast({
-        title: "Entry Updated",
-        description: "Your journal entry has been updated successfully.",
-      });
+      toast({ title: "Changes saved" });
       setIsEditing(false);
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {
         toast({
-          title: "Unauthorized",
-          description: "Your session expired. Please log in again.",
+          title: "You're signed out",
+          description: "Sign in again to carry on.",
           variant: "destructive",
         });
         navigate("/signin");
@@ -176,8 +129,8 @@ export default function JournalDetail() {
         return;
       }
       toast({
-        title: "Error",
-        description: "Failed to update journal entry.",
+        title: "Changes not saved",
+        description: "What you wrote is still here. Try again.",
         variant: "destructive",
       });
     },
@@ -187,8 +140,8 @@ export default function JournalDetail() {
     e.preventDefault();
     if (!entryForm.title.trim() || !entryForm.content.trim()) {
       toast({
-        title: "Missing Information",
-        description: "Please fill in the title and content.",
+        title: "Almost there",
+        description: "Add a title and a few words.",
         variant: "destructive",
       });
       return;
@@ -215,53 +168,37 @@ export default function JournalDetail() {
 
   if (authLoading || entryLoading) {
     return (
-      <div className=" flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-foreground mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading memory...</p>
-        </div>
+      <div className="page">
+        <Still label="Opening the entry" />
       </div>
     );
   }
 
   // Only a 403/404 means the entry is gone; anything else (5xx, timeout,
   // offline) is retryable and shouldn't tell the user it was removed.
-  if (error && ![403, 404].includes((error as any)?.status)) {
-    return (
-      <div className=" flex items-center justify-center p-4">
-        <Card className="bg-card border max-w-md w-full">
-          <CardContent className="p-8 text-center">
-            <h2 className="text-xl font-bold text-foreground mb-2">Couldn't load this memory</h2>
-            <p className="text-muted-foreground mb-6">Check your connection and try again.</p>
-            <Button onClick={() => refetch()} className="w-full">
-              Try again
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
+  const gone = !error || [403, 404].includes((error as any)?.status);
   if (error || !entry) {
     return (
-      <div className=" flex items-center justify-center p-4">
-        <Card className="bg-card border max-w-md w-full">
-          <CardContent className="p-8 text-center">
-            <div className="text-destructive mb-4">
-              <Trash2 className="w-12 h-12 mx-auto" />
-            </div>
-            <h2 className="text-xl font-bold text-foreground mb-2">Memory Not Found</h2>
-            <p className="text-muted-foreground mb-6">
-              The journal entry you're looking for doesn't exist or has been removed.
-            </p>
-            <Button
-              onClick={() => navigate("/app/journal")}
-              className="w-full"
-            >
-              Back to Journal
-            </Button>
-          </CardContent>
-        </Card>
+      <div className="page">
+        {gone ? (
+          <Empty
+            title="Entry not found"
+            action={
+              <Link href="/app/journal" className="btn btn-main">
+                Back to your journal
+              </Link>
+            }
+          >
+            It was deleted, or it belongs to someone else.
+          </Empty>
+        ) : (
+          <Empty
+            title="This entry didn't load"
+            action={<Button onClick={() => refetch()}>Try again</Button>}
+          >
+            Check your connection.
+          </Empty>
+        )}
       </div>
     );
   }
@@ -276,293 +213,130 @@ export default function JournalDetail() {
       navigator.share(shareData).catch(() => {});
     } else {
       navigator.clipboard.writeText(window.location.href);
-      toast({ title: "Link Copied", description: "Link copied to clipboard!" });
+      toast({ title: "Link copied" });
     }
   };
 
-  return (
-    <div className=" pb-20">
-      <div className="max-w-4xl mx-auto px-4 py-6">
-        {/* Top Navigation */}
-        <div className="flex flex-wrap items-center justify-between gap-y-3 mb-6">
-          <Button
-            variant="ghost"
-            onClick={() => navigate("/app/journal")}
-            className="h-auto"
-          >
-            <ChevronLeft className="w-5 h-5 mr-1" />
-            Back to Journal
-          </Button>
+  const written = new Date(entry.createdAt!);
+  const photosShown = (entry.photos ?? []).filter((p) => !failedPhotos.has(p));
 
-          <div className="flex items-center gap-2 flex-wrap">
-            {!isEditing && (
+  return (
+    <div className="page">
+      <Link href="/app/journal" className="link">
+        Back to your journal
+      </Link>
+      {isEditing ? (
+        <div className="split mt-2">
+          <PageHead title="Edit entry" className="split-stay" />
+          <form onSubmit={handleSubmit} className="grid max-w-xl gap-5">
+            <Field id="entry-title" label="Title">
+              <Input
+                id="entry-title"
+                value={entryForm.title}
+                onChange={(e) => setEntryForm((prev) => ({ ...prev, title: e.target.value }))}
+                data-testid="input-journal-title"
+                required
+              />
+            </Field>
+            <Field id="entry-location" label="Where were you?">
+              <Input
+                id="entry-location"
+                value={entryForm.location}
+                onChange={(e) => setEntryForm((prev) => ({ ...prev, location: e.target.value }))}
+              />
+            </Field>
+            <Field id="entry-content" label="What happened?">
+              <Textarea
+                id="entry-content"
+                value={entryForm.content}
+                onChange={(e) => setEntryForm((prev) => ({ ...prev, content: e.target.value }))}
+                className="min-h-60"
+                required
+              />
+            </Field>
+            <EntryPhotos
+              chosen={photos}
+              onChoose={setPhotos}
+              kept={keptPhotos}
+              onKeep={setKeptPhotos}
+            />
+            <div className="flex gap-2.5">
+              <Button type="button" variant="outline" onClick={() => setIsEditing(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                data-testid="button-save-journal"
+                disabled={updateEntryMutation.isPending}
+                className="flex-1"
+              >
+                {updateEntryMutation.isPending ? "Saving" : "Save changes"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : (
+        <article className="split mt-2">
+          <PageHead
+            title={entry.title}
+            className="entry-head split-stay"
+            actions={
               <>
                 <Button
                   variant="outline"
-                  size="sm"
-                  onClick={handleShare}
-                 
+                  onClick={() => setIsEditing(true)}
+                  data-testid="button-edit-journal"
                 >
-                  <Share2 className="w-4 h-4 mr-2" />
+                  Edit
+                </Button>
+                <Button variant="outline" onClick={handleShare}>
                   Share
                 </Button>
                 <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsEditing(true)}
-                  data-testid="button-edit-journal"
-                 
-                >
-                  <Edit className="w-4 h-4 mr-2" />
-                  Edit
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
+                  variant="ghost"
                   onClick={() => {
-                    if (window.confirm("Delete this memory forever?")) {
+                    if (window.confirm("Delete this entry for good?")) {
                       deleteEntryMutation.mutate(entry.id);
                     }
                   }}
-                 
                 >
-                  <Trash2 className="w-4 h-4 mr-2" />
                   Delete
                 </Button>
               </>
-            )}
-          </div>
-        </div>
-
-        {isEditing ? (
-          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}>
-            <Card className="bg-card border rounded overflow-hidden mb-8">
-              <CardHeader>
-                <CardTitle className="text-foreground">Edit Memory</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  <div className="space-y-2">
-                    <label htmlFor="entry-title" className="text-sm font-medium text-foreground">
-                      Title
-                    </label>
-                    <input
-                      id="entry-title"
-                      type="text"
-                      value={entryForm.title}
-                      onChange={(e) => setEntryForm((prev) => ({ ...prev, title: e.target.value }))}
-                      data-testid="input-journal-title"
-                      className="w-full bg-muted/50 border border rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ring"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label htmlFor="entry-location" className="text-sm font-medium text-foreground">
-                      Location
-                    </label>
-                    <input
-                      id="entry-location"
-                      type="text"
-                      value={entryForm.location}
-                      onChange={(e) =>
-                        setEntryForm((prev) => ({ ...prev, location: e.target.value }))
-                      }
-                      className="w-full bg-muted/50 border border rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ring"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label htmlFor="entry-content" className="text-sm font-medium text-foreground">
-                      Content
-                    </label>
-                    <textarea
-                      id="entry-content"
-                      value={entryForm.content}
-                      onChange={(e) =>
-                        setEntryForm((prev) => ({ ...prev, content: e.target.value }))
-                      }
-                      className="w-full bg-muted/50 border border rounded px-4 py-2 focus:outline-none focus:ring-2 focus:ring-ring min-h-[200px]"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label
-                      htmlFor="entry-add-photos"
-                      className="text-sm font-medium text-foreground"
-                    >
-                      Add Photos
-                    </label>
-                    <input
-                      id="entry-add-photos"
-                      type="file"
-                      multiple
-                      accept="image/*"
-                      onChange={(e) => setPhotos(e.target.files)}
-                      className="w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-[var(--explorer-blue)] file:text-white hover:file:bg-[var(--explorer-blue-deep)]"
-                    />
-                  </div>
-                  {keptPhotos.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mt-4">
-                      {keptPhotos.map((photo, i) => (
-                        <div
-                          key={i}
-                          className="relative w-20 h-20 rounded overflow-hidden group"
-                        >
-                          {failedPhotos.has(photo) ? (
-                            <div className="w-full h-full flex items-center justify-center bg-muted">
-                              <ImageIcon className="w-5 h-5 text-muted-foreground" />
-                            </div>
-                          ) : (
-                            <img
-                              src={photo}
-                              alt=""
-                              className="w-full h-full object-cover"
-                              onError={() => setFailedPhotos((prev) => new Set(prev).add(photo))}
-                            />
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setKeptPhotos((prev) => prev.filter((_, idx) => idx !== i))
-                            }
-                            className="absolute top-1 right-1 bg-muted p-1 rounded-full text-white"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="flex gap-4 pt-4">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setIsEditing(false)}
-                      className="flex-1"
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="submit"
-                      data-testid="button-save-journal"
-                      disabled={updateEntryMutation.isPending}
-                      className="flex-1"
-                    >
-                      {updateEntryMutation.isPending ? "Saving..." : "Save Changes"}
-                    </Button>
-                  </div>
-                </form>
-              </CardContent>
-            </Card>
-          </motion.div>
-        ) : (
-          <motion.div variants={containerVariants} initial="hidden" animate="visible">
-            {/* Hero Section - Photos */}
-            {
-              entry.photos && entry.photos.filter((p) => !failedPhotos.has(p)).length > 0 ? (
-                <motion.div
-                  variants={itemVariants}
-                  className="relative h-64 md:h-96 rounded overflow-hidden mb-8 border border-border"
-                >
-                  {failedPhotos.has(entry.photos[activePhotoIndex]) ? (
-                    <div className="w-full h-full flex items-center justify-center bg-muted">
-                      <ImageIcon className="w-8 h-8 text-muted-foreground" />
-                    </div>
-                  ) : (
-                    <motion.img
-                      key={activePhotoIndex}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ duration: 1 }}
-                      src={entry.photos[activePhotoIndex]}
-                      alt={entry.title}
-                      className="w-full h-full object-cover"
-                      onError={() =>
-                        setFailedPhotos((prev) =>
-                          new Set(prev).add(entry.photos![activePhotoIndex]),
-                        )
-                      }
-                    />
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent"></div>
-
-                  {entry.photos.length > 1 && (
-                    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
-                      {entry.photos.map((_, i) => (
-                        <button
-                          key={i}
-                          onClick={() => setActivePhotoIndex(i)}
-                          aria-label={`Show photo ${i + 1} of ${entry.photos!.length}`}
-                          aria-current={i === activePhotoIndex}
-                          className={`w-2 h-2 rounded-full transition-all ${i === activePhotoIndex ? "bg-card w-4" : "bg-card/40"}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </motion.div>
-              ) : null /* No photo: no empty hero (it looked like a broken image). */
             }
-
-            {/* Header Info */}
-            <div className="mb-8">
-              <motion.h1
-                variants={itemVariants}
-                className="text-3xl md:text-5xl font-bold text-foreground mb-4"
-              >
-                {entry.title}
-              </motion.h1>
-
-              <div className="flex flex-wrap gap-4 text-muted-foreground">
-                {entry.location && (
-                  <motion.div
-                    variants={itemVariants}
-                    className="flex items-center bg-card px-3 py-1.5 rounded-full border border"
-                  >
-                    <MapPin className="w-4 h-4 mr-2 text-foreground" />
-                    <span className="text-sm font-medium text-foreground">{entry.location}</span>
-                  </motion.div>
-                )}
-                <motion.div
-                  variants={itemVariants}
-                  className="flex items-center bg-card px-3 py-1.5 rounded-full border border"
-                >
-                  <Calendar className="w-4 h-4 mr-2 icon-tint-amber" />
-                  <span className="text-sm font-medium text-foreground">
-                    {new Date(entry.createdAt).toLocaleDateString(undefined, {
-                      weekday: "long",
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })}
-                  </span>
-                </motion.div>
-                <motion.div
-                  variants={itemVariants}
-                  className="flex items-center bg-card px-3 py-1.5 rounded-full border border"
-                >
-                  <Clock className="w-4 h-4 mr-2 text-foreground" />
-                  <span className="text-sm font-medium text-foreground">
-                    {new Date(entry.createdAt).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                </motion.div>
+          >
+            {entry.location && (
+              <>
+                {entry.location}
+                <br />
+              </>
+            )}
+            {written.toLocaleDateString("en-IN", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
+            , {written.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+          </PageHead>
+          <div>
+            {photosShown.length > 0 && (
+              <div className="entry-photos">
+                {photosShown.map((photo, i) => (
+                  <img
+                    key={i}
+                    src={photo}
+                    alt={`${entry.title}, photo ${i + 1} of ${photosShown.length}`}
+                    loading={i ? "lazy" : undefined}
+                    onError={() => setFailedPhotos((prev) => new Set(prev).add(photo))}
+                  />
+                ))}
               </div>
-            </div>
-
-            {/* Large Content Section */}
-            <motion.div variants={itemVariants}>
-              <Card className="bg-card border rounded overflow-hidden backdrop-blur-sm bg-opacity-80">
-                <CardContent className="p-6 md:p-10">
-                  <div className="prose dark:prose-invert max-w-none text-lg leading-relaxed text-foreground whitespace-pre-wrap">
-                    {entry.content}
-                  </div>
-                </CardContent>
-              </Card>
-            </motion.div>
-          </motion.div>
-        )}
-      </div>
+            )}
+            <p className="entry-text">{entry.content}</p>
+          </div>
+        </article>
+      )}
     </div>
   );
 }

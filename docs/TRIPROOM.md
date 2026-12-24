@@ -11,7 +11,7 @@
 - Reports under 150 words.
 
 ## STATUS
-C, A, B and live vote sync built. Redesign stage 1 approved. Stages 2 to 5 in progress; see the checklist below.
+C, A, B and live vote sync built. Redesign stage 1 approved. Stages 1 to 5 built and committed locally; see the checklist below.
 
 ## REDESIGN CHECKLIST
 Tick a screen only after looking at it at 390px and 1440px, in the approved look.
@@ -23,7 +23,7 @@ Stage 1
 
 Stage 2, shared
 - [x] App frame: header, tab bar, tools sheet, notifications
-- [ ] Controls, dialogs, toasts, empty, loading, error states
+- [x] Controls, dialogs, toasts, empty, loading, error states
 
 Stage 3
 - [x] Home
@@ -45,25 +45,25 @@ Stage 4
 - [x] Open Graph preview for invite links
 
 Stage 5
-- [ ] Journal
-- [ ] Journal entry
-- [ ] Tools
-- [ ] Features
-- [ ] Maps
-- [ ] Packing
-- [ ] Currency
-- [ ] Weather
-- [ ] Translate
-- [ ] Emergency
-- [ ] Feedback
-- [ ] Profile
-- [ ] Profile photo crop
-- [ ] Sessions
-- [ ] Help
-- [ ] Privacy
-- [ ] Terms
-- [ ] Contact
-- [ ] Shared trip
-- [ ] Not found
-- [ ] App error screen
-- [ ] Atlas panel
+- [x] Journal
+- [x] Journal entry
+- [x] Tools
+- [x] Features
+- [x] Maps
+- [x] Packing
+- [x] Currency
+- [x] Weather
+- [x] Translate
+- [x] Emergency
+- [x] Feedback
+- [x] Profile
+- [x] Profile photo crop
+- [x] Sessions
+- [x] Help
+- [x] Privacy
+- [x] Terms
+- [x] Contact
+- [x] Shared trip
+- [x] Not found
+- [x] App error screen
+- [x] Atlas panel
