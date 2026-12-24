@@ -1,0 +1,138 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { GuestRoomView, countVotes } from "@/components/trip/GuestRoomView";
+import { sortByTime, tripDates } from "@/components/room/RoomParts";
+import { destinationPhoto } from "@/lib/destinationPhoto";
+import { useAuthStore } from "@/store";
+
+const up = "High Vibe";
+const down = "Low Vibe";
+
+const trip: any = {
+  id: "t1",
+  destination: "Ziro Valley",
+  days: 2,
+  myRole: "viewer",
+  itinerary: [
+    {
+      dayIndex: 0,
+      day: 1,
+      activities: [
+        { id: "late", title: "Dinner", time: "01:00 PM", votes: 0, myVote: 0 },
+        {
+          id: "early",
+          title: "Walk",
+          time: "10:00 AM",
+          votes: 1,
+          vibeSignals: [up, up, down],
+          myVote: 0,
+        },
+      ],
+    },
+  ],
+};
+
+let voteOk = true;
+const votes: any[] = [];
+
+function renderRoom() {
+  globalThis.fetch = vi.fn(async (url: any, init: any) => {
+    const path = String(url);
+    if (path.includes("/itinerary/vote")) {
+      votes.push(JSON.parse(init.body));
+      return new Response("{}", { status: voteOk ? 200 : 500 });
+    }
+    if (path.includes("/collaborators")) {
+      return new Response(
+        JSON.stringify([
+          { isSelf: true, userId: { id: "u1", firstName: "Priya" } },
+          { isSelf: false, userId: { id: "u2", firstName: "Kabir" } },
+        ]),
+      );
+    }
+    return new Response("{}");
+  }) as any;
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <GuestRoomView
+        trip={trip}
+        presenceMembers={[{ userId: "u9", userName: "Ananya Demo", lastSeen: 0 }]}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+describe("guest room", () => {
+  beforeEach(() => {
+    voteOk = true;
+    votes.length = 0;
+    useAuthStore.setState({ user: { id: "u1", firstName: "Priya", isRoomGuest: true } as any });
+  });
+
+  it("names the crew, including a host who is only known from presence", async () => {
+    renderRoom();
+    expect(await screen.findByText("Kabir")).toBeInTheDocument();
+    expect(screen.getByText("Ananya")).toBeInTheDocument();
+    expect(screen.queryByText("Guest")).not.toBeInTheDocument();
+  });
+
+  it("orders spots by clock time and votes on the right one", async () => {
+    renderRoom();
+    const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(titles).toEqual(["Walk", "Dinner"]);
+
+    fireEvent.click(screen.getByTestId("vote-in-early"));
+    expect(screen.getByTestId("vote-count-early")).toHaveTextContent("3 in, 1 skipping");
+    expect(screen.getByTestId("vote-in-early")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("vote-progress")).toHaveTextContent("1 of 2 voted");
+    await waitFor(() => expect(votes).toEqual([{ dayIndex: 0, activityId: "early", vote: 1 }]));
+  });
+
+  it("puts the vote back and says so when saving fails", async () => {
+    voteOk = false;
+    renderRoom();
+    fireEvent.click(screen.getByTestId("vote-in-early"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("didn't save");
+    expect(screen.getByTestId("vote-in-early")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("vote-count-early")).toHaveTextContent("2 in, 1 skipping");
+  });
+
+  it("ends on the last tap when someone changes their mind quickly", async () => {
+    renderRoom();
+    fireEvent.click(screen.getByTestId("vote-in-early"));
+    fireEvent.click(screen.getByTestId("vote-skip-early"));
+    await waitFor(() => expect(votes.at(-1)?.vote).toBe(-1));
+    expect(screen.getByTestId("vote-count-early")).toHaveTextContent("2 in, 2 skipping");
+  });
+});
+
+describe("guest room helpers", () => {
+  it("counts your saved vote once", () => {
+    const act = { votes: 1, vibeSignals: [up, up, down], myVote: 1 };
+    expect(countVotes(act, 1)).toMatchObject({ othersIn: 1, othersSkip: 1 });
+    expect(countVotes(act, 0)).toMatchObject({ othersIn: 1, othersSkip: 1 });
+  });
+
+  it("only shows the net score when a trip never stored the split", () => {
+    expect(countVotes({ votes: 3, myVote: 0 }, 1)).toMatchObject({ split: false, net: 4 });
+  });
+
+  it("sorts AM and PM correctly and leaves untimed spots last", () => {
+    const sorted = sortByTime([{ time: undefined }, { time: "01:00 PM" }, { time: "09:30 AM" }]);
+    expect(sorted.map((a) => a.time)).toEqual(["09:30 AM", "01:00 PM", undefined]);
+  });
+
+  it("formats dates", () => {
+    expect(tripDates(3, "2027-01-15", "2027-01-17")).toBe("15 to 17 January, 3 days");
+    expect(tripDates(1)).toBe("1 day");
+  });
+
+  it("matches photos on whole words and always carries a credit", () => {
+    expect(destinationPhoto("Goa, India")?.author).toBeTruthy();
+    expect(destinationPhoto("Goa, India")?.licenseUrl).toMatch(/^https:/);
+    expect(destinationPhoto("Goalpara")).toBeNull();
+    expect(destinationPhoto("Ziro Valley")).toBeNull();
+  });
+});

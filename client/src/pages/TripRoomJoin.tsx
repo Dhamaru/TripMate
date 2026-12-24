@@ -1,17 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, Link, useLocation } from "wouter";
 import { useAuthStore } from "@/store";
 import { apiRequestJson } from "@/lib/queryClient";
-import { useTheme } from "@/components/layout/ThemeProvider";
-import { WifiOff, RefreshCw, AlertCircle, Sun, Moon } from "lucide-react";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { rememberHost } from "@/lib/roomHost";
+import {
+  Crew,
+  Room,
+  RoomLoading,
+  RoomNotice,
+  SpotTime,
+  Stage,
+  dayDate,
+  sortByTime,
+  tripDates,
+} from "@/components/room/RoomParts";
 
 interface InvitePreview {
   destination: string;
   days: number;
+  startDate?: string;
+  endDate?: string;
   groupSize: number;
   travelStyle: string;
   memberCount: number;
+  /** The organiser comes first. */
   memberNames?: string[];
   itinerary?: Array<{
     day?: number;
@@ -29,8 +43,7 @@ interface InvitePreview {
 export default function TripRoomJoin() {
   const { inviteToken } = useParams<{ inviteToken: string }>();
   const [, navigate] = useLocation();
-  const { isAuthenticated, checkSession } = useAuthStore();
-  const { theme, setTheme } = useTheme();
+  const { isAuthenticated, user, checkSession } = useAuthStore();
   const [displayName, setDisplayName] = useState("");
   const [joinError, setJoinError] = useState("");
   const [isJoining, setIsJoining] = useState(false);
@@ -41,20 +54,7 @@ export default function TripRoomJoin() {
         : `${Date.now()}_${Math.random().toString(36).slice(2)}`,
     [],
   );
-  const [isOnline, setIsOnline] = useState(
-    typeof navigator !== "undefined" ? navigator.onLine : true,
-  );
-
-  useEffect(() => {
-    const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
-    window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
-    return () => {
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
-    };
-  }, []);
+  const isOnline = useOnlineStatus();
 
   const {
     data: room,
@@ -81,7 +81,8 @@ export default function TripRoomJoin() {
     setJoinError("");
     const cleanName = displayName.trim();
     if (!isAuthenticated && (cleanName.length < 2 || cleanName.length > 24)) {
-      setJoinError("Enter a nickname between 2 and 24 characters.");
+      setJoinError("Enter a name between 2 and 24 characters.");
+      document.getElementById("join-nickname")?.focus();
       return;
     }
     setIsJoining(true);
@@ -91,206 +92,163 @@ export default function TripRoomJoin() {
         `/api/v1/trips/invite/${encodeURIComponent(inviteToken || "")}/join`,
         isAuthenticated ? {} : { displayName: cleanName, joinRequestId },
       );
+      rememberHost(res.tripId, room?.memberNames?.[0]);
       await checkSession();
       navigate(`/app/trips/${res.tripId}`);
     } catch (err: any) {
-      setJoinError(err?.message || "Could not join this Trip Room.");
+      setJoinError(err?.message || "Couldn't join this room. Try again.");
     } finally {
       setIsJoining(false);
     }
   };
 
-  const status = (error as any)?.status as number | undefined;
-  const isExpired = status === 410;
-  const isInvalid = status === 404;
-  const isOfflineState = !isOnline || (Boolean(error) && !status);
-  const isOtherError = Boolean(error) && Boolean(status) && !isExpired && !isInvalid;
+  const retry = (
+    <button type="button" className="btn btn-main" onClick={() => void refetch()}>
+      Try again
+    </button>
+  );
+  const goHome = (
+    <Link href="/" className="btn">
+      Go to TripMate
+    </Link>
+  );
 
-  const previewSpots = useMemo(() => {
-    if (!room?.itinerary) return [];
-    const flat = room.itinerary.flatMap((d) => d.activities || []);
-    return [...flat]
-      .sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"))
-      .slice(0, 2);
-  }, [room]);
+  if (!room) {
+    const status = (error as any)?.status as number | undefined;
+    if (!isOnline || (error && !status)) {
+      return (
+        <RoomNotice
+          testId="invite-offline"
+          title="You're offline"
+          body="Check your connection, then try again. Your invite still works."
+          action={retry}
+        />
+      );
+    }
+    if (isLoading) return <RoomLoading testId="invite-loading" label="Opening your invite" />;
+    if (status === 410) {
+      return (
+        <RoomNotice
+          testId="invite-expired"
+          title="This link has expired"
+          body="Ask whoever sent it for a fresh one. The trip is still there."
+          action={goHome}
+        />
+      );
+    }
+    const notFound = status === 404 || !error;
+    return (
+      <RoomNotice
+        testId="invite-invalid"
+        title={notFound ? "No trip at this link" : "The invite didn't load"}
+        body={
+          notFound
+            ? "The link may be cut short or switched off. Ask your friend to send it again."
+            : "Something went wrong on our side. Try again in a moment."
+        }
+        action={notFound ? goHome : retry}
+      />
+    );
+  }
+
+  const names = room.memberNames ?? [];
+  const host = names[0] && names[0] !== "Guest" ? names[0] : "";
+  const days = (room.itinerary ?? []).filter((d) => d.activities?.length);
+
+  const problem = (joinError || !isOnline) && (
+    <p id="join-error" className="room-error" role="alert">
+      {joinError || "You're offline. Reconnect to join."}
+    </p>
+  );
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))] font-sans-clean">
-      <div className="max-w-lg mx-auto px-4 sm:px-6 py-6 sm:py-10">
-        <div className="flex justify-end mb-4">
-          <button
-            type="button"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] transition-colors"
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          >
-            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-        </div>
+    <Room data-testid="invite-preview">
+      <Stage destination={room.destination}>
+        <p className="stage-line">
+          {host ? `${host} wants you on this trip.` : "You're invited."}
+          <span>{tripDates(room.days, room.startDate, room.endDate)}</span>
+        </p>
+      </Stage>
 
-        {isLoading && isOnline && (
-          <div
-            className="rounded-2xl bg-[#fbf6ea] text-[#16283f] border border-[#d6ccb4] p-6 space-y-4"
-            data-testid="invite-loading"
-          >
-            <div className="h-8 w-1/2 rounded bg-[#e8dfd0] animate-pulse" />
-            <div className="h-4 w-2/3 rounded bg-[#e8dfd0] animate-pulse" />
-            <div className="h-11 rounded-xl bg-[#e8dfd0] animate-pulse" />
-          </div>
-        )}
-
-        {!isLoading && isOfflineState && (
-          <div
-            className="rounded-2xl bg-[#fbf6ea] text-[#16283f] border border-[#d6ccb4] p-8 text-center"
-            data-testid="invite-offline"
-          >
-            <WifiOff className="w-7 h-7 mx-auto mb-3 text-[#163F73]" />
-            <h1 className="font-display text-2xl font-bold text-[#16283f] mb-2">You&apos;re offline</h1>
-            <p className="text-sm text-[#16283f]/75 mb-6">
-              Check your connection, then tap retry.
-            </p>
+      <main className="room-main">
+        <form onSubmit={handleJoin} className="join" data-testid="invite-join-form" noValidate>
+          <Crew
+            people={names.map((name) => ({ name }))}
+            you={isAuthenticated ? user?.firstName || "" : displayName}
+          />
+          <div className="join-row">
+            {!isAuthenticated && (
+              <div>
+                <label htmlFor="join-nickname">Your name</label>
+                <input
+                  id="join-nickname"
+                  type="text"
+                  autoComplete="given-name"
+                  autoCapitalize="words"
+                  enterKeyHint="go"
+                  maxLength={24}
+                  placeholder="What your friends call you"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  aria-invalid={Boolean(joinError)}
+                  aria-describedby={joinError ? "join-error" : undefined}
+                />
+                {problem}
+              </div>
+            )}
+            {isAuthenticated && problem}
             <button
-              type="button"
-              onClick={() => void refetch()}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-6 rounded-xl bg-[#163F73] text-white text-sm font-semibold"
+              type="submit"
+              disabled={isJoining || !isOnline}
+              className="btn btn-main"
+              data-testid="button-join-room"
             >
-              <RefreshCw className="w-4 h-4" />
-              Try again
+              {isJoining ? "Joining" : "Join and vote"}
             </button>
           </div>
-        )}
+        </form>
 
-        {!isLoading && !isOfflineState && isExpired && (
-          <div
-            className="rounded-2xl bg-[#fbf6ea] text-[#16283f] border border-[#d6ccb4] p-8 text-center"
-            data-testid="invite-expired"
-          >
-            <h1 className="font-display text-2xl font-bold text-[#16283f] mb-2">
-              This invite link expired
-            </h1>
-            <p className="text-sm text-[#16283f]/75 mb-6">
-              Ask the organizer for a fresh link.
+        <section className="plan" aria-label="The plan so far">
+          {days.length === 0 && (
+            <p className="plan-empty">
+              No plan yet. Join now and you'll see spots as they're added.
             </p>
-            <Link
-              href="/"
-              className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-[#16283f]/25 text-sm font-semibold text-[#16283f]"
-            >
-              Back to TripMate
-            </Link>
-          </div>
-        )}
-
-        {!isLoading && !isOfflineState && (isInvalid || isOtherError || (!room && !error)) && (
-          <div
-            className="rounded-2xl bg-[#fbf6ea] text-[#16283f] border border-[#d6ccb4] p-8 text-center"
-            data-testid="invite-invalid"
-          >
-            <AlertCircle className="w-7 h-7 mx-auto mb-3 text-[#b3261e]" />
-            <h1 className="font-display text-2xl font-bold text-[#16283f] mb-2">
-              {isOtherError ? "Couldn't load this invite" : "Invite link not found"}
-            </h1>
-            <p className="text-sm text-[#16283f]/75 mb-6">
-              {isOtherError ? "Please try again." : "This link is invalid or turned off."}
-            </p>
-            <Link
-              href="/"
-              className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-[#16283f]/25 text-sm font-semibold text-[#16283f]"
-            >
-              Go to TripMate
-            </Link>
-          </div>
-        )}
-
-        {!isLoading && !isOfflineState && room && (
-          <div className="space-y-4" data-testid="invite-preview">
-            {/* Main Join Ticket */}
-            <form
-              onSubmit={handleJoin}
-              className="rounded-2xl bg-[#fbf6ea] text-[#16283f] border border-[#d6ccb4] p-5 sm:p-6 space-y-4"
-              data-testid="invite-join-form"
-            >
-              <div>
-                <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#16283f] leading-tight">
-                  {room.destination}
-                </h1>
-                <p className="font-mono-data text-xs text-[#16283f]/70 mt-1">
-                  {room.days} {room.days === 1 ? "day" : "days"}
-                </p>
+          )}
+          {days.map((d, i) => {
+            const index = d.dayIndex ?? i;
+            return (
+              <div className="plan-day" key={index}>
+                <header>
+                  <h2>Day {d.day ?? index + 1}</h2>
+                  <p className="plan-date">{dayDate(room.startDate, index)}</p>
+                </header>
+                <ol>
+                  {sortByTime(d.activities).map((a, k) => {
+                    const votes = a.votes ?? 0;
+                    return (
+                      <li className="spot" key={a.id ?? k}>
+                        <SpotTime time={a.time} />
+                        <div>
+                          <h3>{a.title || a.placeName}</h3>
+                          {a.title && a.placeName && <p className="spot-place">{a.placeName}</p>}
+                          {votes > 0 && (
+                            <div className="tally">
+                              {Array.from({ length: Math.min(votes, 12) }, (_, n) => (
+                                <i key={n} />
+                              ))}
+                              <span>{`+${votes} ${votes === 1 ? "vote" : "votes"}`}</span>
+                            </div>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
               </div>
-
-              {Array.isArray(room.memberNames) && room.memberNames.length > 0 && (
-                <p className="text-sm text-[#16283f]/80">
-                  In the room: {room.memberNames.join(", ")}
-                </p>
-              )}
-
-              <div className="border-t-2 border-dashed border-[#c9bfa9]" />
-
-              {!isAuthenticated && (
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="join-nickname"
-                    className="font-mono-data text-[11px] uppercase tracking-wider text-[#16283f]/70 block"
-                  >
-                    Your nickname
-                  </label>
-                  <input
-                    id="join-nickname"
-                    type="text"
-                    minLength={2}
-                    maxLength={24}
-                    placeholder="e.g. Rohan"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-[#16283f]/25 bg-white px-4 text-sm text-[#16283f] outline-none focus:border-[#163F73]"
-                  />
-                </div>
-              )}
-
-              {joinError && (
-                <p className="text-xs font-medium text-[#b3261e]" role="alert">
-                  {joinError}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={isJoining}
-                className="w-full min-h-[44px] rounded-xl bg-[#163F73] hover:bg-[#0F2C52] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
-                data-testid="button-join-room"
-              >
-                {isJoining ? "Joining..." : "Join and vote"}
-              </button>
-            </form>
-
-            {/* 2 Preview Spots Below */}
-            {previewSpots.map((act, idx) => {
-              const votes = act.votes ?? 0;
-              return (
-                <div
-                  key={act.id ?? idx}
-                  className="rounded-2xl bg-[#fbf6ea] text-[#16283f] border border-[#d6ccb4] p-4 space-y-3"
-                >
-                  <div className="flex items-baseline gap-3">
-                    {act.time && (
-                      <span className="font-mono-data text-xs font-semibold text-[#16283f]/70 shrink-0">
-                        {act.time}
-                      </span>
-                    )}
-                    <span className="text-sm font-semibold text-[#16283f]">
-                      {act.title || act.placeName}
-                    </span>
-                  </div>
-                  <div className="border-t-2 border-dashed border-[#c9bfa9]" />
-                  <p className="font-mono-data text-xs text-[#16283f]/70">
-                    {votes > 0 ? `+${votes}` : votes} votes
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
+            );
+          })}
+        </section>
+      </main>
+    </Room>
   );
 }

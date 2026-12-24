@@ -1,9 +1,15 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import AppRoutes from "@/components/AppRoutes";
 import { useAuthStore, useAgentStore } from "./store";
-import { AgentOverlayPanel } from "./components/agent/AgentOverlayPanel";
-import { AtlasTriggerButton } from "./components/agent/AtlasTriggerButton";
 import { useLocation } from "wouter";
+
+// Signed-in app pages only, so people opening an invite don't download the chat.
+const AgentOverlayPanel = lazy(() =>
+  import("./components/agent/AgentOverlayPanel").then((m) => ({ default: m.AgentOverlayPanel })),
+);
+const AtlasTriggerButton = lazy(() =>
+  import("./components/agent/AtlasTriggerButton").then((m) => ({ default: m.AtlasTriggerButton })),
+);
 
 function App() {
   const { checkSession, isAuthenticated, user } = useAuthStore();
@@ -15,8 +21,7 @@ function App() {
   }, [checkSession]);
 
   // Only show Atlas on authenticated app pages for non-room-guest users.
-  const showAtlas =
-    isAuthenticated && !(user as any)?.isRoomGuest && location.startsWith("/app");
+  const showAtlas = isAuthenticated && !(user as any)?.isRoomGuest && location.startsWith("/app");
   // /app/maps runs its own full-bleed "focus mode" layout with a bottom
   // sheet that already occupies the same bottom-right zone the floating
   // trigger button would float in — hide just the button there. /app/profile
@@ -45,8 +50,10 @@ function App() {
   return (
     <div id="main">
       <AppRoutes />
-      {showAtlas && <AgentOverlayPanel />}
-      {showAtlasButton && <AtlasTriggerButton />}
+      <Suspense fallback={null}>
+        {showAtlas && <AgentOverlayPanel />}
+        {showAtlasButton && <AtlasTriggerButton />}
+      </Suspense>
     </div>
   );
 }

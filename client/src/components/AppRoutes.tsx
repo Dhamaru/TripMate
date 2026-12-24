@@ -11,15 +11,14 @@ import { PublicRoute } from "@/components/PublicRoute";
 // import, so a single ~1.9MB vendor+app chunk was the fixed cost of even
 // just loading the sign-in page — the itinerary manager, maps, journal
 // photo viewer etc. all shipped on that very first request regardless of
-// which page (if any of these) the visitor ever opened. Kept eager only
-// the handful of pages a real visit almost always touches immediately
-// (the public landing page, sign in/up, and the post-login home page) —
-// everything reachable only through in-app navigation is now its own
-// chunk, fetched on first visit to that route.
-import Landing from "@/pages/Landing";
-import SignInPage from "@/pages/auth/SignInPage";
-import SignUpPage from "@/pages/auth/SignUpPage";
-import Home from "@/pages/Home";
+// which page (if any of these) the visitor ever opened. Every page is its own
+// chunk, fetched on first visit to that route. That includes landing, auth and
+// home: most first visits now arrive on /join from a WhatsApp link and were
+// paying for all four.
+const Landing = lazy(() => import("@/pages/Landing"));
+const SignInPage = lazy(() => import("@/pages/auth/SignInPage"));
+const SignUpPage = lazy(() => import("@/pages/auth/SignUpPage"));
+const Home = lazy(() => import("@/pages/Home"));
 
 const ForgotPasswordPage = lazy(() => import("@/pages/auth/ForgotPasswordPage"));
 const ResetPasswordPage = lazy(() => import("@/pages/auth/ResetPasswordPage"));
@@ -49,9 +48,11 @@ const TripsHistory = lazy(() => import("@/pages/TripsHistory"));
 const NotFound = lazy(() => import("@/pages/not-found"));
 const PublicTripPage = lazy(() => import("@/pages/PublicTrip"));
 const TripRoomJoin = lazy(() => import("@/pages/TripRoomJoin"));
+const GuestRoom = lazy(() => import("@/pages/GuestRoom"));
 
-import AuthLayout from "@/components/layout/AuthLayout";
-import AppLayout from "@/components/layout/Layout";
+const AuthLayout = lazy(() => import("@/components/layout/AuthLayout"));
+const AppLayout = lazy(() => import("@/components/layout/Layout"));
+import { useAuthStore } from "@/store";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
 // Same spinner ProtectedRoute.tsx already uses for its own full-page
@@ -72,6 +73,18 @@ function TripsAlias({ params }: { params: { id: string } }) {
     navigate(`/app/trips/${params.id}`, { replace: true });
   }, [navigate, params.id]);
   return null;
+}
+
+// Room guests can only see and vote on the plan, so they get the light page.
+function TripPage() {
+  const isRoomGuest = useAuthStore((s) => Boolean((s.user as any)?.isRoomGuest));
+  return isRoomGuest ? (
+    <GuestRoom />
+  ) : (
+    <AppLayout>
+      <TripDetail />
+    </AppLayout>
+  );
 }
 
 function AppRedirect() {
@@ -222,9 +235,7 @@ function Router() {
         </Route>
         <Route path="/app/trips/:id">
           <ProtectedRoute>
-            <AppLayout>
-              <TripDetail />
-            </AppLayout>
+            <TripPage />
           </ProtectedRoute>
         </Route>
         <Route path="/app/currency">

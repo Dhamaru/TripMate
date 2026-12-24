@@ -16,6 +16,8 @@
 
 ## In progress
 
+- Redesign stage 1 (join + guest room) on `feat/trip-rooms-pivot`: built and committed locally, 436/436 tests, not pushed. Next: owner approves the look, then stage 2 (move `.room` tokens app-wide, shared components, rewrite `DESIGN.md`).
+
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 
 ## Exact next command

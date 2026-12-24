@@ -179,6 +179,8 @@ export default function TripDetail() {
 
       // Server-side background fills (coords, travel estimate): nobody to credit.
       if (mutation.type === "trip-refreshed") return;
+      // Invited viewers see counts change in place; a toast per vote would cover the room.
+      if ((useTripStore.getState().currentTrip as any)?.myRole === "viewer") return;
 
       // Atlas changes reach the actor's own tab too; don't call that "a collaborator".
       const me = useAuthStore.getState().user?.id;
