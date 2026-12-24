@@ -4,7 +4,7 @@ import { io, Socket } from "socket.io-client";
 // Module-level singleton: every caller of useSocket() must share the SAME
 // connection. Previously each call created its own independent `io()`
 // connection — on TripDetail.tsx, the direct useSocket() call (listening for
-// trip-mutation) and PresenceBubbles' internal usePresence -> useSocket()
+// trip-mutation) and usePresence's own useSocket()
 // call (which emits join-trip) ended up on two disconnected sockets, so the
 // socket that actually joined the trip room never listened for mutations,
 // and the one listening never joined any room. Live updates never worked.

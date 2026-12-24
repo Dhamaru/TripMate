@@ -111,7 +111,7 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       output: {
-        // No manualChunks: Rollup's default splitting keeps recharts, leaflet,
+        // No manualChunks: Rollup's default splitting keeps leaflet,
         // dnd-kit etc. in the lazy routes that use them. A catch-all "vendor"
         // chunk made every page load 1.8MB. Don't isolate react-dom into its own
         // chunk either: that broke at runtime ("Cannot set properties of
