@@ -26,10 +26,8 @@ const CURRENCIES = [
   { code: "CNY", name: "Chinese Yuan", symbol: "¥" },
 ];
 
-interface ConversionResult {
+interface Rate {
   rate: number;
-  convertedAmount: number;
-  currencyName: string;
   disclaimer: string;
 }
 
@@ -96,6 +94,8 @@ export function CurrencyConverter() {
     guessHomeCurrency() === "USD" ? "EUR" : "USD",
   );
   const [toCurrency, setToCurrency] = useState(guessHomeCurrency);
+  // Kept apart from the amount, so checking a price never loses the budget.
+  const [budget, setBudget] = useState("");
 
   const { data: historicalData = [] } = useQuery<{ date: string; rate: number }[]>({
     queryKey: ["/api/v1/currency/history", fromCurrency, toCurrency],
@@ -113,17 +113,20 @@ export function CurrencyConverter() {
     staleTime: 60 * 60 * 1000,
   });
 
-  const { data: conversion, isLoading } = useQuery<ConversionResult>({
-    queryKey: ["/api/v1/currency", fromCurrency, toCurrency, amount],
-    // Converts as you type; an empty or negative amount asks for nothing.
-    enabled: !!amount && parseFloat(amount) > 0 && !!fromCurrency && !!toCurrency,
+  // One rate per pair of currencies; the sums are done here, so typing never
+  // waits on the network. Offline it still runs, and falls back below.
+  const { data: rate, isLoading } = useQuery<Rate>({
+    queryKey: ["/api/v1/currency", fromCurrency, toCurrency],
+    networkMode: "always",
+    refetchOnMount: "always",
+    refetchOnReconnect: "always",
     queryFn: async ({ queryKey }) => {
-      const [, from, to, amt] = queryKey as [string, string, string, string];
+      const [, from, to] = queryKey as [string, string, string];
       const cacheKey = `currency_rate_${from}_${to}`;
 
       try {
         // Try to fetch fresh data
-        const url = `/api/v1/currency?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${encodeURIComponent(amt)}`;
+        const url = `/api/v1/currency?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
         const res = await apiRequest("GET", url);
         const data = await res.json();
         // A 5xx body ({ error }) used to be cached as rate: undefined and
@@ -145,11 +148,8 @@ export function CurrencyConverter() {
         const cached = localStorage.getItem(cacheKey);
         const cachedRate = cached ? Number(JSON.parse(cached).rate) : NaN;
         if (Number.isFinite(cachedRate)) {
-          const amtNum = parseFloat(amt) || 0;
           return {
             rate: cachedRate,
-            convertedAmount: Math.round(amtNum * cachedRate * 100) / 100,
-            currencyName: to,
             disclaimer: "You're offline, so this uses the last rate we saved.",
           };
         }
@@ -168,14 +168,10 @@ export function CurrencyConverter() {
         };
         const fromRate = baseRates[from] ?? 1;
         const toRate = baseRates[to] ?? 1;
-        const rate = Math.round((toRate / fromRate) * 10000) / 10000;
-        const amtNum = parseFloat(amt) || 0;
         return {
-          rate,
-          convertedAmount: Math.round(amtNum * rate * 100) / 100,
-          currencyName: to,
+          rate: Math.round((toRate / fromRate) * 10000) / 10000,
           disclaimer: "We couldn't get today's rate. This is a rough estimate.",
-        } as ConversionResult;
+        };
       }
     },
   });
@@ -186,6 +182,17 @@ export function CurrencyConverter() {
   };
 
   const symbol = CURRENCIES.find((c) => c.code === toCurrency)?.symbol ?? "";
+  /** What a typed sum is worth, or null when there's nothing to convert. */
+  const worth = (typed: string, decimals: number) => {
+    const value = parseFloat(typed);
+    if (!rate || !(value > 0)) return null;
+    const sum = (value * rate.rate).toLocaleString(toCurrency === "INR" ? "en-IN" : "en-US", {
+      maximumFractionDigits: decimals,
+    });
+    return `${symbol}${sum}`;
+  };
+  const answer = worth(amount, 2);
+  const budgetWorth = worth(budget, 0);
 
   return (
     <div className="split" data-testid="currency-converter">
@@ -216,22 +223,41 @@ export function CurrencyConverter() {
           <div data-testid="conversion-loading">
             <Still label="Getting the rate" />
           </div>
-        ) : conversion ? (
+        ) : answer && rate ? (
           <div data-testid="conversion-result" aria-live="polite">
-            <p className="answer">
-              {symbol}
-              {(conversion.convertedAmount ?? 0).toLocaleString(
-                toCurrency === "INR" ? "en-IN" : "en-US",
-              )}
-            </p>
+            <p className="answer">{answer}</p>
             <p className="mt-4 text-lg font-semibold">
-              1 {fromCurrency} is {conversion.rate} {toCurrency}
+              1 {fromCurrency} is {rate.rate} {toCurrency}
             </p>
-            <p className="mt-1 text-muted-foreground">{conversion.disclaimer}</p>
+            <p className="mt-1 text-muted-foreground">{rate.disclaimer}</p>
           </div>
         ) : (
           <p className="text-muted-foreground">Type an amount to see what it's worth.</p>
         )}
+        <div className="max-w-md">
+          <Field id="currency-budget" label={`Trip budget in ${fromCurrency}`}>
+            <Input
+              id="currency-budget"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              value={budget}
+              onChange={(e) => setBudget(e.target.value)}
+              data-testid="input-budget"
+            />
+          </Field>
+          <p className="mt-2 text-lg" aria-live="polite" data-testid="budget-result">
+            {budgetWorth ? (
+              <>
+                Your whole budget is <strong>{budgetWorth}</strong>
+              </>
+            ) : (
+              <span className="text-base text-muted-foreground">
+                Optional. See your whole budget at the same rate.
+              </span>
+            )}
+          </p>
+        </div>
         {historicalData.length > 1 && <Trend data={historicalData} />}
       </div>
     </div>
