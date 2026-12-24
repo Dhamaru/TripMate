@@ -65,6 +65,23 @@ describe("TripRoomJoin (/join/:inviteToken)", () => {
     expect(await screen.findByTestId("invite-offline")).toBeInTheDocument();
   });
 
+  it("shows a score per spot but nothing about your own votes before joining", async () => {
+    renderJoin(
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          destination: "Ziro",
+          days: 1,
+          memberCount: 1,
+          itinerary: [{ day: 1, activities: [{ id: "a1", title: "Walk", votes: 2 }] }],
+        }),
+      })),
+    );
+    expect((await screen.findByText("Walk")).closest("li")).toHaveTextContent("+2score");
+    expect(document.body.textContent).not.toMatch(/your vote|\bvoted\b/i);
+  });
+
   it("renders room preview when valid", async () => {
     renderJoin(
       vi.fn(async () => ({

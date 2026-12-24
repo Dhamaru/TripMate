@@ -67,3 +67,11 @@ Stage 5
 - [x] Not found
 - [x] App error screen
 - [x] Atlas panel
+
+Second pass: scroll hero and overview. Tick only after the owner approves.
+- [ ] Join (built)
+- [ ] Guest room (built)
+- [ ] Trip overview
+- [ ] Sign in and sign up
+- [ ] Landing hold progress
+- [ ] Heading sizes on every other screen

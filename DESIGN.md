@@ -31,7 +31,7 @@ A trip is a place, a few friends and a list of decisions. The interface shows th
 
 1. **The place is the picture.** A destination gets a full-bleed photo we hold a licence for, with its credit visible. No licence, no photo: the name is set as a poster, printed in the inverse of the page. Never an empty box, a gradient or a stock stand-in.
 2. **Red means "do this".** `--action` fills the one main action on a screen, and the moment that follows it. Nothing else is red: not errors, not links, not badges, not charts. A screen with two red buttons is wrong.
-3. **People are initials, votes are bars.** Friends are tall initial tiles (`Crew`). A count of people is a tally you can see, with the number beside it.
+3. **People are initials, votes are a score.** Friends are tall initial tiles (`Crew`). Each spot shows its net score (`Score`), tall and right-aligned, so a list can be compared at a glance.
 4. **Tall type is for names, times and numbers.** Destinations, page titles, day numbers, clock times and totals. Everything you read or tap is Anek Latin.
 5. **Nothing loops.** One moment plays when someone votes in. Everything else moves only to show what a tap changed. Loading states are still.
 6. **Dense screens are quiet.** Budget, packing, maps and forms use the same type and colour with one tall heading, then rows. No photo, no poster.
@@ -77,7 +77,8 @@ Sentence case. No tracked capitals, no eyebrows above titles, no monospace, no m
 ## Layout
 
 - **Phone:** one column. Stage or title first, then the thing to do. The tab bar is flush with the bottom edge and owns its space, so nothing sits under it.
-- **Wide (860px of room):** two columns. What it's about stays on the left, what you do scrolls on the right. Dense screens keep a narrow left column for the title, filters and totals.
+- **Trip rooms** open with `ScrollHero`: photo and name first, then full-width content. The photo dims to a backdrop and the name shrinks into the bar as you scroll. Each photo has a `veil`, set by measuring 4.5:1 for the text over it.
+- **Wide (860px of room):** two columns on the other screens. What it's about stays on the left, what you do scrolls on the right. Dense screens keep a narrow left column for the title, filters and totals.
 - **Atlas** is a button in the header, in the same place on every screen. It never floats over content.
 - **Toasts** rise from the bottom, above the tab bar and any fixed action. They never cover the header or a button.
 - Nothing scrolls sideways at 320px. Rows of chips or days may scroll inside themselves.
@@ -87,6 +88,8 @@ Sentence case. No tracked capitals, no eyebrows above titles, no monospace, no m
 | Part | Where |
 | --- | --- |
 | `Room`, `Stage`, `Crew`, `SpotTime`, `RoomNotice`, `RoomLoading` | `components/room/RoomParts.tsx` |
+| `ScrollHero`, `useScrolledPast` | `components/room/ScrollHero.tsx` |
+| `Overview`, `DayStrip` | `components/room/Overview.tsx` |
 | `PageHead`, `Empty`, `Still` | `components/page/PageParts.tsx` |
 | Controls (`Button`, `Input`, `Select`, `Tabs`, `Dialog`, toasts) | `components/ui/` |
 | `.btn`, `.btn-main`, `.h-tall`, `.num`, `.rows`, `.split` | `client/src/index.css` |
@@ -103,7 +106,7 @@ One `default` button per screen: it is the red one. Everything else is `outline`
 
 ## Motion
 
-Under 250ms, ease-out, and only as an answer to a tap. The "I'm in" moment is the exception at 1050ms. With reduced motion everything lands in its final state at once.
+Under 250ms, ease-out, and only as an answer to a tap. The "I'm in" moment is the exception at 1050ms. The one scroll-linked change is `ScrollHero`, in transform and opacity only, and it never takes over scrolling. With reduced motion everything lands in its final state at once.
 
 ## Access
 

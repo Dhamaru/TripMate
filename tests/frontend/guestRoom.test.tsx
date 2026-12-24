@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { GuestRoomView, countVotes } from "@/components/trip/GuestRoomView";
+import { topThree } from "@/components/room/Overview";
 import { sortByTime, tripDates } from "@/components/room/RoomParts";
 import { destinationPhoto } from "@/lib/destinationPhoto";
 import { useAuthStore } from "@/store";
@@ -105,6 +106,63 @@ describe("guest room", () => {
     fireEvent.click(screen.getByTestId("vote-skip-early"));
     await waitFor(() => expect(votes.at(-1)?.vote).toBe(-1));
     expect(screen.getByTestId("vote-count-early")).toHaveTextContent("2 in, 2 skipping");
+  });
+});
+
+describe("guest room overview", () => {
+  beforeEach(() => {
+    voteOk = true;
+    votes.length = 0;
+    useAuthStore.setState({ user: { id: "u1", firstName: "Priya", isRoomGuest: true } as any });
+  });
+
+  it("says how many spots need your vote and jumps to the first one", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    renderRoom();
+    expect(screen.getByRole("heading", { name: "2 spots need your vote" })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("vote-jump"));
+    expect(screen.getByTestId("vote-in-early")).toHaveFocus();
+
+    fireEvent.click(screen.getByTestId("vote-in-early"));
+    fireEvent.click(screen.getByTestId("vote-jump"));
+    expect(screen.getByTestId("vote-in-late")).toHaveFocus();
+
+    fireEvent.click(screen.getByTestId("vote-skip-late"));
+    expect(screen.queryByTestId("vote-jump")).not.toBeInTheDocument();
+    expect(screen.getByTestId("vote-progress")).toHaveTextContent("All voted");
+  });
+
+  it("shows the net score on the row and in the top picks", () => {
+    renderRoom();
+    expect(screen.getByTestId("ticket-early")).toHaveTextContent("+1");
+    fireEvent.click(screen.getByTestId("vote-in-early"));
+    expect(screen.getByTestId("ticket-early")).toHaveTextContent("+2");
+    expect(screen.getByTestId("top-picks")).toHaveTextContent("WalkDay 1+2");
+    expect(screen.getByTestId("top-picks")).not.toHaveTextContent("Dinner");
+  });
+
+  it("counts spots per day", () => {
+    renderRoom();
+    expect(screen.getByRole("navigation", { name: "Days" })).toHaveTextContent("Day 12 spots");
+  });
+
+  it("only ranks spots people actually want, three at most", () => {
+    const s = (id: string, score: number) => ({ id, title: id, day: 1, score });
+    expect(topThree([s("a", 1), s("b", 0), s("c", 3), s("d", -2)]).map((x) => x.id)).toEqual([
+      "c",
+      "a",
+    ]);
+    expect(topThree([1, 2, 3, 4].map((n) => s(String(n), n)))).toHaveLength(3);
+  });
+
+  it("never shows a guest who voted, the budget or costs, even if the data had them", () => {
+    const act = trip.itinerary[0].activities[0];
+    Object.assign(trip, { budget: 98765 });
+    Object.assign(act, { cost: 4321, userVotes: { "secret-voter": 1 }, notes: "secret-note" });
+    const { container } = renderRoom();
+    expect(container.innerHTML).not.toMatch(/98765|4321|secret-/);
+    delete trip.budget;
+    for (const k of ["cost", "userVotes", "notes"]) delete act[k];
   });
 });
 

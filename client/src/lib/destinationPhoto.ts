@@ -12,6 +12,8 @@ export interface DestinationPhoto {
   alt: string;
   /** CSS object-position that survives both portrait and landscape crops. */
   focus: string;
+  /** How dark the scroll hero's veil must be for 4.5:1 text on this sky. */
+  veil: number;
   author: string;
   license: string;
   licenseUrl: string;
@@ -27,6 +29,7 @@ const PHOTOS: Record<string, DestinationPhoto> = {
     sm: goaSm,
     alt: "Rock pools on Anjuna beach at dusk",
     focus: "40% 50%",
+    veil: 0.57,
     author: "Jennifer Rose Stankowski",
     license: "CC BY-SA 3.0",
     licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
@@ -37,6 +40,7 @@ const PHOTOS: Record<string, DestinationPhoto> = {
     sm: jaipurSm,
     alt: "Hawa Mahal seen through a scalloped arch",
     focus: "50% 35%",
+    veil: 0.5,
     author: "Jakub Hałun",
     license: "CC BY-SA 4.0",
     licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
@@ -48,6 +52,7 @@ const PHOTOS: Record<string, DestinationPhoto> = {
     sm: manaliSm,
     alt: "Snow-streaked peak above Solang Valley",
     focus: "50% 45%",
+    veil: 0.62,
     author: "Biswarup Ganguly",
     license: "CC BY 3.0",
     licenseUrl: "https://creativecommons.org/licenses/by/3.0",

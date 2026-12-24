@@ -203,6 +203,16 @@ export function SpotTime({ time }: { time?: string }) {
   );
 }
 
+/** What the group thinks of a spot: everyone in, minus everyone skipping. */
+export function Score({ net, voted }: { net: number; voted: boolean }) {
+  return (
+    <p className={`score${net ? "" : " score-none"}`}>
+      <b>{net > 0 ? `+${net}` : net < 0 ? `\u2212${-net}` : "0"}</b>
+      <small>{voted ? "score" : "no votes"}</small>
+    </p>
+  );
+}
+
 export const initial = (name: string) => (Array.from(name.trim())[0] || "?").toUpperCase();
 
 interface CrewProps {

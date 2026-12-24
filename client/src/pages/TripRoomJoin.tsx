@@ -1,17 +1,17 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, Link, useLocation } from "wouter";
 import { useAuthStore } from "@/store";
 import { apiRequestJson, inviteQuery } from "@/lib/queryClient";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { rememberHost } from "@/lib/roomHost";
+import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
   Crew,
-  Room,
   RoomLoading,
   RoomNotice,
+  Score,
   SpotTime,
-  Stage,
   dayDate,
   sortByTime,
   tripDates,
@@ -40,6 +40,24 @@ interface InvitePreview {
   }>;
 }
 
+/** Once the form has scrolled away, the way back to it sits in the bar. */
+function JoinLink({ form }: { form: RefObject<HTMLFormElement> }) {
+  if (!useScrolledPast(form)) return null;
+  return (
+    <button
+      type="button"
+      className="btn btn-main btn-sm"
+      data-testid="button-back-to-join"
+      onClick={() => {
+        form.current?.scrollIntoView({ block: "center" });
+        form.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+      }}
+    >
+      Join
+    </button>
+  );
+}
+
 export default function TripRoomJoin() {
   const { inviteToken } = useParams<{ inviteToken: string }>();
   const [, navigate] = useLocation();
@@ -55,6 +73,7 @@ export default function TripRoomJoin() {
     [],
   );
   const isOnline = useOnlineStatus();
+  const form = useRef<HTMLFormElement>(null);
 
   const {
     data: room,
@@ -154,16 +173,22 @@ export default function TripRoomJoin() {
   );
 
   return (
-    <Room data-testid="invite-preview">
-      <Stage destination={room.destination}>
+    <div className="room" data-testid="invite-preview">
+      <ScrollHero destination={room.destination} action={<JoinLink form={form} />}>
         <p className="stage-line">
           {host ? `${host} wants you on this trip.` : "You're invited."}
           <span>{tripDates(room.days, room.startDate, room.endDate)}</span>
         </p>
-      </Stage>
+      </ScrollHero>
 
-      <main className="room-main">
-        <form onSubmit={handleJoin} className="join" data-testid="invite-join-form" noValidate>
+      <main className="room-sheet">
+        <form
+          ref={form}
+          onSubmit={handleJoin}
+          className="join"
+          data-testid="invite-join-form"
+          noValidate
+        >
           <Crew
             people={names.map((name) => ({ name }))}
             you={isAuthenticated ? user?.firstName || "" : displayName}
@@ -200,7 +225,7 @@ export default function TripRoomJoin() {
           </div>
         </form>
 
-        <section className="plan" aria-label="The plan so far">
+        <section className="plan plan-wide" aria-label="The plan so far">
           {days.length === 0 && (
             <p className="plan-empty">
               No plan yet. Join now and you'll see spots as they're added.
@@ -223,15 +248,8 @@ export default function TripRoomJoin() {
                         <div>
                           <h3>{a.title || a.placeName}</h3>
                           {a.title && a.placeName && <p className="spot-place">{a.placeName}</p>}
-                          {votes > 0 && (
-                            <div className="tally">
-                              {Array.from({ length: Math.min(votes, 12) }, (_, n) => (
-                                <i key={n} />
-                              ))}
-                              <span>{`+${votes} ${votes === 1 ? "vote" : "votes"}`}</span>
-                            </div>
-                          )}
                         </div>
+                        <Score net={votes} voted={votes !== 0} />
                       </li>
                     );
                   })}
@@ -241,6 +259,6 @@ export default function TripRoomJoin() {
           })}
         </section>
       </main>
-    </Room>
+    </div>
   );
 }

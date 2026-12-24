@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { ArrowLeft } from "lucide-react";
+import { DayStrip, Overview, topThree } from "@/components/room/Overview";
+import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
   Crew,
-  Room,
+  Score,
   SpotTime,
-  Stage,
-  ThemeToggle,
   dayDate,
   fitLine,
-  initial,
   sortByTime,
   tripDates,
 } from "@/components/room/RoomParts";
@@ -45,35 +45,13 @@ export function countVotes(act: any, mine: Vote) {
   };
 }
 
-function Tally({ act, mine, me }: { act: any; mine: Vote; me: string }) {
+/** Net score for a spot, and the words behind it when the trip stored them. */
+function tally(act: any, mine: Vote) {
   const { split, net, othersIn, othersSkip } = countVotes(act, mine);
-  const testId = `vote-count-${act.id}`;
-  if (!split) {
-    return (
-      <p className="tally">
-        <span style={{ margin: 0 }} data-testid={testId}>
-          {net > 0 ? `+${net}` : net} votes
-        </span>
-      </p>
-    );
-  }
   const going = othersIn + +(mine === 1);
   const skipping = othersSkip + +(mine === -1);
   const words = [going && `${going} in`, skipping && `${skipping} skipping`].filter(Boolean);
-  return (
-    <div className="tally">
-      {mine === 1 && <b aria-hidden="true">{initial(me)}</b>}
-      {Array.from({ length: Math.min(othersIn, 12) }, (_, i) => (
-        <i key={`in${i}`} />
-      ))}
-      {Array.from({ length: Math.min(skipping, 8) }, (_, i) => (
-        <i key={`skip${i}`} className="tally-skip" />
-      ))}
-      <span data-testid={testId} style={words.length ? undefined : { margin: 0 }}>
-        {words.join(", ") || "No votes yet"}
-      </span>
-    </div>
-  );
+  return { net, voted: !split || words.length > 0, words: split ? words.join(", ") : "" };
 }
 
 export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
@@ -135,8 +113,26 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
   }));
   const spots = plan.flatMap((d) => d.spots);
   const done = spots.filter((a) => voteOf(a) !== 0).length;
-  // Red marks one thing on this screen: the next spot that needs your vote.
-  const nextUp = spots.find((a) => voteOf(a) === 0)?.id;
+  const left = spots.length - done;
+  const top = topThree(
+    plan.flatMap((d) =>
+      d.spots.map((a) => ({
+        id: String(a.id),
+        title: a.title || a.placeName,
+        day: d.label,
+        score: tally(a, voteOf(a)).net,
+      })),
+    ),
+  );
+
+  const status = useRef<HTMLElement>(null);
+  const statusGone = useScrolledPast(status);
+  const jump = () => {
+    const next = spots.find((a) => a.id && voteOf(a) === 0);
+    const row = next && document.getElementById(`spot-${next.id}`);
+    row?.scrollIntoView({ block: "center" });
+    row?.querySelector("button")?.focus({ preventScroll: true });
+  };
 
   const [currentDay, setCurrentDay] = useState(plan[0]?.index);
   const dayCount = plan.length;
@@ -156,158 +152,160 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
   const people = useCrew(tripId, { id: user?.id, name: me, here: isOnline }, presenceMembers);
 
   return (
-    <Room data-testid="guest-room-view">
-      <Stage
+    <div className="room" data-testid="guest-room-view">
+      <ScrollHero
         destination={trip.destination}
-        compact
-        top={
+        lead={
           (user as any)?.isRoomGuest ? undefined : (
-            <>
-              <Link href="/app/trips" className="link">
-                Your trips
-              </Link>
-              <span className="flex items-center gap-1">
-                <AtlasTriggerButton />
-                <ThemeToggle />
-              </span>
-            </>
+            <Link href="/app/trips" className="hero-lead" aria-label="Your trips">
+              <ArrowLeft aria-hidden size={22} />
+            </Link>
           )
+        }
+        action={
+          <>
+            {statusGone && left > 0 && (
+              <button
+                type="button"
+                className="btn btn-main btn-sm"
+                onClick={jump}
+                data-testid="vote-jump-bar"
+              >
+                {left} to vote
+              </button>
+            )}
+            {!(user as any)?.isRoomGuest && <AtlasTriggerButton />}
+          </>
         }
       >
         <p className="stage-line">{tripDates(trip.days, trip.startDate, trip.endDate)}</p>
-      </Stage>
+      </ScrollHero>
 
-      <main className="room-main">
-        <div className="crew-wrap">
-          <Crew people={people} />
-        </div>
-
-        {spots.length > 0 && (
-          <div className="daybar">
-            <nav aria-label="Days">
-              <span aria-hidden="true">Day</span>
-              {plan.map((d) => (
-                <a
-                  key={d.index}
-                  href={`#day-${d.label}`}
-                  aria-label={`Day ${d.label}`}
-                  aria-current={currentDay === d.index ? "true" : undefined}
-                >
-                  {d.label}
-                </a>
-              ))}
-            </nav>
-            <p data-testid="vote-progress">
-              {done === spots.length ? "All voted" : `${done} of ${spots.length} voted`}
-            </p>
-          </div>
-        )}
+      <main className="room-sheet">
         {!isOnline && (
           <p className="room-offline" role="status">
             You're offline. You can read the plan; voting is back when you are.
           </p>
         )}
 
-        <section className="plan" aria-label="Spots to vote on">
-          {spots.length === 0 && (
-            <div className="plan-done" style={{ border: 0 }}>
-              <strong>Nothing to vote on yet</strong>
-              Spots show up here as soon as they're added.
-            </div>
-          )}
-          {spots.length > 0 &&
-            plan.map((d) => (
-              <div className="plan-day" id={`day-${d.label}`} data-day={d.index} key={d.index}>
-                <header>
-                  <h2>Day {d.label}</h2>
-                  <p className="plan-date">{dayDate(trip.startDate, d.index)}</p>
-                </header>
-                {d.spots.length === 0 && <p className="plan-empty">Nothing planned yet.</p>}
-                <ol>
-                  {d.spots.map((act, k) => {
-                    const id = String(act.id ?? k);
-                    const mine = voteOf(act);
-                    const title = act.title || act.placeName;
-                    const cheer = `${me === "You" ? "You're" : `${me}'s`} in`;
-                    return (
-                      <li
-                        key={id}
-                        className={`spot${mine === -1 ? " spot-skipped" : ""}`}
-                        data-testid={`ticket-${id}`}
-                      >
-                        <SpotTime time={act.time} />
-                        <div>
-                          <h3>{title}</h3>
-                          {act.title && act.placeName && (
-                            <p className="spot-place">{act.placeName}</p>
-                          )}
-                          <Tally act={act} mine={mine} me={me} />
-                        </div>
-                        <div className="spot-actions" role="group" aria-label={`Vote on ${title}`}>
-                          <button
-                            type="button"
-                            className={`btn${act.id === nextUp ? " btn-main" : ""}`}
-                            aria-pressed={mine === 1}
-                            disabled={!isOnline || !act.id}
-                            onClick={() => cast(act, d.index, 1)}
-                            data-testid={`vote-in-${id}`}
+        <div className="room-split">
+          <Overview total={spots.length} left={left} top={top} onJump={jump} statusRef={status}>
+            <Crew people={people} />
+          </Overview>
+          <div>
+            {spots.length > 0 && (
+              <DayStrip
+                current={currentDay}
+                days={plan.map((d) => ({ ...d, count: d.spots.length }))}
+              />
+            )}
+            <section className="plan" aria-label="Spots to vote on">
+              {spots.length > 0 &&
+                plan.map((d) => (
+                  <div className="plan-day" id={`day-${d.label}`} data-day={d.index} key={d.index}>
+                    <header>
+                      <h2>Day {d.label}</h2>
+                      <p className="plan-date">{dayDate(trip.startDate, d.index)}</p>
+                    </header>
+                    {d.spots.length === 0 && <p className="plan-empty">Nothing planned yet.</p>}
+                    <ol>
+                      {d.spots.map((act, k) => {
+                        const id = String(act.id ?? k);
+                        const mine = voteOf(act);
+                        const title = act.title || act.placeName;
+                        const { net, voted, words } = tally(act, mine);
+                        const cheer = `${me === "You" ? "You're" : `${me}'s`} in`;
+                        return (
+                          <li
+                            key={id}
+                            id={`spot-${id}`}
+                            className={`spot spot-vote${mine === -1 ? " spot-skipped" : ""}`}
+                            data-testid={`ticket-${id}`}
                           >
-                            I'm in
-                          </button>
-                          <button
-                            type="button"
-                            className="btn"
-                            aria-pressed={mine === -1}
-                            disabled={!isOnline || !act.id}
-                            onClick={() => cast(act, d.index, -1)}
-                            data-testid={`vote-skip-${id}`}
-                          >
-                            Skip
-                          </button>
-                        </div>
-                        {failed[id] && (
-                          <p className="room-error" role="alert">
-                            That vote didn't save. Tap to try again.
-                          </p>
-                        )}
-                        {moment?.id === id && (
-                          <div
-                            className="im-in"
-                            key={moment.n}
-                            aria-hidden="true"
-                            onAnimationEnd={(e) => {
-                              if (e.target === e.currentTarget) setMoment(null);
-                            }}
-                          >
-                            <span
-                              style={
-                                {
-                                  "--fit": `${fitLine(cheer).size}cqi`,
-                                  "--stretch": fitLine(cheer).stretch,
-                                } as CSSProperties
-                              }
+                            <SpotTime time={act.time} />
+                            <div>
+                              <h3>{title}</h3>
+                              {act.title && act.placeName && (
+                                <p className="spot-place">{act.placeName}</p>
+                              )}
+                              {words && (
+                                <p className="spot-votes" data-testid={`vote-count-${id}`}>
+                                  {words}
+                                </p>
+                              )}
+                            </div>
+                            <Score net={net} voted={voted} />
+                            <div
+                              className="spot-actions"
+                              role="group"
+                              aria-label={`Vote on ${title}`}
                             >
-                              {cheer}
-                            </span>
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-            ))}
-          {spots.length > 0 && done === spots.length && (
-            <div className="plan-done" data-testid="all-voted">
-              <strong>That's every spot</strong>
-              Counts keep updating as your friends vote. Change yours any time.
-            </div>
-          )}
-        </section>
+                              <button
+                                type="button"
+                                className="btn"
+                                aria-pressed={mine === 1}
+                                disabled={!isOnline || !act.id}
+                                onClick={() => cast(act, d.index, 1)}
+                                data-testid={`vote-in-${id}`}
+                              >
+                                I'm in
+                              </button>
+                              <button
+                                type="button"
+                                className="btn"
+                                aria-pressed={mine === -1}
+                                disabled={!isOnline || !act.id}
+                                onClick={() => cast(act, d.index, -1)}
+                                data-testid={`vote-skip-${id}`}
+                              >
+                                Skip
+                              </button>
+                            </div>
+                            {failed[id] && (
+                              <p className="room-error" role="alert">
+                                That vote didn't save. Tap to try again.
+                              </p>
+                            )}
+                            {moment?.id === id && (
+                              <div
+                                className="im-in"
+                                key={moment.n}
+                                aria-hidden="true"
+                                onAnimationEnd={(e) => {
+                                  if (e.target === e.currentTarget) setMoment(null);
+                                }}
+                              >
+                                <span
+                                  style={
+                                    {
+                                      "--fit": `${fitLine(cheer).size}cqi`,
+                                      "--stretch": fitLine(cheer).stretch,
+                                    } as CSSProperties
+                                  }
+                                >
+                                  {cheer}
+                                </span>
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                ))}
+              {spots.length > 0 && done === spots.length && (
+                <div className="plan-done" data-testid="all-voted">
+                  <strong>That's every spot</strong>
+                  Counts keep updating as your friends vote. Change yours any time.
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
         <p className="sr-only" aria-live="polite">
           {announce}
         </p>
       </main>
-    </Room>
+    </div>
   );
 }

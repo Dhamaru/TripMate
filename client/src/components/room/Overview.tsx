@@ -1,0 +1,100 @@
+import type { ReactNode, RefObject } from "react";
+
+export interface Spot {
+  id: string;
+  title: string;
+  day: number | string;
+  score: number;
+}
+
+/** The three best-scoring spots. Nothing with a zero or worse counts as a pick. */
+export function topThree(spots: Spot[]): Spot[] {
+  return spots
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+}
+
+interface OverviewProps {
+  total: number;
+  left: number;
+  top: Spot[];
+  onJump: () => void;
+  statusRef?: RefObject<HTMLElement>;
+  /** Who's in. */
+  children: ReactNode;
+}
+
+/** What needs you, what's winning, who's in. */
+export function Overview({ total, left, top, onJump, statusRef, children }: OverviewProps) {
+  return (
+    <div className="brief">
+      <section className="brief-vote" ref={statusRef} aria-labelledby="brief-vote">
+        <h2 id="brief-vote" className="brief-lead">
+          {total === 0
+            ? "Nothing to vote on yet"
+            : left === 0
+              ? "You've voted on everything"
+              : `${left} ${left === 1 ? "spot needs" : "spots need"} your vote`}
+        </h2>
+        {total === 0 && <p>Spots show up here as soon as they're added.</p>}
+        {total > 0 && (
+          <p data-testid="vote-progress">
+            {left === 0 ? "All voted. Change yours any time." : `${total - left} of ${total} voted`}
+          </p>
+        )}
+        {left > 0 && (
+          <button type="button" className="btn btn-main" onClick={onJump} data-testid="vote-jump">
+            {left === total ? "Start voting" : "Go to the next one"}
+          </button>
+        )}
+      </section>
+      {top.length > 0 && (
+        <section aria-labelledby="brief-top" data-testid="top-picks">
+          <h2 id="brief-top">Top picks</h2>
+          <ol className="top-picks">
+            {top.map((s) => (
+              <li key={s.id}>
+                <a href={`#spot-${s.id}`}>
+                  <span>
+                    <strong>{s.title}</strong>
+                    <span>Day {s.day}</span>
+                  </span>
+                  <b>+{s.score}</b>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      <section aria-labelledby="brief-crew">
+        <h2 id="brief-crew">Who's in</h2>
+        {children}
+      </section>
+    </div>
+  );
+}
+
+interface DayStripProps {
+  days: Array<{ index: number; label: number | string; count: number }>;
+  current?: number;
+}
+
+export function DayStrip({ days, current }: DayStripProps) {
+  return (
+    <nav className="day-strip" aria-label="Days">
+      {days.map((d) => (
+        <a
+          key={d.index}
+          href={`#day-${d.label}`}
+          aria-current={current === d.index ? "true" : undefined}
+        >
+          <b>Day {d.label}</b>
+          <span>
+            {d.count === 0 ? "Nothing yet" : `${d.count} ${d.count === 1 ? "spot" : "spots"}`}
+          </span>
+        </a>
+      ))}
+    </nav>
+  );
+}
