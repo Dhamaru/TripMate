@@ -11,4 +11,4 @@
 - Reports under 150 words.
 
 ## STATUS
-C, A, B, live vote sync, and Join/Room passport redesign built (Prompts used: 5/10, remaining: 5). Next: sign-in and sign-up.
+C, A, B, live vote sync, and Ticket-Stack Join/Room built (Prompts used: 6/10, remaining: 4). Next: sign-in and sign-up.

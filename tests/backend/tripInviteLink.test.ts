@@ -191,6 +191,7 @@ describe("Step A: Shareable Invite Link (TDD Red Phase)", () => {
     expect(preview.body.destination).toBe("Goa");
     expect(preview.body.days).toBe(3);
     expect(preview.body.memberCount).toBe(3); // owner + 2 collaborators
+    expect(preview.body.memberNames).toEqual(["Owner", "Editor", "Aarav"]);
     expect(preview.body.itinerary?.[0]?.activities?.[0]).toEqual({
       id: "act_a1",
       title: "Baga Beach",

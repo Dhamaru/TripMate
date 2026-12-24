@@ -1070,7 +1070,7 @@ export const getInvitePreview = asyncHandler(
     const { inviteToken } = req.params;
     const trip = await TripModel.findOne(
       { inviteToken, inviteEnabled: true },
-      "destination days startDate endDate groupSize travelStyle currency imageUrl imageCaption itinerary collaborators inviteExpiresAt",
+      "userId destination days startDate endDate groupSize travelStyle currency itinerary collaborators inviteExpiresAt",
     ).lean();
 
     if (!trip) throw new NotFoundError("Invite link not found or disabled");
@@ -1080,7 +1080,19 @@ export const getInvitePreview = asyncHandler(
       return;
     }
 
-    const memberCount = 1 + (Array.isArray(trip.collaborators) ? trip.collaborators.length : 0);
+    const memberIds = [
+      String(trip.userId),
+      ...(Array.isArray(trip.collaborators) ? trip.collaborators.map((c: any) => String(c.userId)) : []),
+    ];
+    const users = await UserModel.find({ _id: { $in: memberIds } })
+      .select("firstName")
+      .lean();
+    const nameMap = new Map(users.map((u: any) => [String(u._id), String(u.firstName || "").trim()]));
+    const memberNames = memberIds
+      .map((id) => nameMap.get(id) || "Guest")
+      .map((n) => n.split(/\s+/)[0].slice(0, 24));
+
+    const memberCount = memberIds.length;
     const itinerary = (Array.isArray(trip.itinerary) ? trip.itinerary : []).map((day: any) => ({
       day: day?.day,
       dayIndex: day?.dayIndex,
@@ -1102,9 +1114,8 @@ export const getInvitePreview = asyncHandler(
       groupSize: trip.groupSize,
       travelStyle: trip.travelStyle,
       currency: trip.currency,
-      ...(trip.imageUrl ? { imageUrl: trip.imageUrl } : {}),
-      ...(trip.imageCaption ? { imageCaption: trip.imageCaption } : {}),
       memberCount,
+      memberNames,
       itinerary,
     });
   },

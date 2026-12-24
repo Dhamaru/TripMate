@@ -18,6 +18,7 @@ import { RecapPanel } from "@/components/journal/RecapPanel";
 import PresenceBubbles from "@/components/collaboration/PresenceBubbles";
 import { usePresence } from "@/hooks/usePresence";
 import { TripStatusBadge } from "@/components/trip/TripStatusBadge";
+import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { useSocket } from "@/hooks/useSocket";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1143,6 +1144,10 @@ export default function TripDetail() {
 
   if (!trip) {
     return null;
+  }
+
+  if (isInviteViewer && !canEditTrip) {
+    return <GuestRoomView trip={trip} presenceMembers={presenceMembers} />;
   }
 
   return (

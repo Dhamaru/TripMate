@@ -144,7 +144,17 @@ describe("Live Vote Sync (TDD Red Phase)", () => {
       sock.emit("join-trip", { tripId, userName: "Aarav" });
       await once(sock, "presence-update");
 
-      const mutPromise = once(sock, "trip-mutation", 1500);
+      const mutPromise = new Promise<any>((resolve) => {
+        const t = setTimeout(() => resolve(null), 1500);
+        const handler = (v: any) => {
+          if (v?.type === "itinerary-updated") {
+            clearTimeout(t);
+            sock.off("trip-mutation", handler);
+            resolve(v);
+          }
+        };
+        sock.on("trip-mutation", handler);
+      });
       await request(app)
         .post(`/api/v1/trips/${tripId}/itinerary/vote`)
         .set("Authorization", `Bearer ${ownerToken}`)

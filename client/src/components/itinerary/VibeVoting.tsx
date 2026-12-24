@@ -12,6 +12,8 @@ interface Props {
   activityId: string;
   initialVotes?: number;
   initialMyVote?: number;
+  variant?: "compact" | "ticket";
+  onVoteChange?: (vote: number | null) => void;
 }
 
 export function VibeVoting({
@@ -20,6 +22,8 @@ export function VibeVoting({
   activityId,
   initialVotes = 0,
   initialMyVote,
+  variant = "compact",
+  onVoteChange,
 }: Props) {
   const [votes, setVotes] = useState(initialVotes);
   const [userVote, setUserVote] = useState<number | null>(
@@ -40,17 +44,20 @@ export function VibeVoting({
 
   useEffect(() => {
     if (initialMyVote !== undefined) {
-      setUserVote(initialMyVote === 1 || initialMyVote === -1 ? initialMyVote : null);
+      const next = initialMyVote === 1 || initialMyVote === -1 ? initialMyVote : null;
+      setUserVote(next);
     }
   }, [initialMyVote]);
 
   const handleVote = async (value: number) => {
     const newValue = userVote === value ? 0 : value;
     const diff = newValue - (userVote || 0);
+    const nextUserVote = newValue === 0 ? null : newValue;
 
     try {
       setVotes((prev) => prev + diff);
-      setUserVote(newValue === 0 ? null : newValue);
+      setUserVote(nextUserVote);
+      onVoteChange?.(nextUserVote);
       setPulseKey((k) => k + 1);
 
       const updated = await apiRequestJson<Trip>("POST", `/api/v1/trips/${tripId}/itinerary/vote`, {
@@ -68,25 +75,65 @@ export function VibeVoting({
 
       if (newValue !== 0) {
         toast({
-          title: newValue > 0 ? "Vote recorded: more of this" : "Vote recorded: less of this",
-          description:
-            newValue > 0
-              ? "Atlas will prioritize similar activities."
-              : "Atlas will suggest alternatives in the next loop.",
+          title: newValue > 0 ? "Voted: I'm in" : "Voted: Skip",
         });
       }
     } catch {
       setVotes((prev) => prev - diff);
       setUserVote(userVote);
+      onVoteChange?.(userVote);
       toast({
         title: "Voting failed",
-        description: "Could not sync your vibe signal.",
+        description: "Could not sync your vote.",
         variant: "destructive",
       });
     }
   };
 
   const formattedVotes = votes > 0 ? `+${votes}` : String(votes);
+
+  if (variant === "ticket") {
+    return (
+      <div className="flex items-center justify-between gap-2 pt-3">
+        <button
+          type="button"
+          onClick={() => void handleVote(1)}
+          aria-label="I'm in"
+          aria-pressed={userVote === 1}
+          className={`min-h-[44px] px-4 rounded-lg border text-sm font-semibold transition-colors ${
+            userVote === 1
+              ? "bg-[#163F73] border-[#163F73] text-white"
+              : "bg-transparent border-[#16283f]/25 text-[#16283f] hover:border-[#163F73]"
+          }`}
+        >
+          I&apos;m in
+        </button>
+
+        <span
+          data-testid={`vote-count-${activityId}`}
+          className={`font-mono-data text-sm font-semibold min-w-[2.5rem] text-center ${
+            votes > 0 ? "text-[#2f6f4e]" : votes < 0 ? "text-[#b3261e]" : "text-[#16283f]/70"
+          }`}
+        >
+          {formattedVotes}
+        </span>
+
+        <button
+          type="button"
+          onClick={() => void handleVote(-1)}
+          aria-label="Skip"
+          aria-pressed={userVote === -1}
+          className={`min-h-[44px] px-4 rounded-lg border text-sm font-semibold transition-colors ${
+            userVote === -1
+              ? "bg-[#b3261e] border-[#b3261e] text-white"
+              : "bg-transparent border-[#16283f]/25 text-[#16283f] hover:border-[#b3261e]"
+          }`}
+        >
+          Skip
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-center gap-1 shrink-0 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))]/70 p-0.5">

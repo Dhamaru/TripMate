@@ -87,6 +87,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  if ((user as any)?.isRoomGuest) {
+    return (
+      <main id="main-content" className="min-h-screen">
+        {children}
+      </main>
+    );
+  }
+
   return (
     <div className="flex h-screen w-full bg-background overflow-hidden">
       {/* Skip link — UX-audit finding: keyboard/screen-reader users had no
