@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse, passthrough } from "msw";
 
 export const handlers = [
   // ─── Billed APIs: always blocked in tests ─────────────────────────────
@@ -18,22 +18,22 @@ export const handlers = [
   // ─── Open-Meteo (weather) ───────────────────────────────────────────
   http.get("https://api.open-meteo.com/v1/forecast", () => {
     return HttpResponse.json({
-      current: {
-        temperature_2m: 25.5,
-        relative_humidity_2m: 60,
-        weather_code: 0,
-        wind_speed_10m: 10,
-      },
+      current_weather: { temperature: 25.5, windspeed: 10, weathercode: 0, is_day: 1 },
       daily: {
         time: ["2025-06-01", "2025-06-02", "2025-06-03"],
         temperature_2m_max: [28, 30, 27],
         temperature_2m_min: [20, 21, 19],
-        weather_code: [0, 61, 0],
-        precipitation_probability_max: [0, 20, 0],
+        weathercode: [0, 61, 0],
       },
       timezone: "Asia/Tokyo",
     });
   }),
+
+  http.get("https://geocoding-api.open-meteo.com/v1/search", () =>
+    HttpResponse.json({
+      results: [{ name: "London", latitude: 51.5, longitude: -0.12, country: "United Kingdom" }],
+    }),
+  ),
 
   // ─── wttr.in (weather fallback) ──────────────────────────────────────
   http.get("https://wttr.in/:city", () => {
@@ -138,4 +138,14 @@ export const handlers = [
       responseStatus: 200,
     });
   }),
+
+  // ─── Everything else outside: fails like a dead network ──────────────
+  // Letting unmocked hosts through made the suite depend on the internet and
+  // on how busy free services were. mongodb.org is the in-memory database's
+  // own download.
+  http.all("*", ({ request }) =>
+    /^(localhost|127\.0\.0\.1|\[::1\])$|\.mongodb\.org$/.test(new URL(request.url).hostname)
+      ? passthrough()
+      : HttpResponse.error(),
+  ),
 ];

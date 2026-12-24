@@ -26,9 +26,10 @@ describe("External Tools API (Proxies)", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.current).toBeDefined();
-    expect(Array.isArray(res.body.forecast)).toBe(true);
-    // Live OpenWeather/Open-Meteo calls in series; vitest's 5s default flaked.
-  }, 20_000);
+    expect(res.body.source).toBe("fallback-route");
+    expect(res.body.current.temperature).toBe(26);
+    expect(res.body.forecast[1]).toMatchObject({ date: "2025-06-02", high: 30, condition: "Rain" });
+  });
 
   it("should search for places via Nominatim proxy", async () => {
     // /places/search is a billed-capable proxy — requireAuth as of the
