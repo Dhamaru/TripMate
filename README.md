@@ -36,9 +36,9 @@ npm run dev
 > database name). Set `MONGODB_DB_NAME` to an explicit non-production name
 > (e.g. `tripmate_dev`, `tripmate_test`) before running locally.
 >
-> `npm run db:seed` and `npm run db:clear` have the same guard: they will
-> refuse to run against `tripmate` unless `NODE_ENV=production` AND
-> `ALLOW_PROD_DB_DESTRUCTIVE=true` is explicitly set. Default is refuse.
+> `npm run db:seed` and `npm run db:clear` never run in production: they refuse
+> when `NODE_ENV` is `production`, and when `MONGODB_DB_NAME` is `tripmate` or
+> unset. There is no override.
 
 ## Environment Variables
 
@@ -55,7 +55,7 @@ npm run dev
 
 See `server/config.ts` for the complete, authoritative list (SMTP, admin/feedback-routine secrets, rate-limit tuning, etc.) — this table covers what you need for local dev, not every optional var.
 
-Copy `.env.example` to `.env` and fill in the values you need � it lists every variable `server/config.ts` reads, with placeholders only.
+Copy `.env.example` to `.env` and fill in the values you need: it lists every variable `server/config.ts` reads, with placeholders only.
 
 ## npm Scripts
 
@@ -72,7 +72,7 @@ Copy `.env.example` to `.env` and fill in the values you need � it lists every v
 | `npm run test:coverage`     | Tests with coverage report                                                                                                                |
 | `npm run test:e2e`         | Playwright end-to-end suite (runs against a live server; not part of `npm test`)                                                                 |
 | `npm run db:seed`           | Seed database with test data                                                                                                              |
-| `npm run db:clear`          | **Destructive** — wipes the entire database. Never run against a shared/production `MONGODB_URI`. Set `ALLOW_PROD_DB_DESTRUCTIVE=true` and `NODE_ENV=production` to confirm. |
+| `npm run db:clear`          | **Destructive** — wipes the entire database. Refuses to run in production or against `tripmate`, with no override. Don't point it at a shared database. |
 | `npm run atlas:golden-eval` | Runs real end-to-end checks against Atlas against a live `BASE_URL` (defaults to localhost) — hits real LLM/network providers, not mocked |
 
 ## Architecture
