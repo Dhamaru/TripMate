@@ -71,8 +71,8 @@ Stage 5
 Second pass: scroll hero and overview. Tick only after the owner approves.
 - [x] Join
 - [x] Guest room
-- [ ] Trip overview, group and solo, with "Before you go" (built)
-- [ ] Sign in and sign up
+- [x] Trip overview, group and solo, with "Before you go"
+- [ ] Sign in and sign up (built)
 - [ ] Landing hold progress
 - [ ] Heading sizes on every other screen
 

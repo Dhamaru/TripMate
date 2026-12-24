@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Link } from "wouter";
-import { COUNTRY_SOS, EMERGENCY_SOURCE } from "@shared/emergencyNumbers";
+import { COUNTRY_SOS, emergencySource } from "@shared/emergencyNumbers";
 import {
   Dialog,
   DialogContent,
@@ -168,8 +168,8 @@ export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
           <Item
             title="Emergency numbers"
             source={
-              <a href={EMERGENCY_SOURCE} target="_blank" rel="noreferrer" className="link">
-                Wikipedia's list of emergency numbers
+              <a href={emergencySource(code).url} target="_blank" rel="noreferrer" className="link">
+                {emergencySource(code).name}
               </a>
             }
           >

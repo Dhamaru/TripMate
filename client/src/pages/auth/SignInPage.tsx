@@ -1,13 +1,19 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAuthStore } from "@/store";
-import { AuthError, GoogleButton, PasswordInput } from "@/components/layout/AuthLayout";
+import {
+  AuthError,
+  GoogleButton,
+  PasswordInput,
+  SubmitButton,
+} from "@/components/layout/AuthLayout";
 import { Field } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLocation, Link } from "wouter";
 import { z } from "zod";
 import { afterAuth } from "@/lib/afterAuth";
-import { useToast } from "@/hooks/use-toast";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { ApiRequestError } from "@/lib/queryClient";
 
 const SignInSchema = z.object({
   email: z.string().email(),
@@ -15,7 +21,9 @@ const SignInSchema = z.object({
 });
 
 export default function SignInPage() {
-  const { toast } = useToast();
+  const online = useOnlineStatus();
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const [wrong, setWrong] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -46,6 +54,7 @@ export default function SignInPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setWrong(false);
     setIsLoading(true);
 
     try {
@@ -57,12 +66,10 @@ export default function SignInPage() {
       await signIn(email, password);
       setTimeout(() => navigate(afterSignIn), 100);
     } catch (err: any) {
-      console.error("Sign in error:", err);
-      const msg = err instanceof Error ? err.message : "Invalid credentials";
-      if (msg.includes("Google Sign-In")) {
-        toast({ title: "Use Google Sign-In", description: msg });
-      }
-      setError(msg);
+      if (err instanceof ApiRequestError && err.status === 401) {
+        setWrong(true);
+        passwordRef.current?.focus();
+      } else setError(err?.message || "We couldn't sign you in. Try again.");
     } finally {
       setIsLoading(false);
     }
@@ -89,10 +96,12 @@ export default function SignInPage() {
           Create an account
         </Link>
       </p>
+      <GoogleButton>Continue with Google</GoogleButton>
       <form onSubmit={handleSubmit}>
         <Field id="email" label="Email">
           <Input
             id="email"
+            name="email"
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
@@ -102,8 +111,15 @@ export default function SignInPage() {
           />
         </Field>
         <div>
-          <Field id="password" label="Password">
+          <Field
+            id="password"
+            label="Password"
+            error={wrong && "Wrong email or password. Check both, or reset your password."}
+          >
             <PasswordInput
+              ref={passwordRef}
+              aria-invalid={wrong || undefined}
+              aria-describedby={wrong ? "password-error" : undefined}
               id="password"
               name="password"
               autoComplete="current-password"
@@ -117,13 +133,17 @@ export default function SignInPage() {
           </Link>
         </div>
         <AuthError>{error}</AuthError>
-        <Button type="submit" size="lg" disabled={isLoading}>
-          {isLoading ? "Signing in" : "Sign in"}
-        </Button>
+        <SubmitButton busy={isLoading} busyText="Signing in">
+          Sign in
+        </SubmitButton>
       </form>
       <div className="auth-more">
-        <GoogleButton>Continue with Google</GoogleButton>
-        <Button type="button" variant="outline" onClick={handleGuestLogin} disabled={isLoading}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleGuestLogin}
+          disabled={isLoading || !online}
+        >
           Look around as a guest
         </Button>
         <AuthError>{guestError}</AuthError>

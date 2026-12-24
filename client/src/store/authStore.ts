@@ -8,7 +8,13 @@ interface AuthStore {
   isLoading: boolean;
   isAuthenticated: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, firstName: string, lastName: string) => Promise<void>;
+  /** Returns the server's message when it emailed a link instead of signing in. */
+  signUp: (
+    email: string,
+    password: string,
+    firstName: string,
+    lastName: string,
+  ) => Promise<string | undefined>;
   signOut: () => Promise<void>;
   checkSession: (retryCount?: number) => Promise<void>;
   guestSignIn: () => Promise<void>;
@@ -35,12 +41,12 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     set({ user, isAuthenticated: true, isLoading: false });
   },
   signUp: async (email, password, firstName, lastName) => {
-    const { user } = await apiRequestJson<{ user: AuthUser }>("POST", "/api/v1/auth/signup", {
-      email,
-      password,
-      firstName,
-      lastName,
-    });
+    const { user, message } = await apiRequestJson<{ user?: AuthUser; message?: string }>(
+      "POST",
+      "/api/v1/auth/signup",
+      { email, password, firstName, lastName },
+    );
+    if (!user) return message;
     clearUserCaches();
     set({ user, isAuthenticated: true, isLoading: false });
   },

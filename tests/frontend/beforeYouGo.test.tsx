@@ -50,6 +50,7 @@ describe("Before you go", () => {
       expect(screen.getByTestId("ready-money")).toHaveTextContent("1 THB is 2.61 INR today."),
     );
     expect(screen.getByTestId("ready-emergency")).toHaveTextContent("Police191");
+    expect(screen.getByRole("link", { name: /Wikipedia/ })).toBeInTheDocument();
     expect(asked.some((u) => /translate|emergency|places/.test(u))).toBe(false);
   });
 
@@ -59,6 +60,10 @@ describe("Before you go", () => {
     open();
     await waitFor(() =>
       expect(screen.getByTestId("ready-money")).toHaveTextContent("Nothing to exchange"),
+    );
+    expect(screen.getByRole("link", { name: /Government of India/ })).toHaveAttribute(
+      "href",
+      "https://112.gov.in/about",
     );
     expect(guessHomeCurrency).toHaveBeenCalled();
     expect(asked.some((u) => u.includes("/currency"))).toBe(false);

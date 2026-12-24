@@ -1,35 +1,35 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { z } from "zod";
-import { AuthError, GoogleButton, PasswordInput } from "@/components/layout/AuthLayout";
+import {
+  AuthError,
+  GoogleButton,
+  PasswordInput,
+  SubmitButton,
+} from "@/components/layout/AuthLayout";
 import { Field } from "@/components/page/PageParts";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/store";
+import { ApiRequestError } from "@/lib/queryClient";
 import { afterAuth } from "@/lib/afterAuth";
 import { Link, useLocation } from "wouter";
 
-const SignUpSchema = z
-  .object({
-    firstName: z.string().min(1, "Add your first name."),
-    lastName: z.string().min(1, "Add your last name."),
-    email: z.string().email("Check your email address."),
-    password: z.string().min(6, "Your password needs at least 6 characters."),
-    confirmPassword: z.string().min(6),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "The two passwords don't match.",
-    path: ["confirmPassword"],
-  });
+const SignUpSchema = z.object({
+  firstName: z.string().trim().min(1, "Add your first name."),
+  lastName: z.string().trim().min(1, "Add your last name."),
+  email: z.string().email("Check your email address."),
+  password: z.string().min(6, "Use at least 6 characters."),
+});
+type FieldName = keyof z.infer<typeof SignUpSchema>;
 
 export default function SignUpPage() {
   const [formData, setFormData] = useState({
     email: "",
     password: "",
-    confirmPassword: "",
     firstName: "",
     lastName: "",
   });
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ReactNode>("");
+  const [wrong, setWrong] = useState<Partial<Record<FieldName, string>>>({});
   const [isLoading, setIsLoading] = useState(false);
   const { signUp } = useAuthStore();
   const [, navigate] = useLocation();
@@ -44,23 +44,34 @@ export default function SignUpPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setWrong({});
 
     const parsed = SignUpSchema.safeParse(formData);
     if (!parsed.success) {
-      const firstIssue = parsed.error.issues[0];
-      setError(
-        firstIssue?.message || "Please enter valid details: name (1+), email, password (6+).",
-      );
+      const issues = parsed.error.issues;
+      setWrong(Object.fromEntries(issues.map((i) => [i.path[0], i.message])));
+      document.getElementById(String(issues[0].path[0]))?.focus();
       return;
     }
 
     setIsLoading(true);
 
     try {
-      await signUp(formData.email, formData.password, formData.firstName, formData.lastName);
-      navigate(afterAuth());
+      const { email, password, firstName, lastName } = parsed.data;
+      const instead = await signUp(email, password, firstName, lastName);
+      if (instead) setError(instead);
+      else navigate(afterAuth());
     } catch (err: any) {
-      setError(err.message || "We couldn't create your account. Try again.");
+      if (err instanceof ApiRequestError && /already exists/i.test(err.message))
+        setError(
+          <>
+            That email already has an account.{" "}
+            <Link href={`/signin${window.location.search}`} className="underline">
+              Sign in instead
+            </Link>
+          </>,
+        );
+      else setError(err?.message || "We couldn't create your account. Try again.");
     } finally {
       setIsLoading(false);
     }
@@ -75,11 +86,14 @@ export default function SignUpPage() {
           Sign in
         </Link>
       </p>
-      <form onSubmit={handleSubmit}>
+      <GoogleButton>Sign up with Google</GoogleButton>
+      <form onSubmit={handleSubmit} noValidate>
         <div className="grid grid-cols-2 gap-3">
-          <Field id="firstName" label="First name">
+          <Field id="firstName" label="First name" error={wrong.firstName}>
             <Input
               id="firstName"
+              aria-invalid={!!wrong.firstName}
+              aria-describedby={wrong.firstName && "firstName-error"}
               name="firstName"
               autoComplete="given-name"
               value={formData.firstName}
@@ -87,9 +101,11 @@ export default function SignUpPage() {
               required
             />
           </Field>
-          <Field id="lastName" label="Last name">
+          <Field id="lastName" label="Last name" error={wrong.lastName}>
             <Input
               id="lastName"
+              aria-invalid={!!wrong.lastName}
+              aria-describedby={wrong.lastName && "lastName-error"}
               name="lastName"
               autoComplete="family-name"
               value={formData.lastName}
@@ -98,9 +114,11 @@ export default function SignUpPage() {
             />
           </Field>
         </div>
-        <Field id="email" label="Email">
+        <Field id="email" label="Email" error={wrong.email}>
           <Input
             id="email"
+            aria-invalid={!!wrong.email}
+            aria-describedby={wrong.email && "email-error"}
             name="email"
             type="email"
             autoComplete="email"
@@ -110,9 +128,11 @@ export default function SignUpPage() {
             required
           />
         </Field>
-        <Field id="password" label="Password" hint="6 characters or more.">
+        <Field id="password" label="Password, 6 characters or more" error={wrong.password}>
           <PasswordInput
             id="password"
+            aria-invalid={!!wrong.password}
+            aria-describedby={wrong.password && "password-error"}
             name="password"
             autoComplete="new-password"
             value={formData.password}
@@ -120,23 +140,12 @@ export default function SignUpPage() {
             required
           />
         </Field>
-        <Field id="confirmPassword" label="Password again">
-          <PasswordInput
-            id="confirmPassword"
-            name="confirmPassword"
-            autoComplete="new-password"
-            value={formData.confirmPassword}
-            onChange={handleChange}
-            required
-          />
-        </Field>
         <AuthError>{error}</AuthError>
-        <Button type="submit" size="lg" disabled={isLoading}>
-          {isLoading ? "Creating your account" : "Create account"}
-        </Button>
+        <SubmitButton busy={isLoading} busyText="Creating your account">
+          Create account
+        </SubmitButton>
       </form>
       <div className="auth-more">
-        <GoogleButton>Sign up with Google</GoogleButton>
         <p className="text-muted-foreground">
           By creating an account you agree to our{" "}
           <Link href="/terms" className="underline underline-offset-4">
