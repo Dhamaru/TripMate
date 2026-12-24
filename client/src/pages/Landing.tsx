@@ -2,22 +2,12 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 
 import { Link, useLocation } from "wouter";
 import { Field } from "@/components/page/PageParts";
 import { PlaceSearchDropdown, usePlaceSearchKeys } from "@/components/PlaceSearchDropdown";
-import {
-  Crew,
-  Room,
-  SpotTime,
-  Stage,
-  ThemeToggle,
-  fitLine,
-  initial,
-} from "@/components/room/RoomParts";
+import { PhotoCredit, SpotTime, ThemeToggle, fitLine, initial } from "@/components/room/RoomParts";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
 import type { PlaceSuggestion } from "@/hooks/usePlaceSuggestions";
 import { destinationPhoto } from "@/lib/destinationPhoto";
 import "./landing.css";
-
-type Beat = "chat" | "vote" | "start";
 
 // Made up for the story, and labelled as an example on screen.
 const CHAT = [
@@ -32,32 +22,28 @@ const CHAT = [
   ["Kabir", "hello??"],
 ];
 
-const STEPS = [
-  ["Start a room", "Pick a place and dates. Build the plan yourself, or let Atlas draft one."],
-  ["Drop one link", "Your friends tap it in the group chat. A nickname is all they need."],
-  ["See who's in", "Everyone votes on each stop, and the counts change as they do."],
-];
-
 const TOOLS = [
-  ["A plan you can move around", "Every stop has a time, a place and a vote."],
-  ["Atlas, when you're stuck", "Ask it to fix a day, check the weather or trim the budget."],
-  ["One shared budget", "Log what you pay and see what's left."],
-  ["Maps without signal", "Save an area before you leave."],
-  ["A packing list that knows the forecast", "Tick things off as they go in the bag."],
-  ["Currency and translation", "Rates and phrases for wherever you land."],
-  ["Emergency numbers", "Who to call, and the nearest hospital."],
+  ["A plan for every day", "Build it yourself or let Atlas draft it, then move stops around."],
+  ["Share it, or don't", "Add family or friends and choose who can edit. Or keep it to yourself."],
+  ["One budget", "Log what you pay and see what's left."],
+  ["A packing list that checks the weather", "Tick things off as they go in the bag."],
+  ["Atlas, when you're stuck", "Ask it to change a day, check the weather or go over the budget."],
+  ["Prices and phrases", "Convert a price, or put a phrase into another language."],
+  ["Emergency numbers", "Who to call, and hospitals near you."],
   ["A journal", "Photos and notes by day, with a recap at the end."],
 ];
 
+const ASK = "Where to next?";
 const HOLD_MS = 1200;
 const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-/** Beat one: hold the button and the chat gets out of the trip's way. */
-function Chaos({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
-  const section = useRef<HTMLElement>(null);
+/** Hold the button and the example chat clears to show the trip behind it. */
+function HoldToClear({ onDone }: { onDone: () => void }) {
+  const section = useRef<HTMLDivElement>(null);
   const hold = useRef({ p: 0, holding: false, frame: 0, last: 0 });
   const [hint, setHint] = useState("");
   const [lit, setLit] = useState(false);
+  const [holding, setHolding] = useState(false);
   const [still] = useState(calm);
   const photo = destinationPhoto("Goa")!;
 
@@ -76,6 +62,7 @@ function Chaos({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
   const press = () => {
     if (still) return;
     hold.current.holding = true;
+    setHolding(true);
     setHint("");
     if (!hold.current.frame) {
       hold.current.last = performance.now();
@@ -83,18 +70,20 @@ function Chaos({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
     }
   };
   const release = () => {
-    if (hold.current.holding && hold.current.p < 1) setHint("Keep holding a little longer.");
+    if (hold.current.holding && hold.current.p < 1) setHint("Keep holding until the bar is full.");
     hold.current.holding = false;
+    setHolding(false);
   };
   useEffect(() => {
     const h = hold.current;
     return () => cancelAnimationFrame(h.frame);
   }, []);
 
+  const label = still ? "Clear the chat" : holding ? "Keep holding" : "Hold to clear the chat";
   const isPress = (key: string) => key === " " || key === "Enter";
 
   return (
-    <section className="chaos" ref={section} data-lit={lit} aria-label="The story so far">
+    <div className="chaos" ref={section} data-lit={lit}>
       <div className="chaos-photo" aria-hidden="true">
         <img src={photo.lg} alt="" style={{ objectPosition: photo.focus }} />
       </div>
@@ -107,7 +96,7 @@ function Chaos({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
                 "--n": n,
                 "--in": `${[0, 9, 2, 14, 5, 0, 11, 3, 8][n]}%`,
                 "--tilt": `${[-1.5, 1, -0.5, 2, -1, 0.5, -2, 1, -0.5][n]}deg`,
-                "--dx": `${[-40, 30, -20, 45, -30, 15, 35, -45, 20][n]}vw`,
+                "--dx": `${[-40, 30, -20, 45, -30, 15, 35, -45, 20][n]}cqi`,
                 "--spin": `${[-30, 20, -14, 26, -22, 12, 30, -26, 18][n]}deg`,
               } as CSSProperties
             }
@@ -123,78 +112,69 @@ function Chaos({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
         ))}
       </ul>
       <div className="chaos-foot">
-        <h1 data-testid="hero-title">The trip is stuck in the group chat</h1>
-        <p data-testid="hero-description">
-          TripMate turns it into one plan that everyone can see and vote on.
-        </p>
-        <div className="chaos-act">
-          <button
-            type="button"
-            className="hold"
-            data-testid="button-hold"
-            onPointerDown={(e) => e.button === 0 && press()}
-            onPointerUp={release}
-            onPointerLeave={release}
-            onPointerCancel={release}
-            onContextMenu={(e) => e.preventDefault()}
-            onBlur={release}
-            onKeyDown={(e) => {
-              if (still || !isPress(e.key)) return;
-              e.preventDefault();
-              if (!e.repeat) press();
-            }}
-            onKeyUp={(e) => {
-              if (still || !isPress(e.key)) return;
-              e.preventDefault();
-              release();
-            }}
-            onClick={(e) => {
-              // A screen reader's "activate" can't be held, so it counts as done.
-              if (still || (e.detail === 0 && !hold.current.holding && hold.current.p === 0))
-                onDone();
-            }}
-          >
-            <span>{still ? "Rescue it" : "Hold to rescue it"}</span>
-          </button>
-          <button type="button" className="link" onClick={onSkip} data-testid="button-skip-story">
-            Skip the story
-          </button>
-        </div>
+        {lit && <PhotoCredit photo={photo} />}
+        <button
+          type="button"
+          className="hold"
+          data-testid="button-hold"
+          onPointerDown={(e) => e.button === 0 && press()}
+          onPointerUp={release}
+          onPointerLeave={release}
+          onPointerCancel={release}
+          onContextMenu={(e) => e.preventDefault()}
+          onBlur={release}
+          onKeyDown={(e) => {
+            if (still || !isPress(e.key)) return;
+            e.preventDefault();
+            if (!e.repeat) press();
+          }}
+          onKeyUp={(e) => {
+            if (still || !isPress(e.key)) return;
+            e.preventDefault();
+            release();
+          }}
+          onClick={(e) => {
+            // A screen reader's "activate" can't be held, so it counts as done.
+            if (still || (e.detail === 0 && !hold.current.holding && hold.current.p === 0))
+              onDone();
+          }}
+        >
+          <span data-label={label}>{label}</span>
+        </button>
         <p className="chaos-note" role="status">
-          {hint || "Example chat."}
+          {hint || "Example chat with made-up friends."}
         </p>
       </div>
-    </section>
+    </div>
   );
 }
 
-/** Beat two: the same spot, tally and moment a real friend gets. */
-function DemoVote({ onNext, onSkip }: { onNext: () => void; onSkip: () => void }) {
+/** The same spot, tally and moment a real friend gets. */
+function DemoVote({ focus }: { focus: boolean }) {
   const [vote, setVote] = useState<1 | -1 | 0>(0);
   const [moment, setMoment] = useState(0);
   const cheer = fitLine("You're in");
+  const photo = destinationPhoto("Goa")!;
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    if (focus) title.current?.focus({ preventScroll: true });
+  }, [focus]);
 
   return (
-    <Room>
-      <Stage destination="Goa" compact top={null} heading="h2">
-        <p className="stage-line">
-          15 to 17 January, 3 days
-          <span>Demo trip with made-up friends</span>
-        </p>
-      </Stage>
-      <div className="room-main beat">
-        <h1 ref={title} tabIndex={-1} className="outline-none">
+    <div className="demo">
+      <div className="demo-photo lit">
+        <img src={photo.sm} alt={photo.alt} style={{ objectPosition: photo.focus }} />
+        <PhotoCredit photo={photo} />
+      </div>
+      <div className="demo-body">
+        <h3 ref={title} tabIndex={-1} className="demo-title">
           Are you in?
-        </h1>
-        <div className="mt-5">
-          <Crew people={["Kabir", "Meera", "Rohan"].map((name) => ({ name }))} you="" />
-        </div>
+        </h3>
+        <p className="spot-place">Goa. Demo trip with made-up friends</p>
         <div className="spot">
           <SpotTime time="04:30 PM" />
           <div>
-            <h3>Sunset at Chapora Fort</h3>
+            <h4>Sunset at Chapora Fort</h4>
             <p className="spot-place">Vagator</p>
             <div className="tally">
               {vote === 1 && <b aria-hidden="true">Y</b>}
@@ -209,7 +189,7 @@ function DemoVote({ onNext, onSkip }: { onNext: () => void; onSkip: () => void }
           <div className="spot-actions" role="group" aria-label="Vote on Sunset at Chapora Fort">
             <button
               type="button"
-              className={`btn${vote === 0 ? " btn-main" : ""}`}
+              className="btn"
               aria-pressed={vote === 1}
               data-testid="demo-vote-in"
               onClick={() => {
@@ -246,39 +226,20 @@ function DemoVote({ onNext, onSkip }: { onNext: () => void; onSkip: () => void }
             </div>
           )}
         </div>
-        {vote === 0 ? (
-          <button type="button" className="link" onClick={onSkip}>
-            Skip the story
-          </button>
-        ) : (
-          <>
-            <p>That's how a group decides here. One tap each, and everyone sees the count.</p>
-            <button
-              type="button"
-              className="btn btn-main mt-5"
-              onClick={onNext}
-              data-testid="button-to-start"
-            >
-              Start your own room
-            </button>
-          </>
-        )}
+        <p role="status">
+          {vote !== 0 && "That's the whole thing. One tap each, and everyone sees the count."}
+        </p>
       </div>
-    </Room>
+    </div>
   );
 }
 
-/** Beat three: name a place and it goes up on the poster. */
-function StartRoom({ focus }: { focus: boolean }) {
+/** Name a place and it takes over the headline, and the photo when we have one. */
+function Lead() {
   const [, navigate] = useLocation();
   const [destination, setDestination] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [open, setOpen] = useState(false);
-  const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (focus) title.current?.focus({ preventScroll: true });
-  }, [focus]);
-
   // Free geocoder, not the signed-in place search: this page is public.
   useEffect(() => {
     const q = destination.trim();
@@ -319,22 +280,35 @@ function StartRoom({ focus }: { focus: boolean }) {
     navigate(q ? `/signup?destination=${encodeURIComponent(q)}` : "/signup");
   };
 
+  const typed = destination.trim();
+  const photo = destinationPhoto(typed || "Jaipur");
+  const { size, stretch } = fitLine(typed || ASK);
+
   return (
-    <Room>
-      <Stage destination={destination.trim() || "Where to?"} compact top={null} heading="h2">
-        <p className="stage-line">
-          {destination.trim() ? "Good choice. Who's coming?" : "Type a place and it goes up here."}
-        </p>
-      </Stage>
-      <div className="room-main beat">
-        <h1 ref={title} tabIndex={-1} className="outline-none">
-          Start your room
+    <section className="lead lit">
+      {photo && (
+        <img
+          className="lead-photo"
+          src={photo.sm}
+          srcSet={`${photo.sm} 1100w, ${photo.lg} 1600w`}
+          sizes="100vw"
+          alt={photo.alt}
+          style={{ objectPosition: photo.focus }}
+        />
+      )}
+      <div className="lead-body">
+        <h1
+          data-testid="hero-title"
+          style={{ "--fit": `${size}cqi`, fontStretch: stretch } as CSSProperties}
+        >
+          {typed || ASK}
         </h1>
-        <p>
-          Pick where you're going. You'll have a link for the group chat in a couple of minutes.
+        <p data-testid="hero-description">
+          Plan it day by day, with the budget and the packing list in one place. On your own, with
+          family or with friends.
         </p>
-        <form onSubmit={start} className="mt-6 grid gap-5">
-          <Field id="land-destination" label="Where are you going?">
+        <form onSubmit={start}>
+          <Field id="land-destination" label="Name a place">
             <div className="relative">
               <Input
                 id="land-destination"
@@ -359,51 +333,37 @@ function StartRoom({ focus }: { focus: boolean }) {
             </div>
           </Field>
           <button type="submit" className="btn btn-main btn-lg" data-testid="button-get-started">
-            Start a room
+            Plan a trip
           </button>
         </form>
-        <p>Free to start. Friends who join by link don't need an account.</p>
+        {photo && <PhotoCredit photo={photo} />}
       </div>
-    </Room>
+    </section>
   );
-}
-
-interface Stats {
-  tripsPlanned: number;
-  destinationsPlanned: number;
-  travelers: number;
 }
 
 export default function Landing() {
   const { isAuthenticated, isLoading } = useAuth();
   const [, navigate] = useLocation();
-  const [beat, setBeat] = useState<Beat>("chat");
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [places, setPlaces] = useState<Array<{ destination: string; tripCount: number }>>([]);
+  const [cleared, setCleared] = useState(false);
+  const [places, setPlaces] = useState<Array<{ destination: string }>>([]);
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) navigate("/app/home");
   }, [isAuthenticated, isLoading, navigate]);
 
-  // Real numbers only; the server leaves out guest and test accounts. If they
-  // don't load, the section doesn't show.
+  // Places people really planned; the server leaves out guest and test
+  // accounts. If they don't load, the section doesn't show.
   useEffect(() => {
-    const get = (path: string) =>
-      fetch(`/api/v1/public/${path}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null);
-    void get("stats").then((s) => s && setStats(s));
-    void get("top-destinations").then((d) => d?.destinations && setPlaces(d.destinations));
+    fetch("/api/v1/public/top-destinations")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.destinations && setPlaces(d.destinations))
+      .catch(() => {});
   }, []);
-
-  const go = (next: Beat) => {
-    setBeat(next);
-    window.scrollTo(0, 0);
-  };
 
   return (
     <div className="land">
-      <header className={`land-top${beat === "vote" ? " lit" : ""}`}>
+      <header className="land-top lit">
         <span className="room-wordmark">TripMate</span>
         <span>
           <Link href="/signin" className="link">
@@ -414,25 +374,32 @@ export default function Landing() {
       </header>
 
       <main>
-        {beat === "chat" && <Chaos onDone={() => go("vote")} onSkip={() => go("start")} />}
-        {beat === "vote" && <DemoVote onNext={() => go("start")} onSkip={() => go("start")} />}
-        {beat === "start" && <StartRoom focus />}
+        <Lead />
 
         <div className="land-more">
-          <section>
-            <h2>One link does it</h2>
-            <ol className="steps">
-              {STEPS.map(([title, body]) => (
-                <li key={title}>
-                  <h3>{title}</h3>
-                  <p>{body}</p>
-                </li>
-              ))}
-            </ol>
+          <section className="crowd">
+            <div>
+              <h2>Stuck in the group chat? Put it to a vote</h2>
+              <p>
+                Send one link. Friends pick a nickname and tap I'm in or Skip on every stop, with no
+                account to make. The counts change as they vote.
+              </p>
+              {!cleared && (
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setCleared(true)}
+                  data-testid="button-skip-story"
+                >
+                  Go straight to the vote
+                </button>
+              )}
+            </div>
+            {cleared ? <DemoVote focus /> : <HoldToClear onDone={() => setCleared(true)} />}
           </section>
 
           <section>
-            <h2 data-testid="features-title">Then the rest of the trip</h2>
+            <h2 data-testid="features-title">And the rest of the trip</h2>
             <ul className="tools">
               {TOOLS.map(([title, body]) => (
                 <li key={title}>
@@ -446,25 +413,16 @@ export default function Landing() {
           {places.length > 0 && (
             <section>
               <h2>Where people are going</h2>
-              {stats && (
-                <p className="mt-3 text-muted-foreground">
-                  {stats.tripsPlanned} trips to {stats.destinationsPlanned} places so far, by{" "}
-                  {stats.travelers} travellers.
-                </p>
-              )}
               <ul className="places">
-                {places.map((p) => (
-                  <li key={p.destination}>
+                {places.map(({ destination }) => (
+                  <li key={destination}>
                     <button
                       type="button"
                       onClick={() =>
-                        navigate(`/signup?destination=${encodeURIComponent(p.destination.trim())}`)
+                        navigate(`/signup?destination=${encodeURIComponent(destination.trim())}`)
                       }
                     >
-                      {p.destination.split(",")[0]}
-                      <small>
-                        {p.tripCount} {p.tripCount === 1 ? "trip" : "trips"}
-                      </small>
+                      {destination.split(",")[0]}
                     </button>
                   </li>
                 ))}
@@ -475,13 +433,9 @@ export default function Landing() {
       </main>
 
       <footer className="land-end">
-        {beat === "start" ? (
-          <span className="room-wordmark">TripMate</span>
-        ) : (
-          <button type="button" className="btn" onClick={() => go("start")}>
-            Start a room
-          </button>
-        )}
+        <Link href="/signup" className="btn">
+          Plan a trip
+        </Link>
         <nav aria-label="More">
           <Link href="/help" className="link">
             Help

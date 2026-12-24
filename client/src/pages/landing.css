@@ -1,5 +1,6 @@
 .land {
   --bar: 60px;
+  position: relative;
   min-height: 100dvh;
 }
 .land-top {
@@ -11,26 +12,95 @@
   justify-content: space-between;
   height: var(--bar);
   padding: 0 0.625rem 0 1.25rem;
+  color: var(--text);
 }
 .land-top > span {
   display: flex;
   align-items: center;
   gap: 0.75rem;
 }
-.land .stage-compact .stage-top {
-  height: var(--bar);
+
+/* ── Name a place. A band that scrolls away, never a fixed half ── */
+.lead {
+  container: lead / inline-size;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  min-height: min(82svh, 40rem);
+  padding-top: var(--bar);
+  background: var(--ground);
+  color: var(--text);
+  isolation: isolate;
+}
+.lead-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lead:has(.lead-photo)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    to top,
+    rgb(18 16 14 / 0.92),
+    rgb(18 16 14 / 0.72) 60%,
+    rgb(18 16 14 / 0.5) 78%,
+    rgb(18 16 14 / 0.76) 90%
+  );
+}
+.lead-body {
+  width: 100%;
+  padding: 1.5rem 1.25rem 0.25rem;
+}
+.land .lead h1 {
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  font: 400 min(var(--fit), 9rem, 24svh) / 0.95 var(--tall);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lead-body > p:not(.stage-credit) {
+  max-width: 44ch;
+  margin-top: 0.5rem;
+  font-size: 1.125rem;
+}
+.lead form {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0 0.5rem;
+}
+.lead input {
+  background: var(--ground);
 }
 
-/* ── Beat 1: stuck in the chat ─────────── */
+/* ── Stuck in the chat, then the vote ──── */
+.land .crowd {
+  display: grid;
+  gap: 1.75rem;
+}
+.crowd > div:first-child p {
+  max-width: 44ch;
+  margin-top: 1rem;
+}
+.chaos,
+.demo {
+  min-height: 29rem;
+  border: 2px solid var(--edge);
+  border-radius: 4px;
+  overflow: hidden;
+}
 .chaos {
   --p: 0;
+  container-type: inline-size;
   position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
-  height: 100vh;
-  height: 100svh;
-  min-height: 33rem;
-  overflow: hidden;
   isolation: isolate;
 }
 /* The trip rises behind the chat as you hold. */
@@ -40,7 +110,8 @@
   z-index: -1;
   clip-path: inset(calc((1 - var(--p)) * 100%) 0 0 0);
 }
-.chaos-photo img {
+.chaos-photo img,
+.demo-photo img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -54,10 +125,9 @@
 .chat {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 0.375rem;
-  min-height: 0;
-  padding: var(--bar) 1.25rem 1rem;
+  padding: 1rem;
 }
 .chat li {
   display: flex;
@@ -67,15 +137,14 @@
   max-width: 88%;
   margin-left: var(--in);
   /* Each message is thrown clear in its own direction. */
-  transform: translate(calc(var(--p) * var(--dx)), calc(var(--p) * -70vh))
+  transform: translate(calc(var(--p) * var(--dx)), calc(var(--p) * -30rem))
     rotate(calc(var(--tilt) + var(--p) * var(--spin)));
   opacity: calc(1 - var(--p) * 0.9);
 }
 .chat p {
-  padding: 0.4375rem 0.75rem;
+  padding: 0.3125rem 0.75rem;
   border-radius: 4px;
   background: var(--raise);
-  font-size: 1.0625rem;
   line-height: 1.3;
 }
 .chat li:nth-child(4n + 3) p {
@@ -83,84 +152,91 @@
   color: var(--ground);
 }
 .chaos-foot {
-  position: relative;
-  padding: 0 1.25rem 1.25rem;
-}
-.land .chaos h1 {
-  font: 400 clamp(3.25rem, 17.5vw, 5.5rem) / 0.86 var(--tall);
-}
-/* Focus moves here when the beat changes; it is not a control. */
-.land .beat h1:focus-visible {
-  outline: none !important;
-}
-.chaos-foot > p {
-  max-width: 36ch;
-  margin-top: 1.125rem;
-}
-.chaos-act {
-  display: grid;
-  gap: 0.25rem;
-  margin-top: 1.25rem;
+  padding: 0 1rem 0.75rem;
 }
 .hold {
   position: relative;
+  width: 100%;
   min-height: 64px;
   overflow: hidden;
-  border: 0;
+  border: 2px solid var(--text);
   border-radius: 4px;
-  background: var(--action);
-  color: var(--on-action);
+  background: var(--ground);
+  color: var(--text);
   font: 600 1.25rem/1 var(--sans);
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-.hold::before {
-  content: "";
+/* The red fill carries its own copy of the label, so the text stays readable
+   on both sides of the moving edge. */
+.hold span::after {
+  content: attr(data-label) / "";
   position: absolute;
   inset: 0;
-  background: #12100e;
-  transform: scaleX(var(--p));
-  transform-origin: left;
+  display: grid;
+  place-items: center;
+  background: var(--action);
+  color: var(--on-action);
+  clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0);
 }
-.hold span {
-  position: relative;
-}
-.chaos-act .link {
-  justify-self: center;
+/* Pinned, so its arrival can't move the button from under a held finger. */
+.chaos .stage-credit {
+  position: absolute;
+  top: 0;
+  left: 0.375rem;
+  margin: 0;
 }
 .chaos-note {
+  margin-top: 0.5rem;
   color: var(--soft);
 }
 /* The photo is dark in both themes, so text over it turns light with it. */
-.light .chaos[data-lit="true"] {
-  --text: #f6f0e6;
-  --soft: #cfc6ba;
-  color: var(--text);
+.light .chaos[data-lit="true"] .chaos-note {
+  color: #f6f0e6;
 }
-
-/* ── After the story ───────────────────── */
-.land .stage {
-  min-height: 46svh;
+.demo-photo {
+  position: relative;
+  height: 9rem;
 }
-.beat {
-  padding: 2rem 1.25rem 3rem;
+.demo-photo .stage-credit {
+  position: absolute;
+  bottom: 0;
+  left: 0.625rem;
+  margin: 0;
 }
-.room .beat h1,
-.land-more h2 {
-  font: 400 clamp(3.25rem, 15cqi, 6rem) / 0.88 var(--tall);
+.demo-body {
+  container: plan / inline-size;
+  padding: 1rem 1.25rem 1.25rem;
 }
-.beat > p {
-  max-width: 44ch;
+.land .demo-title {
+  font: 400 3rem/1 var(--tall);
+}
+/* Focus moves here once the chat clears; it is not a control. */
+.land .demo-title:focus-visible {
+  outline: none !important;
+}
+.demo h4 {
+  font: 600 1.1875rem/1.25 var(--sans);
+}
+.demo .spot {
   margin-top: 0.75rem;
 }
-.beat .spot {
-  margin-top: 1.25rem;
-  border-top: 0;
+.demo-body > p[role="status"] {
+  min-height: 3rem;
 }
+
+/* ── The rest ──────────────────────────── */
 .land-more {
   container: page / inline-size;
+}
+.land-more h2 {
+  font: 400 clamp(2.75rem, 12cqi, 4.5rem) / 0.95 var(--tall);
+  text-wrap: balance;
+}
+.land .crowd h2 {
+  font-size: clamp(3.25rem, 7cqi, 6.5rem);
 }
 .land-more > section,
 .land-end {
@@ -170,20 +246,6 @@
 .land-more > section + section {
   border-top: 1px solid var(--hair);
 }
-.steps {
-  display: grid;
-  gap: 2rem;
-  margin-top: 2rem;
-  counter-reset: step;
-}
-.steps li {
-  counter-increment: step;
-}
-.steps li::before {
-  content: counter(step);
-  font: 400 6rem/0.85 var(--tall);
-}
-.steps p,
 .tools p {
   max-width: 40ch;
   color: var(--soft);
@@ -212,11 +274,6 @@
   text-decoration-thickness: 3px;
   text-underline-offset: 6px;
 }
-.places small {
-  margin-left: 0.375rem;
-  font: 500 1rem/1 var(--sans);
-  color: var(--soft);
-}
 .land-end {
   display: flex;
   flex-wrap: wrap;
@@ -239,69 +296,31 @@
   .land-top {
     padding: 0 1.5rem 0 2.5rem;
   }
-  .chaos {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    grid-template-rows: none;
+  .lead-body {
+    padding: 2rem 2.5rem 0.5rem;
+  }
+  .lead form {
+    grid-template-columns: minmax(0, 26rem) auto;
+    justify-content: start;
     align-items: end;
   }
-  .chat {
-    order: 2;
-    justify-content: center;
-    gap: min(1rem, 1.6svh);
-    height: 100%;
-    padding: var(--bar) 2.5rem 2rem 0;
+  .lead form .btn {
+    min-height: 48px;
   }
-  .chat p {
-    padding: 0.5rem 1.125rem;
-    font-size: min(2.1vw, 3.6svh);
-  }
-  .chaos-foot {
-    padding: 0 2.5rem 2.5rem;
-  }
-  .land .chaos h1 {
-    font-size: min(10.5vw, 24svh);
-  }
-  .chat .face {
-    width: min(3.4vw, 6svh);
-    height: min(3.4vw, 6svh);
-    font-size: min(2.2vw, 4svh);
-  }
-  .chaos-foot > p {
-    margin-top: 1.75rem;
-    font-size: 1.25rem;
-  }
-  .chaos-act {
-    grid-template-columns: minmax(0, 20rem) auto;
-    justify-content: start;
+  .land .crowd {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 32rem);
     align-items: center;
-    gap: 1.25rem;
-  }
-  .land .stage {
-    height: 100vh;
-    height: 100svh;
-  }
-  .beat {
-    align-self: center;
-    padding: calc(var(--bar) + 1rem) 3rem 3rem;
+    gap: 4rem;
   }
   .land-more > section {
-    padding: 6rem 2.5rem;
+    padding: 5rem 2.5rem;
   }
   .land-end {
     padding-inline: 2.5rem;
   }
-  .steps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .tools {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 4rem;
-  }
-}
-/* Short phones: fewer messages rather than squeezed ones. */
-@media (max-height: 700px) and (max-width: 859px) {
-  .chat li:nth-child(-n + 3) {
-    display: none;
   }
 }
 

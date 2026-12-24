@@ -9,7 +9,7 @@ import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import "./auth.css";
 
 const STAGE: Record<string, { place: string; line: string }> = {
-  "/signup": { place: "Jaipur", line: "Name a place, send one link, and let everyone vote." },
+  "/signup": { place: "Jaipur", line: "Name a place and start planning, on your own or together." },
   "/forgot-password": { place: "Goa", line: "Your trips will wait. Let's get you back in." },
   "/reset-password": { place: "Goa", line: "One new password and you're back on the trip." },
 };

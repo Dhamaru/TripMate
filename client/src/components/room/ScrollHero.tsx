@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { destinationPhoto } from "@/lib/destinationPhoto";
-import { ThemeToggle, fitLine } from "./RoomParts";
+import { PhotoCredit, ThemeToggle, fitLine } from "./RoomParts";
 import "./hero.css";
 
 /** `[past, ref]`: past is true once the element has scrolled up under the bar. */
@@ -201,16 +201,7 @@ export function ScrollHero({
           {region.length > 0 && <p className="stage-region">{region.join(", ")}</p>}
           {children}
         </div>
-        {photo && (
-          <p className="stage-credit">
-            <a href={photo.sourceUrl} target="_blank" rel="noreferrer">
-              Photo: {photo.author}
-            </a>
-            <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
-              {photo.license}, cropped
-            </a>
-          </p>
-        )}
+        {photo && <PhotoCredit photo={photo} />}
       </header>
     </div>
   );

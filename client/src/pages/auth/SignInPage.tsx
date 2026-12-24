@@ -34,6 +34,14 @@ export default function SignInPage() {
 
   const afterSignIn = afterAuth();
 
+  // A stale "wrong password" next to "you're offline" reads as the reason.
+  useEffect(() => {
+    if (online) return;
+    setError("");
+    setGuestError("");
+    setWrong(false);
+  }, [online]);
+
   // Google OAuth redirects to /app/home with cookie set — no URL token param needed
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

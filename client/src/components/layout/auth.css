@@ -62,10 +62,17 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+/* Keeps the wordmark readable over a bright sky. */
+.stage:has(+ .auth) .stage-top {
+  background: linear-gradient(rgb(18 16 14 / 0.55) 60%, transparent);
+}
 /* On a phone the photo is a strip: name and credit on one line, form right under it. */
 @container room (max-width: 859.98px) {
   .stage:has(+ .auth) {
     min-height: 0;
+  }
+  .stage:has(+ .auth):has(.stage-photo)::after {
+    background: rgb(18 16 14 / 0.7);
   }
   .stage:has(+ .auth) .stage-foot {
     display: flex;

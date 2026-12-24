@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BeforeYouGo, busiestArea } from "@/components/trip/BeforeYouGo";
+import { BeforeYouGo, areasByDay } from "@/components/trip/BeforeYouGo";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 
 vi.mock("@/lib/homeCurrency", () => ({ guessHomeCurrency: vi.fn(() => "INR") }));
@@ -103,16 +103,40 @@ describe("Before you go", () => {
     expect(screen.queryByTestId("ready-lookup-failed")).toBeNull();
   });
 
-  it("names an area only when stops share it, and opens the hotel search", () => {
+  it("lists the areas by day, and opens the hotel search", () => {
     const onShowHotels = show("Goa", {
       source: "openweather",
       current: { temperature: 29.6, condition: "Clear" },
     });
     open();
     expect(screen.getByTestId("ready-weather")).toHaveTextContent("30°C now, clear");
-    expect(screen.getByTestId("ready-area")).toHaveTextContent("2 of your 3 stops are in Panaji.");
+    expect(screen.getByTestId("ready-areas")).toHaveTextContent("Day 1Panaji, Agonda");
     fireEvent.click(screen.getByTestId("ready-hotels"));
     expect(onShowHotels).toHaveBeenCalled();
-    expect(busiestArea({ itinerary: [{ activities: [stop("A"), stop("B")] }] } as any)).toBeNull();
+  });
+
+  it("says when days are far apart, and only when it can measure it", () => {
+    const at = (title: string, location: string, lat?: number, lon?: number) => ({
+      ...{ title, location, lat, lon },
+    });
+    const days = areasByDay({
+      itinerary: [
+        {
+          activities: [
+            at("Fort", "Sinquerim", 15.49, 73.77),
+            at("Lunch", "Candolim", 15.52, 73.76),
+          ],
+        },
+        { activities: [at("Church", "Old Goa", 15.5, 73.91)] },
+        { activities: [at("Somewhere", "Somewhere")] },
+        { activities: [] },
+        { activities: [at("Kayak", "Palolem", 15.01, 74.02)] },
+      ],
+    } as any);
+    expect(days.map((d) => d.day)).toEqual([1, 2, 3, 5]);
+    expect(days[0].areas).toEqual(["Sinquerim", "Candolim"]);
+    expect(days[1].far).toBeNull(); // 16 km
+    expect(days[2]).toMatchObject({ areas: [], mapped: false, far: null });
+    expect(days[3].far).toEqual({ km: 55, from: 2 });
   });
 });

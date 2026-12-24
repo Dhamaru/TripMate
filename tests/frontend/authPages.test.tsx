@@ -67,6 +67,16 @@ describe("Sign in", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("wait 15 minutes");
   });
 
+  it("drops the old error when the connection goes", async () => {
+    open(<SignInPage />, () => json(401, { error: "Invalid credentials" }));
+    fill();
+    submit();
+    await screen.findByRole("alert");
+    setOnline(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("auth-offline")).toBeInTheDocument();
+  });
+
   it("can't be sent twice while it's signing in", async () => {
     open(<SignInPage />, () => new Promise(() => {}));
     fill();
@@ -124,6 +134,15 @@ describe("Sign up", () => {
     fill();
     submit();
     expect(await screen.findByRole("link", { name: "Sign in instead" })).toBeInTheDocument();
+  });
+
+  it("drops the old error when the connection goes", () => {
+    open(<SignUpPage />, () => json(201, {}));
+    fill("abc");
+    submit();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    setOnline(false);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("isn't signed in when the server emailed a link instead", async () => {

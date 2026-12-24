@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/components/layout/ThemeProvider";
-import { destinationPhoto } from "@/lib/destinationPhoto";
+import { destinationPhoto, type DestinationPhoto } from "@/lib/destinationPhoto";
 import { parseTimeToMinutes } from "@/lib/time";
 import "./room.css";
 
@@ -102,6 +102,20 @@ function StageName({ name, poster, as: Tag, testId }: StageNameProps) {
   );
 }
 
+/** Whose photo it is and on what terms. Goes wherever the photo goes. */
+export function PhotoCredit({ photo }: { photo: DestinationPhoto }) {
+  return (
+    <p className="stage-credit">
+      <a href={photo.sourceUrl} target="_blank" rel="noreferrer">
+        Photo: {photo.author}
+      </a>
+      <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
+        {photo.license}, cropped
+      </a>
+    </p>
+  );
+}
+
 interface StageProps {
   destination?: string;
   children?: ReactNode;
@@ -149,16 +163,7 @@ export function Stage({
         <StageName name={place} poster={!photo} as={heading} testId={titleTestId} />
         {region.length > 0 && <p className="stage-region">{region.join(", ")}</p>}
         {children}
-        {photo && (
-          <p className="stage-credit">
-            <a href={photo.sourceUrl} target="_blank" rel="noreferrer">
-              Photo: {photo.author}
-            </a>
-            <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
-              {photo.license}, cropped
-            </a>
-          </p>
-        )}
+        {photo && <PhotoCredit photo={photo} />}
       </div>
     </header>
   );

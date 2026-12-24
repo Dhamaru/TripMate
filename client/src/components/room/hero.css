@@ -408,6 +408,20 @@ html:has(.trip-page) {
   gap: 0.5rem;
   margin: 0.5rem 0;
 }
+.ready-days {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+}
+.ready-days li {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+}
+.ready-days em {
+  display: block;
+  font-style: normal;
+  font-weight: 600;
+}
 .ready-numbers {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

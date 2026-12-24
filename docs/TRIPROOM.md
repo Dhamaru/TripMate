@@ -72,8 +72,8 @@ Second pass: scroll hero and overview. Tick only after the owner approves.
 - [x] Join
 - [x] Guest room
 - [x] Trip overview, group and solo, with "Before you go"
-- [ ] Sign in and sign up (built)
-- [ ] Landing hold progress
+- [x] Sign in and sign up
+- [ ] Landing: any traveller first, group vote second, hold progress (built)
 - [ ] Heading sizes on every other screen
 
 After those screens, in this order:

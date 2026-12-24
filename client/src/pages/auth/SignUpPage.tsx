@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { z } from "zod";
 import {
   AuthError,
@@ -8,6 +8,7 @@ import {
 } from "@/components/layout/AuthLayout";
 import { Field } from "@/components/page/PageParts";
 import { Input } from "@/components/ui/input";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useAuthStore } from "@/store";
 import { ApiRequestError } from "@/lib/queryClient";
 import { afterAuth } from "@/lib/afterAuth";
@@ -33,6 +34,13 @@ export default function SignUpPage() {
   const [isLoading, setIsLoading] = useState(false);
   const { signUp } = useAuthStore();
   const [, navigate] = useLocation();
+
+  const online = useOnlineStatus();
+  useEffect(() => {
+    if (online) return;
+    setError("");
+    setWrong({});
+  }, [online]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData((prev) => ({

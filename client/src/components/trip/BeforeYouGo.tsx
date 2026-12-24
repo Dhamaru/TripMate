@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { haversineMeters } from "@/lib/geo";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { apiRequestJson } from "@/lib/queryClient";
 import type { Trip } from "@/types/api.types";
@@ -30,16 +31,33 @@ export const weatherSource = (weather: any): string =>
     (weather?.current && weather.source) as string
   ] ?? "";
 
-/** A place name that several stops share, so it's a sensible area to sleep in. */
-export function busiestArea(trip: Trip) {
-  const stops = (trip.itinerary || []).flatMap((d) => d.activities || []) as any[];
-  const count = new Map<string, number>();
-  for (const s of stops) {
-    const area = String(s.location || s.placeName || "").trim();
-    if (area) count.set(area, (count.get(area) ?? 0) + 1);
-  }
-  const [area, n] = [...count].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
-  return n > 1 ? { area, n, total: stops.length } : null;
+const FAR_KM = 25;
+
+/** Where each day's stops are, and how far that is from the day before. Straight from the plan. */
+export function areasByDay(trip: Trip) {
+  let last: { day: number; lat: number; lon: number } | null = null;
+  return (trip.itinerary || []).flatMap((d, i) => {
+    const stops = (d.activities || []) as any[];
+    if (!stops.length) return [];
+    const day = i + 1;
+    // Some stops carry their own title as the place, which isn't an area.
+    const names = stops
+      .filter((s) => (s.location || s.placeName) !== s.title)
+      .map((s) => String(s.location || s.placeName || "").trim())
+      .filter(Boolean);
+    const mapped = stops.filter(
+      (s) => Number.isFinite(s.lat) && Number.isFinite(s.lon) && (s.lat || s.lon),
+    );
+    let far: { km: number; from: number } | null = null;
+    if (mapped.length) {
+      const mean = (k: "lat" | "lon") => mapped.reduce((sum, s) => sum + s[k], 0) / mapped.length;
+      const here = { day, lat: mean("lat"), lon: mean("lon") };
+      const km = last ? haversineMeters(last, here) / 1000 : 0;
+      if (last && km >= FAR_KM) far = { km: Math.round(km / 5) * 5, from: last.day };
+      last = here;
+    }
+    return [{ day, areas: [...new Set(names)], far, mapped: mapped.length > 0 }];
+  });
 }
 
 function Item({
@@ -98,7 +116,7 @@ export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
   const sos = COUNTRY_SOS[code];
   const measured = weatherSource(weather);
   const live = measured ? weather.current : null;
-  const area = busiestArea(trip);
+  const days = areasByDay(trip);
   const looking = finding ? "Looking up the country" : code ? "" : "Waiting on the country.";
 
   return (
@@ -213,12 +231,33 @@ export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
 
           <Item
             title="Areas to stay"
-            source={area ? "your plan, and Google Places" : "Google Places"}
+            source={
+              days.length
+                ? "your plan, and Google Places for hotels. Distances are straight lines between the middle of each day's stops."
+                : "Google Places"
+            }
           >
-            {area && (
-              <p data-testid="ready-area">
-                {area.n} of your {area.total} stops are in {area.area}.
-              </p>
+            {days.length > 0 ? (
+              <ul className="ready-days" data-testid="ready-areas">
+                {days.map(({ day, areas, far }) => (
+                  <li key={day}>
+                    <strong>Day {day}</strong>
+                    <span>
+                      {areas.join(", ") || "No area named in the plan."}
+                      {far && (
+                        <em>
+                          About {far.km} km from day {far.from}. Consider sleeping nearer.
+                        </em>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>Add stops to your plan and their areas show up here.</p>
+            )}
+            {days.some((d) => !d.mapped) && (
+              <p>Some days aren't on the map yet, so we can't tell how far apart they are.</p>
             )}
             <button
               type="button"
