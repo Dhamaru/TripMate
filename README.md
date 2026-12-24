@@ -36,7 +36,8 @@ npm run dev
 > database name). Set `MONGODB_DB_NAME` to an explicit non-production name
 > (e.g. `tripmate_dev`, `tripmate_test`) before running locally.
 >
-> `npm run db:seed` and `npm run db:clear` never run in production: they refuse
+> `npm run db:seed`, `npm run db:clear` and `scripts/reset_users.ts` (deletes
+> every user) never run in production: they refuse
 > when `NODE_ENV` is `production`, and when `MONGODB_DB_NAME` is `tripmate` or
 > unset. There is no override.
 

@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-// db:seed and db:clear must never touch production. Every database call is
+// db:seed, db:clear and reset_users must never touch production. Every database call is
 // replaced below, so these tests can't reach a real one.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,6 +22,7 @@ vi.mock("mongoose", () => ({
 const scripts = {
   "db:seed": () => import("../../server/scripts/seed"),
   "db:clear": () => import("../../server/scripts/clearDb"),
+  reset_users: () => import("../../scripts/reset_users"),
 };
 const everyOverride = {
   ALLOW_PROD_DB_DESTRUCTIVE: "true",
@@ -51,7 +52,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe.each(["db:seed", "db:clear"] as const)("%s", (name) => {
+describe.each(["db:seed", "db:clear", "reset_users"] as const)("%s", (name) => {
   it.each([
     ["production", "tripmate"],
     ["production", undefined],

@@ -1,12 +1,10 @@
 import { connectDB } from "../server/db";
+import { refuseProduction } from "../server/scripts/refuseProduction";
 import { UserModel } from "@shared/schema";
 import mongoose from "mongoose";
-import dotenv from "dotenv";
-
-// Load environment variables
-dotenv.config();
 
 async function resetUsers() {
+    refuseProduction("reset_users");
     console.log("Connecting to database...");
     await connectDB();
 
