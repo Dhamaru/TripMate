@@ -237,6 +237,12 @@ html:not(.light) .stage-poster {
   color: var(--soft);
 }
 
+/* ── Everybody's in ────────────────────── */
+.everybody {
+  grid-column: 1 / -1;
+  font: 400 clamp(3rem, 2rem + 4vw, 5rem) / 0.95 var(--tall);
+}
+
 /* ── Buttons and fields ────────────────── */
 .join {
   display: grid;

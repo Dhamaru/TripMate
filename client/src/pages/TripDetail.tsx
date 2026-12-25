@@ -759,6 +759,7 @@ export default function TripDetail() {
   // it doesn't re-open the form every time `trip` refetches (e.g. right
   // after a successful save, which was reopening the editor).
   const editDeepLinkHandled = useRef(false);
+  const [startInvite, setStartInvite] = useState(false);
   useEffect(() => {
     if (editDeepLinkHandled.current) return;
     editDeepLinkHandled.current = true;
@@ -772,7 +773,8 @@ export default function TripDetail() {
     if (tab && ["overview", "itinerary", "map", "budget", "places"].includes(tab)) {
       setActiveMainTab(tab);
     }
-    if (params.get("edit") === "1" || tab) {
+    if (params.get("invite") === "1") setStartInvite(true);
+    if (params.get("edit") === "1" || params.get("invite") === "1" || tab) {
       window.history.replaceState(null, "", window.location.pathname);
     }
   }, []);
@@ -1323,6 +1325,7 @@ export default function TripDetail() {
                   ownerId={trip.userId}
                   hasInviteLink={(trip as any).inviteEnabled !== false}
                   quiet={left > 0}
+                  startOpen={startInvite}
                 />
               )}
               <DropdownMenu>

@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { server } from "../mocks/server";
@@ -8,6 +8,7 @@ import Packing from "@/pages/app/packing";
 import { NotificationBell } from "@/components/NotificationBell";
 import { browserName } from "@/pages/Sessions";
 import { EmergencyServices } from "@/components/EmergencyServices";
+import { COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 vi.mock("@/hooks/useSocket", () => ({ useSocket: () => ({ current: null }) }));
 vi.mock("@/hooks/usePresence", () => ({ usePresence: () => ({}) }));
@@ -59,21 +60,49 @@ it("says notifications didn't load instead of that there are none", async () => 
   await screen.findByText(/^Nothing yet/);
 }, 15000);
 
-it.each([
-  ["DEFAULT", "Emergency number"],
-  ["IN", "Emergency number in India"],
-])("names the country only when it's known: %s", async (countryCode, label) => {
-  const sosNumbers = { police: "100", medical: "102", fire: "101", common: "119" };
-  server.use(
-    http.get("*/api/v1/emergency/:q", () =>
-      HttpResponse.json({ services: [], sosNumbers, countryCode }),
-    ),
-  );
-  show(<EmergencyServices location="Somewhere" />);
-  await screen.findByText("Call 119");
-  expect(screen.getByTestId("button-sos").firstElementChild).toHaveTextContent(
-    new RegExp(`^${label}$`),
-  );
+describe("emergency numbers", () => {
+  const { common, police, medical, fire } = COUNTRY_SOS.IN;
+  const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString();
+  const answer = (countryCode: string, trips: any[] = []) =>
+    server.use(
+      http.get("*/api/v1/emergency/:q", () => HttpResponse.json({ services: [], countryCode })),
+      http.get("*/api/v1/trips", () => HttpResponse.json(trips)),
+      http.get("*/api/v1/geocode", ({ request }) =>
+        HttpResponse.json([{ address: { country_code: /Goa/.test(request.url) ? "in" : "fr" } }]),
+      ),
+    );
+  const sos = () => screen.getByTestId("button-sos").textContent;
+
+  it("come from the table Before you go reads, whatever the server says", async () => {
+    answer("IN");
+    show(<EmergencyServices location="Somewhere" />);
+    await waitFor(() => expect(sos()).toBe(`Emergency number in IndiaCall ${common}`));
+    for (const n of [police, medical, fire]) expect(screen.getByText(n)).toBeInTheDocument();
+  });
+
+  it("are for the next trip when we don't know where you are", async () => {
+    answer("DEFAULT", [
+      { id: "3", destination: "Paris, France", startDate: day(40), endDate: day(42) },
+      { id: "2", destination: "Goa, India", startDate: day(3), endDate: day(5) },
+      { id: "1", destination: "Rome, Italy", startDate: day(-9), endDate: day(-7) },
+    ]);
+    show(<EmergencyServices />);
+    await screen.findByText("Emergency number in India");
+    expect(screen.getByTestId("sos-for-trip")).toHaveTextContent("For your trip to Goa.");
+    expect(screen.getByText(police)).toBeInTheDocument();
+  });
+
+  it("aren't made up for a country we haven't checked, or no country", async () => {
+    answer("IT");
+    const { unmount } = show(<EmergencyServices location="Rome" />);
+    await screen.findByText(/We don't have Italy's own numbers/);
+    expect(sos()).toBe("Emergency numberCall 112");
+    expect(screen.queryByText("Police")).toBeNull();
+    unmount();
+    answer("DEFAULT");
+    show(<EmergencyServices location="Nowhere" />);
+    expect(await screen.findByText(/Search for a place to see its own/)).toBeInTheDocument();
+  });
 });
 
 it.each([

@@ -40,6 +40,12 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: opacity 1200ms ease-out;
+}
+/* Sunrise: the photo comes up out of the near-black behind it, once it has
+   loaded. The headline and button sit on top and never wait for it. */
+.lead-dark {
+  opacity: 0;
 }
 .lead:has(.lead-photo)::after {
   content: "";
