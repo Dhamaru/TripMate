@@ -1,10 +1,10 @@
-import { TripMateLogo } from "@/components/TripMateLogo";
 import type { CSSProperties, ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import type { TripPhoto } from "@/lib/tripPhoto";
 import { destinationPhoto, type DestinationPhoto } from "@/lib/destinationPhoto";
 import { parseTimeToMinutes } from "@/lib/time";
+import { TripMateLogo } from "@/components/TripMateLogo";
 import "./room.css";
 
 /** Full-page frame for the Trip Room screens. */
