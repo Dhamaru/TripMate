@@ -17,7 +17,13 @@ import {
 import { AgentJob } from "../models/AgentJob";
 import { TripSuggestion } from "../models/TripSuggestion";
 import { UserMemoryModel } from "../services/UserMemoryService";
-import { BadRequestError, UnauthorizedError, NotFoundError, TooManyRequestsError } from "../errors";
+import {
+  BadRequestError,
+  ConflictError,
+  UnauthorizedError,
+  NotFoundError,
+  TooManyRequestsError,
+} from "../errors";
 import { hashPassword, comparePasswords } from "../auth";
 import { sendWelcomeNotification } from "../welcome";
 import { nanoid } from "nanoid";
@@ -86,10 +92,16 @@ function signToken(userId: string, sessionId: string, extra: Record<string, unkn
  * signin/signup/reset path needs both, and previously only the stateless
  * JWT existed, which meant "log out this other device" was structurally
  * impossible (nothing tracked which tokens were live). */
-export async function issueSession(req: Request, userId: string, extra: Record<string, unknown> = {}) {
+export async function issueSession(
+  req: Request,
+  userId: string,
+  extra: Record<string, unknown> = {},
+) {
   const sessionId = nanoid();
   const token = signToken(userId, sessionId, extra);
-  const expiresAt = new Date(Date.now() + (extra.isRoomGuest ? ROOM_GUEST_MAX_AGE : COOKIE_MAX_AGE));
+  const expiresAt = new Date(
+    Date.now() + (extra.isRoomGuest ? ROOM_GUEST_MAX_AGE : COOKIE_MAX_AGE),
+  );
   await SessionModel.create({
     userId,
     sessionId,
@@ -150,15 +162,25 @@ export const signup = asyncHandler(async (req: Request, res: Response, next: Nex
     });
   }
 
+  const account = {
+    email: normalizedEmail,
+    password: await hashPassword(password),
+    firstName,
+    lastName,
+  };
+  // Only from the live session optionalAuth checked, never from the request body.
+  const guestId = (req.user as any)?.isRoomGuest ? String(req.user!._id) : null;
   let user;
   try {
-    user = await UserModel.create({
-      _id: nanoid(),
-      email: normalizedEmail,
-      password: await hashPassword(password),
-      firstName,
-      lastName,
-    });
+    // A room guest becomes the account in one write and keeps their id, so their
+    // trip place, votes and out status can't be lost or counted twice on the way.
+    user = guestId
+      ? await UserModel.findOneAndUpdate(
+          { _id: guestId, isRoomGuest: true },
+          { $set: { ...account, isGuest: false, isRoomGuest: false } },
+          { new: true },
+        )
+      : await UserModel.create({ _id: nanoid(), ...account });
   } catch (err: any) {
     // The findOne check above and this create() aren't atomic — two
     // concurrent signups with the same email can both pass the check.
@@ -167,6 +189,16 @@ export const signup = asyncHandler(async (req: Request, res: Response, next: Nex
     // error the findOne branch above already gives, instead of a raw 500.
     if (err?.code === 11000) throw new BadRequestError("User already exists");
     throw err;
+  }
+  if (!user) throw new ConflictError("This guest already has an account. Reload the page.");
+  if (guestId) {
+    // The guest's session was good for a year and only ever needed a nickname.
+    // No guest token works from here on anyway, so a failed tidy-up mustn't
+    // stop them getting the session for the account they now have.
+    await SessionModel.updateMany({ userId: guestId }, { $set: { revoked: true } }).catch((e) =>
+      console.error("[auth] old guest sessions weren't revoked:", e),
+    );
+    socketService.disconnectUser(guestId);
   }
 
   const token = await issueSession(req, user.id);

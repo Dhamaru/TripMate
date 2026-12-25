@@ -18,16 +18,18 @@
 
 - Trip Rooms on `feat/trip-rooms-pivot`: merged to `main` by PR 8 on 25 December 2026. Check the "After" list in `docs/LAUNCH.md`. Backup, merge, live check and rollback steps are in `docs/LAUNCH.md`.
 
-- `fix/guest-room-live-bugs`: guest room fixes, vote screen, reset link button and dropouts, PR open to `main`, waiting for the owner's yes to merge.
+- `fix/guest-room-live-bugs`: merged to `main` by PR 10 on 25 December 2026, live and healthy.
+
+- `feat/guest-signup`: a trip guest can create an account and keep their place, votes and out status. Built, security reviewed and checked in a local browser (628 of 628 tests); waiting for the owner's yes to merge.
 
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 
 ## Exact next command
 
-Merge the guest room PR once the owner agrees, then start guest sign-up on its own branch. Also the "After" list in `docs/LAUNCH.md` section 3, on a real phone, then the weekly room health query (section 5).
+Merge `feat/guest-signup` once the owner agrees. Also the "After" list in `docs/LAUNCH.md` section 3, on a real phone, then the weekly room health query (section 5).
 
 ## Blocked on / decisions
 
-- Guest sign-up is approved: tests first, independent security review, no merge without the owner's yes. It waits for the guest room PR to be merged.
+- Guest sign-up: no merge without the owner's yes.
 - Atlas summary + iteration cap are unit-tested only; a live check spends AI credit.
 - Owner decisions: share ID `TESTPARIS1`, `SENTRY_DSN` (`docs/LAUNCH.md` section 6), Mongoose 9 (after the merge, own branch) and jsdom 29. An uptime monitor needs an owner account; set Render's health check path to `/api/v1/health`.

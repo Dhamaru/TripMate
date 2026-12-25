@@ -137,5 +137,5 @@ Agreed but not started. Each needs the owner's go-ahead.
 ## KNOWN LIMITS
 
 - A guest is a cookie on one device. Clearing cookies or switching device lets the same person join again as a new guest and vote a second time. Signing in with an account avoids it.
-- A guest who wants an account has to sign out first, which loses their place and leaves their vote behind under the nickname. Keeping both needs a server change, approved and next in line, so the guest room doesn't offer "Create account" or "Sign in" yet.
+- A guest can create an account and keep their place, votes and going or out status, but only with email and password, and only from the device they joined on. They can't move their place to an account they already have, and Google sign-up isn't offered to them. If their guest session has already ended, signing up makes an ordinary new account without the trip.
 - A removed guest can rejoin while the invite link is live. Removing someone offers to reset the link in the same step.

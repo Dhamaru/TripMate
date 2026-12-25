@@ -26,13 +26,14 @@ export default function SignUpPage() {
   const [formData, setFormData] = useState({
     email: "",
     password: "",
-    firstName: "",
+    firstName: useAuthStore.getState().user?.firstName ?? "",
     lastName: "",
   });
   const [error, setError] = useState<ReactNode>("");
   const [wrong, setWrong] = useState<Partial<Record<FieldName, string>>>({});
   const [isLoading, setIsLoading] = useState(false);
-  const { signUp } = useAuthStore();
+  const { signUp, user } = useAuthStore();
+  const guest = user?.isRoomGuest ? user.firstName || "" : undefined;
   const [, navigate] = useLocation();
 
   const online = useOnlineStatus();
@@ -66,18 +67,23 @@ export default function SignUpPage() {
 
     try {
       const { email, password, firstName, lastName } = parsed.data;
+      const next = afterAuth(); // before PublicRoute moves on and the address changes
       const instead = await signUp(email, password, firstName, lastName);
       if (instead) setError(instead);
-      else navigate(afterAuth());
+      else navigate(next);
     } catch (err: any) {
       if (err instanceof ApiRequestError && /already exists/i.test(err.message))
         setError(
-          <>
-            That email already has an account.{" "}
-            <Link href={`/signin${window.location.search}`} className="underline">
-              Sign in instead
-            </Link>
-          </>,
+          guest !== undefined ? (
+            "That email already has an account. Use another one to keep this trip and your votes."
+          ) : (
+            <>
+              That email already has an account.{" "}
+              <Link href={`/signin${window.location.search}`} className="underline">
+                Sign in instead
+              </Link>
+            </>
+          ),
         );
       else setError(err?.message || "We couldn't create your account. Try again.");
     } finally {
@@ -88,13 +94,21 @@ export default function SignUpPage() {
   return (
     <>
       <h1>Create account</h1>
-      <p>
-        Already have one?{" "}
-        <Link href={`/signin${window.location.search}`} className="link">
-          Sign in
-        </Link>
-      </p>
-      <GoogleButton>Sign up with Google</GoogleButton>
+      {guest !== undefined ? (
+        <p data-testid="guest-signup">
+          Your trip and your votes come with you. Friends will see the name you use here.
+        </p>
+      ) : (
+        <>
+          <p>
+            Already have one?{" "}
+            <Link href={`/signin${window.location.search}`} className="link">
+              Sign in
+            </Link>
+          </p>
+          <GoogleButton>Sign up with Google</GoogleButton>
+        </>
+      )}
       <form onSubmit={handleSubmit} noValidate>
         <div className="grid grid-cols-2 gap-3">
           <Field id="firstName" label="First name" error={wrong.firstName}>

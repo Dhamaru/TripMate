@@ -1,7 +1,7 @@
 import { Router } from "express";
 import * as authController from "../controllers/auth.controller";
 import { validate } from "../middleware/validate";
-import { requireAuth } from "../middleware/auth.middleware";
+import { optionalAuth, requireAuth } from "../middleware/auth.middleware";
 import { getCsrfToken } from "../middleware/csrf.middleware";
 import {
   signinLimiter,
@@ -44,7 +44,7 @@ const upload = multer({
 
 // Public routes
 router.get("/csrf", getCsrfToken);
-router.post("/signup", signupLimiter, validate(signUpSchema), authController.signup);
+router.post("/signup", signupLimiter, validate(signUpSchema), optionalAuth, authController.signup);
 router.post(
   "/signin",
   signinIpLimiter,
