@@ -6,17 +6,26 @@ import { CITY_ALIASES, CITY_PRICES, ROOM_PRICES_CHECKED, type CityPrices } from 
 
 /** Budget, mid-range, premium. */
 type Level = 0 | 1 | 2;
+/** The cheapest room we found, then the same three. */
+type RoomLevel = 0 | 1 | 2 | 3;
 
 export interface DayRates {
   /** One room, one night. */
-  room: [number, number, number];
+  room: [number, number, number, number];
+  /** False when we have no cheapest price here, so the lowest total is approximate. */
+  cheapestFound: boolean;
   /** One person, one day, three meals. */
   food: [number, number, number];
   /** One person, one day of getting around. */
   transport: [number, number, number];
   /** False when the place isn't in the table and typical Indian prices are used. */
   listed: boolean;
+  /** When the room prices were read. */
   checked: string;
+  /** When the food and local transport prices were updated, the oldest for typical ones. */
+  foodChecked: string;
+  /** False when the food and local transport prices are typical ones. */
+  foodListed: boolean;
 }
 
 const median = (xs: number[]) => {
@@ -31,7 +40,9 @@ const typical = (field: PriceField) =>
   median(cities.map((c) => c[field]).filter((v): v is number => v !== undefined));
 
 /** For anywhere in India that isn't in the table: the median city. */
-const TYPICAL_CITY: Required<Omit<CityPrices, "hotelsPage" | "costPage" | "costDate">> = {
+const TYPICAL_CITY: Required<
+  Omit<CityPrices, "cheapestRoom" | "hotelsPage" | "costPage" | "costDate">
+> = {
   room: [0, 1, 2].map((i) => median(cities.map((c) => c.room[i]))) as [number, number, number],
   cheapMeal: typical("cheapMeal"),
   meal: typical("meal"),
@@ -40,6 +51,8 @@ const TYPICAL_CITY: Required<Omit<CityPrices, "hotelsPage" | "costPage" | "costD
   taxiStart: typical("taxiStart"),
   taxiKm: typical("taxiKm"),
 };
+
+const oldestCostDate = cities.flatMap((c) => c.costDate ?? []).sort()[0];
 
 const to10 = (n: number) => Math.round(n / 10) * 10;
 
@@ -74,7 +87,8 @@ export function ratesFor(destination: string): DayRates {
   // Taxi fares are counted per person, so groups who share one will pay less.
   const ride = (km: number) => p.taxiStart + p.taxiKm * km;
   return {
-    room: p.room.map(to10) as DayRates["room"],
+    room: [city?.cheapestRoom ?? p.room[0], ...p.room].map(to10) as DayRates["room"],
+    cheapestFound: !!city?.cheapestRoom,
     food: [
       to10(2 * p.cheapMeal + p.meal),
       to10(2 * p.meal + p.dinnerForTwo / 2),
@@ -83,6 +97,8 @@ export function ratesFor(destination: string): DayRates {
     transport: [to10(4 * p.ticket), to10(2 * p.ticket + 2 * ride(4)), to10(4 * ride(5))],
     listed: !!city,
     checked: ROOM_PRICES_CHECKED,
+    foodChecked: city?.costDate ?? oldestCostDate,
+    foodListed: !!city?.costDate,
   };
 }
 
@@ -106,7 +122,7 @@ export interface CostInputs {
 }
 
 interface Choice {
-  room: Level;
+  room: RoomLevel;
   food: Level;
   transport: Level;
   cheapFare: boolean;
@@ -128,7 +144,7 @@ export const nightsFor = (days: number) => Math.max(0, days - 1);
 export const roomsFor = (people: number) => Math.ceil(Math.max(1, people) / 2);
 
 const CHEAPEST: Choice = { room: 0, food: 0, transport: 0, cheapFare: true };
-const COMFORTABLE: Choice = { room: 1, food: 1, transport: 1, cheapFare: false };
+const COMFORTABLE: Choice = { room: 2, food: 1, transport: 1, cheapFare: false };
 
 function cost(c: CostInputs, choice: Choice, entryFees = 0): CostBreakdown {
   const r = ratesFor(c.destination);
@@ -148,23 +164,25 @@ function cost(c: CostInputs, choice: Choice, entryFees = 0): CostBreakdown {
 }
 
 // From most to least comfortable. Below mid-range each step gives up local
-// transport first, then food, then the room, and tries the cheaper way of getting
+// transport first, then food, then the room (the single cheapest one we found only
+// when nothing else fits), and tries the cheaper way of getting
 // there before giving up anything else. Nobody is sent by bus to pay for a
 // premium room, so the dearer steps keep the usual fare.
 const CHOICES: Choice[] = (
   [
-    [2, 2, 2],
-    [2, 2, 1],
+    [3, 2, 2],
+    [3, 2, 1],
+    [3, 1, 1],
     [2, 1, 1],
+    [2, 1, 0],
+    [2, 0, 0],
     [1, 1, 1],
     [1, 1, 0],
     [1, 0, 0],
-    [0, 1, 1],
-    [0, 1, 0],
     [0, 0, 0],
-  ] as [Level, Level, Level][]
+  ] as [RoomLevel, Level, Level][]
 ).flatMap(([room, food, transport]) =>
-  (room === 2 ? [false] : [false, true]).map((cheapFare) => ({ room, food, transport, cheapFare })),
+  (room === 3 ? [false] : [false, true]).map((cheapFare) => ({ room, food, transport, cheapFare })),
 );
 
 /** The most comfortable choice that fits, or null when even the cheapest doesn't. */
@@ -234,9 +252,6 @@ export interface PlanCost {
   perMeal: number;
   /** Null: not in the total. Empty: already there, so it costs nothing. */
   gettingThereBy: string | null;
-  /** False: typical Indian prices, because the place isn't in the table. */
-  listed: boolean;
-  checked: string;
   /** What was made cheaper to stay within the budget, in plain words. */
   swaps: string[];
 }
@@ -299,8 +314,9 @@ export function applyCosts<T extends CostedPlan>(plan: T, c: CostInputs | null):
   const swaps: string[] = [];
   let choice = bestFit(c, budget, fees());
   // Even the cheapest room, food and fares can't cover the entry fees: leave out
-  // the dearest paid stop, as long as the day still has something to see.
-  while (!choice) {
+  // the dearest paid stop, as long as the day still has something to see. A trip
+  // that's over budget even without tickets keeps them: dropping stops won't help.
+  while (!choice && bestFit(c, budget, 0)) {
     const paid = days
       .flatMap((d) => (d.activities || []).map((a) => ({ stops: d.activities!, a })))
       .filter(({ stops, a }) => (a.entryFee || 0) > 0 && stops.filter((x) => !isFood(x)).length > 1)
@@ -358,8 +374,6 @@ export function applyCosts<T extends CostedPlan>(plan: T, c: CostInputs | null):
     perRoomNight,
     perMeal,
     gettingThereBy: fare ? (fare.total > 0 ? fare.mode : "") : null,
-    listed: r.listed,
-    checked: r.checked,
     swaps,
   } satisfies PlanCost;
   return plan;

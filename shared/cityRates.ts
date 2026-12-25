@@ -5,6 +5,12 @@
 //   price data dated 2026-12-25. The page gives an average nightly price for each
 //   hotel it lists (14 to 36 per city). [budget, mid, premium] = the median of the
 //   cheapest third, of all of them, and of the dearest third.
+// cheapestRoom: the same page's "Hotels in <city> can be found for as low as ... per
+//   night", which it ties to a named hotel. The page also quotes lower one-off
+//   prices for tonight or this weekend; those aren't used, because some can only be
+//   beds or errors (114 a night in Mumbai). Left out for Rishikesh, where the named
+//   place is a hostel, and Shimla, where it is in another town. The page
+//   doesn't say whether tax is included.
 // The rest: CityCost, https://citycost.org/<costPage>/, last updated on costDate.
 //   cheapMeal and meal are the low and typical price of a budget-restaurant meal,
 //   dinnerForTwo is a mid-range three-course dinner for two, ticket is one public
@@ -18,6 +24,7 @@ export const ROOM_PRICES_CHECKED = "2026-12-25";
 
 export interface CityPrices {
   room: [number, number, number];
+  cheapestRoom?: number;
   hotelsPage: string;
   cheapMeal?: number;
   meal?: number;
@@ -32,6 +39,7 @@ export interface CityPrices {
 export const CITY_PRICES: Record<string, CityPrices> = {
   delhi: {
     room: [1393, 2786, 19688],
+    cheapestRoom: 743,
     hotelsPage: "New_Delhi",
     cheapMeal: 196,
     meal: 366,
@@ -44,6 +52,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   mumbai: {
     room: [2136, 6362, 16623],
+    cheapestRoom: 929,
     hotelsPage: "Mumbai",
     cheapMeal: 245,
     meal: 490,
@@ -56,6 +65,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   bengaluru: {
     room: [1579, 3807, 12073],
+    cheapestRoom: 1022,
     hotelsPage: "Bangalore",
     cheapMeal: 148,
     meal: 298,
@@ -68,6 +78,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   hyderabad: {
     room: [1347, 3018, 8869],
+    cheapestRoom: 650,
     hotelsPage: "Hyderabad",
     cheapMeal: 147,
     meal: 296,
@@ -80,6 +91,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   chennai: {
     room: [1486, 3390, 8498],
+    cheapestRoom: 1022,
     hotelsPage: "Chennai",
     cheapMeal: 98,
     meal: 198,
@@ -92,6 +104,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   kolkata: {
     room: [1114, 2229, 5665],
+    cheapestRoom: 557,
     hotelsPage: "Kolkata",
     cheapMeal: 101,
     meal: 203,
@@ -104,6 +117,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   goa: {
     room: [1672, 2647, 12862],
+    cheapestRoom: 1022,
     hotelsPage: "Goa",
     cheapMeal: 205,
     meal: 308,
@@ -116,6 +130,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   jaipur: {
     room: [1207, 1857, 6593],
+    cheapestRoom: 743,
     hotelsPage: "Jaipur",
     cheapMeal: 149,
     meal: 348,
@@ -128,6 +143,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   udaipur: {
     room: [1579, 2740, 8776],
+    cheapestRoom: 1486,
     hotelsPage: "Udaipur",
     cheapMeal: 79,
     meal: 247,
@@ -140,6 +156,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   jodhpur: {
     room: [1532, 4550, 7708],
+    cheapestRoom: 1207,
     hotelsPage: "Jodhpur",
     cheapMeal: 152,
     meal: 255,
@@ -150,9 +167,10 @@ export const CITY_PRICES: Record<string, CityPrices> = {
     costPage: "jodhpur",
     costDate: "2026-12-22",
   },
-  jaisalmer: { room: [743, 3854, 6222], hotelsPage: "Jaisalmer" },
+  jaisalmer: { room: [743, 3854, 6222], cheapestRoom: 743, hotelsPage: "Jaisalmer" },
   agra: {
     room: [1207, 2786, 3993],
+    cheapestRoom: 1022,
     hotelsPage: "Agra",
     cheapMeal: 204,
     meal: 306,
@@ -165,6 +183,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   varanasi: {
     room: [1207, 2972, 3715],
+    cheapestRoom: 743,
     hotelsPage: "Varanasi",
     cheapMeal: 99,
     meal: 169,
@@ -177,6 +196,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   amritsar: {
     room: [929, 1533, 3250],
+    cheapestRoom: 557,
     hotelsPage: "Amritsar",
     cheapMeal: 102,
     meal: 205,
@@ -200,6 +220,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   haridwar: {
     room: [836, 1950, 4922],
+    cheapestRoom: 650,
     hotelsPage: "Haridwar",
     cheapMeal: 153,
     meal: 331,
@@ -224,6 +245,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   manali: {
     room: [1114, 1764, 2322],
+    cheapestRoom: 650,
     hotelsPage: "Manali",
     cheapMeal: 198,
     meal: 296,
@@ -236,6 +258,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   dharamshala: {
     room: [1532, 2879, 5572],
+    cheapestRoom: 929,
     hotelsPage: "Dharamshala",
     cheapMeal: 196,
     meal: 294,
@@ -248,6 +271,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   srinagar: {
     room: [2461, 8404, 11516],
+    cheapestRoom: 1579,
     hotelsPage: "Srinagar",
     cheapMeal: 152,
     meal: 254,
@@ -258,9 +282,10 @@ export const CITY_PRICES: Record<string, CityPrices> = {
     costPage: "srinagar",
     costDate: "2026-12-19",
   },
-  darjeeling: { room: [1672, 2693, 4458], hotelsPage: "Darjeeling" },
+  darjeeling: { room: [1672, 2693, 4458], cheapestRoom: 1486, hotelsPage: "Darjeeling" },
   kochi: {
     room: [836, 2322, 5943],
+    cheapestRoom: 743,
     hotelsPage: "Kochi",
     cheapMeal: 101,
     meal: 137,
@@ -271,9 +296,10 @@ export const CITY_PRICES: Record<string, CityPrices> = {
     costPage: "kochi",
     costDate: "2026-12-21",
   },
-  munnar: { room: [2693, 4086, 4690], hotelsPage: "Munnar" },
+  munnar: { room: [2693, 4086, 4690], cheapestRoom: 1857, hotelsPage: "Munnar" },
   mysuru: {
     room: [1393, 2276, 3157],
+    cheapestRoom: 650,
     hotelsPage: "Mysore",
     cheapMeal: 78,
     meal: 97,
@@ -286,6 +312,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   ooty: {
     room: [1022, 1672, 2322],
+    cheapestRoom: 743,
     hotelsPage: "Ooty",
     cheapMeal: 99,
     meal: 134,
@@ -298,6 +325,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   puducherry: {
     room: [1579, 2136, 3343],
+    cheapestRoom: 836,
     hotelsPage: "Pondicherry",
     cheapMeal: 120,
     meal: 274,
@@ -310,6 +338,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   ahmedabad: {
     room: [1857, 3250, 7847],
+    cheapestRoom: 1207,
     hotelsPage: "Ahmedabad",
     cheapMeal: 154,
     meal: 514,
@@ -322,6 +351,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   vadodara: {
     room: [1764, 2786, 3250],
+    cheapestRoom: 1022,
     hotelsPage: "Vadodara",
     cheapMeal: 153,
     meal: 206,
@@ -334,6 +364,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   pune: {
     room: [1811, 3436, 7429],
+    cheapestRoom: 929,
     hotelsPage: "Pune",
     cheapMeal: 204,
     meal: 381,
@@ -346,6 +377,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   lucknow: {
     room: [2136, 5154, 5990],
+    cheapestRoom: 1207,
     hotelsPage: "Lucknow",
     cheapMeal: 101,
     meal: 173,
@@ -358,6 +390,7 @@ export const CITY_PRICES: Record<string, CityPrices> = {
   },
   visakhapatnam: {
     room: [1625, 3715, 4969],
+    cheapestRoom: 1022,
     hotelsPage: "Visakhapatnam",
     cheapMeal: 89,
     meal: 199,

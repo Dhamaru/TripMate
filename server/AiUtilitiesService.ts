@@ -1038,6 +1038,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     dietaryPreferences?: string[];
     /** Skip the cached plan and draft a new one. */
     fresh?: boolean;
+    /** Draft it even though the budget can't cover the lowest total. */
+    anyway?: boolean;
   }): Promise<
     | {
         destination: string;
@@ -1114,7 +1116,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     // v3: plans cached before costs were calculated in code, or with invented
     // places, must not come back. Notes and food preferences shape the plan, so
     // they are part of the key too.
-    const key = `planTrip:v3:${origin ?? "x"}:${destination}:${days}:${persons}:${budget ?? "x"}:${currency}:${typeOfTrip}:${travelMedium}:${existingItinerary ? "opt" : "fresh"}:${JSON.stringify([preferences || "", cuisinePreferences || [], dietaryPreferences || []])}`;
+    const key = `planTrip:v3:${origin ?? "x"}:${destination}:${days}:${persons}:${budget ?? "x"}:${currency}:${typeOfTrip}:${travelMedium}:${existingItinerary ? "opt" : "fresh"}:${JSON.stringify([preferences || "", cuisinePreferences || [], dietaryPreferences || [], input.anyway === true])}`;
     const cached = input.fresh ? null : this.getCached<any>(key);
     if (cached) return cached;
     if (this.inflight.has(key)) {
@@ -1136,7 +1138,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
         return null;
       });
       const check = costInputs && checkBudget(costInputs);
-      if (check && !check.fits) {
+      if (check && !check.fits && input.anyway !== true) {
         // Said before drafting, so no draft is made that could never fit.
         return { error: "budget_too_low", currency, ...check };
       }
@@ -1278,7 +1280,9 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
             goal: `Plan a ${days}-day, ${typeOfTrip} trip to ${destination} for ${persons} person(s). It is CRITICAL that you generate EXACTLY ${days} days of itineraries.`,
             constraints: {
               origin,
-              budget: check?.budget ?? budget,
+              // "Draft anyway": no draft can meet this budget, so asking for it would only
+              // get every draft sent back. The limits still hold it to the cheapest choices.
+              budget: check && !check.fits ? undefined : (check?.budget ?? budget),
               limits: check?.limits,
               days,
               persons,
