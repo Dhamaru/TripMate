@@ -76,7 +76,9 @@ export async function withInvitePreview(
     "og:title": title,
     "og:description": text,
     "og:url": `${origin}${path.split("?")[0]}`,
-    "og:image": `${origin}/og/${image}.jpg`,
+    // Chat apps cache by address and WhatsApp crops to the centre square, so a
+    // changed card needs a new name and its text inside the middle 630px.
+    "og:image": `${origin}/og/${image}-v2.jpg`,
     "og:image:width": "1200",
     "og:image:height": "630",
     "og:image:alt": title,
