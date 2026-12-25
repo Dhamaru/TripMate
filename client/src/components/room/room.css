@@ -196,6 +196,37 @@ html:not(.light) .stage-poster {
   color: var(--soft);
   overflow-wrap: anywhere;
 }
+.crew-count {
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+.crew-count:empty {
+  display: none;
+}
+.crew-out .crew-tile {
+  background: none;
+  border: 2px solid var(--edge);
+  color: var(--soft);
+}
+.crew-status {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.my-status {
+  margin-top: 1.25rem;
+}
+.my-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.my-status-ask {
+  padding-block: 1rem;
+  border-block: 4px solid var(--text);
+}
+.my-status-ask p {
+  margin: 0.25rem 0 0.75rem;
+}
 .crew-here {
   margin-top: 0.5rem;
   font-size: 0.9375rem;
@@ -535,7 +566,7 @@ html:not(.light) .stage-poster {
 .spot-lit::before {
   content: "";
   position: absolute;
-  inset: 0 calc(-1 * var(--pad, 1rem));
+  inset: 0 calc(-1 * max(var(--pad, 1rem), 1rem));
   z-index: -1;
   border-left: 6px solid var(--text);
   background: var(--raise);

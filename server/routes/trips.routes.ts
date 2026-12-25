@@ -25,7 +25,7 @@ import {
   deleteActivitySchema,
 } from "../schemas/itinerary.schemas";
 import { addExpenseSchema, updateExpenseSchema } from "../schemas/expense.schemas";
-import { addCollaboratorSchema } from "../schemas/collaborator.schemas";
+import { addCollaboratorSchema, setOutSchema } from "../schemas/collaborator.schemas";
 
 const router = Router();
 
@@ -115,6 +115,11 @@ router.post(
   collaboratorController.addCollaborator,
 );
 router.delete("/:id/collaborators/:collaboratorId", collaboratorController.removeCollaborator);
+router.put(
+  "/:id/collaborators/:collaboratorId/out",
+  validate(setOutSchema),
+  collaboratorController.setCollaboratorOut,
+);
 
 // AI Suggestions & Content
 router.get("/:id/hacks", aiLimiter, tripsController.getHacks);

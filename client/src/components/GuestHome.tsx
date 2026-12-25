@@ -40,7 +40,7 @@ export default function GuestHome() {
       <RoomNotice
         testId="guest-no-room"
         title="You're not on a trip"
-        body="The trip may have been deleted, or you were removed. Open the invite link your friend sends you to join."
+        body="You left, were removed, or the trip was deleted. To join a trip, open the invite link your friend sends you."
       />
     );
   }

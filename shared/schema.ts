@@ -195,6 +195,8 @@ export interface ICollaborator {
   userId: string;
   role: "editor" | "viewer";
   joinedAt: Date;
+  /** Can't make it: still in the room, but their votes don't count. */
+  out?: boolean;
 }
 
 /** Who took a trip's photo and on what terms. Set by the server only. */
@@ -351,6 +353,7 @@ const tripSchema = new Schema<ITrip>(
         role: { type: String, required: true, enum: ["editor", "viewer"], default: "editor" },
         joinedVia: { type: String, enum: ["email", "invite"], default: "email" },
         joinedAt: { type: Date, default: Date.now },
+        out: { type: Boolean },
       },
     ],
     notes: { type: String },

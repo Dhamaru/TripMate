@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
 import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
+import { MyStatus, OutNote } from "@/components/room/MyStatus";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
   Crew,
@@ -19,7 +20,7 @@ import { useSpotFocus } from "@/hooks/useSpotFocus";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import type { PresenceMember } from "@/hooks/usePresence";
 import { apiRequestJson } from "@/lib/queryClient";
-import { asVote, tally, type Vote } from "@/lib/votes";
+import { asVote, isOut, tally, type Vote } from "@/lib/votes";
 import { useAuthStore } from "@/store";
 import type { Trip } from "@/types/api.types";
 
@@ -34,6 +35,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
   const user = useAuthStore((s) => s.user);
   const me = user?.firstName || "You";
   const isOnline = useOnlineStatus();
+  const out = isOut(trip, String(user?.id ?? ""));
 
   // ponytail: a tap here outranks the server's copy for the rest of the visit,
   // so voting from a second tab won't change this one until it reloads.
@@ -45,7 +47,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
   const saved = useRef<Record<string, Vote>>({});
   const queue = useRef<Record<string, Promise<void>>>({});
 
-  const voteOf = (act: any): Vote => tapped[act.id] ?? asVote(act.myVote);
+  const voteOf = (act: any): Vote => (out ? 0 : (tapped[act.id] ?? asVote(act.myVote)));
 
   const cast = (act: any, dayIndex: number, value: 1 | -1) => {
     const id = String(act.id);
@@ -88,7 +90,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
   }));
   const spots = plan.flatMap((d) => d.spots);
   const done = spots.filter((a) => voteOf(a) !== 0).length;
-  const left = spots.length - done;
+  const left = out ? 0 : spots.length - done;
   const top = topThree(
     plan.flatMap((d) =>
       d.spots.map((a) => ({
@@ -167,7 +169,11 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
         )}
 
         <div className="room-split">
-          <VotePrompt total={spots.length} left={left} onJump={next} statusRef={status} />
+          {out ? (
+            <OutNote tripId={tripId} />
+          ) : (
+            <VotePrompt total={spots.length} left={left} onJump={next} statusRef={status} />
+          )}
           <div className="room-plan">
             {spots.length > 0 && (
               <DayStrip days={plan.map((d) => ({ ...d, count: d.spots.length }))} litDay={litDay} />
@@ -212,7 +218,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
                                 type="button"
                                 className="btn"
                                 aria-pressed={mine === 1}
-                                disabled={!isOnline || !act.id}
+                                disabled={!isOnline || !act.id || out}
                                 onClick={() => cast(act, d.index, 1)}
                                 data-testid={`vote-in-${id}`}
                               >
@@ -222,7 +228,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
                                 type="button"
                                 className="btn"
                                 aria-pressed={mine === -1}
-                                disabled={!isOnline || !act.id}
+                                disabled={!isOnline || !act.id || out}
                                 onClick={() => cast(act, d.index, -1)}
                                 data-testid={`vote-skip-${id}`}
                               >
@@ -271,6 +277,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
           </div>
           <TripBrief top={top} onPick={show}>
             <Crew people={people} />
+            <MyStatus tripId={tripId} out={out} />
           </TripBrief>
         </div>
         <p className="sr-only" aria-live="polite">

@@ -31,6 +31,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTripStore, useAuthStore } from "@/store";
 import { AtlasDayButton } from "./AtlasDayButton";
 import { VibeVoting } from "./VibeVoting";
+import { isOut } from "@/lib/votes";
 import { parseTimeToMinutes, nextAvailableTime } from "@/lib/time";
 import { getCurrencySymbol } from "@/lib/currency";
 
@@ -112,6 +113,7 @@ function SortableActivity({
   currency,
   solo,
   onVoted,
+  out,
 }: {
   activity: IItineraryActivity;
   index: number;
@@ -127,6 +129,7 @@ function SortableActivity({
   currency?: string;
   solo?: boolean;
   onVoted?: (activityId: string) => void;
+  out?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
     id: activity.id,
@@ -204,6 +207,7 @@ function SortableActivity({
           initialVotes={activity.votes}
           initialMyVote={(activity as any).myVote}
           signals={(activity as any).vibeSignals}
+          out={out}
           onVoted={(saved) => {
             showSavedVote(saved);
             onVoted?.(activity.id);
@@ -329,6 +333,7 @@ export function ItineraryManager({
     return cId === currentUserId;
   });
   const canEdit = isOwner || collaboratorEntry?.role === "editor";
+  const out = isOut(trip, currentUserId);
 
   /**
    * Validates that the itinerary is chronologically sound and flags overlaps.
@@ -696,6 +701,7 @@ export function ItineraryManager({
                       onViewOnMap={onViewOnMap}
                       isHighlighted={highlightedRowId === activity.id || litId === activity.id}
                       onVoted={onVoted}
+                      out={out}
                       onViewInPlaces={onViewInPlaces}
                       currency={trip.currency}
                       solo={solo}

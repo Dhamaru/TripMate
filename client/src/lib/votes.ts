@@ -1,6 +1,16 @@
 export type Vote = 1 | -1 | 0;
 export const asVote = (v: unknown): Vote => (v === 1 || v === -1 ? v : 0);
 
+/** Whether this person has said they can't make the trip. */
+export const isOut = (trip: any, userId?: string): boolean =>
+  Boolean(
+    trip?.collaborators?.some(
+      (c: any) =>
+        c.out &&
+        (c.isSelf || (userId && String(c.userId?.id || c.userId?._id || c.userId) === userId)),
+    ),
+  );
+
 /** Everyone else's votes from the server, plus whatever you've just tapped. */
 export function countVotes(act: any, mine: Vote) {
   const serverMine = asVote(act.myVote);

@@ -69,29 +69,30 @@ Common codes are `VALIDATION_ERROR` (400), `NOT_FOUND` (404) and `RATE_LIMITED` 
 
 All routes require auth except `/public/:shareId`.
 
-| Method           | Path                                  | Description                                                      |
-| ---------------- | ------------------------------------- | ---------------------------------------------------------------- |
-| GET              | `/public/:shareId`                    | Public view of a shared trip                                     |
-| GET, POST        | `/`                                   | List trips (owned and collaborating), or create one              |
-| GET, PUT, DELETE | `/:id`                                | Read, update or delete a trip                                    |
-| POST             | `/:id/share`                          | Toggle public sharing                                            |
-| POST             | `/:id/image`                          | Refresh the cover image                                          |
-| POST             | `/generate-itinerary`                 | **AI:** generate a plan. Returns the plan directly, not a job ID |
-| POST             | `/parse-schedule`                     | **AI:** parse a pasted schedule into a plan                      |
-| POST             | `/:id/expenses`                       | Add an expense                                                   |
-| PUT, DELETE      | `/:id/expenses/:expenseId`            | Update or delete an expense                                      |
-| POST             | `/:id/itinerary/activity`             | Add an activity                                                  |
-| PUT, DELETE      | `/:id/itinerary/activity/:activityId` | Update or delete an activity                                     |
-| PUT              | `/:id/itinerary/reorder`              | Reorder activities                                               |
-| PUT              | `/:id/itinerary/trim`                 | Delete days after the trip is shortened                          |
-| POST             | `/:id/itinerary/vote`                 | Toggle a vote on an activity                                     |
-| GET, POST        | `/:id/collaborators`                  | List or add collaborators                                        |
-| DELETE           | `/:id/collaborators/:collaboratorId`  | Remove a collaborator                                            |
-| GET              | `/:id/hacks`                          | **AI:** travel hacks                                             |
-| GET              | `/:id/quiet-places`                   | **AI:** quiet spots                                              |
-| GET              | `/:id/budget-forecast`                | **AI:** budget forecast                                          |
-| POST             | `/:id/discover`                       | **AI:** discover places                                          |
-| POST             | `/:id/ai-recommendations`             | **AI:** recommendations                                          |
+| Method           | Path                                     | Description                                                                        |
+| ---------------- | ---------------------------------------- | ---------------------------------------------------------------------------------- |
+| GET              | `/public/:shareId`                       | Public view of a shared trip                                                       |
+| GET, POST        | `/`                                      | List trips (owned and collaborating), or create one                                |
+| GET, PUT, DELETE | `/:id`                                   | Read, update or delete a trip                                                      |
+| POST             | `/:id/share`                             | Toggle public sharing                                                              |
+| POST             | `/:id/image`                             | Refresh the cover image                                                            |
+| POST             | `/generate-itinerary`                    | **AI:** generate a plan. Returns the plan directly, not a job ID                   |
+| POST             | `/parse-schedule`                        | **AI:** parse a pasted schedule into a plan                                        |
+| POST             | `/:id/expenses`                          | Add an expense                                                                     |
+| PUT, DELETE      | `/:id/expenses/:expenseId`               | Update or delete an expense                                                        |
+| POST             | `/:id/itinerary/activity`                | Add an activity                                                                    |
+| PUT, DELETE      | `/:id/itinerary/activity/:activityId`    | Update or delete an activity                                                       |
+| PUT              | `/:id/itinerary/reorder`                 | Reorder activities                                                                 |
+| PUT              | `/:id/itinerary/trim`                    | Delete days after the trip is shortened                                            |
+| POST             | `/:id/itinerary/vote`                    | Toggle a vote on an activity                                                       |
+| GET, POST        | `/:id/collaborators`                     | List or add collaborators                                                          |
+| DELETE           | `/:id/collaborators/:collaboratorId`     | Remove a collaborator, or leave the trip with your own id or `me`                  |
+| PUT              | `/:id/collaborators/:collaboratorId/out` | `{ out }`: mark yourself (`me`) out or back in; the organiser can do it for anyone |
+| GET              | `/:id/hacks`                             | **AI:** travel hacks                                                               |
+| GET              | `/:id/quiet-places`                      | **AI:** quiet spots                                                                |
+| GET              | `/:id/budget-forecast`                   | **AI:** budget forecast                                                            |
+| POST             | `/:id/discover`                          | **AI:** discover places                                                            |
+| POST             | `/:id/ai-recommendations`                | **AI:** recommendations                                                            |
 
 ## Packing
 
@@ -130,10 +131,10 @@ All routes require auth.
 | Method      | Path               | Description                                                        |
 | ----------- | ------------------ | ------------------------------------------------------------------ |
 | POST        | `/chat`            | **AI:** send a message                                             |
-| GET         | `/chat/stream`     | **AI:** SSE response stream (same-origin only)                    |
+| GET         | `/chat/stream`     | **AI:** SSE response stream (same-origin only)                     |
 | GET, DELETE | `/history/:tripId` | Read or clear a conversation                                       |
-| POST        | `/confirm-action`   | Confirm a pending destructive action (body: `{ pendingActionId }`) |
-| POST        | `/reject-action`    | Reject a pending destructive action (body: `{ pendingActionId }`)  |
+| POST        | `/confirm-action`  | Confirm a pending destructive action (body: `{ pendingActionId }`) |
+| POST        | `/reject-action`   | Reject a pending destructive action (body: `{ pendingActionId }`)  |
 
 ## Orchestrator: `/orchestrator`
 

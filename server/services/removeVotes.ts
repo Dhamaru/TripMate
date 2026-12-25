@@ -1,37 +1,88 @@
 import { TripModel } from "@shared/schema";
 
+/** How a person's votes are filed: ids can be emails, and a "." means nesting in Mongo. */
+export const voteKeyOf = (userId: unknown) => Buffer.from(String(userId)).toString("base64url");
+
+type Votes = Record<string, 1 | -1>;
+
+/**
+ * The saved form of a spot's votes. Everyone's vote is kept; only people who
+ * are going count in the score.
+ */
+export function countedVotes(votes: Record<string, unknown> | undefined, collaborators: any) {
+  const userVotes = Object.fromEntries(
+    Object.entries(votes ?? {}).filter(([, v]) => v === 1 || v === -1),
+  ) as Votes;
+  const out = new Set(
+    ((collaborators ?? []) as any[]).filter((c) => c.out).map((c) => voteKeyOf(c.userId)),
+  );
+  const counted = Object.entries(userVotes).filter(([key]) => !out.has(key));
+  const up = counted.filter(([, v]) => v === 1).length;
+  const down = counted.length - up;
+  return {
+    userVotes,
+    votes: up - down,
+    vibeSignals: [...Array(up).fill("High Vibe"), ...Array(down).fill("Low Vibe")] as string[],
+  };
+}
+
 /**
  * Takes one person's votes off a trip (or every trip) and recounts. Take them
  * off the trip's member list first, so they can't vote again in between.
  */
 export async function removeVotes(userId: string, tripId?: string): Promise<void> {
-  const voteKey = Buffer.from(userId).toString("base64url");
+  const voteKey = voteKeyOf(userId);
   const hasVote = { [`itinerary.activities.userVotes.${voteKey}`]: { $exists: true } };
   const ids = await TripModel.find({ ...(tripId ? { _id: tripId } : {}), ...hasVote }).distinct(
     "_id",
   );
-  for (const _id of ids) await removeFromTrip(String(_id), voteKey);
+  for (const _id of ids) {
+    await changeMember(String(_id), voteKey, (trip) => ({
+      collaborators: trip.collaborators,
+      keepVotes: false,
+    }));
+  }
 }
 
-async function removeFromTrip(_id: string, voteKey: string): Promise<void> {
+/**
+ * Marks someone out, or back in, and recounts the spots they voted on in the
+ * same write. False when nothing changed, null when they aren't on the trip.
+ */
+export function setMemberOut(tripId: string, userId: string, out: boolean) {
+  return changeMember(tripId, voteKeyOf(userId), (trip) => {
+    const member = trip.collaborators?.find((c: any) => String(c.userId) === userId);
+    if (!member) return null;
+    if (Boolean(member.out) === out) return false;
+    return {
+      collaborators: trip.collaborators.map((c: any) => (c === member ? { ...c, out } : c)),
+      keepVotes: true,
+    };
+  });
+}
+
+type Change = { collaborators: any[]; keepVotes: boolean };
+
+async function changeMember<T extends false | null = never>(
+  _id: string,
+  voteKey: string,
+  change: (trip: any) => Change | T,
+): Promise<true | T | null> {
   for (let attempt = 0; attempt < 10; attempt++) {
-    const trip = await TripModel.findById(_id).select("itinerary updatedAt").lean();
-    if (!trip) return;
+    const trip: any = await TripModel.findById(_id)
+      .select("itinerary collaborators updatedAt")
+      .lean();
+    if (!trip) return null;
+    const next = change(trip);
+    if (!next) return next;
     const seen = trip.updatedAt ?? null; // null also matches a record without one
     const itinerary = ((trip.itinerary ?? []) as any[]).map((day) => ({
       ...day,
       activities: (day?.activities ?? []).map((act: any) => {
         if (!act?.userVotes || !Object.hasOwn(act.userVotes, voteKey)) return act;
-        const userVotes = Object.fromEntries(
-          Object.entries(act.userVotes).filter(([k, v]) => k !== voteKey && (v === 1 || v === -1)),
-        );
-        const up = Object.values(userVotes).filter((v) => v === 1).length;
-        const down = Object.values(userVotes).length - up;
+        const { [voteKey]: _theirs, ...others } = act.userVotes;
         return {
           ...act,
-          userVotes,
-          votes: up - down,
-          vibeSignals: [...Array(up).fill("High Vibe"), ...Array(down).fill("Low Vibe")],
+          ...countedVotes(next.keepVotes ? act.userVotes : others, next.collaborators),
         };
       }),
     }));
@@ -39,11 +90,17 @@ async function removeFromTrip(_id: string, voteKey: string): Promise<void> {
     // never lost. One millisecond marks the change for other writers without
     // counting as activity on the trip.
     const saved = await TripModel.updateOne(
-      { _id, updatedAt: seen as any },
-      { $set: { itinerary, updatedAt: new Date((seen ? new Date(seen).getTime() : 0) + 1) } },
+      { _id, updatedAt: seen },
+      {
+        $set: {
+          itinerary,
+          ...(next.keepVotes ? { collaborators: next.collaborators } : {}),
+          updatedAt: new Date((seen ? new Date(seen).getTime() : 0) + 1),
+        },
+      },
       { timestamps: false },
     );
-    if (saved.matchedCount) return;
+    if (saved.matchedCount) return true;
   }
-  throw new Error("Votes couldn't be removed: the trip kept changing");
+  throw new Error("Votes couldn't be recounted: the trip kept changing");
 }

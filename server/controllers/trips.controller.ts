@@ -988,7 +988,7 @@ export const getInvitePreview = asyncHandler(
     const memberIds = [
       String(trip.userId),
       ...(Array.isArray(trip.collaborators)
-        ? trip.collaborators.map((c: any) => String(c.userId))
+        ? trip.collaborators.filter((c: any) => !c.out).map((c: any) => String(c.userId))
         : []),
     ];
     const users = await UserModel.find({ _id: { $in: memberIds } })

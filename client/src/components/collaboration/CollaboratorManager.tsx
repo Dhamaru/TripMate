@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAuthStore } from "@/store";
+import { useAuthStore, useTripStore } from "@/store";
 import { useLocation } from "wouter";
 import { apiRequestJson } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -124,6 +124,23 @@ export function CollaboratorManager({
     onError: (error: any) => {
       toast({
         title: "We couldn't remove them",
+        description: error.message || "Try again in a moment.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const outMutation = useMutation({
+    mutationFn: ({ id, out }: { id: string; out: boolean }) =>
+      apiRequestJson("PUT", `/api/v1/trips/${tripId}/collaborators/${id}/out`, { out }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["trips", tripId, "collaborators"] });
+      // The live update skips whoever made the change, so ask for the new counts.
+      void useTripStore.getState().fetchTrip(tripId);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "That didn't save",
         description: error.message || "Try again in a moment.",
         variant: "destructive",
       });
@@ -324,21 +341,36 @@ export function CollaboratorManager({
               {collaborators.map((col: any) => {
                 const colId = getCollaboratorUserId(col);
                 return (
-                  <li key={colId} className="flex items-center gap-3 py-2">
+                  <li key={colId} className="flex flex-wrap items-center gap-x-3 py-2">
                     <span className="face" aria-hidden="true">
                       {(col.userId?.firstName?.charAt(0) || "G").toUpperCase()}
                     </span>
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-1 basis-44">
                       <span className="block truncate font-semibold">
                         {[col.userId?.firstName, col.userId?.lastName].filter(Boolean).join(" ") ||
                           "Guest"}
                         {colId === String(user?.id || "") && " (you)"}
                       </span>
                       <span className="block truncate text-muted-foreground">
-                        {col.role === "editor" ? "Can edit the plan" : "Can vote"}
+                        {col.out
+                          ? "Out, votes don't count"
+                          : col.role === "editor"
+                            ? "Can edit the plan"
+                            : "Can vote"}
                         {isOwner && col.userId?.email && `, ${col.userId.email}`}
                       </span>
                     </span>
+                    {isOwner && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Mark ${col.userId?.firstName || "Guest"} ${col.out ? "as going" : "out"}`}
+                        onClick={() => outMutation.mutate({ id: colId, out: !col.out })}
+                        disabled={outMutation.isPending}
+                      >
+                        {col.out ? "Mark going" : "Mark out"}
+                      </Button>
+                    )}
                     {(isOwner || colId === myId) && (
                       <Button
                         variant="ghost"

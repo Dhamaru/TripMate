@@ -10,6 +10,7 @@ import {
   opaqueMemberId,
   sanitizeTripForGuest,
   sanitizeItineraryForGuest,
+  isOut,
 } from "../utils/tripSanitizer";
 
 interface UserPresence {
@@ -277,13 +278,15 @@ export class SocketService {
     const uid = String(userId);
     if (String(trip.userId) === uid) return true;
     return Array.isArray(trip.collaborators)
-      ? trip.collaborators.some((c: any) => String(c?.userId?._id || c?.userId?.id || c?.userId) === uid)
+      ? trip.collaborators.some(
+          (c: any) => String(c?.userId?._id || c?.userId?.id || c?.userId) === uid,
+        )
       : false;
   }
 
   public broadcastMutation(
     tripId: string,
-    mutation: { type: string; data?: any; actorId?: string },
+    mutation: { type: string; data?: any; actorId?: string; silent?: boolean },
     excludeUserId?: string,
   ) {
     void this.dispatchMutation(tripId, mutation, excludeUserId);
@@ -291,7 +294,7 @@ export class SocketService {
 
   private async dispatchMutation(
     tripId: string,
-    mutation: { type: string; data?: any; actorId?: string },
+    mutation: { type: string; data?: any; actorId?: string; silent?: boolean },
     excludeUserId?: string,
   ) {
     if (!this.io) return;
@@ -304,7 +307,9 @@ export class SocketService {
       mutation.data &&
       typeof mutation.data === "object" &&
       !Array.isArray(mutation.data) &&
-      ("destination" in mutation.data || "collaborators" in mutation.data || "expenses" in mutation.data);
+      ("destination" in mutation.data ||
+        "collaborators" in mutation.data ||
+        "expenses" in mutation.data);
     const isItineraryPayload =
       mutation.type === "itinerary-updated" && Array.isArray(mutation.data);
 
@@ -342,7 +347,10 @@ export class SocketService {
           sock.emit("trip-mutation", {
             ...mutation,
             actorId,
-            data: sanitizeItineraryForGuest(mutation.data, sock.userId),
+            data: sanitizeItineraryForGuest(
+              mutation.data,
+              isOut(tripSnapshot, sock.userId) ? null : sock.userId,
+            ),
           });
         }
       } else {

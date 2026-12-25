@@ -257,7 +257,7 @@ export function Score({ going, skipping, atLeast }: ScoreProps) {
 export const initial = (name: string) => (Array.from(name.trim())[0] || "?").toUpperCase();
 
 interface CrewProps {
-  people: Array<{ name: string; here?: boolean; me?: boolean }>;
+  people: Array<{ name: string; here?: boolean; me?: boolean; out?: boolean }>;
   /** The visitor's own tile; an empty string shows the open seat. */
   you?: string;
 }
@@ -275,17 +275,23 @@ export function crewNames(people: Array<{ name: string }>): string[] {
   });
 }
 
-/** Everyone who's in, as a row of tall initials. */
-export function Crew({ people, you }: CrewProps) {
+/** Everyone who's in, as a row of tall initials. People who are out come last. */
+export function Crew({ people: everyone, you }: CrewProps) {
+  const going = everyone.filter((p) => !p.out);
+  const people = [...going, ...everyone.filter((p) => p.out)];
+  const out = people.length - going.length;
   const names = crewNames(people);
   const shown = people.length > MAX_TILES ? people.slice(0, MAX_TILES - 1) : people;
   const more = people.length - shown.length;
   const here = people.filter((p) => p.here && !p.me).map((p) => p.name);
   return (
     <>
+      <p className="crew-count" aria-live="polite">
+        {out > 0 && `${going.length} going, ${out} out`}
+      </p>
       <ul className="crew" aria-label="Who's in">
-        {shown.map(({ name, me }, i) => (
-          <li key={i}>
+        {shown.map(({ name, me, out: isOut }, i) => (
+          <li key={i} className={isOut ? "crew-out" : undefined}>
             <span className="crew-tile" aria-hidden="true">
               {initial(name)}
             </span>
@@ -293,6 +299,7 @@ export function Crew({ people, you }: CrewProps) {
               {names[i]}
               {me && " (you)"}
             </span>
+            {isOut && <span className="crew-status">Out</span>}
           </li>
         ))}
         {more > 0 && (

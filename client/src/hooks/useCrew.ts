@@ -27,12 +27,14 @@ export function useCrew(tripId: string, me: Me, presence: PresenceMember[] = [])
   // otherwise use the name that came with the trip or the invite.
   const owner = me.isOwner ? undefined : members && presence.find((m) => !known.has(m.userId));
   const host = me.isOwner ? "" : owner?.userName.split(/\s+/)[0] || me.host || recallHost(tripId);
+  const mine = members?.find((c) => c.isSelf || idOf(c) === String(me.id));
   return [
-    { name: me.name, here: me.here, me: true },
+    { name: me.name, here: me.here, me: true, out: Boolean(mine?.out) },
     ...(host ? [{ name: host, here: Boolean(owner) }] : []),
     ...others.map((c) => ({
       name: [c.userId?.firstName, c.userId?.lastName].filter(Boolean).join(" ") || "Guest",
       here: here.has(idOf(c)),
+      out: Boolean(c.out),
     })),
   ];
 }

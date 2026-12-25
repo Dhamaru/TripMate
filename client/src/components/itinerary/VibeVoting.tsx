@@ -20,6 +20,8 @@ interface Props {
   initialVotes?: number;
   initialMyVote?: number;
   signals?: string[];
+  /** They can't make it, so they don't vote. */
+  out?: boolean;
   /** The saved spot, so the rest of the page can count it. */
   onVoted?: (activity: any) => void;
   /** More buttons for the same row. */
@@ -35,6 +37,7 @@ export function VibeVoting({
   initialVotes = 0,
   initialMyVote,
   signals,
+  out,
   onVoted,
   children,
 }: Props) {
@@ -87,6 +90,7 @@ export function VibeVoting({
           type="button"
           className="btn"
           onClick={() => void handleVote(1)}
+          disabled={out}
           aria-pressed={mine === 1}
           data-testid={`vote-in-${activityId}`}
         >
@@ -96,6 +100,7 @@ export function VibeVoting({
           type="button"
           className="btn"
           onClick={() => void handleVote(-1)}
+          disabled={out}
           aria-pressed={mine === -1}
           data-testid={`vote-skip-${activityId}`}
         >

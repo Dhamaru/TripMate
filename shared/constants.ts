@@ -5,6 +5,7 @@
 export const NOTIFICATION_TYPES = [
   { value: "collaborator-invite", label: "Added to a trip" },
   { value: "collaborator-removed", label: "Removed from a trip" },
+  { value: "member-status", label: "Friends dropping out or coming back" },
   { value: "itinerary-updated", label: "Itinerary changes" },
   { value: "expense-updated", label: "Expense changes" },
   { value: "packing-updated", label: "Packing list changes" },

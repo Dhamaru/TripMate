@@ -55,6 +55,7 @@ export interface ICollaborator {
   userId: string | AuthUser;
   role: "editor" | "viewer";
   joinedAt: string | Date;
+  out?: boolean;
 }
 export interface CreateTripRequest {
   origin?: string;

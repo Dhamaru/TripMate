@@ -28,7 +28,9 @@ export function shouldSanitizeTripForUser(
   const uid = String(userId);
   if (String(trip.userId) === uid) return false;
   const collab = Array.isArray(trip.collaborators)
-    ? trip.collaborators.find((c: any) => String(c?.userId?._id || c?.userId?.id || c?.userId) === uid)
+    ? trip.collaborators.find(
+        (c: any) => String(c?.userId?._id || c?.userId?.id || c?.userId) === uid,
+      )
     : null;
   if (!collab) return false;
   return collab.joinedVia === "invite" && collab.role === "viewer";
@@ -53,6 +55,20 @@ export function fullTripReadFilter(userId: unknown) {
       },
     ],
   };
+}
+
+/**
+ * Whether this viewer has said they can't make it. Their kept votes aren't in
+ * the counts then, so they're shown as not voting.
+ */
+export function isOut(trip: any, userId?: string | null): boolean {
+  return Boolean(
+    userId &&
+    Array.isArray(trip?.collaborators) &&
+    trip.collaborators.some(
+      (c: any) => c?.out && String(c.userId?._id || c.userId?.id || c.userId) === String(userId),
+    ),
+  );
 }
 
 export function sanitizeItineraryForGuest(itinerary: any, viewerUserId?: string | null): any[] {
@@ -98,6 +114,7 @@ export function sanitizeCollaboratorsForGuest(
       role: col?.role || "viewer",
       joinedVia: col?.joinedVia || "email",
       joinedAt: col?.joinedAt,
+      ...(col?.out ? { out: true } : {}),
       isSelf,
       userId: isPopulated
         ? {
@@ -135,7 +152,10 @@ export function sanitizeTripForGuest(trip: any, viewerUserId?: string | null): a
     ...(plain.imageCredit ? { imageCredit: plain.imageCredit } : {}),
     status: plain.status,
     myRole: "viewer",
-    itinerary: sanitizeItineraryForGuest(plain.itinerary, viewerUserId),
+    itinerary: sanitizeItineraryForGuest(
+      plain.itinerary,
+      isOut(plain, viewerUserId) ? null : viewerUserId,
+    ),
     collaborators: sanitizeCollaboratorsForGuest(plain.collaborators, viewerUserId),
     createdAt: plain.createdAt,
     updatedAt: plain.updatedAt,
@@ -145,11 +165,12 @@ export function sanitizeTripForGuest(trip: any, viewerUserId?: string | null): a
 export function attachMyVoteToTrip(trip: any, viewerUserId?: string | null): any {
   const plain = toPlain(trip);
   if (!plain || !viewerUserId || !Array.isArray(plain.itinerary)) return plain;
+  const out = isOut(plain, viewerUserId);
   const voteKey = Buffer.from(String(viewerUserId)).toString("base64url");
   plain.itinerary = plain.itinerary.map((day: any) => ({
     ...day,
     activities: (Array.isArray(day?.activities) ? day.activities : []).map((a: any) => {
-      const rawVote = a?.userVotes ? a.userVotes[voteKey] : 0;
+      const rawVote = !out && a?.userVotes ? a.userVotes[voteKey] : 0;
       const myVote = rawVote === 1 || rawVote === -1 ? rawVote : 0;
       return { ...a, myVote };
     }),
