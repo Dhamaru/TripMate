@@ -268,7 +268,15 @@ export function ActivityFormDialog({
             </Field>
 
             <div className="grid grid-cols-2 gap-3">
-              <Field id="cost" label={`Cost (${getCurrencySymbol(currency)})`}>
+              <Field
+                id="cost"
+                label={`Cost (${getCurrencySymbol(currency)})`}
+                hint={
+                  /^(hotel|travel|transport)$/.test(formData.type)
+                    ? "For everyone"
+                    : "For one person"
+                }
+              >
                 <Input
                   id="cost"
                   type="number"
@@ -279,7 +287,11 @@ export function ActivityFormDialog({
                   }
                 />
               </Field>
-              <Field id="entryFee" label={`Entry fee (${getCurrencySymbol(currency)})`}>
+              <Field
+                id="entryFee"
+                label={`Entry fee (${getCurrencySymbol(currency)})`}
+                hint="For one person"
+              >
                 <Input
                   id="entryFee"
                   type="number"

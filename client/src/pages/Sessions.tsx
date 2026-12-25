@@ -14,6 +14,28 @@ interface SessionItem {
   isCurrent?: boolean;
 }
 
+/** "Chrome on Windows", or "" when the browser doesn't say. */
+export function browserName(agent = ""): string {
+  const find = (names: [RegExp, string][]) => names.find(([re]) => re.test(agent))?.[1];
+  const browser = find([
+    [/Edg/, "Edge"],
+    [/OPR|Opera/, "Opera"],
+    [/SamsungBrowser/, "Samsung Internet"],
+    [/Firefox|FxiOS/, "Firefox"],
+    [/Chrome|CriOS/, "Chrome"],
+    [/Safari/, "Safari"],
+  ]);
+  const system = find([
+    [/Android/, "Android"],
+    [/iPhone/, "iPhone"],
+    [/iPad/, "iPad"],
+    [/Windows/, "Windows"],
+    [/Mac OS/, "Mac"],
+    [/Linux/, "Linux"],
+  ]);
+  return browser && system ? `${browser} on ${system}` : browser || system || "";
+}
+
 export default function Sessions() {
   const { toast } = useToast();
   const [sessions, setSessions] = useState<SessionItem[]>([]);
@@ -100,13 +122,15 @@ export default function Sessions() {
               >
                 <div className="min-w-0">
                   <h2 className="flex flex-wrap items-center gap-3">
-                    {s.device || "Web browser"}
+                    {s.device || browserName(s.userAgent) || "Web browser"}
                     {s.isCurrent && <span className="tag tag-on font-sans">This device</span>}
                   </h2>
                   {s.expiresAt && <p className="mt-2">Signed in until {until(s.expiresAt)}</p>}
-                  <p className="small mt-1 break-words text-muted-foreground">
-                    {s.ip} {s.userAgent}
-                  </p>
+                  {s.ip && (
+                    <p className="small mt-1 break-words text-muted-foreground">
+                      Internet address {s.ip}
+                    </p>
+                  )}
                 </div>
                 <Button
                   variant="outline"

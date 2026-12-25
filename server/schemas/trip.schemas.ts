@@ -81,7 +81,6 @@ export const createTripSchema = z.object({
               )
               .default([]),
             reasoning: z.string().optional(),
-            confidenceScore: z.enum(["high", "medium", "low"]).optional(),
           })
           // "Import My Plan" adds day-level fields beyond this list
           // (departureReminder, dayBudget, weatherNote, location,

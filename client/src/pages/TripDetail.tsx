@@ -415,8 +415,8 @@ export default function TripDetail() {
     queryFn: async () => {
       const url = `/api/v1/weather?city=${encodeURIComponent(String(tripForm.destination || ""))}&units=metric&lang=en`;
       const r = await apiRequest("GET", url);
-      const j = await r.json();
-      return j;
+      if (!r.ok) throw new Error(`weather ${r.status}`);
+      return r.json();
     },
     refetchOnWindowFocus: false,
   });
@@ -1836,6 +1836,9 @@ export default function TripDetail() {
 
                 <section className="mt-10">
                   <h2>Away from the crowds</h2>
+                  <p className="mt-1 text-muted-foreground">
+                    Atlas's suggestions, not live crowd numbers.
+                  </p>
                   {quietPlaces?.spots?.length > 0 ? (
                     <ul className="rows mt-2">
                       {quietPlaces.spots.map((spot: any, i: number) => (
@@ -1844,11 +1847,7 @@ export default function TripDetail() {
                           <p className="text-muted-foreground">{spot.address}</p>
                           <p className="mt-1">{spot.reason}</p>
                           <p className="mt-1 text-muted-foreground">
-                            {[
-                              spot.crowdLevel && `${spot.crowdLevel} crowds`,
-                              spot.type,
-                              spot.bestTime && `best ${spot.bestTime}`,
-                            ]
+                            {[spot.type, spot.bestTime && `best ${spot.bestTime}`]
                               .filter(Boolean)
                               .join(", ")}
                           </p>
