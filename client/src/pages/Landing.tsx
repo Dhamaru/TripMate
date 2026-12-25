@@ -247,7 +247,9 @@ function Lead() {
   // Free geocoder, not the signed-in place search: this page is public.
   useEffect(() => {
     const q = destination.trim();
-    if (!open || q.length < 3) return setSuggestions([]);
+    // Places for the older text go at once, so Enter can't pick one of them.
+    setSuggestions([]);
+    if (!open || q.length < 3) return;
     const stop = new AbortController();
     const timer = setTimeout(async () => {
       try {
