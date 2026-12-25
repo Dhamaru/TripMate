@@ -13,7 +13,7 @@
 
 ## STATUS
 
-Built, approved and pushed; not merged or deployed. Next: staging and a real WhatsApp link test. Steps, merge checklist and rollback are in `docs/LAUNCH.md`.
+Built, approved and pushed; not merged or deployed. Next: a live database backup, the merge, then the WhatsApp link test on the live site (no staging). Steps, merge checklist and rollback are in `docs/LAUNCH.md`.
 
 ## REDESIGN CHECKLIST
 

@@ -1,7 +1,7 @@
 # Launching Trip Rooms
 
-For whoever deploys TripMate. Work through it in order: backup, staging, merge,
-and rollback only if needed. Nothing here has been run on the live site yet.
+For whoever deploys TripMate. Work through it in order: backup, merge, live
+checks, and rollback only if needed. Nothing here has been run on the live site yet.
 
 ## 1. Before anything else: a backup that works
 
@@ -10,52 +10,27 @@ never added. Follow [BACKUP.md](BACKUP.md): add `MONGODB_URI` and
 `BACKUP_PASSPHRASE`, run **Database Backup** once by hand, and restore the
 result into a scratch database. Don't merge until that has worked.
 
-## 2. Staging
+## 2. No staging
 
-A second Render service, on its own database, for the WhatsApp test.
-
-1. In MongoDB Atlas, create a **separate project** with its own free cluster
-   and database user. A second database on the live cluster would let a
-   mistake on staging reach live data. Start it empty; don't copy live users.
-2. In Render, create a web service from this repo, branch
-   `feat/trip-rooms-pivot`, using the `Dockerfile`. Turn auto-deploy off.
-   Check first that your Render plan covers a second service.
-3. Set the health check path to `/api/v1/health`.
-4. Set these variables:
-
-   | Variable                                              | Staging value                                                                                                  |
-   | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-   | `NODE_ENV`                                            | `production` (secure cookies, built client)                                                                    |
-   | `MONGODB_URI`                                         | the staging cluster                                                                                            |
-   | `MONGODB_DB_NAME`                                     | `tripmate_staging`. Always set it: with `NODE_ENV=production` the server does not stop you using the live name |
-   | `JWT_SECRET`, `SESSION_SECRET`                        | new random values, not the live ones                                                                           |
-   | `FRONTEND_URL`, `BACKEND_URL`, `CORS_ALLOWED_ORIGINS` | the staging address. Link previews use it for the image                                                        |
-   | `CONTACT_EMAIL`                                       | the address to give OpenStreetMap, Wikipedia and MyMemory                                                      |
-   | `GEMINI_API_KEY`, `GOOGLE_API_KEY`                    | blank. Atlas and Google places stay off                                                                        |
-   | Email, push, `SENTRY_DSN` and `ADMIN_EMAIL`           | blank, so staging contacts nobody                                                                              |
-   | `ADMIN_SECRET`                                        | a new random value, to read the daily counts                                                                   |
-
-5. Check on a real Android phone:
-   - Create a trip and an invite, and send the link in WhatsApp. The preview
-     shows the trip and a picture.
-   - Open it inside WhatsApp, join with a nickname and vote. The organiser
-     sees the vote without reloading.
-   - Close WhatsApp and open the link again: same guest, no second join.
-   - Reset the invite: the old link says it no longer works.
-   - As the guest, confirm there is no budget, notes, journal or packing.
+Owner's decision, 25 December 2026: there is no staging service. The phone and
+WhatsApp checks happen on the live site right after deploy (section 3, "On a
+real phone"). That makes the backup in section 1 the only safety net, and
+section 4 the way back, so read section 4 before merging.
 
 ## 3. Merge checklist
 
 Before:
 
 - [ ] Section 1 done, and a backup taken today.
-- [ ] Staging checks passed, with the owner's approval to merge and deploy.
+- [ ] The owner has said to merge and deploy.
 - [ ] CI is green on the last commit of the branch.
 - [ ] `CONTACT_EMAIL` is set on the live Render service. Without it, outside
       services get the site address instead and backup translation drops to
       MyMemory's smaller anonymous limit.
 - [ ] `SENTRY_DSN` is set on the live Render service (section 6), and
       `ADMIN_SECRET` is set, or the daily counts can't be read.
+- [ ] `FRONTEND_URL` on the live service is the live address. Link previews
+      use it for the picture.
 - [ ] The live service has `MONGODB_DB_NAME` unset or `tripmate`, and its
       health check path is `/api/v1/health`.
 - [ ] **Share ID `TESTPARIS1`.** An old test script on `main` could make a
@@ -83,6 +58,14 @@ After:
       vote would count towards the target. Create an invite, join from another
       browser and vote.
 - [ ] Read the daily counts (section 5). They must not have gone up for it.
+- [ ] On a real phone, with the same test account's trip, before deleting it:
+  - Send the invite link in WhatsApp. The preview shows the trip and a picture.
+  - Open it inside WhatsApp, join with a nickname and vote. The organiser sees
+    the vote without reloading.
+  - Close WhatsApp and open the link again: same guest, no second join.
+  - As the guest, confirm there is no budget, notes, journal or packing. If any
+    of these show, go to section 4 at once.
+  - Reset the invite: the old link says it no longer works.
 - [ ] Delete the test trip, the test account and any account used to join.
 - [ ] `/share/TESTPARIS1` behaves as decided above.
 - [ ] Open the Windows and Android apps. Both load the live site, so they need
@@ -196,7 +179,7 @@ Off until `SENTRY_DSN` is set on the Render service.
 1. Create a free Sentry account and a project of type **Node.js / Express**.
    Pick the EU or US data region when asked; it can't be changed later.
 2. In the project's settings, copy the **DSN** and set it as `SENTRY_DSN` in
-   Render. Use a separate project or leave it blank on staging.
+   Render. Leave it blank locally.
 3. In Sentry, under **Security & Privacy**, turn on **Prevent storing of IP
    addresses**. We never send any; this is a second lock.
 
