@@ -78,7 +78,7 @@ Sentence case. No tracked capitals, no eyebrows above titles, no monospace, no m
 ## Layout
 
 - **Phone:** one column. Stage or title first, then the thing to do. The tab bar is flush with the bottom edge and owns its space, so nothing sits under it.
-- **Trip rooms** open with `ScrollHero`: photo and name first, then full-width content. The photo dims to a backdrop and the name shrinks into the bar as you scroll. Each photo has a `veil`, set by measuring 4.5:1 for the text over it. The photo credit sits on its own dark plate and never fades. Inside the app (`inApp`) the app header scrolls away and the hero's bar replaces it. Once stuck, the bar takes the page's own colours, so it is light in the light theme.
+- **Trip rooms** open with `ScrollHero`: photo and name first, then full-width content. The photo stays visible behind the plan and the name shrinks into the bar as you scroll. The plan's background is 84% solid in light and 80% in dark, as thin as 4.5:1 for small text allows. Each photo has a `veil`, set by measuring 4.5:1 for the text over it. The photo credit sits on its own dark plate and never fades. Inside the app (`inApp`) the app header scrolls away and the hero's bar replaces it. Once stuck, the bar takes the page's own colours, so it is light in the light theme.
 - **Wide (860px of room):** two columns on the other screens. What it's about stays on the left, what you do scrolls on the right. Dense screens keep a narrow left column for the title, filters and totals.
 - **Atlas** is a button in the header, in the same place on every screen. It never floats over content.
 - **Toasts** rise from the bottom, above the tab bar and any fixed action. They never cover the header or a button.
