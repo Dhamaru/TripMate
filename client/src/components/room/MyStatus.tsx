@@ -21,12 +21,14 @@ function useStatus(tripId: string) {
     setFailed(false);
     try {
       await apiRequestJson(method, `/api/v1/trips/${tripId}/collaborators/${path}`, body);
-      await then();
     } catch {
-      setFailed(true);
-    } finally {
       setBusy(false);
+      setFailed(true);
+      return;
     }
+    // Saved. A refresh that fails isn't a failed save.
+    await Promise.resolve(then()).catch(() => {});
+    setBusy(false);
   };
   // Other people hear about it over the socket; this page asks again.
   const setOut = (out: boolean) =>
