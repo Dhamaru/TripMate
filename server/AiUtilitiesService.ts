@@ -8,6 +8,7 @@ import { FeasibilityModeler } from "./services/FeasibilityModeler";
 import { PlanValidator } from "./services/PlanValidator";
 import { getCostInputs } from "./services/transitEstimate";
 import { AiFallbackEventModel } from "@shared/schema";
+import { COUNTRY_SOS } from "@shared/emergencyNumbers";
 import { applyCosts, checkBudget, plannedSpending, type BudgetCheck } from "@shared/tripCost";
 import { addLegs, dropStandIns, spreadOver } from "@shared/realPlaces";
 import { AppError } from "./errors";
@@ -713,7 +714,12 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     japan: { police: "110", ambulance: "119", fire: "119" },
     china: { police: "110", ambulance: "120", fire: "119" },
     "south korea": { police: "112", ambulance: "119", fire: "119" },
-    india: { police: "100", ambulance: "102", fire: "101", general: "112" },
+    india: {
+      police: COUNTRY_SOS.IN.police,
+      ambulance: COUNTRY_SOS.IN.medical,
+      fire: COUNTRY_SOS.IN.fire,
+      general: COUNTRY_SOS.IN.common,
+    },
     thailand: { police: "191", ambulance: "1669", fire: "199" },
     vietnam: { police: "113", ambulance: "115", fire: "114" },
     indonesia: { police: "110", ambulance: "118", fire: "113" },

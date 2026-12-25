@@ -11,7 +11,7 @@ import { AiUtilitiesService } from "../AiUtilitiesService";
 import { TripModel, UserModel } from "@shared/schema";
 import { googleFetch, takeGoogleQuota } from "../services/billedQuota";
 import { whenClosed } from "../services/untilCancelled";
-import { COUNTRY_SOS } from "@shared/emergencyNumbers";
+import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 const startTime = Date.now();
 
@@ -799,7 +799,12 @@ export const getWeather = asyncHandler(async (req: Request, res: Response, next:
   res.json(result);
 });
 
-const DEFAULT_SOS = { police: "112", medical: "112", fire: "112", common: "112" };
+const DEFAULT_SOS = {
+  police: ANYWHERE_SOS,
+  medical: ANYWHERE_SOS,
+  fire: ANYWHERE_SOS,
+  common: ANYWHERE_SOS,
+};
 
 async function detectCountryCode(location: string): Promise<string> {
   try {

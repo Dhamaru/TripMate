@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useCountryOf } from "@/hooks/useCountryOf";
 import { haversineMeters } from "@/lib/geo";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { apiRequestJson } from "@/lib/queryClient";
@@ -100,21 +101,7 @@ interface BeforeYouGoProps {
 /** One row under the hero; the whole list opens over the page. */
 export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
   const [open, setOpen] = useState(false);
-  const {
-    data: found,
-    isFetching: finding,
-    refetch,
-  } = useQuery<any[]>({
-    queryKey: ["/api/v1/geocode", trip.destination],
-    queryFn: () =>
-      apiRequestJson("GET", `/api/v1/geocode?q=${encodeURIComponent(trip.destination)}`),
-    enabled: open,
-    retry: false,
-  });
-  const address = Array.isArray(found) ? found[0]?.address : undefined;
-  const code = String(address?.country_code ?? "").toUpperCase();
-  // In English; the lookup answers in the country's own language too.
-  const country = code ? (new Intl.DisplayNames("en", { type: "region" }).of(code) ?? code) : "";
+  const { code, country, isFetching: finding, refetch } = useCountryOf(trip.destination, open);
 
   const home = guessHomeCurrency();
   const money = CURRENCY[code];
