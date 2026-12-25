@@ -54,6 +54,7 @@ export function CollaboratorManager({
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"editor" | "viewer">("viewer");
   const [isOpen, setIsOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
 
   const isOwner = user?.id === ownerId || (user as any)?._id === ownerId;
@@ -135,6 +136,7 @@ export function CollaboratorManager({
     onSuccess: async (data, rotate) => {
       const url = `${window.location.origin}/join/${data.inviteToken}`;
       await navigator.clipboard?.writeText(url).catch(() => {});
+      setResetting(false);
       toast({
         title: rotate ? "Invite link reset" : "Invite link copied",
         description: rotate
@@ -245,6 +247,37 @@ export function CollaboratorManager({
                 </a>
               )}
             </div>
+            {linkIsLive && !resetting && (
+              <Button
+                variant="ghost"
+                className="justify-self-start"
+                onClick={() => setResetting(true)}
+                data-testid="button-reset-invite"
+              >
+                Reset invite link
+              </Button>
+            )}
+            {resetting && (
+              <div className="border-y-4 border-foreground py-4" data-testid="reset-invite">
+                <h3>Reset the invite link?</h3>
+                <p className="mb-3 mt-1">
+                  The old link stops working right away, so friends who haven't joined need the new
+                  one. Everyone already on the trip stays, with their votes.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={inviteMutation.isPending}
+                    onClick={() => inviteMutation.mutate(true)}
+                  >
+                    {inviteMutation.isPending ? "Resetting" : "Reset link"}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setResetting(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

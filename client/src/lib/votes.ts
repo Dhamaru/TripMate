@@ -18,11 +18,12 @@ export function countVotes(act: any, mine: Vote) {
   };
 }
 
-/** Net score for a spot, and the words behind it when the trip stored them. */
+/**
+ * How many are in, and how many are skipping. `net` only ranks spots. Older
+ * trips stored nothing but the net score: at least that many are in.
+ */
 export function tally(act: any, mine: Vote) {
   const { split, net, othersIn, othersSkip } = countVotes(act, mine);
-  const going = othersIn + +(mine === 1);
-  const skipping = othersSkip + +(mine === -1);
-  const words = [going && `${going} in`, skipping && `${skipping} skipping`].filter(Boolean);
-  return { net, voted: !split || words.length > 0, words: split ? words.join(", ") : "" };
+  if (!split) return { net, going: Math.max(0, net), skipping: Math.max(0, -net), atLeast: true };
+  return { net, going: othersIn + +(mine === 1), skipping: othersSkip + +(mine === -1) };
 }

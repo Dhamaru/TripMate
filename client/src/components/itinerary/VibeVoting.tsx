@@ -75,15 +75,12 @@ export function VibeVoting({
 
   const me = useAuthStore((state) => state.user?.firstName);
   const cheer = me ? `${me}'s in` : "You're in";
-  const { net, voted, words } = tally(
-    { votes: initialVotes, vibeSignals: signals, myVote: initialMyVote },
-    mine,
-  );
+  const votes = tally({ votes: initialVotes, vibeSignals: signals, myVote: initialMyVote }, mine);
 
   return (
     <>
       <div data-testid={`vote-count-${activityId}`} className="spot-score">
-        <Score net={net} voted={voted} detail={words && <span className="sr-only">{words}</span>} />
+        <Score {...votes} />
       </div>
       <div className="spot-actions no-print" role="group" aria-label={`Vote on ${title}`}>
         <button

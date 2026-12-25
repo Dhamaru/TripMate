@@ -23,7 +23,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
-import { SpotTime } from "@/components/room/RoomParts";
+import { SpotTime, placeLine } from "@/components/room/RoomParts";
 import { apiRequest } from "@/lib/queryClient";
 import { ActivityFormDialog } from "./ActivityFormDialog";
 import { useMutation } from "@tanstack/react-query";
@@ -47,6 +47,9 @@ interface ItineraryManagerProps {
   // alone wouldn't change reference/value the second time.
   highlightActivityId?: string | null;
   highlightNonce?: number;
+  /** The spot to vote on next: marked until it has a vote. */
+  litId?: string | null;
+  onVoted?: (activityId: string) => void;
   // For a restaurant/cafe/hotel, a bare map pin is the wrong destination —
   // the Places tab is where the actual useful info (ratings, address,
   // website) lives. Sightseeing/temple/museum/park/market still go to the
@@ -108,6 +111,7 @@ function SortableActivity({
   onViewInPlaces,
   currency,
   solo,
+  onVoted,
 }: {
   activity: IItineraryActivity;
   index: number;
@@ -122,6 +126,7 @@ function SortableActivity({
   onViewInPlaces?: (category: "food" | "hotels", placeName?: string) => void;
   currency?: string;
   solo?: boolean;
+  onVoted?: (activityId: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
     id: activity.id,
@@ -148,7 +153,7 @@ function SortableActivity({
     isTravelLeg && (activity.from || activity.to)
       ? [activity.from, activity.to].filter(Boolean).join(" to ")
       : activity.title || activity.placeName;
-  const place = activity.location || (activity.title ? activity.placeName : "");
+  const place = placeLine({ title, placeName: activity.location || activity.placeName });
   const cost = Number(activity.cost) || Number(activity.entryFee);
   const route = activity.routeFromPrevious;
   const facts = [
@@ -183,7 +188,7 @@ function SortableActivity({
       <div className="min-w-0">
         <h3>{title}</h3>
         <p className="spot-facts">
-          {place && place !== title && `${place}. `}
+          {place && `${place}. `}
           {facts.join(", ")}
         </p>
       </div>
@@ -199,7 +204,10 @@ function SortableActivity({
           initialVotes={activity.votes}
           initialMyVote={(activity as any).myVote}
           signals={(activity as any).vibeSignals}
-          onVoted={showSavedVote}
+          onVoted={(saved) => {
+            showSavedVote(saved);
+            onVoted?.(activity.id);
+          }}
         >
           {more}
         </VibeVoting>
@@ -281,6 +289,8 @@ export function ItineraryManager({
   onViewOnMap,
   highlightActivityId,
   highlightNonce,
+  litId,
+  onVoted,
   onViewInPlaces,
   solo,
 }: ItineraryManagerProps) {
@@ -293,7 +303,7 @@ export function ItineraryManager({
   useEffect(() => {
     if (!highlightActivityId) return;
     const el = document.getElementById(`spot-${highlightActivityId}`);
-    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    el?.scrollIntoView({ block: "center" });
     setHighlightedRowId(highlightActivityId);
     const t = setTimeout(() => setHighlightedRowId(null), 2500);
     return () => clearTimeout(t);
@@ -684,7 +694,8 @@ export function ItineraryManager({
                       tripId={String(trip.id)}
                       dayIndex={dayIdx}
                       onViewOnMap={onViewOnMap}
-                      isHighlighted={highlightedRowId === activity.id}
+                      isHighlighted={highlightedRowId === activity.id || litId === activity.id}
+                      onVoted={onVoted}
                       onViewInPlaces={onViewInPlaces}
                       currency={trip.currency}
                       solo={solo}

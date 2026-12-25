@@ -5,7 +5,7 @@ import { useAuthStore } from "@/store";
 import TripRoomJoin from "@/pages/TripRoomJoin";
 
 const navigate = vi.fn();
-let mockToken = "tok123";
+const mockToken = "tok123";
 vi.mock("wouter", () => ({
   useParams: () => ({ inviteToken: mockToken }),
   useLocation: () => [`/join/${mockToken}`, navigate],
@@ -62,6 +62,22 @@ describe("TripRoomJoin (/join/:inviteToken)", () => {
     useAuthStore.setState({ isAuthenticated: false, user: null });
   });
 
+  it("takes a returning guest straight to their room, without joining again", async () => {
+    useAuthStore.setState({ isAuthenticated: true, user: { id: "g1", firstName: "Ravi" } as any });
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ destination: "Goa", memberNames: ["Asha", "Ravi"], tripId: "t9" }),
+        ),
+    );
+    renderJoin(fetchMock);
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/app/trips/t9", { replace: true }));
+    expect(screen.queryByText("Join and vote")).not.toBeInTheDocument();
+    expect(screen.queryByText("You")).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    useAuthStore.setState({ isAuthenticated: false, user: null });
+  });
+
   it("renders invalid state on 404", async () => {
     renderJoin(
       vi.fn(async () => ({
@@ -80,7 +96,7 @@ describe("TripRoomJoin (/join/:inviteToken)", () => {
     expect(await screen.findByTestId("invite-offline")).toBeInTheDocument();
   });
 
-  it("shows a score per spot but nothing about your own votes before joining", async () => {
+  it("shows who's in per spot but nothing about your own votes before joining", async () => {
     renderJoin(
       vi.fn(async () => ({
         ok: true,
@@ -89,11 +105,18 @@ describe("TripRoomJoin (/join/:inviteToken)", () => {
           destination: "Ziro",
           days: 1,
           memberCount: 1,
-          itinerary: [{ day: 1, activities: [{ id: "a1", title: "Walk", votes: 2 }] }],
+          itinerary: [
+            {
+              day: 1,
+              activities: [
+                { id: "a1", title: "Walk", votes: 2, vibeSignals: ["High Vibe", "High Vibe"] },
+              ],
+            },
+          ],
         }),
       })),
     );
-    expect((await screen.findByText("Walk")).closest("li")).toHaveTextContent("+2score");
+    expect((await screen.findByText("Walk")).closest("li")).toHaveTextContent("2 in");
     expect(document.body.textContent).not.toMatch(/your vote|\bvoted\b/i);
   });
 

@@ -31,7 +31,12 @@ const router = Router();
 
 // Public routes (No auth required)
 router.get("/public/:shareId", tripsController.getPublicTrip);
-router.get("/invite/:inviteToken", invitePreviewLimiter, tripsController.getInvitePreview);
+router.get(
+  "/invite/:inviteToken",
+  invitePreviewLimiter,
+  optionalAuth,
+  tripsController.getInvitePreview,
+);
 router.post(
   "/invite/:inviteToken/join",
   optionalAuth,

@@ -152,6 +152,10 @@ html:has(.hero) {
 .hero-open .stage-line {
   margin-top: 0;
 }
+/* Room for a g, j, p, q or y above the line that follows. */
+.room .hero-low h1 {
+  margin-bottom: calc(0.14em * var(--rise));
+}
 
 /* Reduced motion: the bar is already the header, and nothing moves. */
 .hero-still .hero-fill,
@@ -220,6 +224,8 @@ html.light .room-sheet {
 
 /* ── Score ─────────────────────────────── */
 .score {
+  font-size: 0.875rem;
+  color: var(--soft);
   display: grid;
   justify-items: end;
   align-content: start;
@@ -229,11 +235,13 @@ html.light .room-sheet {
 .score b {
   font: 400 2.5rem/0.9 var(--tall);
 }
-.score small {
-  font-size: 0.8125rem;
-  color: var(--soft);
+.score-in {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
 }
-.score-none b {
+.score-none .score-in {
   color: var(--soft);
 }
 
@@ -293,6 +301,10 @@ html.light .room-sheet {
 .top-picks span span {
   font-size: 0.9375rem;
   color: var(--soft);
+}
+.top-picks .score-in {
+  font-size: 1.0625rem;
+  color: var(--text);
 }
 .top-picks b {
   font: 400 2rem/1 var(--tall);

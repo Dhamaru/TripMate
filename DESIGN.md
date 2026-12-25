@@ -31,7 +31,7 @@ A trip is a place, a few friends and a list of decisions. The interface shows th
 
 1. **The place is the picture.** A destination gets a full-bleed photo we hold a licence for, with its credit visible. No licence, no photo: the name is set as a poster, printed in the inverse of the page. Never an empty box, a gradient or a stock stand-in.
 2. **Red means "do this".** `--action` fills the one main action on a screen, and the moment that follows it. Nothing else is red: not errors, not links, not badges, not charts. A screen with two red buttons is wrong.
-3. **People are initials, votes are a score.** Friends are tall initial tiles (`Crew`). Each spot shows its net score (`Score`), tall and right-aligned, so a list can be compared at a glance.
+3. **People are initials, votes are a head count.** Friends are tall initial tiles with their full name (`Crew`). Each spot shows how many are in (`Score`), tall and right-aligned, with "1 skipping" in small type under it only when someone is. No votes says "No votes". Top picks rank by in minus skipping but show who's in.
 4. **Tall type is for names, times and numbers.** Destinations, page titles, day numbers, clock times and totals. Everything you read or tap is Anek Latin.
 5. **Nothing loops.** One moment plays when someone votes in. Everything else moves only to show what a tap changed. Loading states are still.
 6. **Dense screens are quiet.** Budget, packing, maps and forms use the same type and colour with one tall heading, then rows. No photo, no poster.
@@ -40,14 +40,14 @@ A trip is a place, a few friends and a list of decisions. The interface shows th
 
 Tokens live in `client/src/index.css` as `--ground --text --soft --edge --hair --raise --action --action-down --on-action`. The older shadcn names (`--background`, `--card`, `--border` and so on) are set from the same values, so Tailwind classes such as `bg-card` and `text-muted-foreground` follow.
 
-| Token | Use | Contrast on ground, dark / light |
-| --- | --- | --- |
-| `text` | Copy, icons, pressed state fill | 16.8 / 16.8 |
-| `soft` | Secondary copy | 8.8 / 6.7 |
-| `edge` | Outline of anything you can operate | 4.5 / 3.9 |
-| `hair` | Rules between rows, never a control | decoration |
-| `raise` | A surface above the page: tiles, sheets, fields in use | decoration |
-| `action` | The main action | white on it 5.5 |
+| Token    | Use                                                    | Contrast on ground, dark / light |
+| -------- | ------------------------------------------------------ | -------------------------------- |
+| `text`   | Copy, icons, pressed state fill                        | 16.8 / 16.8                      |
+| `soft`   | Secondary copy                                         | 8.8 / 6.7                        |
+| `edge`   | Outline of anything you can operate                    | 4.5 / 3.9                        |
+| `hair`   | Rules between rows, never a control                    | decoration                       |
+| `raise`  | A surface above the page: tiles, sheets, fields in use | decoration                       |
+| `action` | The main action                                        | white on it 5.5                  |
 
 Meaning never rests on colour. Errors are bold and say what to do. Status is written out. Selected controls invert to `text` on `ground` and set `aria-pressed` or `aria-current`.
 
@@ -55,16 +55,16 @@ Never write `[var(--x)]/50` with a hex token; Tailwind drops it silently. Use `c
 
 ## Type
 
-| Role | Class | Size |
-| --- | --- | --- |
-| Destination | `Stage` | Fitted to its column by `fitLine` |
-| Page title | `PageHead` | 2.75 to 4rem tall |
-| Section title | `.h-tall` | 2.25 to 3rem tall |
+| Role              | Class        | Size                                                                   |
+| ----------------- | ------------ | ---------------------------------------------------------------------- |
+| Destination       | `Stage`      | Fitted to its column by `fitLine`                                      |
+| Page title        | `PageHead`   | 2.75 to 4rem tall                                                      |
+| Section title     | `.h-tall`    | 2.25 to 3rem tall                                                      |
 | Whole-page notice | `RoomNotice` | Poster size on invites; `plain` caps it at 5rem for 404 and dead links |
-| Number or time | `.num` | 1.5rem and up, tall |
-| Row title | `h3` | 1.0625 to 1.1875rem, 600 |
-| Copy | body | 1.0625rem / 1.45 |
-| Small | `.small` | 0.875rem, never below 0.8125rem |
+| Number or time    | `.num`       | 1.5rem and up, tall                                                    |
+| Row title         | `h3`         | 1.0625 to 1.1875rem, 600                                               |
+| Copy              | body         | 1.0625rem / 1.45                                                       |
+| Small             | `.small`     | 0.875rem, never below 0.8125rem                                        |
 
 Sentence case. No tracked capitals, no eyebrows above titles, no monospace, no middle dots or arrows as decoration, no single coloured word in a headline. League Gothic has one weight; `font-synthesis` is off so a stray `font-bold` can't fake another.
 
@@ -86,14 +86,14 @@ Sentence case. No tracked capitals, no eyebrows above titles, no monospace, no m
 
 ## Shared parts
 
-| Part | Where |
-| --- | --- |
-| `Room`, `Stage`, `Crew`, `SpotTime`, `RoomNotice`, `RoomLoading` | `components/room/RoomParts.tsx` |
-| `ScrollHero`, `useScrolledPast` | `components/room/ScrollHero.tsx` |
-| `VotePrompt`, `TripBrief`, `DayStrip` | `components/room/Overview.tsx` |
-| `PageHead`, `Empty`, `Still` | `components/page/PageParts.tsx` |
-| Controls (`Button`, `Input`, `Select`, `Tabs`, `Dialog`, toasts) | `components/ui/` |
-| `.btn`, `.btn-main`, `.h-tall`, `.num`, `.rows`, `.split` | `client/src/index.css` |
+| Part                                                             | Where                            |
+| ---------------------------------------------------------------- | -------------------------------- |
+| `Room`, `Stage`, `Crew`, `SpotTime`, `RoomNotice`, `RoomLoading` | `components/room/RoomParts.tsx`  |
+| `ScrollHero`, `useScrolledPast`                                  | `components/room/ScrollHero.tsx` |
+| `VotePrompt`, `TripBrief`, `DayStrip`                            | `components/room/Overview.tsx`   |
+| `PageHead`, `Empty`, `Still`                                     | `components/page/PageParts.tsx`  |
+| Controls (`Button`, `Input`, `Select`, `Tabs`, `Dialog`, toasts) | `components/ui/`                 |
+| `.btn`, `.btn-main`, `.h-tall`, `.num`, `.rows`, `.split`        | `client/src/index.css`           |
 
 One `default` button per screen: it is the red one. Everything else is `outline` or `ghost`. A destructive confirm is red only inside its own dialog, where it is the main action.
 

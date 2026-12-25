@@ -7,7 +7,7 @@ import { useAuthStore } from "@/store";
 const calls: string[] = [];
 let removeOk = true;
 
-async function openRemove(hasInviteLink = true) {
+async function openTeam(hasInviteLink = true) {
   globalThis.fetch = vi.fn(async (url: any, init: any) => {
     const method = init?.method ?? "GET";
     if (method !== "GET") calls.push(`${method} ${url} ${init?.body ?? ""}`.trim());
@@ -26,7 +26,11 @@ async function openRemove(hasInviteLink = true) {
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByTestId("button-trip-team"));
-  fireEvent.click(await screen.findByRole("button", { name: "Remove Meera" }));
+  await screen.findByRole("button", { name: "Remove Meera" });
+}
+async function openRemove(hasInviteLink = true) {
+  await openTeam(hasInviteLink);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Meera" }));
 }
 
 describe("removing a member", () => {
@@ -74,5 +78,35 @@ describe("removing a member", () => {
     await openRemove(false);
     expect(screen.getByTestId("remove-member")).not.toHaveTextContent("link");
     expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+  });
+});
+
+describe("resetting the invite link", () => {
+  beforeEach(() => {
+    calls.length = 0;
+    useAuthStore.setState({ user: { id: "o1", firstName: "Asha" } as any });
+  });
+
+  it("asks first, and cancelling changes nothing", async () => {
+    await openTeam();
+    fireEvent.click(screen.getByTestId("button-reset-invite"));
+    expect(screen.getByTestId("reset-invite")).toHaveTextContent("The old link stops working");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("reset-invite")).not.toBeInTheDocument();
+    expect(calls).toEqual([]);
+  });
+
+  it("resets once confirmed and removes nobody", async () => {
+    await openTeam();
+    fireEvent.click(screen.getByTestId("button-reset-invite"));
+    fireEvent.click(screen.getByRole("button", { name: "Reset link" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toMatch(/^POST .*\/invite \{"rotate":true\}/);
+    await waitFor(() => expect(screen.queryByTestId("reset-invite")).not.toBeInTheDocument());
+  });
+
+  it("isn't offered when there is no link", async () => {
+    await openTeam(false);
+    expect(screen.queryByTestId("button-reset-invite")).not.toBeInTheDocument();
   });
 });

@@ -160,7 +160,7 @@ export function ScrollHero({
   return (
     <div
       ref={root}
-      className={`hero${photo ? "" : " hero-poster"}${compact ? " hero-compact" : ""}${still ? " hero-still" : ""}`}
+      className={`hero${photo ? "" : " hero-poster"}${compact ? " hero-compact" : ""}${still ? " hero-still" : ""}${/[gjpqy]/.test(place || "") ? " hero-low" : ""}`}
       style={
         {
           "--one": `${size}cqi`,

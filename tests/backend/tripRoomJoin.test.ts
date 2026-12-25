@@ -74,7 +74,11 @@ describe("Step B: Join Before Login (TDD Red Phase)", () => {
 
     await TripModel.updateOne(
       { _id: tripId },
-      { $push: { collaborators: { userId: existingEdRes.body.user.id, role: "editor", joinedVia: "email" } } },
+      {
+        $push: {
+          collaborators: { userId: existingEdRes.body.user.id, role: "editor", joinedVia: "email" },
+        },
+      },
     );
 
     await request(app)
@@ -102,6 +106,26 @@ describe("Step B: Join Before Login (TDD Red Phase)", () => {
     const ed = cols.find((c: any) => c.userId === existingEdRes.body.user.id);
     expect(ed?.role).toBe("editor");
     expect(ed?.joinedVia).toBe("email");
+  });
+
+  it("tells only people already on the trip which trip an invite opens", async () => {
+    const { tripId, inviteToken, ownerToken } = await seedInviteTrip();
+    const url = `/api/v1/trips/invite/${inviteToken}`;
+    const guest = request.agent(app);
+    await guest.post(`${url}/join`).send({ displayName: "Rohan" }).expect(200);
+    expect((await guest.get(url)).body.tripId).toBe(tripId);
+
+    expect((await request(app).get(url)).body).not.toHaveProperty("tripId");
+    const stranger = await request(app)
+      .post("/api/v1/auth/signup")
+      .send(createUser({ email: "stranger@example.com" }));
+    for (const token of [stranger.body.token, ownerToken]) {
+      const seen = await request(app).get(url).set("Authorization", `Bearer ${token}`);
+      expect(seen.status).toBe(200);
+      expect(seen.body).not.toHaveProperty("tripId");
+    }
+    const trip = await TripModel.findById(tripId).lean();
+    expect(trip?.collaborators).toHaveLength(1);
   });
 
   it("enforces the 20-member cap atomically", async () => {

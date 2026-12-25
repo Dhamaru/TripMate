@@ -219,13 +219,37 @@ export function SpotTime({ time }: { time?: string }) {
   );
 }
 
-/** What the group thinks of a spot: everyone in, minus everyone skipping. */
-export function Score({ net, voted, detail }: { net: number; voted: boolean; detail?: ReactNode }) {
+/** Where a spot is, unless that's just its name again. */
+export function placeLine(spot: { title?: string; placeName?: string }): string {
+  const plain = (s?: string) => (s || "").trim().replace(/\s+/g, " ").toLowerCase();
+  return spot.title && plain(spot.title) !== plain(spot.placeName) ? spot.placeName || "" : "";
+}
+
+interface ScoreProps {
+  going: number;
+  skipping: number;
+  atLeast?: boolean;
+}
+
+/** Who's in on a spot, and under it who's skipping, when anyone is. */
+export function Score({ going, skipping, atLeast }: ScoreProps) {
+  const more = atLeast ? "+" : "";
+  if (!going && !skipping) return <p className="score">No votes</p>;
   return (
-    <p className={`score${net ? "" : " score-none"}`}>
-      <b>{net > 0 ? `+${net}` : net < 0 ? `\u2212${-net}` : "0"}</b>
-      <small>{voted ? "score" : "no votes"}</small>
-      {detail}
+    <p className={`score${going ? "" : " score-none"}`}>
+      <span className="score-in">
+        <b>
+          {going}
+          {going > 0 && more}
+        </b>{" "}
+        in
+      </span>
+      {skipping > 0 && (
+        <span>
+          {skipping}
+          {more} skipping
+        </span>
+      )}
     </p>
   );
 }
@@ -240,20 +264,35 @@ interface CrewProps {
 
 const MAX_TILES = 6;
 
+/** People with the same nickname get a number, so each tile is one person. */
+export function crewNames(people: Array<{ name: string }>): string[] {
+  const seen = new Map<string, number>();
+  return people.map(({ name }) => {
+    const key = name.trim().toLowerCase();
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return n > 1 ? `${name} ${n}` : name;
+  });
+}
+
 /** Everyone who's in, as a row of tall initials. */
 export function Crew({ people, you }: CrewProps) {
+  const names = crewNames(people);
   const shown = people.length > MAX_TILES ? people.slice(0, MAX_TILES - 1) : people;
   const more = people.length - shown.length;
   const here = people.filter((p) => p.here && !p.me).map((p) => p.name);
   return (
     <>
       <ul className="crew" aria-label="Who's in">
-        {shown.map(({ name }, i) => (
+        {shown.map(({ name, me }, i) => (
           <li key={i}>
             <span className="crew-tile" aria-hidden="true">
               {initial(name)}
             </span>
-            <span className="crew-name">{name}</span>
+            <span className="crew-name">
+              {names[i]}
+              {me && " (you)"}
+            </span>
           </li>
         ))}
         {more > 0 && (

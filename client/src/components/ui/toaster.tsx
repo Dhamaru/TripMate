@@ -21,7 +21,7 @@ function keepClear(stack: HTMLElement) {
   const header = document.querySelector(".shell-top")?.getBoundingClientRect().bottom ?? 0;
   const taken = Array.from(
     document.querySelectorAll<HTMLElement>(
-      "button, a[href], input, select, textarea, h1, [role=dialog] h2",
+      "button, a[href], input, select, textarea, h1, .spot h3, [role=dialog] h2",
     ),
   )
     .filter((el) => !stack.contains(el) && el.checkVisibility?.())
@@ -46,11 +46,17 @@ function keepClear(stack: HTMLElement) {
 
 export function Toaster() {
   const { toasts } = useToast();
+  const live = toasts.some((t) => t.live);
   const stack = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
     if (!toasts.length) return;
-    const place = () => stack.current && keepClear(stack.current);
+    const place = () => {
+      if (!stack.current) return;
+      // The bar is the one strip of a phone's trip page that never holds a spot.
+      if (live && innerWidth < 768) stack.current.style.transform = "";
+      else keepClear(stack.current);
+    };
     place();
     let timer = 0;
     const settle = () => {
@@ -67,13 +73,13 @@ export function Toaster() {
       window.removeEventListener("resize", settle);
       window.removeEventListener("focusin", settle);
     };
-  }, [toasts]);
+  }, [toasts, live]);
 
   return (
     <ToastProvider>
-      {toasts.map(function ({ id, title, description, action, ...props }) {
+      {toasts.map(function ({ id, title, description, action, live, ...props }) {
         return (
-          <Toast key={id} {...props}>
+          <Toast key={id} className={live ? "max-md:min-h-12 max-md:py-1" : undefined} {...props}>
             <div className="grid gap-1">
               {title && <ToastTitle>{title}</ToastTitle>}
               {description && <ToastDescription>{description}</ToastDescription>}
@@ -83,7 +89,10 @@ export function Toaster() {
           </Toast>
         );
       })}
-      <ToastViewport ref={stack} />
+      <ToastViewport
+        ref={stack}
+        className={live ? "max-md:bottom-auto max-md:top-0 max-md:p-1" : undefined}
+      />
     </ToastProvider>
   );
 }

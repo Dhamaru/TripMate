@@ -1012,10 +1012,18 @@ export const getInvitePreview = asyncHandler(
         time: a?.time,
         type: a?.type,
         votes: typeof a?.votes === "number" ? a.votes : 0,
+        // One "in" or "skip" per vote, never whose.
+        ...(Array.isArray(a?.vibeSignals) ? { vibeSignals: a.vibeSignals } : {}),
       })),
     }));
 
+    // Someone who already joined goes straight back to their room.
+    const viewer = req.user?._id || req.user?.id;
+    const joined =
+      viewer && trip.collaborators?.some((c: any) => String(c.userId) === String(viewer));
+
     res.json({
+      ...(joined ? { tripId: String(trip._id) } : {}),
       destination: trip.destination,
       days: trip.days,
       ...(trip.startDate ? { startDate: trip.startDate } : {}),

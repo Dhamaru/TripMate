@@ -31,7 +31,7 @@ export function useCrew(tripId: string, me: Me, presence: PresenceMember[] = [])
     { name: me.name, here: me.here, me: true },
     ...(host ? [{ name: host, here: Boolean(owner) }] : []),
     ...others.map((c) => ({
-      name: String(c.userId?.firstName || "Guest"),
+      name: [c.userId?.firstName, c.userId?.lastName].filter(Boolean).join(" ") || "Guest",
       here: here.has(idOf(c)),
     })),
   ];

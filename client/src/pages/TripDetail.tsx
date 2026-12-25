@@ -28,8 +28,9 @@ import { Empty, Still } from "@/components/page/PageParts";
 import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
 import { Crew, sortByTime, tripDates } from "@/components/room/RoomParts";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
-import { asVote } from "@/lib/votes";
+import { asVote, tally } from "@/lib/votes";
 import { useCrew } from "@/hooks/useCrew";
+import { useSpotFocus } from "@/hooks/useSpotFocus";
 import { ArrowLeft, MoreHorizontal } from "lucide-react";
 import { parseTimeToMinutes } from "@/lib/time";
 import {
@@ -140,6 +141,19 @@ export default function TripDetail() {
   const [shareLoading, setShareLoading] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [statusGone, status] = useScrolledPast();
+  const spotFocus = useSpotFocus(
+    (Array.isArray(trip?.itinerary) ? trip.itinerary : []).flatMap((d, i) =>
+      ((d.activities || []) as any[])
+        .filter((a) => a.id)
+        .map((a) => ({
+          id: String(a.id),
+          title: a.title || a.placeName,
+          day: d.day || i + 1,
+          dayIndex: i,
+          voted: asVote(a.myVote) !== 0,
+        })),
+    ),
+  );
   const { toast, dismiss } = useToast();
   const activeToastId = useRef<string | null>(null);
   const queryClient = useQueryClient();
@@ -194,10 +208,8 @@ export default function TripDetail() {
       const me = useAuthStore.getState().user?.id;
       const mine = !!mutation.actorId && mutation.actorId === String(me ?? "");
       toast({
-        title: "Live Update",
-        description: mine
-          ? `Atlas updated the ${mutation.type.split("-")[0]}.`
-          : `A collaborator updated the ${mutation.type.split("-")[0]}.`,
+        live: true,
+        title: `${mine ? "Atlas" : "A friend"} updated the ${mutation.type.split("-")[0]}`,
       });
     });
 
@@ -1255,14 +1267,10 @@ export default function TripDetail() {
         title: a.title || a.placeName,
         day: d.label,
         score: a.votes ?? 0,
+        going: `${tally(a, asVote(a.myVote)).going}`,
       })),
     ),
   );
-  const jump = () => {
-    const row = document.getElementById(`spot-${unvoted[0]?.id}`);
-    row?.scrollIntoView({ block: "center" });
-    row?.querySelector("button")?.focus({ preventScroll: true });
-  };
 
   return (
     <div className="room trip-page">
@@ -1293,7 +1301,7 @@ export default function TripDetail() {
                 <button
                   type="button"
                   className="btn btn-main btn-sm"
-                  onClick={jump}
+                  onClick={spotFocus.next}
                   data-testid="vote-jump-bar"
                 >
                   {left} to vote
@@ -1591,7 +1599,7 @@ export default function TripDetail() {
                   <VotePrompt
                     total={spots.length}
                     left={unvoted.length}
-                    onJump={jump}
+                    onJump={spotFocus.next}
                     statusRef={status}
                   />
                 )}
@@ -1607,7 +1615,10 @@ export default function TripDetail() {
                     </div>
                   )}
                   {spots.length > 0 && (
-                    <DayStrip days={plan.map((d) => ({ ...d, count: d.spots.length }))} />
+                    <DayStrip
+                      days={plan.map((d) => ({ ...d, count: d.spots.length }))}
+                      litDay={spotFocus.litDay}
+                    />
                   )}
                   <section className="plan" aria-label="The plan">
                     <ItineraryManager
@@ -1615,16 +1626,21 @@ export default function TripDetail() {
                       onViewOnMap={handleViewOnMap}
                       highlightActivityId={highlightActivityId}
                       highlightNonce={highlightNonce}
+                      litId={spotFocus.lit}
+                      onVoted={spotFocus.settle}
                       onViewInPlaces={handleViewInPlaces}
                       solo={solo}
                     />
                   </section>
                 </div>
                 {!solo && (
-                  <TripBrief top={top}>
+                  <TripBrief top={top} onPick={spotFocus.show}>
                     <Crew people={people} />
                   </TripBrief>
                 )}
+                <p className="sr-only" aria-live="polite" data-testid="spot-announce">
+                  {spotFocus.announce}
+                </p>
               </TabsContent>
 
               <TabsContent value="map" className="trip-tab">
