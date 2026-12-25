@@ -57,6 +57,27 @@ describe("getting-there estimate", () => {
   const put = (body: any) =>
     request(app).put(`/api/v1/trips/${id}`).set("Authorization", `Bearer ${token}`).send(body);
 
+  it("drops the worked-out costs when the group changes, not when nothing did", async () => {
+    const { userId } = (await TripModel.findById(id))!;
+    // No start city, so no estimate runs in the background.
+    const trip = await TripModel.create({
+      ...createTrip(String(userId)),
+      userId,
+      groupSize: 2,
+      costBreakdown: { gettingThere: 1, food: 2 },
+    });
+    const edit = (body: any) =>
+      request(app)
+        .put(`/api/v1/trips/${trip.id}`)
+        .set("Authorization", `Bearer ${token}`)
+        .send(body)
+        .expect(200);
+    await edit({ groupSize: 2, notes: "same group" });
+    expect((await TripModel.findById(trip.id))!.costBreakdown).toBeTruthy();
+    await edit({ groupSize: 8 });
+    expect((await TripModel.findById(trip.id))!.costBreakdown).toBeUndefined();
+  });
+
   it("stores the estimate in the trip currency", async () => {
     mockServices();
     await refreshTransitEstimate(id);

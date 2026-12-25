@@ -114,8 +114,13 @@ export function CurrencyConverter() {
   });
 
   // One rate per pair of currencies; the sums are done here, so typing never
-  // waits on the network. Offline it still runs, and falls back below.
-  const { data: rate, isLoading } = useQuery<Rate>({
+  // waits on the network. Offline it still runs, and uses the last rate saved.
+  const {
+    data: rate,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery<Rate>({
     queryKey: ["/api/v1/currency", fromCurrency, toCurrency],
     networkMode: "always",
     refetchOnMount: "always",
@@ -154,24 +159,7 @@ export function CurrencyConverter() {
           };
         }
 
-        // Hard fallback if no cache
-        const baseRates: Record<string, number> = {
-          USD: 1,
-          EUR: 0.92,
-          GBP: 0.79,
-          JPY: 155,
-          INR: 83,
-          CAD: 1.36,
-          AUD: 1.52,
-          CHF: 0.9,
-          CNY: 7.2,
-        };
-        const fromRate = baseRates[from] ?? 1;
-        const toRate = baseRates[to] ?? 1;
-        return {
-          rate: Math.round((toRate / fromRate) * 10000) / 10000,
-          disclaimer: "We couldn't get today's rate. This is a rough estimate.",
-        };
+        throw err; // no rate beats an old one passed off as an estimate
       }
     },
   });
@@ -222,6 +210,13 @@ export function CurrencyConverter() {
         {isLoading ? (
           <div data-testid="conversion-loading">
             <Still label="Getting the rate" />
+          </div>
+        ) : isError ? (
+          <div role="alert" data-testid="conversion-failed">
+            <p>We couldn't get today's rate, so there's nothing to show yet.</p>
+            <Button variant="outline" className="mt-3" onClick={() => refetch()}>
+              Try again
+            </Button>
           </div>
         ) : answer && rate ? (
           <div data-testid="conversion-result" aria-live="polite">

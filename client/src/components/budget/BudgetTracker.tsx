@@ -1,3 +1,4 @@
+import { plannedSpending } from "@shared/tripCost";
 import { useState } from "react";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { splitByCurrency, formatOther } from "@/lib/expenseTotals";
@@ -69,8 +70,10 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   );
   // Round trip from the trip's origin, estimated by the server; 0/unset = none.
   const transit = Number(trip.transitEstimate || 0);
-  const plannedCost = itineraryCost + transit;
-  const totalSpent = manualSpent + plannedCost;
+  // Trips drafted with calculated costs also count the stay, food and so on.
+  const planned = plannedSpending(trip, expenses);
+  const totalSpent = planned ? planned.total : manualSpent + itineraryCost + transit;
+  const plannedCost = totalSpent - manualSpent;
   const budget = trip.budget || 0;
   const remaining = budget - totalSpent;
 
@@ -85,13 +88,14 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   // was already charged. Label reflects what's actually behind the figure.
   const spentLabel =
     manualSpent === 0 && plannedCost > 0
-      ? "Planned:"
+      ? "Estimated:"
       : manualSpent > 0 && plannedCost > 0
-        ? "Spent and planned:"
+        ? "Spent and estimated:"
         : "Spent:";
 
   // One bar per category; planned stops count under Activities.
   const chartData = CATEGORIES.map((cat) => {
+    if (planned) return { name: cat, value: planned.byCategory[cat] };
     let value = splitByCurrency(
       expenses.filter((e) => e.category === cat),
       trip.currency,
@@ -108,6 +112,8 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   if (transit > 0) {
     chartData.push({ name: "Getting there and back", value: transit });
   }
+
+  if (planned?.buffer) chartData.push({ name: "10% buffer", value: planned.buffer });
 
   // Travelers who log their real tickets don't want the estimate counted too.
   const removeTransit = async () => {
@@ -259,6 +265,12 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
           {spentLabel} {money(totalSpent)}
           {budget > 0 ? ` of ${money(budget)}.` : ". Set a budget to see what's left."}
         </p>
+        {planned && (
+          <p className="mt-2 text-muted-foreground">
+            Stay, food and local transport are estimates. Once you've paid more than the estimate,
+            we count what you paid.
+          </p>
+        )}
         {Object.keys(otherCurrencies).length > 0 && (
           <p className="mt-2 text-muted-foreground" data-testid="other-currency-expenses">
             Not counted: {formatOther(otherCurrencies)} in other currencies.

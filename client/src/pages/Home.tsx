@@ -72,6 +72,7 @@ function TripWeather({ location }: { location: string }) {
         "GET",
         `/api/v1/weather?location=${encodeURIComponent(location)}&units=metric&lang=en`,
       );
+      if (!res.ok) throw new Error(`weather ${res.status}`);
       return res.json();
     },
     staleTime: 30 * 60 * 1000,
