@@ -121,6 +121,8 @@ This resets **DR-005** (written 12 July 2026). Its checkpoint of 12 November 202
 - **48-hour deaths get slightly stricter.** A visit by someone who is out isn't a sign of life, and neither is dropping out or coming back.
 - **The group trip count never falls.** A trip counts once, on its first vote by someone who joined by the link, whatever happens later. The 40-50 rooms and the 150-trip target aren't affected.
 
+**7. Trip photos: ours first, then Wikipedia, then Google.** Goa, Jaipur, Manali, Ooty, Pondicherry, Munnar and Varanasi have hand-picked, credited photos and their own WhatsApp cards. Everywhere else uses Wikipedia, and Google only when Wikipedia has no usable landscape photo. Why: side by side for five places, Google's photos were ordinary visitor snapshots, with signboards and adverts in view, and each one costs calls. We never show cremations or funerals. Agreed 25 December 2026.
+
 ## LATER
 
 Agreed but not started. Each needs the owner's go-ahead.

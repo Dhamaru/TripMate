@@ -5,6 +5,14 @@ import jaipurLg from "@/assets/destinations/jaipur-lg.webp";
 import jaipurSm from "@/assets/destinations/jaipur-sm.webp";
 import manaliLg from "@/assets/destinations/manali-lg.webp";
 import manaliSm from "@/assets/destinations/manali-sm.webp";
+import munnarLg from "@/assets/destinations/munnar-lg.webp";
+import munnarSm from "@/assets/destinations/munnar-sm.webp";
+import ootyLg from "@/assets/destinations/ooty-lg.webp";
+import ootySm from "@/assets/destinations/ooty-sm.webp";
+import pondicherryLg from "@/assets/destinations/pondicherry-lg.webp";
+import pondicherrySm from "@/assets/destinations/pondicherry-sm.webp";
+import varanasiLg from "@/assets/destinations/varanasi-lg.webp";
+import varanasiSm from "@/assets/destinations/varanasi-sm.webp";
 
 export interface DestinationPhoto {
   lg: string;
@@ -58,6 +66,51 @@ const PHOTOS: Record<(typeof HAND_PICKED)[number], DestinationPhoto> = {
     licenseUrl: "https://creativecommons.org/licenses/by/3.0",
     sourceUrl:
       "https://commons.wikimedia.org/wiki/File:Snow-capped_Peak_-_Solang_Valley_-_Kullu_2014-05-10_2595.JPG",
+  },
+  ooty: {
+    lg: ootyLg,
+    sm: ootySm,
+    alt: "Boats on Ooty lake below a wooded hill",
+    focus: "25% 50%",
+    veil: 0.6,
+    author: "Vinayaraj",
+    license: "CC BY-SA 3.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Ooty_lake.jpg",
+  },
+  pondicherry: {
+    lg: pondicherryLg,
+    sm: pondicherrySm,
+    alt: "Pondicherry's coastline and rooftops from the lighthouse",
+    focus: "30% 50%",
+    veil: 0.57,
+    author: "Karthik Easvur",
+    license: "CC BY-SA 3.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Pondicherry-Rock_beach_aerial_view.jpg",
+  },
+  munnar: {
+    lg: munnarLg,
+    sm: munnarSm,
+    alt: "Hills of Eravikulam National Park near Munnar",
+    focus: "40% 50%",
+    veil: 0.6,
+    author: "Mike Prince",
+    license: "CC BY 2.0",
+    licenseUrl: "https://creativecommons.org/licenses/by/2.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Eravikulam_National_Park_(49444006652).jpg",
+  },
+  varanasi: {
+    lg: varanasiLg,
+    sm: varanasiSm,
+    alt: "Boats moored below the ghats of Varanasi",
+    focus: "55% 60%",
+    veil: 0.57,
+    author: "Saaremees",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+    sourceUrl:
+      "https://commons.wikimedia.org/wiki/File:Dasaswamedh_ghat-varanasi_india-andres_larin.jpg",
   },
 };
 

@@ -1,10 +1,8 @@
 import { TripModel, UserModel } from "@shared/schema";
+import { handPicked } from "@shared/handPicked";
 import logger from "../logger";
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-// The three places we hold a licensed photo for; each file carries its credit.
-const PHOTO = /\b(goa|jaipur|manali)\b/i;
 
 const day = (d: Date, month = true) =>
   d.toLocaleDateString("en-IN", {
@@ -63,7 +61,8 @@ export async function withInvitePreview(
       text = [dates && `${dates}.`, "See the plan and vote. No account needed."]
         .filter(Boolean)
         .join(" ");
-      image = PHOTO.exec(place)?.[1].toLowerCase() ?? image;
+      // Hand-picked places have a card of their own, which carries the credit.
+      image = handPicked(place) ?? image;
     }
   } catch (err) {
     // A preview is never worth failing the page for.
