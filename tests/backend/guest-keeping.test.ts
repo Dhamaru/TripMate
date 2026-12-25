@@ -246,12 +246,26 @@ describe("keeping room guests", () => {
   });
 
   it("doesn't lose a friend's vote cast while an account is being deleted", async () => {
+    // The removal spots other writes by updatedAt, so the clock has to run: with
+    // it frozen, a vote landing mid-removal looked like no change at all.
+    vi.useRealTimers();
     const trip = await makeTrip({ startDate: date(60) });
     const a = await join(trip, "Asha");
     const b = await join(trip, "Bela");
     await vote(trip, a.cookie);
-    const [, voted] = await Promise.all([deleteUserData(a.id), vote(trip, b.cookie)]);
-    expect(voted.status).toBe(200);
+
+    // Bela votes after the removal has read the trip and before it saves.
+    const update = TripModel.updateOne.bind(TripModel);
+    let voted: any;
+    const spy = vi.spyOn(TripModel, "updateOne").mockImplementation(((...args: any[]) => {
+      if (voted || !args[1]?.$set?.itinerary) return (update as any)(...args);
+      voted = vote(trip, b.cookie).then((r) => r);
+      return voted.then(() => (update as any)(...args));
+    }) as any);
+    await deleteUserData(a.id);
+    spy.mockRestore();
+
+    expect((await voted).status).toBe(200);
     expect((await spot(trip)).votes).toBe(1);
   });
 });

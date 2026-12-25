@@ -27,4 +27,4 @@ None. Next is the "After" list in `docs/LAUNCH.md` section 3, on a real phone, t
 ## Blocked on / decisions
 
 - Atlas summary + iteration cap are unit-tested only; a live check spends AI credit.
-- Owner decisions: the co-founder's agreement to the new dates in the Decision Record, share ID `TESTPARIS1`, `SENTRY_DSN` (`docs/LAUNCH.md` section 6), Mongoose 9 (after the merge, own branch) and jsdom 29. An uptime monitor needs an owner account; set Render's health check path to `/api/v1/health`.
+- Owner decisions: share ID `TESTPARIS1`, `SENTRY_DSN` (`docs/LAUNCH.md` section 6), Mongoose 9 (after the merge, own branch) and jsdom 29. An uptime monitor needs an owner account; set Render's health check path to `/api/v1/health`.

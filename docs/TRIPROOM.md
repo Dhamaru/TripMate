@@ -99,7 +99,7 @@ After those screens, in this order:
 
 **2. The success metric is unchanged: Trip Rooms.** We judge the product by groups that get from invite to votes: trip created, invite shared, guest joined, first vote. Solo use is welcome but doesn't count as success, and work on Trip Rooms goes first. How they are measured is in decision 4.
 
-This resets **DR-005** (written 12 July 2026). Its checkpoint of 12 November 2026 was missed because Trip Rooms wasn't live. **The new dates await the co-founder's agreement.**
+This resets **DR-005** (written 12 July 2026). Its checkpoint of 12 November 2026 was missed because Trip Rooms wasn't live. The new dates are agreed with the co-founder.
 
 - **Month one starts:** 25 December 2026, the day PR 8 goes live.
 - **Month-four kill checkpoint:** 25 April 2027.
