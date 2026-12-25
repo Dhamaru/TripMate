@@ -6,6 +6,7 @@ import { config } from "../config";
 import { TripModel } from "@shared/schema";
 import { socketService } from "./SocketService";
 import { CITIES_COORD_MAP } from "../AiUtilitiesService";
+import { isListedCity, type CostInputs, type Fares } from "@shared/tripCost";
 
 // INR per person, one way: [base, per km]. Rough Indian fares (3AC train,
 // AC sleeper bus, economy flight). Car is per vehicle (fuel + tolls), 4 seats.
@@ -48,6 +49,21 @@ export function estimateTransitINR(
   return Math.round(oneWay * 2);
 }
 
+/** Fares for a trip cost: the usual way for the distance, and the cheapest. */
+function faresFor(km: number, people: number, mode?: string, international?: boolean): Fares {
+  const fare = (m?: string) => ({
+    mode: pickMode(km, m, international),
+    total: estimateTransitINR(km, people, m, international),
+  });
+  const usual = fare(mode);
+  // A way they picked themselves, or a flight from abroad, isn't ours to swap.
+  if (international || (mode && usual.mode === mode)) return { usual, cheapest: usual };
+  const cheapest = [usual, fare("train"), fare("bus")].reduce((a, b) =>
+    b.total < a.total ? b : a,
+  );
+  return { usual, cheapest };
+}
+
 // Nominatim allows 1 request/second per app. Background jobs that call it
 // (this estimate, the activity-coords backfill) queue here so together they
 // stay under that. ponytail: per-process only, fine on one Render instance.
@@ -63,7 +79,7 @@ export function nominatimSearch(q: string): Promise<Response> {
   return run;
 }
 
-type Coords = { lat: number; lon: number };
+type Coords = { lat: number; lon: number; india: boolean };
 
 // Fallback when Nominatim refuses Render's shared IP (seen live 2026-11-03)
 // or finds nothing: Photon is another free OSM geocoder on a separate host.
@@ -72,19 +88,43 @@ async function photon(q: string): Promise<Coords | null> {
     headers: { "User-Agent": "TripMate/2.0.0" },
   });
   if (!res.ok) throw new Error(`photon ${res.status}`);
-  const [lon, lat] = (await res.json())?.features?.[0]?.geometry?.coordinates ?? [];
-  return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+  const hit = (await res.json())?.features?.[0];
+  const [lon, lat] = hit?.geometry?.coordinates ?? [];
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  return { lat, lon, india: hit.properties?.countrycode === "IN" };
 }
+
+// The planner form, the draft and the saved trip all ask about the same places.
+// ponytail: cleared when it grows past 1000 names; fine at this scale.
+const geocoded = new Map<string, Coords>();
 
 /** Known city table, then Nominatim, then Photon. Throws only if both services fail. */
 async function geocode(q: string): Promise<Coords | null> {
-  const known = CITIES_COORD_MAP[q.split(",")[0].trim().toLowerCase()];
-  if (known) return known;
+  const name = q.trim().toLowerCase();
+  const seen = geocoded.get(name);
+  if (seen) return seen;
+  const found = await lookUp(q);
+  if (geocoded.size > 1000) geocoded.clear();
+  if (found) geocoded.set(name, found);
+  return found;
+}
+
+async function lookUp(q: string): Promise<Coords | null> {
+  const city = q.split(",")[0].trim().toLowerCase();
+  if (Object.hasOwn(CITIES_COORD_MAP, city)) {
+    return { ...CITIES_COORD_MAP[city], india: isListedCity(city) };
+  }
   try {
     const res = await nominatimSearch(q);
     if (res.ok) {
       const [hit] = (await res.json()) as any[];
-      if (hit) return { lat: Number(hit.lat), lon: Number(hit.lon) };
+      if (hit) {
+        return {
+          lat: Number(hit.lat),
+          lon: Number(hit.lon),
+          india: /(^|,)\s*India$/i.test(String(hit.display_name || "")),
+        };
+      }
     }
   } catch {
     // fall through to Photon
@@ -98,6 +138,37 @@ async function inrTo(currency: string): Promise<number> {
   if (!res.ok) throw new Error(`frankfurter ${res.status}`);
   const rate = (await res.json())?.rates?.[currency];
   return rate || 0; // currency Frankfurter doesn't cover: no estimate
+}
+
+/**
+ * What the shared trip-cost calculation needs to know about a trip. Null when we
+ * have no checked prices for it: the place is outside India or can't be found.
+ */
+export async function getCostInputs(t: {
+  origin?: string;
+  destination: string;
+  days: number;
+  people: number;
+  budget?: number;
+  currency?: string;
+  mode?: string;
+}): Promise<CostInputs | null> {
+  const currency = (t.currency || "INR").toUpperCase();
+  const [to, from, fx] = await Promise.all([
+    geocode(t.destination).catch(() => null),
+    t.origin ? geocode(t.origin).catch(() => null) : null,
+    inrTo(currency).catch(() => 0),
+  ]);
+  if (!(isListedCity(t.destination) || to?.india) || !fx) return null;
+  return {
+    destination: t.destination,
+    days: t.days,
+    people: t.people,
+    budget: t.budget || undefined,
+    currency,
+    fx,
+    fares: from && to ? faresFor(haversineKm(from, to), t.people, t.mode, !from.india) : null,
+  };
 }
 
 const inFlight = new Set<string>();

@@ -5,7 +5,9 @@ import { z } from "zod";
 import { MultiAgentOrchestrator } from "./services/MultiAgentOrchestrator";
 import { FeasibilityModeler } from "./services/FeasibilityModeler";
 import { PlanValidator } from "./services/PlanValidator";
+import { getCostInputs } from "./services/transitEstimate";
 import { AiFallbackEventModel } from "@shared/schema";
+import { applyCosts, checkBudget, type BudgetCheck } from "@shared/tripCost";
 
 type CacheEntry<T> = { data: T; expiresAt: number };
 
@@ -1230,9 +1232,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     const pivots: string[] = [];
 
     if (burnRate > 1.2) {
-      alerts.push(
-        `You are spending ${Math.round((burnRate - 1) * 100)}% faster than planned.`,
-      );
+      alerts.push(`You are spending ${Math.round((burnRate - 1) * 100)}% faster than planned.`);
       pivots.push("Take buses or the metro for the next two days.");
       pivots.push("Pick free sights for the next two days.");
     } else if (burnRate > 1.05) {
@@ -1272,6 +1272,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     preferences?: string;
     cuisinePreferences?: string[];
     dietaryPreferences?: string[];
+    /** Skip the cached plan and draft a new one. */
+    fresh?: boolean;
   }): Promise<
     | {
         destination: string;
@@ -1312,6 +1314,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
         notes: string;
       }
     | { error: "invalid_model_output" | "providers_unavailable"; message: string }
+    | ({ error: "budget_too_low"; currency: string } & BudgetCheck)
   > {
     const {
       origin: rawOrigin,
@@ -1339,27 +1342,47 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     const currency = sanitize(rawCurrency || "INR", 3).toUpperCase();
     const typeOfTrip = sanitize(rawTypeOfTrip, 64);
     const travelMedium = sanitize(rawTravelMedium, 64);
-    const key = `planTrip:${origin ?? "x"}:${destination}:${days}:${persons}:${budget ?? "x"}:${currency}:${typeOfTrip}:${travelMedium}:${existingItinerary ? "opt" : "fresh"}`;
-    const cached = this.getCached<any>(key);
+    // v2: plans cached before costs were calculated in code must not come back.
+    // Notes and food preferences shape the plan, so they are part of the key too.
+    const key = `planTrip:v2:${origin ?? "x"}:${destination}:${days}:${persons}:${budget ?? "x"}:${currency}:${typeOfTrip}:${travelMedium}:${existingItinerary ? "opt" : "fresh"}:${JSON.stringify([preferences || "", cuisinePreferences || [], dietaryPreferences || []])}`;
+    const cached = input.fresh ? null : this.getCached<any>(key);
     if (cached) return cached;
     if (this.inflight.has(key)) {
       return await this.inflight.get(key)!;
     }
 
     const task = (async () => {
+      // Every planner below is costed by the same calculation (shared/tripCost.ts).
+      const costInputs = await getCostInputs({
+        origin,
+        destination,
+        days,
+        people: persons,
+        budget,
+        currency,
+        mode: travelMedium,
+      });
+      const check = costInputs && checkBudget(costInputs);
+      if (check && !check.fits) {
+        // Said before drafting, so no draft is made that could never fit.
+        return { error: "budget_too_low", currency, ...check };
+      }
+
       // Validate destination
       if (!this.validateDestination(destination)) {
         console.warn(`[planTrip] Invalid destination: "${destination}", using fallback generator`);
-        return await this.generateFallbackTrip({
-          origin,
-          destination,
-          days,
-          persons,
-          budget,
-          currency,
-          typeOfTrip,
-          travelMedium,
-        });
+        return applyCosts(
+          await this.generateFallbackTrip({
+            origin,
+            destination,
+            days,
+            persons,
+            currency,
+            typeOfTrip,
+            travelMedium,
+          }),
+          costInputs,
+        );
       }
 
       // Initialize Agentic Services
@@ -1445,7 +1468,6 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
               // .min(1) to match FormattingAgent's zTripPlan: light or fatigue-trimmed days legitimately have <3 activities.
               .min(1),
             reasoning: z.string().optional(),
-            confidenceScore: z.enum(["high", "medium", "low"]).optional(),
           }),
         ),
         packingList: z.array(z.string()).min(1),
@@ -1454,7 +1476,6 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
         explainability: z
           .object({
             reasoning: z.string().optional(),
-            confidenceScore: z.number().optional(),
             degradedConstraints: z.array(z.string()).optional(),
             telemetry: z
               .object({
@@ -1484,7 +1505,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
             goal: `Plan a ${days}-day, ${typeOfTrip} trip to ${destination} for ${persons} person(s). It is CRITICAL that you generate EXACTLY ${days} days of itineraries.`,
             constraints: {
               origin,
-              budget,
+              budget: check?.budget ?? budget,
+              limits: check?.limits,
               days,
               persons,
               travelStyle: typeOfTrip,
@@ -1496,6 +1518,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
               cuisinePreferences,
               dietaryPreferences,
             },
+            costInputs,
             maxIterations: 3,
             signal: reasoningAbort.signal,
           }),
@@ -1524,7 +1547,6 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
           // GROUNDING STEP: Verify results against Google Places with timeout
           const groundingPromise = this.groundItineraryWithRealPlaces(
             finalPlan,
-            currency || "INR",
             cuisinePreferences,
             dietaryPreferences,
           );
@@ -1568,7 +1590,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
           throw new Error("Generated plan has one or more days with zero activities");
         }
 
-        return this.setCached(key, finalPlan);
+        return this.setCached(key, applyCosts({ ...finalPlan, planner: "main" }, costInputs));
       } catch (genError: any) {
         console.error(
           `[AiUtilities] planTrip failed for ${destination}, using fallback:`,
@@ -1579,16 +1601,18 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
           destination,
           reason: genError.message || "unknown",
         }).catch((e) => console.error("[AiUtilities] Failed to record fallback event:", e));
-        const fallback = await this.generateFallbackTrip({
-          origin,
-          destination,
-          days,
-          persons,
-          budget,
-          currency,
-          typeOfTrip,
-          travelMedium,
-        });
+        const fallback = applyCosts(
+          await this.generateFallbackTrip({
+            origin,
+            destination,
+            days,
+            persons,
+            currency,
+            typeOfTrip,
+            travelMedium,
+          }),
+          costInputs,
+        );
         // Same empty-day guard as the primary path above (line ~1591) --
         // there's no further fallback beneath the fallback, so an empty day
         // here still has to be returned to the waiting user, but it must
@@ -1800,14 +1824,11 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     destination: string;
     days: number;
     persons: number;
-    budget?: number;
     currency?: string;
     typeOfTrip: string;
     travelMedium: string;
   }): Promise<any> {
-    const { origin, destination, days, persons, budget, currency, typeOfTrip, travelMedium } =
-      input;
-    const safeCurrency = currency || "INR";
+    const { origin, destination, days, persons, currency, travelMedium } = input;
 
     const realPlaces = await this.searchPlaces(`${destination} tourist places`);
     // Specific search for restaurants to avoid generic results
@@ -1822,37 +1843,6 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
         : undefined,
       note: p.rating ? `Rated ${p.rating}/5 on Google` : undefined,
     }));
-
-    // Helper to estimate cost based on price_level (0-4)
-    const estimateCost = (place: any, type: string) => {
-      const baseRates: Record<string, number> = {
-        INR: 500,
-        USD: 20,
-        EUR: 18,
-        GBP: 15,
-        AUD: 25,
-        CAD: 25,
-        JPY: 2000,
-        CNY: 100,
-      };
-      const base = baseRates[safeCurrency] || 20; // Default to 20 units
-
-      if (type === "restaurant") {
-        const multiplier = place.price_level || 2; // Default to Medium $$
-        return Math.round(base * (0.5 + multiplier * 0.5));
-      }
-      return 0; // Sightseeing default free unless known
-    };
-
-    const safeBudget =
-      budget || (safeCurrency === "USD" ? 100 * days * persons : 5000 * days * persons);
-
-    // Basic cost distribution
-    const accommodation = Math.round(safeBudget * 0.4);
-    const transport = Math.round(safeBudget * 0.15);
-    // Dynamic calculation for food and activities based on items
-    const activitiesCost = 0;
-    let foodCost = 0;
 
     const itinerary: any[] = [];
     const backupActivities = [
@@ -1900,9 +1890,6 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
               price_level: 2,
             };
 
-      const lunchCost = estimateCost(pFood, "restaurant");
-      foodCost += lunchCost * persons;
-
       dailyActivities.push({
         time: "01:00 PM",
         title: pFood.name || "Local Restaurant",
@@ -1910,7 +1897,6 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
         address: pFood.formatted_address || `${destination} Downtown`,
         type: "restaurant",
         entryFee: 0,
-        cost: lunchCost,
         duration_minutes: 60,
         lat: pFood.geometry?.location?.lat,
         lon: pFood.geometry?.location?.lng,
@@ -1950,17 +1936,6 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       itinerary.push({ day: i, activities: dailyActivities });
     }
 
-    const misc = Math.max(0, safeBudget - (accommodation + foodCost + transport + activitiesCost));
-
-    const costBreakdown = {
-      accommodation: accommodation,
-      food: foodCost,
-      transport: transport,
-      activities: activitiesCost,
-      misc: misc,
-      total: accommodation + foodCost + transport + activitiesCost + misc,
-    };
-
     // Real root cause of the reported repeated-landmark bug: this is the
     // path that actually ran (confirmed live via the response's `notes`
     // field) — the multi-agent path's strict Zod schema evidently fails
@@ -1980,9 +1955,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       destination,
       days,
       persons,
-      totalEstimatedCost: costBreakdown.total,
-      currency: safeCurrency,
-      costBreakdown,
+      planner: "backup",
+      currency: currency || "INR",
       travelLogistics: {
         toDestination: origin
           ? `Check ${travelMedium || "flight/train"} options from ${origin} to ${destination} — book ahead for the best fares.`
@@ -2277,7 +2251,6 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
   // Verify specific places using Gemini AI for real names
   private async groundItineraryWithRealPlaces(
     plan: any,
-    currency: string,
     cuisinePreferences?: string[],
     dietaryPreferences?: string[],
   ): Promise<any> {
@@ -2291,19 +2264,6 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       ),
       this.getRealPlacesFromGemini(plan.destination, "attractions"),
     ]);
-
-    // Base rates for cost estimation
-    const baseRates: Record<string, number> = {
-      INR: 500,
-      USD: 20,
-      EUR: 18,
-      GBP: 15,
-      AUD: 25,
-      CAD: 25,
-      JPY: 2000,
-      CNY: 100,
-    };
-    const base = baseRates[currency] || 20;
 
     // Track used places to avoid duplicates
     const usedRestaurants = new Set<string>();
@@ -2376,10 +2336,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
               if (real.cuisine) activity.cuisine = real.cuisine;
               usedRestaurants.add(real.name);
               restaurantIndex++;
-
-              // Estimate cost
-              activity.cost = Math.round(base * (1 + Math.random() * 0.5));
-              activity.entryFee = activity.cost;
+              // A different place now, so the old price says nothing about it.
+              activity.cost = 0;
             }
           } else if (isGenericAttraction && realAttractions.length > 0) {
             // Pick next real attraction
@@ -2407,92 +2365,15 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
                 activity.address = real.address || `${plan.destination}`;
                 usedRestaurants.add(real.name);
                 restaurantIndex++;
+                activity.cost = 0;
               }
             }
-          }
-
-          // Set cost for food items if not set
-          if (isFood && !activity.cost) {
-            activity.cost = Math.round(base * (0.8 + Math.random() * 0.4));
-            activity.entryFee = activity.cost;
           }
         } catch (e) {
           console.error(`[Grounding] Error processing ${activity.placeName}:`, e);
         }
       }
     }
-
-    // Recalculate totals based on new costs
-    let newFoodCost = 0;
-    let newActivitiesCost = 0;
-
-    for (const day of plan.itinerary) {
-      if (!day.activities) continue;
-      for (const act of day.activities) {
-        const cost = act.entryFee || act.cost || 0;
-        const isFood =
-          (act.type || "").toLowerCase() === "restaurant" ||
-          (act.type || "").toLowerCase() === "cafe" ||
-          (act.placeName || "").toLowerCase().includes("lunch") ||
-          (act.placeName || "").toLowerCase().includes("dinner");
-        if (isFood) {
-          newFoodCost += cost * (plan.persons || 1);
-        } else {
-          newActivitiesCost += cost * (plan.persons || 1);
-        }
-      }
-    }
-
-    plan.costBreakdown = plan.costBreakdown || {};
-    plan.costBreakdown.food = newFoodCost;
-    plan.costBreakdown.foodINR = newFoodCost;
-    plan.costBreakdown.activities = newActivitiesCost;
-    plan.costBreakdown.activitiesINR = newActivitiesCost;
-
-    const acc = plan.costBreakdown.accommodation || plan.costBreakdown.accommodationINR || 0;
-    const trans = plan.costBreakdown.transport || plan.costBreakdown.transportINR || 0;
-    const misc = plan.costBreakdown.misc || plan.costBreakdown.miscINR || 0;
-
-    const calculatedTotal = acc + trans + newFoodCost + newActivitiesCost + misc;
-
-    // BUDGET INTEGRITY FIREWALL: Scale down if grounding exceeded budget
-    const targetBudget = plan.budget || 0;
-    if (targetBudget > 0 && calculatedTotal > targetBudget) {
-      const scaleFactor = targetBudget / calculatedTotal;
-
-      const scale = (val: number) => Math.floor((val || 0) * scaleFactor);
-
-      plan.costBreakdown.accommodation = scale(acc);
-      plan.costBreakdown.accommodationINR = scale(acc);
-      plan.costBreakdown.food = scale(newFoodCost);
-      plan.costBreakdown.foodINR = scale(newFoodCost);
-      plan.costBreakdown.transport = scale(trans);
-      plan.costBreakdown.transportINR = scale(trans);
-      plan.costBreakdown.activities = scale(newActivitiesCost);
-      plan.costBreakdown.activitiesINR = scale(newActivitiesCost);
-      plan.costBreakdown.misc = scale(misc);
-      plan.costBreakdown.miscINR = scale(misc);
-
-      // Also scale individual activity costs to keep UI consistent
-      for (const day of plan.itinerary) {
-        for (const act of day.activities) {
-          if (act.cost) act.cost = scale(act.cost);
-          if (act.entryFee) act.entryFee = scale(act.entryFee);
-        }
-      }
-      plan.costBreakdown.total =
-        plan.costBreakdown.accommodation +
-        plan.costBreakdown.food +
-        plan.costBreakdown.transport +
-        plan.costBreakdown.activities +
-        plan.costBreakdown.misc;
-      plan.costBreakdown.totalINR = plan.costBreakdown.total;
-    } else {
-      plan.costBreakdown.total = calculatedTotal;
-      plan.costBreakdown.totalINR = calculatedTotal;
-    }
-
-    plan.totalEstimatedCost = plan.costBreakdown.total;
 
     const restaurantsUsed = usedRestaurants.size;
     const attractionsUsed = usedAttractions.size;

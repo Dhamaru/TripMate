@@ -86,7 +86,6 @@ export const zTripPlan = z.object({
         )
         .min(1),
       reasoning: z.string().optional(),
-      confidenceScore: z.enum(["high", "medium", "low"]).optional(),
     }),
   ),
   packingList: z.array(z.string()).optional(),
@@ -95,7 +94,6 @@ export const zTripPlan = z.object({
   explainability: z
     .object({
       reasoning: z.string().optional(),
-      confidenceScore: z.number().optional(),
       degradedConstraints: z.array(z.string()).optional(),
       telemetry: z
         .object({
@@ -196,7 +194,6 @@ export class FormattingAgent {
         (dayPlan: any, i: number) => ({
           day: dayPlan.day || i + 1,
           reasoning: dayPlan.theme || dayPlan.reasoning || `Exploring Day ${i + 1}`,
-          confidenceScore: "high",
           activities: Array.isArray(dayPlan.activities)
             ? dayPlan.activities.map((act: any) => {
                 const mappedType = (act.type || "sightseeing").toLowerCase();
@@ -233,7 +230,6 @@ export class FormattingAgent {
       },
       explainability: {
         reasoning: reasoningParams.insight || "Optimized based on standard algorithms.",
-        confidenceScore: reasoningParams.confidence || 0.9,
         degradedConstraints: reasoningParams.degraded || [],
       },
       // A second `...rawDraft` used to sit here too -- last-write-wins meant

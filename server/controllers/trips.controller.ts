@@ -24,7 +24,11 @@ import {
 
 import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
-import { nominatimSearch, refreshTransitEstimate } from "../services/transitEstimate";
+import {
+  getCostInputs,
+  nominatimSearch,
+  refreshTransitEstimate,
+} from "../services/transitEstimate";
 import { googleFetch, type QuotaUser } from "../services/billedQuota";
 import { googlePhoto, wikipediaPhoto } from "../services/tripPhoto";
 import { handPicked } from "@shared/handPicked";
@@ -532,6 +536,7 @@ export const generateItinerary = asyncHandler(
         preferences,
         cuisinePreferences,
         dietaryPreferences,
+        fresh,
       } = req.body;
 
       console.log(`[TripsController] Generating itinerary for ${destination} (${days} days)`);
@@ -556,6 +561,8 @@ export const generateItinerary = asyncHandler(
         preferences,
         cuisinePreferences: Array.isArray(cuisinePreferences) ? cuisinePreferences : undefined,
         dietaryPreferences: Array.isArray(dietaryPreferences) ? dietaryPreferences : undefined,
+        // "Try another draft": don't hand back the draft they just turned down.
+        fresh: fresh === true,
       });
 
       res.json(plan);
@@ -565,6 +572,24 @@ export const generateItinerary = asyncHandler(
     }
   },
 );
+
+/** Prices for a trip that isn't drafted yet, so the form can suggest a budget. */
+export const costInputs = asyncHandler(async (req: Request, res: Response) => {
+  const text = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 200) : "");
+  const whole = (v: unknown) => Math.min(365, Math.max(1, Math.floor(Number(v)) || 1));
+  const destination = text(req.query.destination);
+  if (!destination) throw new BadRequestError("Missing destination");
+  res.json(
+    await getCostInputs({
+      destination,
+      origin: text(req.query.origin) || undefined,
+      days: whole(req.query.days),
+      people: whole(req.query.people),
+      currency: text(req.query.currency).slice(0, 3) || undefined,
+      mode: text(req.query.mode) || undefined,
+    }),
+  );
+});
 
 export const getHacks = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const userId = req.user?._id || req.user?.id;

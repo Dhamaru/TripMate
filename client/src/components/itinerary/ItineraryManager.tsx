@@ -660,7 +660,6 @@ export function ItineraryManager({
     <div>
       {itinerary.map((day, dayIdx) => {
         const n = day.day || dayIdx + 1;
-        const sure = { high: "High", medium: "Medium", low: "Low" }[day.confidenceScore as string];
         return (
           <section key={dayIdx} className="plan-day" id={`day-${n}`} data-day={dayIdx}>
             <header>
@@ -745,7 +744,6 @@ export function ItineraryManager({
                 <details>
                   <summary>Why Atlas planned day {n} this way</summary>
                   <p>{day.reasoning}</p>
-                  {sure && <p className="mt-2">Confidence in this plan: {sure.toLowerCase()}.</p>}
                 </details>
               )}
             </div>

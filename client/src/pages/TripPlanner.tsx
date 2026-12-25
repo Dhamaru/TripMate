@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { safeParsePlan, isValidPlanLike } from "@/lib/planParser";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Empty, Field, Still } from "@/components/page/PageParts";
+import { Field, Still } from "@/components/page/PageParts";
 import { Room, SpotTime, Stage } from "@/components/room/RoomParts";
 import { Input } from "@/components/ui/input";
 import {
@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest, invalidateTrips } from "@/lib/queryClient";
+import { apiRequest, apiRequestJson, invalidateTrips, queryClient } from "@/lib/queryClient";
+import { useLeaveGuard } from "@/hooks/useLeaveGuard";
 import { haversineMeters } from "@/lib/geo";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { logError, logInfo } from "@/lib/logger";
@@ -27,6 +28,16 @@ import { useUserLocation } from "@/hooks/useUserLocation";
 import { PlaceSearchDropdown, usePlaceSearchKeys } from "@/components/PlaceSearchDropdown";
 import { ImportPlanPreview } from "@/components/ImportPlanPreview";
 import { getCurrencySymbol } from "@/lib/currency";
+import {
+  applyCosts,
+  checkBudget,
+  isListedCity,
+  roundBudget,
+  suggestedBudget,
+  type BudgetCheck,
+  type CostInputs,
+  type PlanCost,
+} from "@shared/tripCost";
 
 const travelStyles = [
   { id: "adventure", name: "Adventure", caption: "Trails and thrills" },
@@ -82,6 +93,43 @@ function computeEndDate(startDate: string, days: number): string | undefined {
   return end.toISOString().slice(0, 10);
 }
 
+const MAX_PEOPLE = 50;
+const wholeNumber = (v: string, max: number) =>
+  Math.min(max, Math.max(1, Math.floor(Number(v)) || 1));
+
+/** What was asked for when a draft was made; saving uses this, not later edits. */
+interface Ask {
+  origin: string;
+  destination: string;
+  days: number;
+  people: number;
+  budget?: number;
+  currency: string;
+  styles: string[];
+}
+
+interface Draft {
+  plan: any;
+  ask: Ask;
+}
+
+const costInputsQuery = (t: Omit<Ask, "budget" | "styles">) => ({
+  queryKey: ["cost-inputs", t.destination, t.origin, t.days, t.people, t.currency],
+  queryFn: () =>
+    apiRequestJson<CostInputs | null>(
+      "GET",
+      `/api/v1/trips/cost-inputs?${new URLSearchParams({
+        destination: t.destination,
+        origin: t.origin,
+        days: String(t.days),
+        people: String(t.people),
+        currency: t.currency,
+      })}`,
+    ),
+  staleTime: 10 * 60 * 1000,
+  retry: false,
+});
+
 function formatMoney(amount: number, currency: string | undefined) {
   const fmt = CURRENCY_FORMAT[currency || "INR"] || CURRENCY_FORMAT.INR;
   return `${fmt.symbol}${Number(amount || 0).toLocaleString(fmt.locale)}`;
@@ -97,6 +145,9 @@ export default function TripPlanner() {
   // dropdown, that choice is final and must never be silently overridden.
   const currencyTouchedRef = useRef(false);
 
+  // Blank fields hold a suggestion until the traveler types in them. Once they
+  // have, that field is theirs and no suggestion may replace it.
+  const [typed, setTyped] = useState({ origin: false, groupSize: false, budget: false });
   const [tripForm, setTripForm] = useState({
     origin: "",
     destination: "",
@@ -136,6 +187,13 @@ export default function TripPlanner() {
   // text-match place search with no bias, same as the Landing.tsx hero
   // search — "where do you want to go" has no sensible "near me" ranking.
   const userLocation = useUserLocation();
+  const typeIn = (field: keyof typeof typed, value: string) => {
+    setTyped((prev) => ({ ...prev, [field]: true }));
+    setTripForm((prev) => ({ ...prev, [field]: value }));
+  };
+  const suggestIfBlank = (field: keyof typeof typed) => {
+    if (!tripForm[field].trim()) setTyped((prev) => ({ ...prev, [field]: false }));
+  };
   const [showOriginSuggestions, setShowOriginSuggestions] = useState(false);
   const [showDestSuggestions, setShowDestSuggestions] = useState(false);
   const { suggestions: originSuggestions, isLoading: originLoading } = usePlaceSuggestions(
@@ -150,7 +208,7 @@ export default function TripPlanner() {
   );
   const selectOrigin = (place: PlaceSuggestion) => {
     const name = place.name || place.display_name?.split(",")[0] || "";
-    setTripForm((prev) => ({ ...prev, origin: name }));
+    typeIn("origin", name);
     setShowOriginSuggestions(false);
   };
   const selectDestination = (place: PlaceSuggestion) => {
@@ -182,7 +240,6 @@ export default function TripPlanner() {
 
   // Multi-select (e.g. cultural AND culinary); the "primary" style is the first selected.
   const [selectedStyles, setSelectedStyles] = useState<string[]>([]);
-  const selectedStyle = selectedStyles[0] || "";
   function toggleStyle(id: string) {
     setSelectedStyles((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
   }
@@ -194,18 +251,11 @@ export default function TripPlanner() {
     const names = ids
       .map((id) => travelStyles.find((s) => s.id === id)?.id)
       .filter((n): n is string => !!n);
-    if (names.length === 0) return "relaxed";
+    if (names.length === 0) return "mixed";
     if (names.length === 1) return names[0];
     return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   }
   const [selectedPackingItems, setSelectedPackingItems] = useState<string[]>([]);
-  // Which required field(s) failed on the last submit attempt — the
-  // "Missing Information" toast dismisses after a few seconds with no
-  // lasting indicator of which field to fix; a real-user QA pass flagged
-  // this as silent friction (e.g. leaving Group Size unset). Persists a
-  // visible error state until the field is actually filled in.
-  const [submitErrors, setSubmitErrors] = useState<Set<string>>(new Set());
-
   // "Import My Plan" mode
   const [planMode, setPlanMode] = useState<"ai" | "import">("ai");
   const [importForm, setImportForm] = useState({
@@ -223,8 +273,39 @@ export default function TripPlanner() {
   // AI-plan form's submitErrors above was already built to close.
   const [importErrors, setImportErrors] = useState<Record<string, string>>({});
   const dropImportError = (field: string) => setImportErrors(({ [field]: _gone, ...rest }) => rest);
+  // The draft on screen. It stays until a new one has loaded.
+  const [draft, setDraft] = useState<Draft | null>(null);
   // With a draft on screen the form folds away until it's asked for.
   const [editing, setEditing] = useState(false);
+  // The last budget that couldn't cover the trip, and the trip it was for.
+  const [tooLow, setTooLow] = useState<{ check: BudgetCheck; ask: Ask } | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const saved = useLeaveGuard(!!draft, "Leave without saving? This draft will be lost.");
+
+  const homeCity = String((user as any)?.homeCity || "").trim();
+  const origin = typed.origin ? tripForm.origin : homeCity;
+  const groupSize = typed.groupSize ? tripForm.groupSize : "1";
+  const trip = {
+    origin: origin.trim(),
+    destination: tripForm.destination.trim(),
+    days: wholeNumber(tripForm.days, 365),
+    people: wholeNumber(groupSize, MAX_PEOPLE),
+    currency: tripForm.currency || "INR",
+  };
+  // Wait for a pause in typing before asking the server about a place.
+  const tripKey = JSON.stringify(trip);
+  const [settledKey, setSettledKey] = useState(tripKey);
+  useEffect(() => {
+    const t = setTimeout(() => setSettledKey(tripKey), 600);
+    return () => clearTimeout(t);
+  }, [tripKey]);
+  const settled: typeof trip = JSON.parse(settledKey);
+  const { data: costInputs } = useQuery({
+    ...costInputsQuery(settled),
+    enabled: planMode === "ai" && !!tripForm.days && settled.destination.length >= 3,
+  });
+  const suggested = settledKey === tripKey && costInputs ? suggestedBudget(costInputs) : undefined;
+  const budget = typed.budget ? tripForm.budget : suggested ? String(suggested) : "";
   // The parsed plan, shown via ImportPlanPreview for review before it
   // becomes a real trip. null = still on the paste-your-schedule form.
   const [importPreview, setImportPreview] = useState<any>(null);
@@ -267,6 +348,7 @@ export default function TripPlanner() {
 
       const targetId = trip.id;
       if (targetId) {
+        saved();
         setLocation(`/app/trips/${targetId}`);
       }
     },
@@ -414,37 +496,64 @@ export default function TripPlanner() {
   };
 
   const planTripMutation = useMutation({
-    mutationFn: async () => {
-      const origin = tripForm.origin.trim();
-      const dest = tripForm.destination.trim();
-      const days = parseInt(tripForm.days) || 1;
-      const persons = parseInt(tripForm.groupSize) || 1;
-      const budget = tripForm.budget ? parseFloat(tripForm.budget) : undefined;
-      const currency = tripForm.currency || "INR";
-      const typeOfTrip = styleNamesPhrase(selectedStyles);
-      const travelMedium = tripForm.transportMode || "road";
-      const preferences = tripForm.notes || "";
+    mutationFn: async ({
+      ask,
+      again,
+    }: {
+      ask: Ask;
+      /** "Try another draft": same details, and the current draft is worth keeping. */
+      again?: boolean;
+    }): Promise<any> => {
+      const { origin, destination: dest, days, people: persons, currency } = ask;
+      const typeOfTrip = styleNamesPhrase(ask.styles);
+      const travelMedium: string = tripForm.transportMode || "road";
+
+      // Offline we still know our own cities, just not the way there.
+      const inputs = await queryClient
+        .fetchQuery(costInputsQuery(ask))
+        .catch(() =>
+          isListedCity(dest) && currency === "INR"
+            ? { destination: dest, days, people: persons, currency, fx: 1, fares: null }
+            : null,
+        );
+      const costs: CostInputs | null = inputs && { ...inputs, budget: ask.budget };
+      const check = costs && checkBudget(costs);
+      if (check && !check.fits) return { error: "budget_too_low", ...check };
+
       const payload = {
         origin,
         destination: dest,
         days,
         persons,
-        budget,
+        budget: ask.budget,
         currency,
         typeOfTrip,
         travelMedium,
-        preferences,
+        preferences: tripForm.notes || "",
         cuisinePreferences: tripForm.cuisinePreferences,
         dietaryPreferences: tripForm.dietaryPreferences,
-      } as any;
+        fresh: !!again,
+      };
 
       const trySafeParse = (obj: any) => safeParsePlan(obj);
+
+      if (again) {
+        // Only a real new draft may replace the one on screen: no quick stand-ins.
+        const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
+        const json = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(`${res.status}: ${json?.error || ""}`);
+        if (json?.error === "budget_too_low") return json;
+        const standIn = json?.planner !== "main" && draft?.plan.planner === "main";
+        if (!isValidPlanLike(json) || standIn) throw new Error("no_new_draft");
+        return json;
+      }
 
       try {
         const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
         if (res.ok) {
           const json = await res.json().catch(() => null);
           const parsed = trySafeParse(json);
+          if (parsed?.error === "budget_too_low") return parsed;
           if (parsed && isValidPlanLike(parsed)) return parsed;
           throw new Error("parse_failed");
         }
@@ -466,6 +575,7 @@ export default function TripPlanner() {
             data2 = await res2.json();
           } catch {}
           const parsed3 = trySafeParse(data2);
+          if (parsed3?.error === "budget_too_low") return parsed3;
           if (parsed3 && isValidPlanLike(parsed3)) return parsed3;
         }
       } catch (err) {
@@ -709,21 +819,6 @@ export default function TripPlanner() {
         });
         daysOut.push({ day: d + 1, activities: acts });
       }
-      const perDayFood = pace === "relaxed" ? 1200 : pace === "fast" ? 900 : 1000;
-      const perDayTransport =
-        travelMedium === "walk" ? 200 : travelMedium === "transit" ? 400 : 600;
-      const perDayActivities = 800;
-      const perDayAccommodation = 1500;
-      const totalINR =
-        days * (perDayFood + perDayTransport + perDayActivities + perDayAccommodation) * persons;
-      const costBreakdown = {
-        accommodationINR: perDayAccommodation * days * persons,
-        foodINR: perDayFood * days * persons,
-        transportINR: perDayTransport * days * persons,
-        activitiesINR: perDayActivities * days * persons,
-        miscINR: Math.round(totalINR * 0.05),
-        totalINR,
-      };
       // Generate contextual packing list based on trip details
       const basePackingList = ["Phone Charger", "Toothbrush", "First Aid Kit", "Travel Documents"];
       let packingList = [...basePackingList];
@@ -781,15 +876,12 @@ export default function TripPlanner() {
       // Remove duplicates and limit to reasonable number
       packingList = [...new Set(packingList)].slice(0, 15);
 
-      // Initialize selected items with all items when plan is generated
-      setSelectedPackingItems(packingList);
-      return {
+      const devicePlan = {
+        planner: "device",
         destination: dest,
         days,
         persons,
-        totalEstimatedCost: totalINR,
         currency,
-        costBreakdown,
         itinerary: daysOut,
         packingList,
         safetyTips: [
@@ -797,9 +889,21 @@ export default function TripPlanner() {
           "Use registered taxis",
           "Stay aware in crowded areas",
         ],
-      } as any;
+      };
+      return applyCosts(devicePlan, costs);
     },
-    onError: (error) => {
+    onSuccess: (plan, { ask }) => {
+      if (plan.error) {
+        setTooLow({ check: plan, ask });
+        setEditing(true);
+        return;
+      }
+      setDraft({ plan, ask });
+      setTooLow(null);
+      setEditing(false);
+      setSelectedPackingItems((plan.packingList || []).map(String));
+    },
+    onError: (error, { again }) => {
       if (isUnauthorizedError(error)) {
         toast({
           title: "Sign in again",
@@ -827,59 +931,67 @@ export default function TripPlanner() {
         return;
       }
       toast({
-        title: "The draft didn't come through",
-        description: "Your details are still here. Try again.",
+        title: again ? "No new draft this time" : "The draft didn't come through",
+        description: again
+          ? "Your draft is still here. Try again in a minute."
+          : "Your details are still here. Try again.",
         variant: "destructive",
       });
     },
   });
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const missing = new Set<string>();
-    if (!tripForm.origin) missing.add("origin");
-    if (!tripForm.destination) missing.add("destination");
-    if (!tripForm.days) missing.add("days");
-    if (!tripForm.groupSize) missing.add("groupSize");
-    if (!selectedStyle) missing.add("travelStyle");
+  const askFor = (changes: Partial<Ask> = {}): Ask => ({
+    ...trip,
+    // A suggestion is left for the planner to work out again, the same way.
+    budget: typed.budget && Number(budget) > 0 ? Number(budget) : undefined,
+    styles: selectedStyles,
+    ...changes,
+  });
 
-    if (missing.size > 0) {
-      setSubmitErrors(missing);
-      // Each one is marked where it is; take them to the first.
-      document
-        .getElementById(missing.has("groupSize") ? "plan-group-size" : "plan-style")
-        ?.scrollIntoView({ block: "center" });
-      return;
-    }
-    setSubmitErrors(new Set());
-    setEditing(false);
-    planTripMutation.mutate();
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setTooLow(null);
+    planTripMutation.mutate({ ask: askFor() });
+  };
+
+  // From the "won't cover it" notice: they chose the new number, so it's theirs.
+  const draftWithDays = (days: number) => {
+    setTripForm((prev) => ({ ...prev, days: String(days) }));
+    setTooLow(null);
+    planTripMutation.mutate({ ask: { ...tooLow!.ask, days } });
+  };
+  const draftWithBudget = (amount: number) => {
+    typeIn("budget", String(amount));
+    setTooLow(null);
+    planTripMutation.mutate({ ask: { ...tooLow!.ask, budget: amount } });
   };
 
   const savePlan = () => {
+    if (!draft) return;
+    const { plan: planData, ask } = draft;
     const styleMap: Record<string, string> = {
       adventure: "adventure",
       relaxed: "relaxed",
       cultural: "cultural",
       culinary: "culinary",
     };
-    const planData = planTripMutation.data as any;
     createTripMutation.mutate({
-      origin: tripForm.origin,
-      destination: tripForm.destination,
-      currency: tripForm.currency || planData?.currency || "INR",
-      budget: tripForm.budget ? Number(tripForm.budget) : 0,
-      days: Number(tripForm.days || 1),
+      origin: ask.origin,
+      destination: ask.destination,
+      currency: ask.currency,
+      budget: planData.cost?.budget ?? ask.budget ?? 0,
+      days: ask.days,
       startDate: tripForm.startDate || undefined,
-      endDate: computeEndDate(tripForm.startDate, Number(tripForm.days || 1)),
-      groupSize: Number(tripForm.groupSize || 1),
-      travelStyle: styleMap[selectedStyle] || "standard",
-      ...(selectedStyles.length > 0
+      endDate: computeEndDate(tripForm.startDate, ask.days),
+      groupSize: ask.people,
+      travelStyle: styleMap[ask.styles[0]] || "standard",
+      ...(ask.styles.length > 0
         ? {
-            travelStyles: selectedStyles.map((id) => styleMap[id]).filter(Boolean),
+            travelStyles: ask.styles.map((id) => styleMap[id]).filter(Boolean),
           }
         : {}),
-      transportMode: tripForm.transportMode || undefined,
+      // So the trip's own getting-there estimate prices the same way of going.
+      transportMode: tripForm.transportMode || planData.cost?.gettingThereBy || undefined,
       isInternational: !!tripForm.isInternational,
       status: "planning" as const,
       notes: tripForm.notes,
@@ -905,6 +1017,22 @@ export default function TripPlanner() {
     });
   };
 
+  const drafting = planTripMutation.isPending;
+  const draftingAgain = drafting && !!planTripMutation.variables?.again;
+  // A first draft, or one with new details, takes over the page while it loads.
+  const planning = drafting && !draftingAgain;
+
+  // The buttons are at the end of a long page: whenever the page swaps to a new
+  // draft, the form, the wait or the budget notice, start from the top of it.
+  const firstView = useRef(true);
+  useEffect(() => {
+    if (firstView.current) firstView.current = false;
+    else
+      (
+        document.querySelector('[data-testid="budget-too-low"]') ?? titleRef.current
+      )?.scrollIntoView({ block: "start" });
+  }, [draft, editing, tooLow, planning]);
+
   if (authLoading) {
     return (
       <div className="page">
@@ -913,20 +1041,12 @@ export default function TripPlanner() {
     );
   }
 
-  const plan = planTripMutation.data as any;
-  const hasPlan = !!plan && !plan.error;
-  const planning = planTripMutation.isPending;
+  const plan = draft?.plan;
+  const cost: PlanCost | undefined = plan?.cost;
+  const showDraft = !!draft && !editing && !planning;
   const place =
     (planMode === "import" ? importPreview?.destination : tripForm.destination.trim()) || "";
   const dayCount = planMode === "import" ? Number(importPreview?.days) : Number(tripForm.days);
-  const clearError = (field: string) =>
-    setSubmitErrors((prev) => {
-      if (!prev.has(field)) return prev;
-      const next = new Set(prev);
-      next.delete(field);
-      return next;
-    });
-
   return (
     <Room>
       {/* The poster sets whatever place you type. */}
@@ -937,7 +1057,7 @@ export default function TripPlanner() {
             <span>
               {[
                 `${dayCount} ${dayCount === 1 ? "day" : "days"}`,
-                planMode === "ai" && tripForm.origin && `from ${tripForm.origin}`,
+                planMode === "ai" && origin && `from ${origin}`,
               ]
                 .filter(Boolean)
                 .join(" ")}
@@ -947,12 +1067,12 @@ export default function TripPlanner() {
       </Stage>
 
       <div className="room-main side">
-        <h1 className="side-title" data-testid="planner-title">
-          {hasPlan && planMode === "ai" ? "Your draft plan" : "Plan a trip"}
+        <h1 ref={titleRef} className="side-title scroll-mt-24" data-testid="planner-title">
+          {showDraft && planMode === "ai" ? "Your draft plan" : "Plan a trip"}
         </h1>
         <p className="mt-3 max-w-[48ch]" data-testid="planner-description">
-          {hasPlan && planMode === "ai"
-            ? "Look it over, then save it. You and your friends can change every stop afterwards."
+          {showDraft && planMode === "ai"
+            ? "Look it over, then save it at the end. You and your friends can change every stop afterwards."
             : "Give the basics and Atlas drafts a day-by-day plan. You can change every stop afterwards."}
         </p>
 
@@ -1060,13 +1180,16 @@ export default function TripPlanner() {
           />
         )}
 
-        {planMode === "ai" && plan?.error && !planning && (
-          <Empty title="That draft didn't work">
-            Nothing was saved. Your details are still here, so try again.
-          </Empty>
+        {planMode === "ai" && tooLow && !drafting && (
+          <TooLow
+            check={tooLow.check}
+            ask={tooLow.ask}
+            onDays={draftWithDays}
+            onBudget={draftWithBudget}
+          />
         )}
 
-        {planMode === "ai" && !planning && (!hasPlan || editing) && (
+        {planMode === "ai" && !planning && !showDraft && (
           <form
             onSubmit={handleSubmit}
             className="grid gap-5 pt-6"
@@ -1099,22 +1222,29 @@ export default function TripPlanner() {
                   />
                 </div>
               </Field>
-              <Field id="plan-origin" label="Starting from">
+              <Field
+                id="plan-origin"
+                label="Starting from"
+                hint={
+                  origin
+                    ? !typed.origin && "Suggested, from your profile."
+                    : "Optional. Without it, we leave out the cost of getting there."
+                }
+              >
                 <div className="relative">
                   <Input
                     id="plan-origin"
                     type="text"
                     autoComplete="off"
                     placeholder="City or airport"
-                    value={tripForm.origin}
+                    value={origin}
                     onChange={(e) => {
-                      setTripForm((prev) => ({ ...prev, origin: e.target.value }));
+                      typeIn("origin", e.target.value);
                       setShowOriginSuggestions(e.target.value.trim().length >= 3);
                     }}
                     onKeyDown={originKeys.onKeyDown}
                     onBlur={() => setTimeout(() => setShowOriginSuggestions(false), 150)}
                     data-testid="input-origin"
-                    required
                   />
                   <PlaceSearchDropdown
                     suggestions={originSuggestions}
@@ -1131,6 +1261,7 @@ export default function TripPlanner() {
                   type="number"
                   inputMode="numeric"
                   min="1"
+                  max="365"
                   placeholder="5"
                   value={tripForm.days}
                   onChange={(e) => setTripForm((prev) => ({ ...prev, days: e.target.value }))}
@@ -1165,22 +1296,34 @@ export default function TripPlanner() {
               <Field
                 id="plan-group-size"
                 label="How many of you?"
-                error={submitErrors.has("groupSize") && "Choose how many people are going."}
+                hint={!typed.groupSize && "Suggested. Change it if you're not going alone."}
               >
-                <GroupSizeSelect
+                <Input
                   id="plan-group-size"
-                  testId="select-group-size"
-                  value={tripForm.groupSize}
-                  invalid={submitErrors.has("groupSize")}
-                  options={GROUP_SIZES}
-                  onChange={(groupSize) => {
-                    setTripForm((prev) => ({ ...prev, groupSize }));
-                    clearError("groupSize");
-                  }}
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  max={MAX_PEOPLE}
+                  value={groupSize}
+                  onChange={(e) => typeIn("groupSize", e.target.value)}
+                  onBlur={() => suggestIfBlank("groupSize")}
+                  data-testid="input-group-size"
                 />
               </Field>
               <div className="col-span-full">
-                <Field id="plan-budget" label="Budget for the trip (optional)">
+                <Field
+                  id="plan-budget"
+                  label="Budget for the whole trip (optional)"
+                  hint={
+                    typed.budget
+                      ? undefined
+                      : suggested
+                        ? "Suggested for a mid-range trip. Change it to what you want to spend."
+                        : settledKey === tripKey && costInputs === null
+                          ? `We don't have checked prices for ${trip.destination} yet, so we can't suggest one.`
+                          : "Leave it blank and we'll suggest one."
+                  }
+                >
                   <div className="flex gap-3">
                     <CurrencySelect
                       value={tripForm.currency}
@@ -1194,8 +1337,9 @@ export default function TripPlanner() {
                       type="number"
                       inputMode="numeric"
                       placeholder="Amount"
-                      value={tripForm.budget}
-                      onChange={(e) => setTripForm((prev) => ({ ...prev, budget: e.target.value }))}
+                      value={budget}
+                      onChange={(e) => typeIn("budget", e.target.value)}
+                      onBlur={() => suggestIfBlank("budget")}
                       min="0"
                       data-testid="input-budget"
                     />
@@ -1209,15 +1353,22 @@ export default function TripPlanner() {
                 What kind of trip? Pick any that fit.
               </legend>
               <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  className="pick col-span-full"
+                  onClick={() => setSelectedStyles([])}
+                  aria-pressed={selectedStyles.length === 0}
+                  data-testid="travel-style-mixed"
+                >
+                  <strong>Mixed</strong>
+                  <span>{selectedStyles.length ? "A bit of everything" : "Suggested"}</span>
+                </button>
                 {travelStyles.map((style) => (
                   <button
                     key={style.id}
                     type="button"
                     className="pick"
-                    onClick={() => {
-                      toggleStyle(style.id);
-                      clearError("travelStyle");
-                    }}
+                    onClick={() => toggleStyle(style.id)}
                     aria-pressed={selectedStyles.includes(style.id)}
                     data-testid={`travel-style-${style.id}`}
                   >
@@ -1226,11 +1377,6 @@ export default function TripPlanner() {
                   </button>
                 ))}
               </div>
-              {submitErrors.has("travelStyle") && (
-                <p role="alert" className="mt-1.5 font-semibold">
-                  Pick at least one kind of trip.
-                </p>
-              )}
             </fieldset>
 
             <Field id="plan-notes" label="Anything else? (optional)">
@@ -1244,74 +1390,28 @@ export default function TripPlanner() {
               />
             </Field>
 
-            <Button
-              type="submit"
-              size="lg"
-              variant={hasPlan ? "outline" : "default"}
-              disabled={createTripMutation.isPending}
-              data-testid="button-create-trip"
-            >
-              {hasPlan ? "Draft it again" : "Draft my plan"}
+            <Button type="submit" size="lg" data-testid="button-create-trip">
+              {draft ? "Draft it again" : "Draft my plan"}
             </Button>
+            {draft && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setTooLow(null);
+                  setEditing(false);
+                }}
+                data-testid="button-back-to-draft"
+              >
+                Back to my draft
+              </Button>
+            )}
           </form>
         )}
 
-        {planMode === "ai" && hasPlan && !planning && (
+        {planMode === "ai" && showDraft && (
           <div aria-live="polite" role="region" aria-label="Trip plan" className="pt-6">
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={savePlan} disabled={createTripMutation.isPending}>
-                {createTripMutation.isPending ? "Saving your trip" : "Save trip"}
-              </Button>
-              <Button variant="outline" onClick={() => setEditing((e) => !e)}>
-                {editing ? "Hide details" : "Change details"}
-              </Button>
-              <Button variant="ghost" onClick={() => planTripMutation.mutate()}>
-                Try another draft
-              </Button>
-            </div>
-
-            <dl className="facts mt-6">
-              <div>
-                <dt>Estimated cost</dt>
-                <dd>
-                  {formatMoney(plan.totalEstimatedCost, plan.currency)}
-                  {tripForm.budget &&
-                    ` of your ${formatMoney(Number(tripForm.budget), plan.currency)}`}
-                </dd>
-              </div>
-              <div>
-                <dt>For</dt>
-                <dd>
-                  {Number(plan.persons) || 1} {Number(plan.persons) > 1 ? "people" : "person"},{" "}
-                  {Number(plan.days) || dayCount} {Number(plan.days) === 1 ? "day" : "days"}
-                </dd>
-              </div>
-              {/* These keys are the schema's own; there is no "INR"-suffixed version. */}
-              {plan.costBreakdown &&
-                ["accommodation", "food", "transport", "activities", "misc"].map(
-                  (k) =>
-                    Number(plan.costBreakdown[k]) > 0 && (
-                      <div key={k}>
-                        <dt>{COST_LABEL[k]}</dt>
-                        <dd>{formatMoney(plan.costBreakdown[k], plan.currency)}</dd>
-                      </div>
-                    ),
-                )}
-            </dl>
-
-            {/* The generator can settle for a draft over budget after its last
-                retry; say so rather than leave two numbers to compare. */}
-            {tripForm.budget && plan.totalEstimatedCost > Number(tripForm.budget) * 1.1 && (
-              <p className="mt-4 border-y-4 border-foreground py-3 font-semibold">
-                This is{" "}
-                {Math.round(
-                  ((plan.totalEstimatedCost - Number(tripForm.budget)) / Number(tripForm.budget)) *
-                    100,
-                )}
-                % over your budget. Drop a few stops after saving, or raise the budget and draft
-                again.
-              </p>
-            )}
+            <CostSummary plan={plan} ask={draft!.ask} />
 
             {Array.isArray(plan.itinerary) &&
               plan.itinerary.map((d: any) => (
@@ -1337,9 +1437,9 @@ export default function TripPlanner() {
                               </a>
                             </p>
                           )}
-                          {typeof a.entryFeeINR === "number" && a.entryFeeINR > 0 && (
+                          {Number(a.entryFee) > 0 && (
                             <p className="spot-facts">
-                              Entry {formatMoney(a.entryFeeINR, plan.currency)}
+                              Entry {formatMoney(a.entryFee, plan.currency)} each
                             </p>
                           )}
                           {a.localFoodRecommendations?.length > 0 && (
@@ -1354,6 +1454,43 @@ export default function TripPlanner() {
                 </section>
               ))}
 
+            <div
+              className="mt-8 grid gap-3 border-t-4 border-foreground pt-6 sm:flex sm:flex-wrap"
+              data-testid="draft-actions"
+            >
+              <Button
+                size="lg"
+                onClick={savePlan}
+                disabled={createTripMutation.isPending || drafting}
+                data-testid="button-save-trip"
+              >
+                {createTripMutation.isPending ? "Saving your trip" : "Save trip"}
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={() => planTripMutation.mutate({ ask: draft!.ask, again: true })}
+                disabled={createTripMutation.isPending || drafting}
+                data-testid="button-another-draft"
+              >
+                {draftingAgain ? "Drafting another" : "Try another draft"}
+              </Button>
+              <Button
+                size="lg"
+                variant="ghost"
+                onClick={() => setEditing(true)}
+                disabled={drafting}
+                data-testid="button-change-details"
+              >
+                Change details
+              </Button>
+              {draftingAgain && (
+                <p role="status" className="basis-full text-muted-foreground">
+                  This can take a minute. This draft stays until the new one is ready.
+                </p>
+              )}
+            </div>
+
             {(plan.travelLogistics?.toDestination || plan.travelLogistics?.gettingAround) && (
               <section className="mt-8">
                 <h2>Getting there and around</h2>
@@ -1366,11 +1503,17 @@ export default function TripPlanner() {
               </section>
             )}
 
-            {plan.accommodationSuggestions?.length > 0 && (
+            {(plan.accommodationSuggestions?.length > 0 || !!cost?.nights) && (
               <section className="mt-8">
                 <h2>Where to stay</h2>
+                {!!cost?.nights && (
+                  <p className="mt-2">
+                    Look for a room at up to {formatMoney(cost.perRoomNight, plan.currency)} a
+                    night.
+                  </p>
+                )}
                 <ul className="rows mt-2">
-                  {plan.accommodationSuggestions.map((stay: any, i: number) => (
+                  {(plan.accommodationSuggestions || []).map((stay: any, i: number) => (
                     <li key={i} className="py-3">
                       <h3>{stay.name}</h3>
                       <p className="text-muted-foreground">
@@ -1496,13 +1639,137 @@ const GROUP_SIZES: Option[] = [
   ["8", "6 or more"],
 ];
 
-const COST_LABEL: Record<string, string> = {
-  accommodation: "Stay",
-  food: "Food",
-  transport: "Transport",
-  activities: "Activities",
-  misc: "Everything else",
-};
+/** The budget can't cover the trip: say what would, and let them pick. */
+function TooLow({
+  check,
+  ask,
+  onDays,
+  onBudget,
+}: {
+  check: BudgetCheck;
+  ask: Ask;
+  onDays: (days: number) => void;
+  onBudget: (amount: number) => void;
+}) {
+  const money = (n: number) => formatMoney(n, ask.currency);
+  const enough = roundBudget(check.lowestTotal);
+  const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+  return (
+    <div
+      role="alert"
+      className="mt-6 scroll-mt-24 border-y-4 border-foreground py-4"
+      data-testid="budget-too-low"
+    >
+      <h2>
+        {money(check.budget)} won't cover {days(ask.days)} in {ask.destination}
+      </h2>
+      <p className="mt-2">
+        The lowest realistic total{ask.people > 1 ? ` for ${ask.people} people` : ""} is{" "}
+        <strong>{money(check.lowestTotal)}</strong>, with budget rooms, simple food and a 10%
+        buffer.
+      </p>
+      <div className="mt-4 grid gap-3 sm:flex sm:flex-wrap">
+        {check.maxDays > 0 && (
+          <Button onClick={() => onDays(check.maxDays)} data-testid="button-fewer-days">
+            Make it {days(check.maxDays)}
+          </Button>
+        )}
+        <Button
+          variant={check.maxDays > 0 ? "outline" : "default"}
+          onClick={() => onBudget(enough)}
+          data-testid="button-raise-budget"
+        >
+          Raise the budget to {money(enough)}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function CostSummary({ plan, ask }: { plan: any; ask: Ask }) {
+  const cost: PlanCost | undefined = plan.cost;
+  const parts = plan.costBreakdown;
+  const money = (n: number) => formatMoney(n, plan.currency);
+  const people = `${ask.people} ${ask.people > 1 ? "people" : "person"}`;
+  const who = `${people}, ${ask.days} ${ask.days === 1 ? "day" : "days"}`;
+
+  if (!cost || !parts) {
+    return (
+      <div data-testid="cost-summary">
+        <dl className="facts">
+          <div>
+            <dt>For</dt>
+            <dd>{who}</dd>
+          </div>
+        </dl>
+        <p className="mt-2">
+          We don't have checked prices for {ask.destination} yet, so there's no cost total here.
+        </p>
+      </div>
+    );
+  }
+
+  const rows: [string, React.ReactNode][] = [
+    [
+      "Estimated cost",
+      `${money(parts.total)} of ${cost.budgetSuggested ? "the suggested" : "your"} ${money(cost.budget)}`,
+    ],
+    ["For", who],
+  ];
+  if (cost.nights > 0) {
+    rows.push([
+      "Stay",
+      `${money(parts.accommodation)} (${cost.nights} ${cost.nights === 1 ? "night" : "nights"}, ${cost.rooms} ${cost.rooms === 1 ? "room" : "rooms"})`,
+    ]);
+  }
+  rows.push(["Food", money(parts.food)], ["Local transport", money(parts.transport)]);
+  if (cost.gettingThereBy) {
+    rows.push([
+      "Getting there",
+      `${money(parts.gettingThere)} by ${cost.gettingThereBy}, there and back`,
+    ]);
+  } else if (cost.gettingThereBy === null) {
+    rows.push([
+      "Getting there",
+      ask.origin
+        ? `Not included: we couldn't price the way from ${ask.origin}`
+        : "Not included: you didn't say where you're starting",
+    ]);
+  }
+  if (parts.activities > 0) rows.push(["Entry fees", money(parts.activities)]);
+  rows.push(["10% buffer", money(parts.misc)]);
+
+  return (
+    <div data-testid="cost-summary">
+      {!cost.fits && (
+        <p role="alert" className="mb-4 border-y-4 border-foreground py-3 font-semibold">
+          This is {money(parts.total - cost.budget)} over{" "}
+          {cost.budgetSuggested ? "the suggested" : "your"} budget, even with the cheapest choices.
+          Plan fewer days or raise the budget.
+        </p>
+      )}
+      <dl className="facts">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {cost.swaps.length > 0 && (
+        <p className="mt-3">To keep the cost down: {cost.swaps.join(", ")}.</p>
+      )}
+      <p className="mt-3 text-muted-foreground">
+        {cost.listed
+          ? `Estimated from ${ask.destination} prices checked in ${monthOf(cost.checked)}.`
+          : `We haven't checked prices in ${ask.destination} yet, so this uses typical prices for Indian cities, checked in ${monthOf(cost.checked)}.`}
+      </p>
+    </div>
+  );
+}
+
+const monthOf = (date: string) =>
+  new Date(date).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 
 interface GroupSizeSelectProps {
   id: string;

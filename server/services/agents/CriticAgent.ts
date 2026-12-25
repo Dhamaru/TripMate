@@ -22,7 +22,6 @@ export class CriticAgent {
   ): Promise<{
     valid: boolean;
     modificationsNeeded: string[];
-    adjustedConstraints?: Record<string, any>;
     degraded?: boolean;
   }> {
     const results: string[] = [];
@@ -106,30 +105,9 @@ Respond with ONLY a valid JSON object (no markdown): { "valid": boolean, "reason
 
       const isValid = results.length === 0;
 
-      // ── Graceful degradation: relax budget constraint slightly if it is
-      //    the only blocker and the overage is under 10% ──
-      let adjustedConstraints: Record<string, any> | undefined;
-      const budgetIssues = results.filter((r) => /budget|cost|exceed/i.test(r));
-      if (!isValid && budgetIssues.length > 0 && results.length === budgetIssues.length) {
-        const currentBudget = Number(constraints.budget) || 0;
-        if (currentBudget > 0) {
-          const overage = estimatedDraftCost - currentBudget;
-          const overpct = overage / currentBudget;
-          if (overpct > 0 && overpct <= 0.1) {
-            // Allow a 10 % budget flex rather than fully re-drafting
-            adjustedConstraints = {
-              ...constraints,
-              budget: Math.ceil(estimatedDraftCost),
-              budgetRelaxed: true,
-            };
-          }
-        }
-      }
-
       return {
         valid: isValid,
         modificationsNeeded: results,
-        ...(adjustedConstraints ? { adjustedConstraints } : {}),
       };
     } catch (e: any) {
       // Out of quota: stop the loop rather than re-drafting into the same error.
