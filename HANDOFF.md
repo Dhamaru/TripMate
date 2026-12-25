@@ -16,8 +16,6 @@
 
 ## In progress
 
-- Truth, planner, home and map work (25 December 2026), all open and unmerged. Merge order: #14 honest costs, #15 planner flow, #17 planner map; #12 trip photo, then #16 home and trips; #18 audit any time. No text conflicts between any of them. All of them merged together in a throwaway checkout: types and build clean, 737 of 737 tests. Findings: `docs/AUDIT.md`.
-
 - Trip Rooms on `feat/trip-rooms-pivot`: merged to `main` by PR 8 on 25 December 2026. Check the "After" list in `docs/LAUNCH.md`. Backup, merge, live check and rollback steps are in `docs/LAUNCH.md`.
 
 - `fix/guest-room-live-bugs`: merged to `main` by PR 10 on 25 December 2026, live and healthy.
@@ -28,11 +26,10 @@
 
 ## Exact next command
 
-`gh pr view 14`, then merge in the order above once the owner agrees. `feat/guest-signup` was merged as #11. Also the "After" list in `docs/LAUNCH.md` section 3, on a real phone, then the weekly room health query (section 5).
+Merge `feat/guest-signup` once the owner agrees. Also the "After" list in `docs/LAUNCH.md` section 3, on a real phone, then the weekly room health query (section 5).
 
 ## Blocked on / decisions
 
-- #12 to #18: no merge without the owner's yes. #13 (Mongoose 9) also needs MongoDB 4.4 or newer confirmed.
-- Costs, drafts and place lookups were only tested with fixed answers. One real draft per planner path is still to do, and needs the owner's yes.
+- Guest sign-up: no merge without the owner's yes.
 - Atlas summary + iteration cap are unit-tested only; a live check spends AI credit.
 - Owner decisions: share ID `TESTPARIS1`, `SENTRY_DSN` (`docs/LAUNCH.md` section 6), Mongoose 9 (after the merge, own branch) and jsdom 29. An uptime monitor needs an owner account; set Render's health check path to `/api/v1/health`.

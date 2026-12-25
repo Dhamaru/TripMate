@@ -11,6 +11,12 @@ in the way, **low** is untidy.
 **The fixes are spread over open pull requests**, named in the last column. Until those are merged,
 the live app still has the problem.
 
+## Where things stand
+
+Nothing here is merged. Merge order: #14 costs and truth, #15 planner flow, #17 planner map; #12
+trip photo, then #16 home and trips; #18 (this audit) any time. #13 (Mongoose 9) also needs
+MongoDB 4.4 or newer confirmed. Next command: `gh pr view 14`.
+
 ## Is it true?
 
 | Screen        | Problem                                                                                                                             | Severity | Fixed                                          |
@@ -68,6 +74,8 @@ the live app still has the problem.
 | Notifications                            | A failed load read "Nothing yet"                          | Medium   | Yes, audit PR |
 | Before you go, Home, Packing             | A failed weather lookup was treated as an answer          | Medium   | Yes, #14      |
 | Trip, invite, shared trip, journal entry | While loading there is no page heading for screen readers | Low      | No            |
+
+| Planner | When the server was down it said to check the spelling of the place | Medium | Yes, #15 |
 
 ## Is there anything nobody needs?
 
