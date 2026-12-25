@@ -90,7 +90,6 @@ async function seed() {
             },
           ],
           reasoning: "Cultural immersion in historic Asakusa, then modern Shibuya energy.",
-          confidenceScore: "high",
         },
         {
           dayIndex: 1,
@@ -128,7 +127,6 @@ async function seed() {
             },
           ],
           reasoning: "Food culture, digital art, and Tokyo tech culture.",
-          confidenceScore: "high",
         },
         {
           dayIndex: 2,
@@ -166,7 +164,6 @@ async function seed() {
             },
           ],
           reasoning: "Relaxed morning, iconic views, memorable farewell.",
-          confidenceScore: "medium",
         },
       ],
     },
@@ -230,7 +227,6 @@ async function seed() {
             },
           ],
           reasoning: "Classic Parisian landmarks with proper time at each.",
-          confidenceScore: "high",
         },
       ],
     },
