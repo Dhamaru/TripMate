@@ -129,6 +129,7 @@ export default function TripDetail() {
       id: currentUserId,
       name: user?.firstName || "You",
       here: true,
+      out: isOut(trip, currentUserId),
       isOwner,
       host: trip?.organiserName,
     },

@@ -31,7 +31,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTripStore, useAuthStore } from "@/store";
 import { AtlasDayButton } from "./AtlasDayButton";
 import { VibeVoting } from "./VibeVoting";
-import { isOut } from "@/lib/votes";
+import { isOut, stillIn } from "@/lib/votes";
 import { parseTimeToMinutes, nextAvailableTime } from "@/lib/time";
 import { getCurrencySymbol } from "@/lib/currency";
 
@@ -114,6 +114,7 @@ function SortableActivity({
   solo,
   onVoted,
   out,
+  going,
 }: {
   activity: IItineraryActivity;
   index: number;
@@ -130,6 +131,7 @@ function SortableActivity({
   solo?: boolean;
   onVoted?: (activityId: string) => void;
   out?: boolean;
+  going?: number;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
     id: activity.id,
@@ -208,6 +210,7 @@ function SortableActivity({
           initialMyVote={(activity as any).myVote}
           signals={(activity as any).vibeSignals}
           out={out}
+          going={going}
           onVoted={(saved) => {
             showSavedVote(saved);
             onVoted?.(activity.id);
@@ -702,6 +705,7 @@ export function ItineraryManager({
                       isHighlighted={highlightedRowId === activity.id || litId === activity.id}
                       onVoted={onVoted}
                       out={out}
+                      going={stillIn(trip)}
                       onViewInPlaces={onViewInPlaces}
                       currency={trip.currency}
                       solo={solo}

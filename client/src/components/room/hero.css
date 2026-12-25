@@ -364,6 +364,39 @@ html.light .room-sheet {
 .score-none .score-in {
   color: var(--soft);
 }
+.all-voted {
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text);
+}
+.all-voted::before {
+  content: "";
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.375rem;
+  border-radius: 50%;
+  background: var(--action);
+}
+/* Waits for "I'm in" to clear when the last vote was yours. The words don't wait. */
+@media (prefers-reduced-motion: no-preference) {
+  .all-voted-now::before {
+    animation: dot-lands 380ms cubic-bezier(0.3, 0, 0.6, 1) 1000ms backwards;
+  }
+}
+@keyframes dot-lands {
+  0% {
+    transform: translateY(-2.5rem) scale(1.4);
+    opacity: 0;
+  }
+  55% {
+    transform: none;
+    opacity: 1;
+  }
+  70% {
+    transform: scale(1.35, 0.65);
+  }
+}
 
 /* ── Overview ──────────────────────────── */
 .brief {

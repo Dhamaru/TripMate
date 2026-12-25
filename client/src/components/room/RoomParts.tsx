@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import type { TripPhoto } from "@/lib/tripPhoto";
@@ -229,10 +229,30 @@ interface ScoreProps {
   going: number;
   skipping: number;
   atLeast?: boolean;
+  /** Everyone still going has voted. */
+  allVoted?: boolean;
+}
+
+/**
+ * A red dot for a spot everyone has voted on. It lands once, when the last
+ * vote comes in while you're looking; if it was already so, it's just there.
+ */
+function AllVoted({ done }: { done: boolean }) {
+  const [landed, setLanded] = useState(done);
+  if (!done) return null;
+  return (
+    <span
+      className={`all-voted${landed ? "" : " all-voted-now"}`}
+      onAnimationEnd={() => setLanded(true)}
+      data-testid="spot-all-voted"
+    >
+      All voted
+    </span>
+  );
 }
 
 /** Who's in on a spot, and under it who's skipping, when anyone is. */
-export function Score({ going, skipping, atLeast }: ScoreProps) {
+export function Score({ going, skipping, atLeast, allVoted }: ScoreProps) {
   const more = atLeast ? "+" : "";
   if (!going && !skipping) return <p className="score">No votes</p>;
   return (
@@ -250,6 +270,7 @@ export function Score({ going, skipping, atLeast }: ScoreProps) {
           {more} skipping
         </span>
       )}
+      {allVoted !== undefined && <AllVoted done={allVoted} />}
     </p>
   );
 }
@@ -257,7 +278,7 @@ export function Score({ going, skipping, atLeast }: ScoreProps) {
 export const initial = (name: string) => (Array.from(name.trim())[0] || "?").toUpperCase();
 
 interface CrewProps {
-  people: Array<{ name: string; here?: boolean; me?: boolean; out?: boolean }>;
+  people: Array<{ id?: string; name: string; here?: boolean; me?: boolean; out?: boolean }>;
   /** The visitor's own tile; an empty string shows the open seat. */
   you?: string;
 }
@@ -275,11 +296,12 @@ export function crewNames(people: Array<{ name: string }>): string[] {
   });
 }
 
-/** Everyone who's in, as a row of tall initials. People who are out come last. */
-export function Crew({ people: everyone, you }: CrewProps) {
-  const going = everyone.filter((p) => !p.out);
-  const people = [...going, ...everyone.filter((p) => p.out)];
-  const out = people.length - going.length;
+/**
+ * Everyone on the trip, as a row of tall initials. Someone who can't make it
+ * keeps their seat, shown empty, and fills it again when they're back.
+ */
+export function Crew({ people, you }: CrewProps) {
+  const out = people.filter((p) => p.out).length;
   const names = crewNames(people);
   const shown = people.length > MAX_TILES ? people.slice(0, MAX_TILES - 1) : people;
   const more = people.length - shown.length;
@@ -287,11 +309,11 @@ export function Crew({ people: everyone, you }: CrewProps) {
   return (
     <>
       <p className="crew-count" aria-live="polite">
-        {out > 0 && `${going.length} going, ${out} out`}
+        {out > 0 && `${people.length - out} going, ${out} out`}
       </p>
       <ul className="crew" aria-label="Who's in">
-        {shown.map(({ name, me, out: isOut }, i) => (
-          <li key={i} className={isOut ? "crew-out" : undefined}>
+        {shown.map(({ id, name, me, out: isOut }, i) => (
+          <li key={id ?? i} className={isOut ? "crew-out" : undefined}>
             <span className="crew-tile" aria-hidden="true">
               {initial(name)}
             </span>
