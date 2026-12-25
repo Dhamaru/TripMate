@@ -24,7 +24,7 @@
 
 - 25 December 2026: #19 (unknown-country emergency wording), #12 (photo on scroll) and #14 (honest budget) merged to `main` with the owner's override, each live and healthy.
 
-- Open on 25 December 2026, all based on `main` except #17 (on #15), none to merge without the owner's yes: #24 CI on stacked PRs, #25 headline letters in WebKit and the vote box, #22 landing sunrise, #15 planner (Cancel, packing, one emergency list), #17 planner map, #16 home and trip cards, #20 invite headline, #21 empty seat and all-voted dot, #23 logo (droppable), #13 Mongoose 9. Merge order: as listed. Merged together locally in that order without conflicts. Gate on that combination: 781/781, types and build clean. Not checked on a real phone.
+- 26 December 2026: #24 (CI on stacked PRs), #25 (headline letters in WebKit, vote box, place suggestions), #22 (landing sunrise), #15 (planner: Cancel, packing, one emergency list), #17 (planner map), #16 (home and trip cards), #20 (invite headline) and #21 (empty seat, all-voted dot) merged to `main` in that order with the owner's override. Signed-in screens were checked locally, not on live; no real phone yet. Still open, not to merge without the owner's yes: #23 logo (droppable) and #13 Mongoose 9.
 
 - Offline maps not built: OpenTopoMap gives no permission for a download feature. The owner approved OpenFreeMap with MapLibre on 25 December 2026, to be built only after the open PRs are merged. Limits from its terms (https://openfreemap.org/tos/): 3,000 tiles and 50 MB per download, 4 requests at a time. Do not start it before then.
 
@@ -32,7 +32,7 @@
 
 ## Exact next command
 
-`gh pr checks 24`, then #24 and #25 once the owner agrees. After #15 merges, set #17's base to `main` with `gh pr edit 17 --base main`. Still open: the "After" list in `docs/LAUNCH.md` section 3, on a real phone, then the weekly room health query (section 5).
+`gh run list --workflow db-backup.yml --event schedule --limit 1`: the first scheduled backup since the secrets were added must succeed. Still open: the "After" list in `docs/LAUNCH.md` section 3, on a real phone, then the weekly room health query (section 5).
 
 ## Blocked on / decisions
 
