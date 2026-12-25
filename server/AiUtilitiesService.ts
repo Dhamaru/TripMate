@@ -1099,8 +1099,11 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
 
     const origin = rawOrigin ? sanitize(rawOrigin, 128) : undefined;
     const destination = sanitize(rawDestination, 128);
-    const days = Number.isFinite(rawDays) ? Math.max(1, Math.floor(rawDays)) : 1;
-    const persons = Number.isFinite(rawPersons) ? Math.max(1, Math.floor(rawPersons)) : 1;
+    // Capped like /cost-inputs: the work grows with both, and neither route limits them.
+    const whole = (n: number) =>
+      Number.isFinite(n) ? Math.min(365, Math.max(1, Math.floor(n))) : 1;
+    const days = whole(rawDays);
+    const persons = whole(rawPersons);
     const budget =
       typeof rawBudget === "number" && Number.isFinite(rawBudget)
         ? Math.max(0, rawBudget)
@@ -1128,6 +1131,9 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
         budget,
         currency,
         mode: travelMedium,
+      }).catch((err) => {
+        console.warn("[planTrip] No costs, a lookup failed:", (err as Error).message);
+        return null;
       });
       const check = costInputs && checkBudget(costInputs);
       if (check && !check.fits) {
@@ -2047,6 +2053,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
               activity.address = real.address || `${plan.destination}`;
               usedAttractions.add(real.name);
               attractionIndex++;
+              activity.entryFee = 0;
+              activity.cost = 0;
             }
           } else if (isFood && !isGenericRestaurant && realRestaurants.length > 0) {
             // Even for non-generic food entries, verify it's a real place

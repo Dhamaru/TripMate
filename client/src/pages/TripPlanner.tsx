@@ -306,7 +306,7 @@ export default function TripPlanner() {
     return () => clearTimeout(t);
   }, [tripKey]);
   const settled: typeof trip = JSON.parse(settledKey);
-  const { data: costInputs } = useQuery({
+  const { data: costInputs, isError: pricesFailed } = useQuery({
     ...costInputsQuery(settled),
     enabled: planMode === "ai" && !!tripForm.days && settled.destination.length >= 3,
   });
@@ -1215,7 +1215,9 @@ export default function TripPlanner() {
                         ? "Suggested for a mid-range trip. Change it to what you want to spend."
                         : settledKey === tripKey && costInputs === null
                           ? `We don't have checked prices for ${trip.destination} yet, so we can't suggest one.`
-                          : "Leave it blank and we'll suggest one."
+                          : pricesFailed
+                            ? "We couldn't look up prices just now, so we can't suggest one."
+                            : "Leave it blank and we'll suggest one."
                   }
                 >
                   <div className="flex gap-3">
@@ -1617,7 +1619,8 @@ function CostSummary({ plan, ask }: { plan: any; ask: Ask }) {
           </div>
         </dl>
         <p className="mt-2">
-          We don't have checked prices for {ask.destination} yet, so there's no cost total here.
+          We don't have checked prices for {ask.destination} right now, so there's no cost total
+          here.
         </p>
       </div>
     );
