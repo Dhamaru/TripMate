@@ -48,6 +48,14 @@ export class DraftingAgent {
       ${constraints.travelMedium ? `- Preferred travel medium: ${constraints.travelMedium}` : ""}
       - Budget: ${constraints.budget || "flexible"} ${constraints.currency || "INR"}
       ${
+        constraints.limits
+          ? `- HARD SPENDING LIMITS (${constraints.currency || "INR"}), already worked out from the budget. Never go over them:
+        - Stay: at most ${constraints.limits.perRoomNight} per room per night
+        - Food: at most ${constraints.limits.perMeal} per person per meal, so pick places that really charge that or less
+        - Entry fees: at most ${constraints.limits.entryFeesPerPerson} per person for the WHOLE trip, so prefer free sights when this is low`
+          : ""
+      }
+      ${
         Array.isArray(constraints.cuisinePreferences) && constraints.cuisinePreferences.length > 0
           ? `- Cuisine preferences: ${constraints.cuisinePreferences.join(", ")} — every restaurant/cafe activity MUST match one of these cuisines, named and real (e.g. a real North Indian vegetarian restaurant, not a generic "local restaurant").`
           : ""
@@ -71,9 +79,8 @@ export class DraftingAgent {
       2. "address": real street/area address
       3. "lat" and "lon": approximate GPS coordinates as floats
       4. "type": one of sightseeing | restaurant | cafe | market | museum | temple | park
-      5. "duration_minutes" and "cost" as numbers
+      5. "duration_minutes" and "entryFee" as numbers ("entryFee" is the ticket price per person, 0 when free), and for a restaurant or cafe "cost", the price of one meal per person
       6. "time" in "HH:MM AM/PM" format
-      7. "routeFromPrevious": how the traveler actually gets from the PREVIOUS activity to THIS one — real mode (walk/auto-rickshaw/taxi/metro/bus, whichever is realistic in ${constraints.destination}), a real distance_km and travel_time_minutes estimate. Omit only for each day's very first activity, which has no previous stop.
 
       ${
         constraints.origin
@@ -81,7 +88,7 @@ export class DraftingAgent {
           : `TRAVEL LOGISTICS: also include a top-level "travelLogistics" object: { "gettingAround": a short real sentence on how travelers actually get around WITHIN ${constraints.destination} day-to-day }.`
       }
 
-      ACCOMMODATION: also include a top-level "accommodationSuggestions" array of 2-3 REAL, named places to stay in ${constraints.destination} that fit the budget and travel style — each { "name": real hotel/guesthouse/homestay name, "area": the real neighborhood/area it's in, "priceRange": rough per-night cost in ${constraints.currency || "INR"}, "note": one line on why it fits (location, style, or value) }. Same rule as everywhere else in this prompt: a real, findable name, not "a nice hotel downtown".
+      ACCOMMODATION: also include a top-level "accommodationSuggestions" array of 2-3 REAL, named places to stay in ${constraints.destination} that fit the ${constraints.limits ? "nightly limit" : "budget"} and travel style — each { "name": real hotel/guesthouse/homestay name, "area": the real neighborhood/area it's in, "priceRange": rough per-night cost in ${constraints.currency || "INR"}, "note": one line on why it fits (location, style, or value) }. Same rule as everywhere else in this prompt: a real, findable name, not "a nice hotel downtown".
 
       JSON OUTPUT (strict, no extra keys):
       {
@@ -116,8 +123,7 @@ export class DraftingAgent {
                 "type": "sightseeing",
                 "entryFee": 0,
                 "cost": 0,
-                "duration_minutes": 60,
-                "routeFromPrevious": { "mode": "auto-rickshaw", "distance_km": 3.2, "travel_time_minutes": 15, "from": "Kanaka Durga Temple", "to": "Prakasam Barrage" }
+                "duration_minutes": 60
               },
               {
                 "time": "01:00 PM",
@@ -140,7 +146,7 @@ export class DraftingAgent {
                 "lon": 80.6399,
                 "type": "museum",
                 "entryFee": 20,
-                "cost": 20,
+                "cost": 0,
                 "duration_minutes": 90
               },
               {
@@ -157,8 +163,7 @@ export class DraftingAgent {
               }
             ]
           }
-        ],
-        "costBreakdown": { "accommodation": 0, "food": 0, "transport": 0, "activities": 0, "misc": 0, "total": 0 }
+        ]
       }
     `;
 

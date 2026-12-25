@@ -27,7 +27,7 @@ import {
 import { Empty, Still } from "@/components/page/PageParts";
 import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
 import { MyStatus, OutNote } from "@/components/room/MyStatus";
-import { Crew, sortByTime, tripDates } from "@/components/room/RoomParts";
+import { Crew, PhotoCredit, sortByTime, tripDates } from "@/components/room/RoomParts";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import { asVote, isOut, tally } from "@/lib/votes";
 import { useCrew } from "@/hooks/useCrew";
@@ -142,6 +142,7 @@ export default function TripDetail() {
   const [shareLoading, setShareLoading] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [statusGone, status] = useScrolledPast();
+  const [tabsStuck, tabsTop] = useScrolledPast();
   const spotFocus = useSpotFocus(
     (Array.isArray(trip?.itinerary) ? trip.itinerary : []).flatMap((d, i) =>
       ((d.activities || []) as any[])
@@ -413,8 +414,8 @@ export default function TripDetail() {
     queryFn: async () => {
       const url = `/api/v1/weather?city=${encodeURIComponent(String(tripForm.destination || ""))}&units=metric&lang=en`;
       const r = await apiRequest("GET", url);
-      const j = await r.json();
-      return j;
+      if (!r.ok) throw new Error(`weather ${r.status}`);
+      return r.json();
     },
     refetchOnWindowFocus: false,
   });
@@ -1292,6 +1293,7 @@ export default function TripDetail() {
       `}</style>
       <ScrollHero
         compact
+        reveal
         inApp
         image={image}
         destination={trip.destination}
@@ -1577,7 +1579,8 @@ export default function TripDetail() {
               onShowHotels={() => handleViewInPlaces("hotels")}
             />
             <Tabs value={activeMainTab} onValueChange={setActiveMainTab}>
-              <TabsList className="trip-tabs">
+              <div className="tabs-top" ref={tabsTop} />
+              <TabsList className="trip-tabs" data-stuck={tabsStuck || undefined}>
                 <TabsTrigger value="itinerary" data-testid="tab-itinerary">
                   Plan
                 </TabsTrigger>
@@ -1832,6 +1835,9 @@ export default function TripDetail() {
 
                 <section className="mt-10">
                   <h2>Away from the crowds</h2>
+                  <p className="mt-1 text-muted-foreground">
+                    Atlas's suggestions, not live crowd numbers.
+                  </p>
                   {quietPlaces?.spots?.length > 0 ? (
                     <ul className="rows mt-2">
                       {quietPlaces.spots.map((spot: any, i: number) => (
@@ -1840,11 +1846,7 @@ export default function TripDetail() {
                           <p className="text-muted-foreground">{spot.address}</p>
                           <p className="mt-1">{spot.reason}</p>
                           <p className="mt-1 text-muted-foreground">
-                            {[
-                              spot.crowdLevel && `${spot.crowdLevel} crowds`,
-                              spot.type,
-                              spot.bestTime && `best ${spot.bestTime}`,
-                            ]
+                            {[spot.type, spot.bestTime && `best ${spot.bestTime}`]
                               .filter(Boolean)
                               .join(", ")}
                           </p>
@@ -1910,6 +1912,11 @@ export default function TripDetail() {
               </section>
             )}
           </>
+        )}
+        {image.photo && (
+          <footer className="page-credit no-print">
+            <PhotoCredit photo={image.photo} />
+          </footer>
         )}
       </div>
 

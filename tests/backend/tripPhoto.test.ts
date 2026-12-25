@@ -111,6 +111,17 @@ describe("Trip photos", () => {
     ["a map or logo", { mime: "image/svg+xml" }, {}],
     ["without an author", {}, { Artist: undefined }],
     ["without a licence", {}, { LicenseShortName: undefined }],
+    [
+      "of a cremation, by its file name",
+      { descriptionurl: "https://commons.wikimedia.org/wiki/File:Ghats,_Cremation_ceremony.jpg" },
+      {},
+    ],
+    [
+      "of a funeral, by its description",
+      {},
+      { ImageDescription: { value: "A <b>funeral</b> procession" } },
+    ],
+    ["of a cremation, by its categories", {}, { Categories: { value: "Ghats|Hindu cremation" } }],
   ])("skips a picture that is %s", async (_why, info, ext) => {
     wiki(info, ext);
     expect(await wikipediaPhoto("Hampi")).toBeNull();
@@ -121,6 +132,45 @@ describe("Trip photos", () => {
     const photo = await googlePhoto("Qqzz Valley");
     expect(photo).toEqual({ imageUrl: placePhotoUrl(PLACE), imageCaption: "Good one" });
     expect(JSON.stringify(photo)).not.toMatch(/photo_reference|ref=/);
+  });
+
+  it("passes over cremation grounds, whatever Google ranks first", async () => {
+    server.use(
+      http.get("https://maps.googleapis.com/maps/api/place/textsearch/json", () =>
+        HttpResponse.json({
+          results: ["Manikarnika Ghat", "Harishchandra Ghat", "City Crematorium", "Assi Ghat"].map(
+            (name, i) => ({
+              name,
+              place_id: `ChIJghat00000${i}`,
+              photos: [{ width: 3000, height: 1800 }],
+            }),
+          ),
+        }),
+      ),
+    );
+    expect((await googlePhoto("Qqghat"))?.imageCaption).toBe("Assi Ghat");
+  });
+
+  it("asks Google only when Wikipedia has no usable landscape photo", async () => {
+    google();
+    const s = await request(app).post("/api/v1/auth/signup").send(createUser());
+    const add = (destination: string) =>
+      TripModel.create({ ...createTrip(s.body.user.id), destination });
+    const look = async (id: string) =>
+      (
+        await request(app)
+          .post(`/api/v1/trips/${id}/image`)
+          .set({ Authorization: `Bearer ${s.body.token}` })
+      ).body;
+
+    wiki();
+    expect((await look((await add("Qqwiki")).id)).imageCredit.author).toBe("Asha & Co");
+    expect(calls).toEqual([]);
+
+    wiki({ width: 2600, height: 4000 });
+    expect((await look((await add("Qqtall")).id)).imageUrl).toBe(placePhotoUrl(PLACE));
+    expect(calls).toEqual(["textsearch"]);
+    await TripModel.deleteMany({ userId: s.body.user.id });
   });
 
   it("serves a place's photo and credit for a trip's place only, and pays once", async () => {

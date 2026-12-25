@@ -5,6 +5,7 @@ import { MyStatus, OutNote } from "@/components/room/MyStatus";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
   Crew,
+  PhotoCredit,
   Score,
   SpotTime,
   dayDate,
@@ -16,6 +17,7 @@ import {
 import { Link } from "wouter";
 import { AtlasTriggerButton } from "@/components/agent/AtlasTriggerButton";
 import { useCrew } from "@/hooks/useCrew";
+import { useTripPhoto } from "@/lib/tripPhoto";
 import { useSpotFocus } from "@/hooks/useSpotFocus";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import type { PresenceMember } from "@/hooks/usePresence";
@@ -117,6 +119,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
   );
 
   const [statusGone, status] = useScrolledPast();
+  const image = useTripPhoto(trip.destination, trip);
 
   const people = useCrew(
     tripId,
@@ -128,6 +131,8 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
     <div className="room" data-testid="guest-room-view">
       <ScrollHero
         compact
+        reveal
+        image={image}
         destination={trip.destination}
         lead={
           (user as any)?.isRoomGuest ? undefined : (
@@ -283,6 +288,11 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
             <MyStatus tripId={tripId} out={out} />
           </TripBrief>
         </div>
+        {image.photo && (
+          <footer className="page-credit">
+            <PhotoCredit photo={image.photo} />
+          </footer>
+        )}
         <p className="sr-only" aria-live="polite">
           {said}
         </p>

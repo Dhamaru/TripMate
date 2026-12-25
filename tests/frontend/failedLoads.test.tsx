@@ -7,6 +7,7 @@ import { queryClient } from "@/lib/queryClient";
 import Packing from "@/pages/app/packing";
 import { NotificationBell } from "@/components/NotificationBell";
 import { browserName } from "@/pages/Sessions";
+import { EmergencyServices } from "@/components/EmergencyServices";
 
 vi.mock("@/hooks/useSocket", () => ({ useSocket: () => ({ current: null }) }));
 vi.mock("@/hooks/usePresence", () => ({ usePresence: () => ({}) }));
@@ -57,6 +58,23 @@ it("says notifications didn't load instead of that there are none", async () => 
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByText(/^Nothing yet/);
 }, 15000);
+
+it.each([
+  ["DEFAULT", "Emergency number"],
+  ["IN", "Emergency number in India"],
+])("names the country only when it's known: %s", async (countryCode, label) => {
+  const sosNumbers = { police: "100", medical: "102", fire: "101", common: "119" };
+  server.use(
+    http.get("*/api/v1/emergency/:q", () =>
+      HttpResponse.json({ services: [], sosNumbers, countryCode }),
+    ),
+  );
+  show(<EmergencyServices location="Somewhere" />);
+  await screen.findByText("Call 119");
+  expect(screen.getByTestId("button-sos").firstElementChild).toHaveTextContent(
+    new RegExp(`^${label}$`),
+  );
+});
 
 it.each([
   ["Mozilla/5.0 (Windows NT 10.0) Chrome/147.0 Safari/537.36 Edg/147.0", "Edge on Windows"],

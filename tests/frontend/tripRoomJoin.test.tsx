@@ -120,6 +120,33 @@ describe("TripRoomJoin (/join/:inviteToken)", () => {
     expect(document.body.textContent).not.toMatch(/your vote|\bvoted\b/i);
   });
 
+  it("shows a Wikipedia trip photo with its credit", async () => {
+    renderJoin(
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          destination: "Oslo, Norway",
+          imageUrl: "https://upload.wikimedia.org/oslo.jpg",
+          imageCredit: {
+            author: "Tana",
+            license: "CC BY-SA 4.0",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Oslo.jpg",
+          },
+          days: 3,
+          groupSize: 4,
+          travelStyle: "standard",
+          memberCount: 1,
+        }),
+      })),
+    );
+    expect(await screen.findByText("Photo: Tana")).toBeInTheDocument();
+    expect(document.querySelector(".hero-back img")).toHaveAttribute(
+      "src",
+      "https://upload.wikimedia.org/oslo.jpg",
+    );
+  });
+
   it("renders room preview when valid", async () => {
     renderJoin(
       vi.fn(async () => ({

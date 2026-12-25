@@ -7,6 +7,7 @@ import * as collaboratorController from "../controllers/collaborator.controller"
 import { validate } from "../middleware/validate";
 import { optionalAuth, requireAuth } from "../middleware/auth.middleware";
 import {
+  apiProxyLimiter,
   generationLimiter,
   aiLimiter,
   importPlanLimiter,
@@ -51,6 +52,7 @@ router.use(requireAuth);
 // Trip CRUD
 router.get("/", tripsController.getTrips);
 router.post("/", validate(createTripSchema), tripsController.createTrip);
+router.get("/cost-inputs", apiProxyLimiter, tripsController.costInputs);
 router.get("/:id", tripsController.getTrip);
 router.put("/:id", validate(updateTripSchema), tripsController.updateTrip);
 router.delete("/:id", tripsController.deleteTrip);

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { destinationPhoto } from "./destinationPhoto";
 import { apiRequestJson } from "./queryClient";
+import { FUNERAL } from "@shared/handPicked";
 import type { ImageCredit, Trip } from "@/types/api.types";
 
 type TripImage = Pick<Trip, "imageUrl" | "imageCaption" | "imageCredit">;
@@ -36,7 +37,7 @@ export function useTripPhoto(destination?: string, image?: TripImage) {
       ? image?.imageCredit
       : undefined;
   const found =
-    credit && url !== failed
+    credit && url !== failed && !FUNERAL.test(url)
       ? {
           sm: url,
           lg: url,

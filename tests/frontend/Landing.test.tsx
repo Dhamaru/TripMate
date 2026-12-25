@@ -68,6 +68,31 @@ describe("Landing", () => {
     expect(photo()).not.toHaveClass("lead-dark");
   });
 
+  it("never offers places for text that has since changed", async () => {
+    vi.useFakeTimers();
+    const wait = () => act(() => vi.advanceTimersByTimeAsync(300));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/geocode?q=Goa")
+          ? new Response(JSON.stringify([{ name: "Goa", display_name: "Goa, India" }]))
+          : new Response("[]", { status: url.includes("/geocode") ? 500 : 200 }),
+      ),
+    );
+    await show();
+    const field = screen.getByTestId("input-destination");
+    fireEvent.change(field, { target: { value: "Goa" } });
+    await wait();
+    expect(screen.getByText("India")).toBeInTheDocument();
+    fireEvent.change(field, { target: { value: "Goalpara" } });
+    expect(screen.queryByText("India")).toBeNull();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(field).toHaveValue("Goalpara");
+    await wait(); // the search fails: still nothing old
+    expect(screen.queryByText("India")).toBeNull();
+    vi.useRealTimers();
+  });
+
   it("tells a quick tap to keep holding", async () => {
     await show();
     const hold = screen.getByTestId("button-hold");

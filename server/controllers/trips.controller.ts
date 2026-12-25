@@ -3,8 +3,6 @@ import crypto from "crypto";
 import { asyncHandler } from "../middleware/asyncHandler";
 import {
   TripModel,
-  CrowdDensityModel,
-  ICrowdDensity,
   AtlasConversationModel,
   ImportPlanCacheModel,
   ImportPlanRequestLogModel,
@@ -22,9 +20,13 @@ import {
   attachMyVoteToTrip,
 } from "../utils/tripSanitizer";
 
-import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
+import { AppError, BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
-import { nominatimSearch, refreshTransitEstimate } from "../services/transitEstimate";
+import {
+  getCostInputs,
+  nominatimSearch,
+  refreshTransitEstimate,
+} from "../services/transitEstimate";
 import { googleFetch, type QuotaUser } from "../services/billedQuota";
 import { googlePhoto, wikipediaPhoto } from "../services/tripPhoto";
 import { handPicked } from "@shared/handPicked";
@@ -313,6 +315,7 @@ const UPDATABLE_TRIP_FIELDS = new Set([
 ]);
 
 // Changing any of these makes the stored getting-there estimate wrong.
+const COST_INPUTS = ["destination", "days", "groupSize", "currency"];
 const TRANSIT_INPUTS = [
   "origin",
   "destination",
@@ -371,6 +374,14 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
         changed("destination") ||
         (before.transitEstimate !== 0 && TRANSIT_INPUTS.some(changed)));
   }
+  // Costs worked out for 2 people and 3 days say nothing about 8 people.
+  let costsStale = false;
+  if (!("costBreakdown" in updates) && COST_INPUTS.some((f) => f in updates)) {
+    const prev: any = await TripModel.findOne(canEdit, COST_INPUTS.join(" ")).lean();
+    const same = (v: unknown) => String(v ?? "").trim();
+    costsStale =
+      !!prev && COST_INPUTS.some((f) => f in updates && same(updates[f]) !== same(prev[f]));
+  }
   const trip = await TripModel.findOneAndUpdate(
     canEdit,
     {
@@ -380,10 +391,11 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
         // date would otherwise block every reminder for the new one.
         ...(startDateChanged ? { remindersSent: [] } : {}),
       },
-      ...(routeChanged || placeChanged
+      ...(routeChanged || placeChanged || costsStale
         ? {
             $unset: {
               ...(routeChanged ? { transitEstimate: "" } : {}),
+              ...(costsStale ? { costBreakdown: "" } : {}),
               ...(placeChanged ? { imageUrl: "", imageCaption: "", imageCredit: "" } : {}),
             },
           }
@@ -532,6 +544,8 @@ export const generateItinerary = asyncHandler(
         preferences,
         cuisinePreferences,
         dietaryPreferences,
+        fresh,
+        anyway,
       } = req.body;
 
       console.log(`[TripsController] Generating itinerary for ${destination} (${days} days)`);
@@ -556,6 +570,9 @@ export const generateItinerary = asyncHandler(
         preferences,
         cuisinePreferences: Array.isArray(cuisinePreferences) ? cuisinePreferences : undefined,
         dietaryPreferences: Array.isArray(dietaryPreferences) ? dietaryPreferences : undefined,
+        // "Try another draft": don't hand back the draft they just turned down.
+        fresh: fresh === true,
+        anyway: anyway === true,
       });
 
       res.json(plan);
@@ -565,6 +582,26 @@ export const generateItinerary = asyncHandler(
     }
   },
 );
+
+/** Prices for a trip that isn't drafted yet, so the form can suggest a budget. */
+export const costInputs = asyncHandler(async (req: Request, res: Response) => {
+  const text = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 200) : "");
+  const whole = (v: unknown) => Math.min(365, Math.max(1, Math.floor(Number(v)) || 1));
+  const destination = text(req.query.destination);
+  if (!destination) throw new BadRequestError("Missing destination");
+  const inputs = await getCostInputs({
+    destination,
+    origin: text(req.query.origin) || undefined,
+    days: whole(req.query.days),
+    people: whole(req.query.people),
+    currency: text(req.query.currency).slice(0, 3) || undefined,
+    mode: text(req.query.mode) || undefined,
+  }).catch((err) => {
+    console.warn("[costInputs] lookup failed:", (err as Error).message);
+    throw new AppError("Couldn't look up prices just now", 503);
+  });
+  res.json(inputs);
+});
 
 export const getHacks = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const userId = req.user?._id || req.user?.id;
@@ -582,44 +619,6 @@ export const getQuietPlaces = asyncHandler(
     const trip = await TripModel.findOne({ _id: req.params.id, userId });
     if (!trip) throw new NotFoundError("Trip not found");
 
-    // Try to find coordinates for the destination to search nearby
-    // We'll look at the first activity if available, or just search by destination name in a future enhancement
-    let searchLat = 22.3072; // Default Vadodara
-    let searchLon = 73.1812;
-
-    if (trip.itinerary && trip.itinerary.length > 0) {
-      const firstDay = trip.itinerary[0];
-      if (firstDay.activities && firstDay.activities.length > 0) {
-        const act = firstDay.activities.find((a) => a.lat && a.lon);
-        if (act) {
-          searchLat = act.lat!;
-          searchLon = act.lon!;
-        }
-      }
-    }
-
-    // Search for low density spots (density < 4) within a ~10km radius (approx 0.1 degrees)
-    const radius = 0.1;
-    const reports = await CrowdDensityModel.find({
-      latitude: { $gte: searchLat - radius, $lte: searchLat + radius },
-      longitude: { $gte: searchLon - radius, $lte: searchLon + radius },
-      density: { $lt: 4 },
-      timestamp: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-    }).limit(5);
-
-    if (reports.length > 0) {
-      const spots = reports.map((r: ICrowdDensity) => ({
-        name: r.placeId || "Quiet Scenic Spot",
-        address: `Near ${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}`,
-        crowdLevel: r.density < 2 ? "Low" : "Minimal",
-        type: "Outdoors",
-        bestTime: "Morning",
-        reason: "Real-time data indicates very low footfall in this area.",
-      }));
-      return res.json({ spots });
-    }
-
-    // No real-time crowd sensor data for this area — generate destination-specific suggestions
     const aiService = new AiUtilitiesService();
     const spots = await aiService.getQuietPlaceSuggestions(trip.destination);
     res.json({ spots });
@@ -975,7 +974,7 @@ export const getInvitePreview = asyncHandler(
     const { inviteToken } = req.params;
     const trip = await TripModel.findOne(
       { inviteToken, inviteEnabled: true },
-      "userId destination days startDate endDate groupSize travelStyle currency itinerary collaborators inviteExpiresAt",
+      "userId destination days startDate endDate groupSize travelStyle currency itinerary collaborators inviteExpiresAt imageUrl imageCredit",
     ).lean();
 
     if (!trip) throw new NotFoundError("Invite link not found or disabled");
@@ -1022,8 +1021,25 @@ export const getInvitePreview = asyncHandler(
     const joined =
       viewer && trip.collaborators?.some((c: any) => String(c.userId) === String(viewer));
 
+    // Wikipedia photos only: that address says nothing about the trip, and the
+    // credit has to travel with it.
+    const credit = trip.imageCredit;
+    const photo =
+      credit?.author && /^https:\/\/[a-z]+\.wikimedia\.org\//.test(trip.imageUrl ?? "")
+        ? {
+            imageUrl: trip.imageUrl,
+            imageCredit: {
+              author: credit.author,
+              license: credit.license,
+              licenseUrl: credit.licenseUrl,
+              sourceUrl: credit.sourceUrl,
+            },
+          }
+        : {};
+
     res.json({
       ...(joined ? { tripId: String(trip._id) } : {}),
+      ...photo,
       destination: trip.destination,
       days: trip.days,
       ...(trip.startDate ? { startDate: trip.startDate } : {}),
