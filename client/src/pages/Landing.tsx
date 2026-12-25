@@ -238,12 +238,20 @@ function DemoVote({ focus }: { focus: boolean }) {
   );
 }
 
+// The opening lightens once per page load, not each time you come back to it.
+let risen = false;
+
 /** Name a place and it takes over the headline, and the photo when we have one. */
 function Lead() {
   const [, navigate] = useLocation();
   const [destination, setDestination] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [open, setOpen] = useState(false);
+  const [dark, setDark] = useState(!risen);
+  const rise = () => {
+    risen = true;
+    setDark(false);
+  };
   // Free geocoder, not the signed-in place search: this page is public.
   useEffect(() => {
     const q = destination.trim();
@@ -294,7 +302,9 @@ function Lead() {
     <section className="lead lit">
       {photo && (
         <img
-          className="lead-photo"
+          className={`lead-photo${dark ? " lead-dark" : ""}`}
+          onLoad={rise}
+          onError={rise}
           src={photo.sm}
           srcSet={`${photo.sm} 1100w, ${photo.lg} 1600w`}
           sizes="100vw"

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import Landing from "@/pages/Landing";
 
 const navigate = vi.fn();
@@ -51,6 +51,21 @@ describe("Landing", () => {
     expect(screen.getByTestId("hero-title")).toHaveTextContent("Goa");
     fireEvent.click(screen.getByTestId("button-get-started"));
     expect(navigate).toHaveBeenCalledWith("/signup?destination=Goa");
+  });
+
+  it("lightens once, with the headline and button ready from the start", async () => {
+    render(<Landing />).unmount();
+    await show();
+    const photo = () => document.querySelector(".lead-photo")!;
+    expect(photo()).toHaveClass("lead-dark");
+    expect(screen.getByTestId("hero-title")).toHaveTextContent("Where to next?");
+    fireEvent.click(screen.getByTestId("button-get-started"));
+    expect(navigate).toHaveBeenCalledWith("/signup");
+    fireEvent.load(photo());
+    expect(photo()).not.toHaveClass("lead-dark");
+    cleanup();
+    await show();
+    expect(photo()).not.toHaveClass("lead-dark");
   });
 
   it("never offers places for text that has since changed", async () => {
