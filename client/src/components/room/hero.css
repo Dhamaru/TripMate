@@ -634,7 +634,7 @@ html:has(.trip-page) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: end;
-    gap: 3rem;
+    gap: 1.5rem 3rem;
     padding-block: 1.5rem;
   }
   .room-sheet .join .crew li {
