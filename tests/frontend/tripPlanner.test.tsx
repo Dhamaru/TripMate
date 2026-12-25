@@ -56,6 +56,7 @@ beforeEach(() => {
   createTrip.mockReset().mockResolvedValue({ id: "t1" });
   respond = (body) => HttpResponse.json(planFrom(body, `Stop v${sent.length}`));
   queryClient.clear();
+  sessionStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
   history.replaceState(null, "", "/app/planner");
   server.use(
@@ -223,5 +224,75 @@ describe("draft view", () => {
     fireEvent.click(screen.getByTestId("button-save-trip"));
     await waitFor(() => expect(createTrip).toHaveBeenCalled());
     expect(createTrip.mock.calls[0][0].days).toBe(3);
+  });
+});
+
+describe("while drafting", () => {
+  const start = () => {
+    open();
+    type("input-destination", "Vadodara");
+    type("input-duration", "3");
+    type("input-budget", "20000");
+    submit();
+  };
+
+  it("can be cancelled, with every answer still there", async () => {
+    respond = async (body) => {
+      await delay(300);
+      return HttpResponse.json(planFrom(body, "Late stop"));
+    };
+    start();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    fireEvent.click(screen.getByTestId("button-cancel-draft"));
+    await screen.findByTestId("button-create-trip");
+    expect([value("input-destination"), value("input-duration"), value("input-budget")]).toEqual([
+      "Vadodara",
+      "3",
+      "20000",
+    ]);
+    await act(() => new Promise((r) => setTimeout(r, 500)));
+    expect(screen.queryByText("Late stop 1")).toBeNull(); // the late answer changes nothing
+    expect(sent).toHaveLength(1); // and no backup was asked for
+  });
+
+  it("cancelling another draft keeps the one on screen", async () => {
+    await drafted();
+    respond = async (body) => {
+      await delay(200);
+      return HttpResponse.json(planFrom(body, "Late stop"));
+    };
+    fireEvent.click(screen.getByTestId("button-another-draft"));
+    fireEvent.click(await screen.findByTestId("button-cancel-draft"));
+    await screen.findByText("Try another draft");
+    await act(() => new Promise((r) => setTimeout(r, 350)));
+    expect(screen.getByText("Stop v1 1")).toBeTruthy();
+  });
+
+  it("says it's still working after 45 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    respond = () => delay("infinite");
+    start();
+    await waitFor(() => expect(screen.getByTestId("drafting").textContent).toContain("a minute"));
+    await act(() => vi.advanceTimersByTimeAsync(44_000));
+    expect(screen.queryByText(/Still working/)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByText(/Still working/)).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it("keeps the form through a refresh, for the same person only", async () => {
+    open();
+    type("input-destination", "Vadodara");
+    type("input-duration", "4");
+    type("input-group-size", "3");
+    cleanup();
+    open();
+    expect(value("input-destination")).toBe("Vadodara");
+    expect(value("input-duration")).toBe("4");
+    expect(value("input-group-size")).toBe("3");
+    cleanup();
+    user = { id: "u2" };
+    open();
+    expect(value("input-destination")).toBe("");
   });
 });

@@ -108,6 +108,12 @@ interface Ask {
   styles: string[];
 }
 
+interface DraftRequest {
+  ask: Ask;
+  /** "Try another draft": same details, and the current draft is worth keeping. */
+  again?: boolean;
+}
+
 interface Draft {
   plan: any;
   ask: Ask;
@@ -310,6 +316,48 @@ export default function TripPlanner() {
   // becomes a real trip. null = still on the paste-your-schedule form.
   const [importPreview, setImportPreview] = useState<any>(null);
 
+  // Keep what was typed through a refresh, or having to sign in again.
+  const formKey = `trip-form:${(user as any)?.id ?? ""}`;
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!restored.current) {
+      if (!user) return;
+      restored.current = true;
+      try {
+        const kept = JSON.parse(sessionStorage.getItem(formKey) || "null");
+        if (!kept) return;
+        prefilledPrefsRef.current = true;
+        currencyTouchedRef.current = kept.currencyTouched;
+        setTyped(kept.typed);
+        setSelectedStyles(kept.styles);
+        setTripForm((prev) => ({
+          ...prev,
+          ...kept.form,
+          // A place in the link is what they asked for just now.
+          ...(new URLSearchParams(location.search).get("destination")
+            ? { destination: prev.destination }
+            : {}),
+        }));
+      } catch {
+        // Nothing kept, or not readable: start fresh.
+      }
+      return;
+    }
+    try {
+      sessionStorage.setItem(
+        formKey,
+        JSON.stringify({
+          form: tripForm,
+          typed,
+          styles: selectedStyles,
+          currencyTouched: currencyTouchedRef.current,
+        }),
+      );
+    } catch {
+      // Storage is off or full; the form still works.
+    }
+  }, [user, formKey, tripForm, typed, selectedStyles]);
+
   // Prefill from ?destination=&style= query params (e.g. landing page hero search)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -349,6 +397,7 @@ export default function TripPlanner() {
       const targetId = trip.id;
       if (targetId) {
         saved();
+        sessionStorage.removeItem(formKey);
         setLocation(`/app/trips/${targetId}`);
       }
     },
@@ -495,212 +544,221 @@ export default function TripPlanner() {
     importSaved.current = false;
   };
 
-  const planTripMutation = useMutation({
-    mutationFn: async ({
-      ask,
-      again,
-    }: {
-      ask: Ask;
-      /** "Try another draft": same details, and the current draft is worth keeping. */
-      again?: boolean;
-    }): Promise<any> => {
-      const { origin, destination: dest, days, people: persons, currency } = ask;
-      const typeOfTrip = styleNamesPhrase(ask.styles);
-      const travelMedium: string = tripForm.transportMode || "road";
+  const makeDraft = async ({ ask, again }: DraftRequest, signal: AbortSignal): Promise<any> => {
+    const { origin, destination: dest, days, people: persons, currency } = ask;
+    const typeOfTrip = styleNamesPhrase(ask.styles);
+    const travelMedium: string = tripForm.transportMode || "road";
 
-      // Offline we still know our own cities, just not the way there.
-      const inputs = await queryClient
-        .fetchQuery(costInputsQuery(ask))
-        .catch(() =>
-          isListedCity(dest) && currency === "INR"
-            ? { destination: dest, days, people: persons, currency, fx: 1, fares: null }
-            : null,
-        );
-      const costs: CostInputs | null = inputs && { ...inputs, budget: ask.budget };
-      const check = costs && checkBudget(costs);
-      if (check && !check.fits) return { error: "budget_too_low", ...check };
+    // Offline we still know our own cities, just not the way there.
+    const inputs = await queryClient
+      .fetchQuery(costInputsQuery(ask))
+      .catch(() =>
+        isListedCity(dest) && currency === "INR"
+          ? { destination: dest, days, people: persons, currency, fx: 1, fares: null }
+          : null,
+      );
+    const costs: CostInputs | null = inputs && { ...inputs, budget: ask.budget };
+    const check = costs && checkBudget(costs);
+    if (check && !check.fits) return { error: "budget_too_low", ...check };
 
-      const payload = {
-        origin,
-        destination: dest,
-        days,
-        persons,
-        budget: ask.budget,
-        currency,
-        typeOfTrip,
-        travelMedium,
-        preferences: tripForm.notes || "",
-        cuisinePreferences: tripForm.cuisinePreferences,
-        dietaryPreferences: tripForm.dietaryPreferences,
-        fresh: !!again,
-      };
+    const payload = {
+      origin,
+      destination: dest,
+      days,
+      persons,
+      budget: ask.budget,
+      currency,
+      typeOfTrip,
+      travelMedium,
+      preferences: tripForm.notes || "",
+      cuisinePreferences: tripForm.cuisinePreferences,
+      dietaryPreferences: tripForm.dietaryPreferences,
+      fresh: !!again,
+    };
 
-      const trySafeParse = (obj: any) => safeParsePlan(obj);
+    const trySafeParse = (obj: any) => safeParsePlan(obj);
 
-      if (again) {
-        // Only a real new draft may replace the one on screen: no quick stand-ins.
-        const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
+    if (again) {
+      // Only a real new draft may replace the one on screen: no quick stand-ins.
+      const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(`${res.status}: ${json?.error || ""}`);
+      if (json?.error === "budget_too_low") return json;
+      const standIn = json?.planner !== "main" && draft?.plan.planner === "main";
+      if (!isValidPlanLike(json) || standIn) throw new Error("no_new_draft");
+      return json;
+    }
+
+    // Then asking the same planner again would only find nothing again.
+    let nothingFound = false;
+    try {
+      const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
+      if (res.ok) {
         const json = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(`${res.status}: ${json?.error || ""}`);
-        if (json?.error === "budget_too_low") return json;
-        const standIn = json?.planner !== "main" && draft?.plan.planner === "main";
-        if (!isValidPlanLike(json) || standIn) throw new Error("no_new_draft");
-        return json;
+        const parsed = trySafeParse(json);
+        if (parsed?.error === "budget_too_low") return parsed;
+        if (parsed && isValidPlanLike(parsed)) return parsed;
+        nothingFound = parsed?.error === "no_places";
+        throw new Error("parse_failed");
       }
+    } catch (err) {
+      // Falls through to the /api/tools/planTrip retry below, then to the
+      // client-side itinerary builder — this was a bare empty catch, so a
+      // real production failure here (network error, bad JSON, a plan
+      // shape mismatch) left zero trace to debug from.
+      signal.throwIfAborted();
+      logInfo("[TripPlanner] Primary itinerary generation failed, trying fallback", {
+        error: String(err),
+      });
+    }
 
-      // Then asking the same planner again would only find nothing again.
-      let nothingFound = false;
-      try {
-        const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
-        if (res.ok) {
-          const json = await res.json().catch(() => null);
-          const parsed = trySafeParse(json);
-          if (parsed?.error === "budget_too_low") return parsed;
-          if (parsed && isValidPlanLike(parsed)) return parsed;
-          nothingFound = parsed?.error === "no_places";
-          throw new Error("parse_failed");
-        }
-      } catch (err) {
-        // Falls through to the /api/tools/planTrip retry below, then to the
-        // client-side itinerary builder — this was a bare empty catch, so a
-        // real production failure here (network error, bad JSON, a plan
-        // shape mismatch) left zero trace to debug from.
-        logInfo("[TripPlanner] Primary itinerary generation failed, trying fallback", {
-          error: String(err),
-        });
-      }
-
-      try {
-        const res2 = nothingFound ? null : await apiRequest("POST", "/api/tools/planTrip", payload);
-        if (res2?.ok) {
-          let data2: any = null;
-          try {
-            data2 = await res2.json();
-          } catch {}
-          const parsed3 = trySafeParse(data2);
-          if (parsed3?.error === "budget_too_low") return parsed3;
-          if (parsed3 && isValidPlanLike(parsed3)) return parsed3;
-        }
-      } catch (err) {
-        logError(
-          "[TripPlanner] Fallback itinerary generation also failed, using client-side builder",
-          { error: String(err) },
-        );
-      }
-      const fetchItems = async (q: string) => {
+    try {
+      const res2 = nothingFound ? null : await apiRequest("POST", "/api/tools/planTrip", payload);
+      if (res2?.ok) {
+        let data2: any = null;
         try {
-          const r = await apiRequest(
-            "GET",
-            `/api/v1/places/search?query=${encodeURIComponent(q)}&pageSize=50`,
-          );
-          const j = await r.json().catch(() => ({}));
-          const arr = Array.isArray(j) ? j : Array.isArray(j?.items) ? j.items : [];
-          return arr
-            .map((i: any) => {
-              const rawAddr = [i.road, i.city, i.country, i.postcode].filter(Boolean).join(", ");
-              const lat = Number(i.lat ?? i.location?.lat ?? i.geometry?.location?.lat);
-              const lon = Number(
-                i.lon ?? i.location?.lng ?? i.location?.lon ?? i.geometry?.location?.lng,
-              );
-              return {
-                name: String(i.name || i.name_en || i.name_local || i.display_name || ""),
-                address:
-                  i.address ||
-                  rawAddr ||
-                  String(i.display_name || i.formatted_address || "")
-                    .split(",")
-                    .slice(0, 3)
-                    .join(", "),
-                lat,
-                lon,
-                display: String(i.display_name || i.formatted_address || ""),
-              };
-            })
-            .filter(
-              (x: any) => x.name && Number.isFinite(x.lat) && Number.isFinite(x.lon) && x.lat !== 0,
-            );
-        } catch {
-          return [];
-        }
-      };
-      const [sights, eats] = await Promise.all([
-        fetchItems(`${dest} tourist attractions`),
-        fetchItems(`${dest} restaurants`),
-      ]);
-      const found = planFromPlaces(sights, eats, days);
-      if (!found) throw new Error("no_places");
-      // Generate contextual packing list based on trip details
-      const basePackingList = ["Phone Charger", "Toothbrush", "First Aid Kit", "Travel Documents"];
-      let packingList = [...basePackingList];
-
-      // Add international items
-      if (tripForm.isInternational) {
-        packingList.push("Passport", "Visa Documents", "Travel Adapter");
+          data2 = await res2.json();
+        } catch {}
+        const parsed3 = trySafeParse(data2);
+        if (parsed3?.error === "budget_too_low") return parsed3;
+        if (parsed3 && isValidPlanLike(parsed3)) return parsed3;
       }
-
-      // Add weather-based items
+    } catch (err) {
+      signal.throwIfAborted();
+      logError(
+        "[TripPlanner] Fallback itinerary generation also failed, using client-side builder",
+        { error: String(err) },
+      );
+    }
+    const fetchItems = async (q: string) => {
       try {
-        const weatherRes = await apiRequest(
+        const r = await apiRequest(
           "GET",
-          `/api/v1/weather?city=${encodeURIComponent(dest)}`,
+          `/api/v1/places/search?query=${encodeURIComponent(q)}&pageSize=50`,
         );
-        const weatherData = await weatherRes.json();
-        const temp = Number(weatherData?.current?.temperature ?? 22);
-        const cond = String(weatherData?.current?.condition || "").toLowerCase();
-        const hum = Number(weatherData?.current?.humidity ?? 60);
-
-        if (cond.includes("rain")) {
-          packingList.push("Umbrella", "Raincoat", "Waterproof Shoes", "Extra Socks");
-        }
-        if (cond.includes("snow") || temp <= 15) {
-          packingList.push("Warm Jacket", "Thermal Wear", "Gloves", "Scarf", "Beanie");
-        }
-        if (cond.includes("sun") || temp >= 28) {
-          packingList.push("Sunscreen", "Sunglasses", "Hat", "Light Clothing", "Water Bottle");
-        }
-        if (hum >= 70) {
-          packingList.push("Mosquito Repellent", "Anti-chafing Powder");
-        }
-      } catch {}
-
-      // Add transport-specific items
-      if (travelMedium === "flight") {
-        packingList.push("Neck Pillow", "Eye Mask", "Earplugs", "Power Bank");
-      } else if (travelMedium === "train") {
-        packingList.push("Travel Pillow", "Snacks", "Water Bottle");
-      } else if (travelMedium === "bus") {
-        packingList.push("Travel Blanket", "Snacks");
-      } else if (travelMedium === "car") {
-        packingList.push("Roadside Kit", "Car Documents");
+        const j = await r.json().catch(() => ({}));
+        const arr = Array.isArray(j) ? j : Array.isArray(j?.items) ? j.items : [];
+        return arr
+          .map((i: any) => {
+            const rawAddr = [i.road, i.city, i.country, i.postcode].filter(Boolean).join(", ");
+            const lat = Number(i.lat ?? i.location?.lat ?? i.geometry?.location?.lat);
+            const lon = Number(
+              i.lon ?? i.location?.lng ?? i.location?.lon ?? i.geometry?.location?.lng,
+            );
+            return {
+              name: String(i.name || i.name_en || i.name_local || i.display_name || ""),
+              address:
+                i.address ||
+                rawAddr ||
+                String(i.display_name || i.formatted_address || "")
+                  .split(",")
+                  .slice(0, 3)
+                  .join(", "),
+              lat,
+              lon,
+              display: String(i.display_name || i.formatted_address || ""),
+            };
+          })
+          .filter(
+            (x: any) => x.name && Number.isFinite(x.lat) && Number.isFinite(x.lon) && x.lat !== 0,
+          );
+      } catch {
+        return [];
       }
+    };
+    const [sights, eats] = await Promise.all([
+      fetchItems(`${dest} tourist attractions`),
+      fetchItems(`${dest} restaurants`),
+    ]);
+    const found = planFromPlaces(sights, eats, days);
+    if (!found) throw new Error("no_places");
+    // Generate contextual packing list based on trip details
+    const basePackingList = ["Phone Charger", "Toothbrush", "First Aid Kit", "Travel Documents"];
+    let packingList = [...basePackingList];
 
-      // Add trip-type specific items
-      if (typeOfTrip === "adventure") {
-        packingList.push("Comfortable Shoes", "Backpack", "Energy Bars");
-      } else if (typeOfTrip === "relaxed") {
-        packingList.push("Comfortable Clothes", "Book or E-reader");
-      } else if (typeOfTrip === "culinary") {
-        packingList.push("Digestive Medicine", "Wet Wipes");
+    // Add international items
+    if (tripForm.isInternational) {
+      packingList.push("Passport", "Visa Documents", "Travel Adapter");
+    }
+
+    // Add weather-based items
+    try {
+      const weatherRes = await apiRequest(
+        "GET",
+        `/api/v1/weather?city=${encodeURIComponent(dest)}`,
+      );
+      const weatherData = await weatherRes.json();
+      const temp = Number(weatherData?.current?.temperature ?? 22);
+      const cond = String(weatherData?.current?.condition || "").toLowerCase();
+      const hum = Number(weatherData?.current?.humidity ?? 60);
+
+      if (cond.includes("rain")) {
+        packingList.push("Umbrella", "Raincoat", "Waterproof Shoes", "Extra Socks");
       }
+      if (cond.includes("snow") || temp <= 15) {
+        packingList.push("Warm Jacket", "Thermal Wear", "Gloves", "Scarf", "Beanie");
+      }
+      if (cond.includes("sun") || temp >= 28) {
+        packingList.push("Sunscreen", "Sunglasses", "Hat", "Light Clothing", "Water Bottle");
+      }
+      if (hum >= 70) {
+        packingList.push("Mosquito Repellent", "Anti-chafing Powder");
+      }
+    } catch {}
 
-      // Remove duplicates and limit to reasonable number
-      packingList = [...new Set(packingList)].slice(0, 15);
+    // Add transport-specific items
+    if (travelMedium === "flight") {
+      packingList.push("Neck Pillow", "Eye Mask", "Earplugs", "Power Bank");
+    } else if (travelMedium === "train") {
+      packingList.push("Travel Pillow", "Snacks", "Water Bottle");
+    } else if (travelMedium === "bus") {
+      packingList.push("Travel Blanket", "Snacks");
+    } else if (travelMedium === "car") {
+      packingList.push("Roadside Kit", "Car Documents");
+    }
 
-      const devicePlan = {
-        planner: "device",
-        destination: dest,
-        days,
-        persons,
-        currency,
-        ...found,
-        packingList,
-        safetyTips: [
-          "Keep copies of documents",
-          "Use registered taxis",
-          "Stay aware in crowded areas",
-        ],
-      };
-      return applyCosts(devicePlan, costs);
+    // Add trip-type specific items
+    if (typeOfTrip === "adventure") {
+      packingList.push("Comfortable Shoes", "Backpack", "Energy Bars");
+    } else if (typeOfTrip === "relaxed") {
+      packingList.push("Comfortable Clothes", "Book or E-reader");
+    } else if (typeOfTrip === "culinary") {
+      packingList.push("Digestive Medicine", "Wet Wipes");
+    }
+
+    // Remove duplicates and limit to reasonable number
+    packingList = [...new Set(packingList)].slice(0, 15);
+
+    const devicePlan = {
+      planner: "device",
+      destination: dest,
+      days,
+      persons,
+      currency,
+      ...found,
+      packingList,
+      safetyTips: [
+        "Keep copies of documents",
+        "Use registered taxis",
+        "Stay aware in crowded areas",
+      ],
+    };
+    return applyCosts(devicePlan, costs);
+  };
+
+  const cancelDraft = useRef<() => void>(() => {});
+  useEffect(() => () => cancelDraft.current(), []);
+
+  const planTripMutation = useMutation({
+    mutationFn: (request: DraftRequest): Promise<any> => {
+      // Cancelling frees the page at once and stops anything not yet asked for. The
+      // server finishes what it started, so asking again soon gets that draft.
+      const stop = new AbortController();
+      cancelDraft.current = () => stop.abort();
+      const cancelled = new Promise<never>((_, reject) =>
+        stop.signal.addEventListener("abort", () => reject(new Error("cancelled"))),
+      );
+      return Promise.race([makeDraft(request, stop.signal), cancelled]);
     },
     onSuccess: (plan, { ask }) => {
       if (plan.error) {
@@ -726,6 +784,7 @@ export default function TripPlanner() {
         return;
       }
       const msg = String((error as any)?.message || "");
+      if (msg === "cancelled") return;
       if (/^400:/.test(msg)) {
         const desc =
           msg.split(":").slice(1).join(":").trim() ||
@@ -836,6 +895,13 @@ export default function TripPlanner() {
   const draftingAgain = drafting && !!planTripMutation.variables?.again;
   // A first draft, or one with new details, takes over the page while it loads.
   const planning = drafting && !draftingAgain;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!drafting) return;
+    const t = setTimeout(() => setSlow(true), 45_000);
+    return () => clearTimeout(t);
+  }, [drafting]);
 
   // The buttons are at the end of a long page: whenever the page swaps to a new
   // draft, the form, the wait or the budget notice, start from the top of it.
@@ -990,9 +1056,22 @@ export default function TripPlanner() {
         )}
 
         {planMode === "ai" && planning && (
-          <Still
-            label={`Drafting ${tripForm.days || "your"} ${Number(tripForm.days) === 1 ? "day" : "days"} in ${tripForm.destination}. This can take a minute.`}
-          />
+          <div data-testid="drafting">
+            <Still
+              label={
+                slow
+                  ? "Still working. Your details are safe, and you can cancel to change them."
+                  : `Drafting ${tripForm.days || "your"} ${Number(tripForm.days) === 1 ? "day" : "days"} in ${tripForm.destination}. This can take a minute.`
+              }
+            />
+            <Button
+              variant="outline"
+              onClick={() => cancelDraft.current()}
+              data-testid="button-cancel-draft"
+            >
+              Cancel
+            </Button>
+          </div>
         )}
 
         {planMode === "ai" && tooLow && !drafting && (
@@ -1309,9 +1388,20 @@ export default function TripPlanner() {
                 Change details
               </Button>
               {draftingAgain && (
-                <p role="status" className="basis-full text-muted-foreground">
-                  This can take a minute. This draft stays until the new one is ready.
-                </p>
+                <>
+                  <Button
+                    size="lg"
+                    variant="ghost"
+                    onClick={() => cancelDraft.current()}
+                    data-testid="button-cancel-draft"
+                  >
+                    Cancel
+                  </Button>
+                  <p role="status" className="basis-full text-muted-foreground">
+                    {slow ? "Still working." : "This can take a minute."} This draft stays until the
+                    new one is ready.
+                  </p>
+                </>
               )}
             </div>
 
