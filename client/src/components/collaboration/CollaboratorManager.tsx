@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore, useTripStore } from "@/store";
 import { useLocation } from "wouter";
@@ -30,6 +30,8 @@ interface CollaboratorManagerProps {
   hasInviteLink?: boolean;
   /** Outlined, when something else is the main action. */
   quiet?: boolean;
+  /** Opened straight away, from "Invite friends" on Your trips. */
+  startOpen?: boolean;
 }
 
 // Every model's toJSON (shared/schema.ts baseToJSON) rewrites _id -> id, so
@@ -47,6 +49,7 @@ export function CollaboratorManager({
   ownerId,
   hasInviteLink = true,
   quiet = false,
+  startOpen = false,
 }: CollaboratorManagerProps) {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
@@ -54,6 +57,9 @@ export function CollaboratorManager({
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"editor" | "viewer">("viewer");
   const [isOpen, setIsOpen] = useState(false);
+  useEffect(() => {
+    if (startOpen) setIsOpen(true);
+  }, [startOpen]);
   const [resetting, setResetting] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
 
