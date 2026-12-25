@@ -61,8 +61,11 @@ export default function TripsHistory() {
     }
   }, [error, isLoading]);
 
+  // A short list needs no tools, and a filter nobody can see mustn't hide trips.
+  const tools = (trips?.length ?? 0) >= 5;
   const filteredTrips = (trips ?? [])
     .filter((trip) => {
+      if (!tools) return true;
       const dest = (trip?.destination ?? "").toLowerCase();
       const status = trip?.status ?? "planning";
       return (
@@ -89,7 +92,7 @@ export default function TripsHistory() {
       return sortBy === "oldest" ? aId.localeCompare(bId) : bId.localeCompare(aId);
     });
 
-  const filtering = Boolean(searchQuery) || statusFilter !== "all";
+  const filtering = tools && (Boolean(searchQuery) || statusFilter !== "all");
 
   return (
     <div className="split">
@@ -102,7 +105,7 @@ export default function TripsHistory() {
             </Link>
           }
         />
-        {(trips?.length ?? 0) > 3 && (
+        {tools && (
           <div className="mt-6 grid gap-4 min-[340px]:grid-cols-2">
             <div className="col-span-full">
               <Label htmlFor="trip-search">Find a trip</Label>
