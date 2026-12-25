@@ -590,7 +590,7 @@ export default function TripPlanner() {
       return json;
     }
 
-    // Then asking the same planner again would only find nothing again.
+    // True when a planner looked and found nowhere real, so asking again is no use.
     let nothingFound = false;
     try {
       const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
@@ -623,6 +623,7 @@ export default function TripPlanner() {
         const parsed3 = trySafeParse(data2);
         if (parsed3?.error === "budget_too_low") return parsed3;
         if (parsed3 && isValidPlanLike(parsed3)) return parsed3;
+        nothingFound = parsed3?.error === "no_places";
       }
     } catch (err) {
       signal.throwIfAborted();
@@ -672,7 +673,8 @@ export default function TripPlanner() {
       fetchItems(`${dest} restaurants`),
     ]);
     const found = planFromPlaces(sights, eats, days);
-    if (!found) throw new Error("no_places");
+    // Only the server saying so means there's nothing there; otherwise it's us.
+    if (!found) throw new Error(nothingFound ? "no_places" : "draft_failed");
     // Generate contextual packing list based on trip details
     const basePackingList = ["Phone Charger", "Toothbrush", "First Aid Kit", "Travel Documents"];
     let packingList = [...basePackingList];

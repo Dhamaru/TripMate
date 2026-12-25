@@ -5,6 +5,7 @@ import { http, HttpResponse, delay } from "msw";
 import { server } from "../mocks/server";
 import { queryClient } from "@/lib/queryClient";
 import { applyCosts, suggestedBudget, checkBudget, type CostInputs } from "@shared/tripCost";
+import { Toaster } from "@/components/ui/toaster";
 import TripPlanner from "@/pages/TripPlanner";
 
 const createTrip = vi.fn();
@@ -278,6 +279,25 @@ describe("while drafting", () => {
     await act(() => vi.advanceTimersByTimeAsync(2_000));
     expect(screen.getByText(/Still working/)).toBeTruthy();
     vi.useRealTimers();
+  });
+
+  it.each([
+    ["the server is down", () => HttpResponse.json({}, { status: 500 }), /didn't come through/],
+    [
+      "there's nothing there",
+      () => HttpResponse.json({ error: "no_places", destination: "Vadodara" }),
+      /couldn't find real places/,
+    ],
+  ])("says which it is when %s, and keeps the form", async (_name, answer, message) => {
+    respond = answer;
+    server.use(
+      http.post("*/api/tools/planTrip", () => HttpResponse.json({}, { status: 500 })),
+      http.get("*/api/v1/places/search", () => HttpResponse.json({ items: [] })),
+    );
+    render(<Toaster />);
+    start();
+    await screen.findByText(message);
+    expect(value("input-destination")).toBe("Vadodara");
   });
 
   it("keeps the form through a refresh, for the same person only", async () => {
