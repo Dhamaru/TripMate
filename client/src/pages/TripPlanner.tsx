@@ -1081,6 +1081,12 @@ export default function TripPlanner() {
                   : `Drafting ${tripForm.days || "your"} ${Number(tripForm.days) === 1 ? "day" : "days"} in ${tripForm.destination}. This can take a minute.`
               }
             />
+          </div>
+        )}
+        {/* Straight inside the page column, so it can stay above the tab bar. */}
+        {planMode === "ai" && planning && (
+          <div className="save-bar">
+            <span>Cancelling keeps your details.</span>
             <Button
               variant="outline"
               onClick={() => cancelDraft.current()}
