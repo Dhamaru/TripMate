@@ -3,7 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { countryName, useCountryOf } from "@/hooks/useCountryOf";
 import { apiRequest } from "@/lib/queryClient";
+import type { Trip } from "@/types/api.types";
+import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
 import "./tools.css";
 
 interface EmergencyService {
@@ -19,13 +22,15 @@ interface EmergencyService {
 
 interface EmergencyResponse {
   services: EmergencyService[];
-  countryCode: string;
-  sosNumbers: {
-    police: string;
-    medical: string;
-    fire: string;
-    common: string;
-  };
+  countryCode?: string;
+}
+
+/** The trip you're on, or else the next one. */
+export function tripAhead(trips: Trip[] = [], today = new Date().toISOString().slice(0, 10)) {
+  const last = (t: Trip) => String(t.endDate || t.startDate || "").slice(0, 10);
+  return trips
+    .filter((t) => t.startDate && last(t) >= today)
+    .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)))[0];
 }
 
 interface EmergencyServicesProps {
@@ -80,7 +85,7 @@ export function EmergencyServices({
       // which on an emergency page reads as "there's no hospital here".
       if (!res.ok) throw new Error(`emergency lookup failed: ${res.status}`);
       const json = await res.json();
-      // No country, so no local numbers: the 112 defaults below stay.
+      // No country in this one, so no local numbers either.
       if (Array.isArray(json)) return { services: json };
       return json;
     },
@@ -88,14 +93,16 @@ export function EmergencyServices({
   });
 
   const emergencyServices = data?.services || [];
-  const sosNumbers = data?.sosNumbers || {
-    police: "112",
-    medical: "112",
-    fire: "112",
-    common: "112",
-  };
-  // The server sends "DEFAULT" when it can't tell which country this is.
-  const countryCode = data?.countryCode === "DEFAULT" ? "" : data?.countryCode || "";
+  // Where you are, or, when that isn't known, where your trip is. The server
+  // sends "DEFAULT" when it can't tell which country this is.
+  const hereIn = countryName(data?.countryCode ?? "");
+  const { data: trips } = useQuery<Trip[]>({ queryKey: ["/api/v1/trips?light=true"] });
+  const trip = hereIn ? undefined : tripAhead(Array.isArray(trips) ? trips : []);
+  const away = useCountryOf(trip?.destination ?? "", !isLoading);
+  const country = hereIn || away.country;
+  // The same table "Before you go" reads, so the two can't disagree.
+  const sos = COUNTRY_SOS[hereIn ? data!.countryCode! : away.code];
+  const anyone = sos?.common ?? ANYWHERE_SOS;
 
   const servicesWithDistance = useMemo(() => {
     const calc = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -134,7 +141,7 @@ export function EmergencyServices({
     window.location.href = `tel:${number}`;
   };
 
-  const handleSOSCall = () => dial(sosNumbers.common || "112", "emergency help");
+  const handleSOSCall = () => dial(anyone, "emergency help");
 
   const handleShareLocation = async () => {
     const shareText = `Help! I need emergency assistance. My approximate location is ${locString}. Sent from TripMate.`;
@@ -178,17 +185,11 @@ export function EmergencyServices({
     window.open(mapsUrl, "_blank");
   };
 
-  let country = countryCode;
-  try {
-    country = new Intl.DisplayNames("en", { type: "region" }).of(countryCode) ?? countryCode;
-  } catch {
-    // Not a region code; show it as it came.
-  }
   const near = locString && !/^current location$/i.test(locString) ? locString : "you";
-  const numbers = [
-    ["Police", sosNumbers.police],
-    ["Ambulance", sosNumbers.medical],
-    ["Fire", sosNumbers.fire],
+  const numbers = sos && [
+    ["Police", sos.police],
+    ["Ambulance", sos.medical],
+    ["Fire", sos.fire],
   ];
 
   return (
@@ -196,17 +197,30 @@ export function EmergencyServices({
       <section className="split-stay">
         <PageHead title="Emergency" className="mb-5" />
         <button type="button" className="sos" onClick={handleSOSCall} data-testid="button-sos">
-          <span>{country ? `Emergency number in ${country}` : "Emergency number"}</span>
-          <strong>Call {sosNumbers.common || "112"}</strong>
+          <span>{sos ? `Emergency number in ${country}` : "Emergency number"}</span>
+          <strong>Call {anyone}</strong>
         </button>
-        <div className="numbers">
-          {numbers.map(([label, number]) => (
-            <button key={label} type="button" onClick={() => dial(number, label.toLowerCase())}>
-              <span>{label}</span>
-              <strong>{number}</strong>
-            </button>
-          ))}
-        </div>
+        {numbers ? (
+          <div className="numbers">
+            {numbers.map(([label, number]) => (
+              <button key={label} type="button" onClick={() => dial(number, label.toLowerCase())}>
+                <span>{label}</span>
+                <strong>{number}</strong>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2.5" data-testid="sos-unknown">
+            {country
+              ? `${anyone} works on most mobile phones. We don't have ${country}'s own numbers.`
+              : `${anyone} works on most mobile phones. Search for a place to see its own numbers.`}
+          </p>
+        )}
+        {sos && trip && (
+          <p className="mt-2.5" data-testid="sos-for-trip">
+            For your trip to {trip.destination.split(",")[0]}. Somewhere else? Search for it here.
+          </p>
+        )}
         <Button variant="outline" onClick={handleShareLocation} className="mt-2.5 w-full">
           Send someone my location
         </Button>

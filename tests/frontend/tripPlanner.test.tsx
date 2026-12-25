@@ -5,6 +5,7 @@ import { http, HttpResponse, delay } from "msw";
 import { server } from "../mocks/server";
 import { queryClient } from "@/lib/queryClient";
 import { applyCosts, suggestedBudget, checkBudget, type CostInputs } from "@shared/tripCost";
+import { Toaster } from "@/components/ui/toaster";
 import TripPlanner from "@/pages/TripPlanner";
 
 const createTrip = vi.fn();
@@ -56,6 +57,7 @@ beforeEach(() => {
   createTrip.mockReset().mockResolvedValue({ id: "t1" });
   respond = (body) => HttpResponse.json(planFrom(body, `Stop v${sent.length}`));
   queryClient.clear();
+  sessionStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
   history.replaceState(null, "", "/app/planner");
   server.use(
@@ -269,5 +271,119 @@ describe("draft view", () => {
     fireEvent.click(screen.getByTestId("button-save-trip"));
     await waitFor(() => expect(createTrip).toHaveBeenCalled());
     expect(createTrip.mock.calls[0][0].days).toBe(3);
+  });
+
+  it.each([201, 500])("saves the ticked packing items with the trip (%i)", async (status) => {
+    const lists: any[] = [];
+    server.use(
+      http.post("*/api/v1/packing-lists", async ({ request }) => {
+        lists.push(await request.json());
+        return HttpResponse.json({}, { status });
+      }),
+    );
+    respond = (body) =>
+      HttpResponse.json({ ...planFrom(body, "Stop v1"), packingList: ["Hat", "Torch", "Shoes"] });
+    await drafted();
+    fireEvent.click(screen.getByTestId("checkbox-pack-1"));
+    fireEvent.click(screen.getByTestId("button-save-trip"));
+    await waitFor(() => expect(lists).toHaveLength(1));
+    expect(lists[0].tripId).toBe("t1");
+    expect(lists[0].items.map((i: any) => i.name)).toEqual(["Hat", "Shoes"]);
+    expect(createTrip).toHaveBeenCalledTimes(1); // a failed list doesn't undo or repeat the trip
+    expect(createTrip.mock.calls[0][0]).not.toHaveProperty("toPack");
+  });
+});
+
+describe("while drafting", () => {
+  const start = () => {
+    open();
+    type("input-destination", "Vadodara");
+    type("input-duration", "3");
+    type("input-budget", "20000");
+    submit();
+  };
+
+  it("can be cancelled, with every answer still there", async () => {
+    respond = async (body) => {
+      await delay(300);
+      return HttpResponse.json(planFrom(body, "Late stop"));
+    };
+    const fetched = vi.spyOn(globalThis, "fetch");
+    start();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const call = fetched.mock.calls.find(([url]) => String(url).endsWith("generate-itinerary"))!;
+    expect(call[1]!.signal!.aborted).toBe(false);
+    fireEvent.click(screen.getByTestId("button-cancel-draft"));
+    expect(call[1]!.signal!.aborted).toBe(true); // which is what stops the server
+    fetched.mockRestore();
+    await screen.findByTestId("button-create-trip");
+    expect([value("input-destination"), value("input-duration"), value("input-budget")]).toEqual([
+      "Vadodara",
+      "3",
+      "20000",
+    ]);
+    await act(() => new Promise((r) => setTimeout(r, 500)));
+    expect(screen.queryByText("Late stop 1")).toBeNull(); // the late answer changes nothing
+    expect(sent).toHaveLength(1); // and no backup was asked for
+  });
+
+  it("cancelling another draft keeps the one on screen", async () => {
+    await drafted();
+    respond = async (body) => {
+      await delay(200);
+      return HttpResponse.json(planFrom(body, "Late stop"));
+    };
+    fireEvent.click(screen.getByTestId("button-another-draft"));
+    fireEvent.click(await screen.findByTestId("button-cancel-draft"));
+    await screen.findByText("Try another draft");
+    await act(() => new Promise((r) => setTimeout(r, 350)));
+    expect(screen.getByText("Stop v1 1")).toBeTruthy();
+  });
+
+  it("says it's still working after 45 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    respond = () => delay("infinite");
+    start();
+    await waitFor(() => expect(screen.getByTestId("drafting").textContent).toContain("a minute"));
+    await act(() => vi.advanceTimersByTimeAsync(44_000));
+    expect(screen.queryByText(/Still working/)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByText(/Still working/)).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["the server is down", () => HttpResponse.json({}, { status: 500 }), /didn't come through/],
+    [
+      "there's nothing there",
+      () => HttpResponse.json({ error: "no_places", destination: "Vadodara" }),
+      /couldn't find real places/,
+    ],
+  ])("says which it is when %s, and keeps the form", async (_name, answer, message) => {
+    respond = answer;
+    server.use(
+      http.post("*/api/tools/planTrip", () => HttpResponse.json({}, { status: 500 })),
+      http.get("*/api/v1/places/search", () => HttpResponse.json({ items: [] })),
+    );
+    render(<Toaster />);
+    start();
+    await screen.findByText(message);
+    expect(value("input-destination")).toBe("Vadodara");
+  });
+
+  it("keeps the form through a refresh, for the same person only", async () => {
+    open();
+    type("input-destination", "Vadodara");
+    type("input-duration", "4");
+    type("input-group-size", "3");
+    cleanup();
+    open();
+    expect(value("input-destination")).toBe("Vadodara");
+    expect(value("input-duration")).toBe("4");
+    expect(value("input-group-size")).toBe("3");
+    cleanup();
+    user = { id: "u2" };
+    open();
+    expect(value("input-destination")).toBe("");
   });
 });
