@@ -2,10 +2,13 @@ import { forwardRef, useState, type ComponentPropsWithoutRef, type ReactNode } f
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { LoaderCircle } from "lucide-react";
-import { Room, Stage, ThemeToggle } from "@/components/room/RoomParts";
+import { Room, Stage, ThemeToggle, tripDates } from "@/components/room/RoomParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useGuestRoom } from "@/hooks/useGuestRoom";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { useTripPhoto } from "@/lib/tripPhoto";
+import { useAuthStore } from "@/store";
 import "./auth.css";
 
 const STAGE: Record<string, { place: string; line: string }> = {
@@ -15,28 +18,45 @@ const STAGE: Record<string, { place: string; line: string }> = {
 };
 const SIGN_IN = { place: "Manali", line: "Your trips are where you left them." };
 
-/** Destination on the left, form on the right. A place named on the way in goes up instead. */
+/**
+ * Destination on the left, form on the right. A place named on the way in goes up
+ * instead, and a trip guest sees the trip they're on.
+ */
 export default function AuthLayout({ children }: { children: ReactNode }) {
   const [path] = useLocation();
   const { place, line } = STAGE[path] ?? SIGN_IN;
-  const chosen = new URLSearchParams(window.location.search).get("destination")?.trim();
+  const params = new URLSearchParams(window.location.search);
+  const chosen = params.get("destination")?.trim();
+  const guest = useAuthStore((s) => Boolean(s.user?.isRoomGuest));
+  const { room, isLoading } = useGuestRoom({
+    id: params.get("returnTo")?.match(/^\/app\/trips\/([^/?]+)/)?.[1],
+    enabled: guest,
+  });
+  const image = useTripPhoto(room?.destination, room);
+  const top = (
+    <>
+      <Link href="/" className="room-wordmark inline-flex min-h-[44px] items-center">
+        TripMate
+      </Link>
+      <ThemeToggle />
+    </>
+  );
   return (
     <Room>
-      <Stage
-        destination={chosen || place}
-        compact
-        heading="h2"
-        top={
-          <>
-            <Link href="/" className="room-wordmark inline-flex min-h-[44px] items-center">
-              TripMate
-            </Link>
-            <ThemeToggle />
-          </>
-        }
-      >
-        <p className="stage-line">{chosen ? "Make an account and start planning it." : line}</p>
-      </Stage>
+      {guest && isLoading ? (
+        // Nobody else's city while their own trip is on its way.
+        <header className="stage stage-compact">
+          <div className="stage-top">{top}</div>
+        </header>
+      ) : guest && room ? (
+        <Stage destination={room.destination} image={image} compact heading="h2" top={top}>
+          <p className="stage-line">{tripDates(room.days, room.startDate, room.endDate)}</p>
+        </Stage>
+      ) : (
+        <Stage destination={chosen || place} compact heading="h2" top={top}>
+          <p className="stage-line">{chosen ? "Make an account and start planning it." : line}</p>
+        </Stage>
+      )}
       <main className="room-main auth">{children}</main>
     </Room>
   );

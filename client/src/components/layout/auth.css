@@ -63,7 +63,7 @@
   text-underline-offset: 4px;
 }
 /* Keeps the wordmark readable over a bright sky. */
-.stage:has(+ .auth) .stage-top {
+.stage:has(+ .auth):has(.stage-photo) .stage-top {
   background: linear-gradient(rgb(18 16 14 / 0.55) 60%, transparent);
 }
 /* On a phone the photo is a strip: name and credit on one line, form right under it. */
