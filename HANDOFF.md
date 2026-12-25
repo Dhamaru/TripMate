@@ -20,6 +20,8 @@
 
 - `fix/guest-room-live-bugs`: guest room fixes, vote screen, reset link button and dropouts, PR open to `main`, waiting for the owner's yes to merge.
 
+- `feat/trip-photo-scroll`: trip page and guest room open near-black and the photo comes up behind the page on scroll. Built, reviewed, 617/617 tests. PR open to `main`, waiting for the owner's yes. Unverified on a real phone, in Safari and with a screen reader.
+
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 
 ## Exact next command
