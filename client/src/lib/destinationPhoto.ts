@@ -1,6 +1,8 @@
 import { handPicked, type HAND_PICKED } from "@shared/handPicked";
 import goaLg from "@/assets/destinations/goa-lg.webp";
 import goaSm from "@/assets/destinations/goa-sm.webp";
+import hyderabadLg from "@/assets/destinations/hyderabad-lg.webp";
+import hyderabadSm from "@/assets/destinations/hyderabad-sm.webp";
 import jaipurLg from "@/assets/destinations/jaipur-lg.webp";
 import jaipurSm from "@/assets/destinations/jaipur-sm.webp";
 import manaliLg from "@/assets/destinations/manali-lg.webp";
@@ -111,6 +113,17 @@ const PHOTOS: Record<(typeof HAND_PICKED)[number], DestinationPhoto> = {
     licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
     sourceUrl:
       "https://commons.wikimedia.org/wiki/File:Dasaswamedh_ghat-varanasi_india-andres_larin.jpg",
+  },
+  hyderabad: {
+    lg: hyderabadLg,
+    sm: hyderabadSm,
+    alt: "The Charminar in Hyderabad on a clear evening",
+    focus: "49% 45%",
+    veil: 0.6,
+    author: "Hari Om Prakash",
+    license: "CC BY-SA 3.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Charminar,_Hyderabad,_Telangana.jpg",
   },
 };
 

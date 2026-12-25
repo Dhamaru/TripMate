@@ -9,6 +9,7 @@ export const HAND_PICKED = [
   "pondicherry",
   "munnar",
   "varanasi",
+  "hyderabad",
 ] as const;
 type HandPicked = (typeof HAND_PICKED)[number];
 
@@ -21,12 +22,17 @@ const ALSO: Record<string, HandPicked> = {
   benaras: "varanasi",
   benares: "varanasi",
   kashi: "varanasi",
+  hydrabad: "hyderabad",
+  hyderbad: "hyderabad",
+  haidarabad: "hyderabad",
 };
 export const HAND_PICKED_NAMES = [...HAND_PICKED, ...Object.keys(ALSO)];
 
 /** "Goa, India" and "North Goa" both find Goa; "Goalpara" doesn't. */
 export function handPicked(destination?: string): HandPicked | null {
   const words = (destination || "").toLowerCase().split(/[^\p{L}]+/u);
+  // Our Hyderabad is the one with the Charminar.
+  if (words.includes("pakistan") || words.includes("sindh")) return null;
   const name = HAND_PICKED_NAMES.find((k) => words.includes(k));
   return name ? (ALSO[name] ?? (name as HandPicked)) : null;
 }

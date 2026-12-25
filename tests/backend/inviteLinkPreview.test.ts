@@ -55,7 +55,7 @@ describe("link previews for invites", () => {
     ...HAND_PICKED.map((p) => [p, p]),
     ["Puducherry, India", "pondicherry"],
     ["Hampi", "trip"],
-    ["Hyderabad, India", "trip"],
+    ["Hyderabad, Pakistan", "trip"],
   ])("points %s at the %s card, and it exists", async (place, card) => {
     await seed({ destination: place });
     const file = /\/og\/([\w-]+\.jpg)"/.exec(await render("/join/tokentoken12"))?.[1];
