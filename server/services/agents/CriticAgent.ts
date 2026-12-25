@@ -70,7 +70,11 @@ Constraints: ${JSON.stringify(constraints)}
 Calculated Total Trip Cost in Draft: ${estimatedDraftCost} ${constraints.currency}
 
 CRITICAL CHECKS:
-1. BUDGET: The Total Trip Cost (${estimatedDraftCost}) MUST NOT exceed the strict numeric Budget constraint (${constraints.budget}).
+1. BUDGET: ${
+      constraints.budget
+        ? `The Total Trip Cost (${estimatedDraftCost}) MUST NOT exceed the strict numeric Budget constraint (${constraints.budget}).`
+        : "No budget to check. Do not reject the draft over its total cost."
+    }
 2. COLLABORATIVE VIBE: If an activity in the COLLABORATIVE SIGNALS has negative 'votes' or 'Low Vibe' signals, the NEW draft MUST NOT include it. Replace with a higher-vibe alternative.
 3. IMPOSSIBLE GAPS: Flag any travel segments that are logistically impossible within the allotted time.
 4. FATIGUE: Flag if any single day has more than 3 major sightseeing activities.

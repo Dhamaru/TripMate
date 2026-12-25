@@ -88,9 +88,9 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   // was already charged. Label reflects what's actually behind the figure.
   const spentLabel =
     manualSpent === 0 && plannedCost > 0
-      ? "Planned:"
+      ? "Estimated:"
       : manualSpent > 0 && plannedCost > 0
-        ? "Spent and planned:"
+        ? "Spent and estimated:"
         : "Spent:";
 
   // One bar per category; planned stops count under Activities.

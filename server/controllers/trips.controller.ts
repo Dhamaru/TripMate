@@ -545,6 +545,7 @@ export const generateItinerary = asyncHandler(
         cuisinePreferences,
         dietaryPreferences,
         fresh,
+        anyway,
       } = req.body;
 
       console.log(`[TripsController] Generating itinerary for ${destination} (${days} days)`);
@@ -571,6 +572,7 @@ export const generateItinerary = asyncHandler(
         dietaryPreferences: Array.isArray(dietaryPreferences) ? dietaryPreferences : undefined,
         // "Try another draft": don't hand back the draft they just turned down.
         fresh: fresh === true,
+        anyway: anyway === true,
       });
 
       res.json(plan);
