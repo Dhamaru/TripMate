@@ -189,7 +189,6 @@ export interface IItineraryDay {
   date?: Date;
   activities: IItineraryActivity[];
   reasoning?: string; // Stage 5: Explainability
-  confidenceScore?: "high" | "medium" | "low"; // Stage 5: Reliability
 }
 export interface ICollaborator {
   userId: string;
@@ -462,7 +461,6 @@ export const insertTripSchema = z.object({
             )
             .default([]),
           reasoning: z.string().optional(),
-          confidenceScore: z.enum(["high", "medium", "low"]).optional(),
         })
         // Mirrors the activities catchall above — "Import My Plan" adds
         // day-level fields (departureReminder, dayBudget, weatherNote,

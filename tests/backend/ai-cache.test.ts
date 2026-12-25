@@ -29,8 +29,8 @@ describe("AiUtilitiesService cache", () => {
     const create = vi
       .spyOn((svc as any).openai.chat.completions, "create")
       .mockRejectedValue(new Error("402"));
-    await svc.getQuietPlaceSuggestions("Nowhere-cache-test");
-    await svc.getQuietPlaceSuggestions("Nowhere-cache-test");
+    await expect(svc.getQuietPlaceSuggestions("Nowhere-cache-test")).rejects.toThrow();
+    await expect(svc.getQuietPlaceSuggestions("Nowhere-cache-test")).rejects.toThrow();
     expect(create).toHaveBeenCalledTimes(2);
   });
 });
