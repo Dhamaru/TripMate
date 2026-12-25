@@ -24,7 +24,7 @@
 
 - `feat/trip-photo-scroll`: trip page and guest room open near-black and the photo comes up behind the page on scroll. Built, reviewed, checks in the PR. PR open to `main`, waiting for the owner's yes. Unverified on a real phone, in Safari and with a screen reader.
 
-- Design ideas, 25 December 2026, all open, none merged: #19 emergency wording, #20 join letters, #21 empty seat and all-voted dot, #22 landing sunrise, #23 logo (droppable). Merge order: #19, #22; #14, #15, #17; #12, #16, #20, #21; #23 last. Offline maps not built: OpenTopoMap gives no permission for a download feature. Needs the owner to pick another source (OpenFreeMap or self-hosted PMTiles).
+- Design ideas, 25 December 2026, all open, none merged: #19 emergency wording, #20 join letters, #21 empty seat and all-voted dot, #22 landing sunrise, #23 logo (droppable). Merge order: #19, #22; #14, #15, #17; #12, #16, #20, #21; #23 last. Offline maps not built: OpenTopoMap gives no permission for a download feature. The owner approved OpenFreeMap with MapLibre on 25 December 2026, to be built only after the open PRs are merged. Limits from its terms (https://openfreemap.org/tos/): 3,000 tiles and 50 MB per download, 4 requests at a time. Do not start it before then.
 
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 
