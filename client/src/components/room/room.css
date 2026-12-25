@@ -74,16 +74,6 @@ html:not(.light) .stage-poster {
 .room-wordmark {
   font: 400 1.5rem/1 var(--tall);
 }
-.join-invite {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.join-invite svg {
-  flex: none;
-  width: clamp(6rem, 28vw, 10rem);
-}
 .room-theme {
   display: grid;
   place-items: center;
