@@ -22,18 +22,20 @@
 
 - `feat/guest-signup`: a trip guest can create an account and keep their place, votes and out status. Merged to `main` by PR 11 on 25 December 2026.
 
-- `feat/trip-photo-scroll`: trip page and guest room open near-black and the photo comes up behind the page on scroll. Built, reviewed, checks in the PR. PR open to `main`, waiting for the owner's yes. Unverified on a real phone, in Safari and with a screen reader.
+- 25 December 2026: #19 (unknown-country emergency wording), #12 (photo on scroll) and #14 (honest budget) merged to `main` with the owner's override, each live and healthy.
 
-- Design ideas, 25 December 2026, all open, none merged: #19 emergency wording, #20 join letters, #21 empty seat and all-voted dot, #22 landing sunrise, #23 logo (droppable). Merge order: #19, #22; #14, #15, #17; #12, #16, #20, #21; #23 last. Offline maps not built: OpenTopoMap gives no permission for a download feature. The owner approved OpenFreeMap with MapLibre on 25 December 2026, to be built only after the open PRs are merged. Limits from its terms (https://openfreemap.org/tos/): 3,000 tiles and 50 MB per download, 4 requests at a time. Do not start it before then.
+- Open on 25 December 2026, all based on `main` except #17 (on #15), none to merge without the owner's yes: #24 CI on stacked PRs, #25 headline letters in WebKit and the vote box, #22 landing sunrise, #15 planner (Cancel, packing, one emergency list), #17 planner map, #16 home and trip cards, #20 invite headline, #21 empty seat and all-voted dot, #23 logo (droppable), #13 Mongoose 9. Merge order: as listed. Merged together locally in that order without conflicts. Gate on that combination: 781/781, types and build clean. Not checked on a real phone.
+
+- Offline maps not built: OpenTopoMap gives no permission for a download feature. The owner approved OpenFreeMap with MapLibre on 25 December 2026, to be built only after the open PRs are merged. Limits from its terms (https://openfreemap.org/tos/): 3,000 tiles and 50 MB per download, 4 requests at a time. Do not start it before then.
 
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 
 ## Exact next command
 
-Merge PR 12 (`feat/trip-photo-scroll`), then PR 13 (`chore/mongoose-9`), each once the owner agrees. Also the "After" list in `docs/LAUNCH.md` section 3, on a real phone, then the weekly room health query (section 5).
+`gh pr checks 24`, then #24 and #25 once the owner agrees. After #15 merges, set #17's base to `main` with `gh pr edit 17 --base main`. Still open: the "After" list in `docs/LAUNCH.md` section 3, on a real phone, then the weekly room health query (section 5).
 
 ## Blocked on / decisions
 
-- PR 12 and PR 13: no merge without the owner's yes.
+- All open PRs: no merge without the owner's yes. #13 needs MongoDB 4.4 or newer in Atlas.
 - Atlas summary + iteration cap are unit-tested only; a live check spends AI credit.
 - Owner decisions: share ID `TESTPARIS1`, `SENTRY_DSN` (`docs/LAUNCH.md` section 6), Mongoose 9 (after the merge, own branch) and jsdom 29. An uptime monitor needs an owner account; set Render's health check path to `/api/v1/health`.
