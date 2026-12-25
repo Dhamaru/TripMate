@@ -10,33 +10,40 @@ const PLACES = ["Goa", "Jaipur", "Manali", "Ooty", "Munnar"];
 const planFor = (place: string) =>
   place ? `/app/planner?destination=${encodeURIComponent(place)}` : "/app/planner";
 
-/** Home before there's a trip: name a place, or tap one. */
-export function WhereTo() {
+/** Name a place and plan it. */
+export function PlaceForm({ label }: { label: string }) {
   const [, navigate] = useLocation();
   const [place, setPlace] = useState("");
   const start = (e: FormEvent) => {
     e.preventDefault();
     navigate(planFor(place.trim()));
   };
+  return (
+    <form onSubmit={start} className="place-form">
+      <Field id="home-destination" label={label}>
+        <Input
+          id="home-destination"
+          value={place}
+          autoComplete="off"
+          placeholder="Goa, Hampi, Munnar"
+          onChange={(e) => setPlace(e.target.value)}
+          data-testid="home-destination"
+        />
+      </Field>
+      <Button type="submit" data-testid="button-plan-it">
+        Plan it
+      </Button>
+    </form>
+  );
+}
+
+/** Home before there's a trip: name a place, or tap one. */
+export function WhereTo() {
   const tiles = PLACES.map((name) => ({ name, photo: destinationPhoto(name)! }));
 
   return (
     <div className="where-to">
-      <form onSubmit={start}>
-        <Field id="home-destination" label="Name a place">
-          <Input
-            id="home-destination"
-            value={place}
-            autoComplete="off"
-            placeholder="Goa, Hampi, Munnar"
-            onChange={(e) => setPlace(e.target.value)}
-            data-testid="home-destination"
-          />
-        </Field>
-        <Button type="submit" data-testid="button-plan-it">
-          Plan it
-        </Button>
-      </form>
+      <PlaceForm label="Name a place" />
       <p>Plan the days, share one link, and let everyone vote.</p>
       <ul className="place-tiles" aria-label="Places to start with">
         {tiles.map(({ name, photo }) => (

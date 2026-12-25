@@ -13,7 +13,7 @@ import {
   tripDates,
 } from "@/components/room/RoomParts";
 import { TripLine } from "@/components/dashboard/TripCard";
-import { WhereTo } from "@/components/dashboard/WhereTo";
+import { PlaceForm, WhereTo } from "@/components/dashboard/WhereTo";
 import { useCrew } from "@/hooks/useCrew";
 import { useToast } from "@/hooks/use-toast";
 import { getCurrencySymbol } from "@/lib/currency";
@@ -224,11 +224,9 @@ export default function Home() {
       </Stage>
 
       <div className="room-main side">
-        <div className="side-head">
-          <h1 className="side-title">{title}</h1>
-          <Link href="/app/planner" className="btn">
-            New trip
-          </Link>
+        <h1 className="side-title">{title}</h1>
+        <div className="mt-4">
+          <PlaceForm label="Where to?" />
         </div>
 
         <div className="mt-6">

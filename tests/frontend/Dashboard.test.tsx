@@ -53,6 +53,22 @@ describe("Home (Dashboard) Page", () => {
     expect(location.pathname + location.search).toBe("/app/planner?destination=Hampi");
   });
 
+  it("asks where to above the plan when there are trips, without the tiles", () => {
+    history.replaceState(null, "", "/app/home");
+    vi.mocked(useTripStore).mockReturnValue({
+      trips: [{ id: "t1", destination: "Goa", status: "planning", days: 2, itinerary: [] }],
+      isLoading: false,
+      error: null,
+      fetchTrips: vi.fn(),
+    } as unknown as ReturnType<typeof useTripStore>);
+    show();
+    expect(screen.getByRole("link", { name: "Open trip" })).toBeInTheDocument();
+    expect(screen.queryByTestId("tile-Munnar")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Where to?"), { target: { value: "Hampi" } });
+    fireEvent.click(screen.getByTestId("button-plan-it"));
+    expect(location.pathname + location.search).toBe("/app/planner?destination=Hampi");
+  });
+
   it("greets by name while trips load", () => {
     vi.mocked(useTripStore).mockReturnValue({
       trips: [],

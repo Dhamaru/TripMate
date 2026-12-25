@@ -131,11 +131,11 @@
 }
 
 /* Home before the first trip. */
-.where-to form {
+.place-form {
   display: grid;
   gap: 0.75rem;
 }
-.where-to form + p {
+.place-form + p {
   margin-top: 1rem;
   font-weight: 500;
 }
@@ -196,8 +196,12 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.room-main .place-form {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
 @container page (min-width: 620px) {
-  .where-to form {
+  .place-form {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
   }
