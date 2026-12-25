@@ -975,7 +975,7 @@ export const getInvitePreview = asyncHandler(
     const { inviteToken } = req.params;
     const trip = await TripModel.findOne(
       { inviteToken, inviteEnabled: true },
-      "userId destination days startDate endDate groupSize travelStyle currency itinerary collaborators inviteExpiresAt",
+      "userId destination days startDate endDate groupSize travelStyle currency itinerary collaborators inviteExpiresAt imageUrl imageCredit",
     ).lean();
 
     if (!trip) throw new NotFoundError("Invite link not found or disabled");
@@ -1022,8 +1022,25 @@ export const getInvitePreview = asyncHandler(
     const joined =
       viewer && trip.collaborators?.some((c: any) => String(c.userId) === String(viewer));
 
+    // Wikipedia photos only: that address says nothing about the trip, and the
+    // credit has to travel with it.
+    const credit = trip.imageCredit;
+    const photo =
+      credit?.author && /^https:\/\/[a-z]+\.wikimedia\.org\//.test(trip.imageUrl ?? "")
+        ? {
+            imageUrl: trip.imageUrl,
+            imageCredit: {
+              author: credit.author,
+              license: credit.license,
+              licenseUrl: credit.licenseUrl,
+              sourceUrl: credit.sourceUrl,
+            },
+          }
+        : {};
+
     res.json({
       ...(joined ? { tripId: String(trip._id) } : {}),
+      ...photo,
       destination: trip.destination,
       days: trip.days,
       ...(trip.startDate ? { startDate: trip.startDate } : {}),

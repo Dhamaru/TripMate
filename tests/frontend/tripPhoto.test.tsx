@@ -51,6 +51,12 @@ describe("Trip photo", () => {
     expect(screen.getByRole("heading", { name: "Hampi" })).toBeInTheDocument();
   });
 
+  it("never shows a cremation, even one saved on an older trip", () => {
+    const imageUrl = "https://thumb.wikimedia.org/1280px-Ghats,_Cremation_ceremony.jpg";
+    show({ destination: "Kanauj", imageUrl, imageCredit: credit });
+    expect(photo()).toBeNull();
+  });
+
   it("asks who took Google's photo before showing it", async () => {
     show({ destination: "Hampi", imageUrl: place });
     expect(photo()).toBeNull();

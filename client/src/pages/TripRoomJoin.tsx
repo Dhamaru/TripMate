@@ -5,6 +5,8 @@ import { useAuthStore } from "@/store";
 import { apiRequestJson, inviteQuery, queryClient } from "@/lib/queryClient";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { rememberHost } from "@/lib/roomHost";
+import { useTripPhoto } from "@/lib/tripPhoto";
+import type { ImageCredit } from "@/types/api.types";
 import { tally } from "@/lib/votes";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
@@ -23,6 +25,9 @@ interface InvitePreview {
   /** Only sent to someone who has already joined. */
   tripId?: string;
   destination: string;
+  /** A Wikipedia photo, always with its credit. */
+  imageUrl?: string;
+  imageCredit?: ImageCredit;
   days: number;
   startDate?: string;
   endDate?: string;
@@ -93,6 +98,8 @@ export default function TripRoomJoin() {
     staleTime: 10_000,
     enabled: Boolean(inviteToken) && isOnline,
   });
+
+  const image = useTripPhoto(room?.destination, room);
 
   // Someone already on the trip can still come back through an expired link.
   const expired = (error as any)?.status === 410;
@@ -204,7 +211,7 @@ export default function TripRoomJoin() {
 
   return (
     <div className="room" data-testid="invite-preview">
-      <ScrollHero destination={room.destination} action={<JoinLink form={form} />}>
+      <ScrollHero destination={room.destination} image={image} action={<JoinLink form={form} />}>
         <p className="stage-line">
           {host && host !== "Guest" ? `${host} wants you on this trip.` : "You're invited."}
           <span>{tripDates(room.days, room.startDate, room.endDate)}</span>
