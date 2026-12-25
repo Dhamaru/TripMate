@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import Home from "../../client/src/pages/Home";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore, useTripStore } from "../../client/src/store";
@@ -39,17 +39,28 @@ describe("Home (Dashboard) Page", () => {
     } as unknown as ReturnType<typeof useTripStore>);
   });
 
-  it("should greet the user by first name", () => {
+  it("asks where to, with real places to tap and no feature list", () => {
+    history.replaceState(null, "", "/app/home");
     show();
-    expect(screen.getByRole("heading", { name: /Dhamaru's trips/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Where to?" })).toBeInTheDocument();
+    expect(screen.getByTestId("tile-Munnar")).toHaveAttribute(
+      "href",
+      "/app/planner?destination=Munnar",
+    );
+    expect(screen.queryByText("Keep a journal")).toBeNull();
+    fireEvent.change(screen.getByTestId("home-destination"), { target: { value: " Hampi " } });
+    fireEvent.click(screen.getByTestId("button-plan-it"));
+    expect(location.pathname + location.search).toBe("/app/planner?destination=Hampi");
   });
 
-  it("should show a call to action to plan a new trip when there are no trips", () => {
+  it("greets by name while trips load", () => {
+    vi.mocked(useTripStore).mockReturnValue({
+      trips: [],
+      isLoading: true,
+      error: null,
+      fetchTrips: vi.fn(),
+    } as unknown as ReturnType<typeof useTripStore>);
     show();
-    // getByText(/Plan your first trip/i) used to match this button alone,
-    // but the empty-dashboard feature-spotlight section's own subtitle
-    // ("...once you plan your first trip.") now contains the same phrase,
-    // so a loose text match finds two elements. Target the button itself.
-    expect(screen.getByRole("button", { name: /Plan your first trip/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Dhamaru's trips/i })).toBeInTheDocument();
   });
 });

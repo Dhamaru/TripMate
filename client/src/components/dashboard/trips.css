@@ -35,36 +35,170 @@
   margin-top: 0.25rem;
   font-weight: 500;
 }
-.trip-region {
-  display: block;
-  font-weight: 400;
-  color: var(--soft);
+
+/* Your trips: one photo card each. Without a photo the name fills the space. */
+.trip-cards {
+  container: cards / inline-size;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 2rem 1.5rem;
 }
-.trip-facts {
-  grid-column: 1;
+.trip-card[aria-busy="true"] {
+  opacity: 0.5;
+}
+.trip-photo {
+  position: relative;
+  display: flex;
+  align-items: end;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 4px;
+  padding: 1rem;
+  background: var(--raise);
+  border: 2px solid var(--edge);
+  color: var(--text);
+}
+.trip-photo.lit {
+  border: 0;
+}
+.trip-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Dark enough at the foot for white words on any sky. */
+.trip-photo.lit::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(transparent 25%, rgb(12 10 8 / 0.72) 62%, rgb(12 10 8 / 0.85));
+}
+.trip-photo .trip-link {
+  position: static;
+  z-index: 2;
+  min-width: 0;
+}
+.trip-photo .trip-link::after {
+  z-index: 3;
+}
+.trip-photo .trip-link > * {
+  position: relative;
+  z-index: 2;
+}
+.trip-photo h3 {
+  font: 400 clamp(2.75rem, 2rem + 4vw, 4.5rem) / 0.92 var(--tall);
+  overflow-wrap: anywhere;
+}
+/* Scaled to the card, so a long name breaks between words, not inside one. */
+.trip-photo {
+  container-type: inline-size;
+}
+.trip-photo h3 {
+  font-size: min(3.5rem, 14.5cqi);
+}
+.trip-photo:has(.trip-link:focus-visible) {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+.trip-photo:hover h3 {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.1em;
+}
+.trip-card-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 1rem;
+  padding-top: 0.75rem;
+}
+.trip-card-do {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+.trip-card .stage-credit {
+  margin: 0;
+  padding: 0;
+  background: none;
   color: var(--soft);
 }
-.trip-facts b {
-  font-weight: 600;
+
+/* Home before the first trip. */
+.where-to form {
+  display: grid;
+  gap: 0.75rem;
 }
-.trip-delete {
+.where-to form + p {
+  margin-top: 1rem;
+  font-weight: 500;
+}
+.place-tiles {
+  display: flex;
+  gap: 0.75rem;
+  margin: 1.5rem 0 0;
+  padding: 4px 0;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+.place-tiles li {
+  flex: 1 0 8rem;
+  scroll-snap-align: start;
+}
+.place-tile {
   position: relative;
-  grid-area: 1 / 2;
+  display: flex;
+  align-items: end;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: 4px;
+  padding: 0.75rem;
+  color: var(--text);
 }
-@container page (min-width: 860px) {
-  .trip-line {
-    grid-template-columns: minmax(0, 1fr) 13rem auto;
-    padding: 1.25rem 0;
-  }
-  .trip-facts {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .trip-delete {
-    grid-column: 3;
+.place-tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.place-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(transparent 40%, rgb(12 10 8 / 0.8));
+}
+.place-tile span {
+  position: relative;
+  z-index: 2;
+  font: 400 2.25rem / 0.95 var(--tall);
+}
+.place-tile:hover span {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.12em;
+}
+.tile-credits {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+.tile-credits a {
+  display: inline-block;
+  padding: 0.25rem 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@container page (min-width: 620px) {
+  .where-to form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
   }
 }

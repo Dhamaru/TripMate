@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Empty, PageHead, Still } from "@/components/page/PageParts";
 import {
@@ -12,7 +12,8 @@ import {
   sortByTime,
   tripDates,
 } from "@/components/room/RoomParts";
-import { TripCard } from "@/components/dashboard/TripCard";
+import { TripLine } from "@/components/dashboard/TripCard";
+import { WhereTo } from "@/components/dashboard/WhereTo";
 import { useCrew } from "@/hooks/useCrew";
 import { useToast } from "@/hooks/use-toast";
 import { getCurrencySymbol } from "@/lib/currency";
@@ -22,35 +23,6 @@ import { logError } from "@/lib/logger";
 import { apiRequest } from "@/lib/queryClient";
 import { useAgentStore, useAuthStore, useTripStore } from "@/store";
 import type { Trip } from "@/types/api.types";
-
-// What a first-time visitor can do here, before there's a trip to show.
-const FIRST_STEPS = [
-  {
-    title: "Start with a plan",
-    body: "Give a place and rough dates. You get a day-by-day draft you can change.",
-    href: "/app/planner",
-  },
-  {
-    title: "Pack for the weather",
-    body: "A list that knows where you're going, with the forecast beside it.",
-    href: "/app/packing",
-  },
-  {
-    title: "Find your way",
-    body: "Look places up on the map and drop pins on the ones you like.",
-    href: "/app/maps",
-  },
-  {
-    title: "Keep a journal",
-    body: "Photos and notes from each day, with a recap at the end.",
-    href: "/app/journal",
-  },
-  {
-    title: "Know who to call",
-    body: "Emergency numbers and nearby hospitals wherever you are.",
-    href: "/app/emergency",
-  },
-];
 
 function toDate(d?: string | Date | null): Date | null {
   if (!d) return null;
@@ -122,7 +94,8 @@ function TripWeather({ location }: { location: string }) {
             : [
                 c!.condition,
                 typeof c!.humidity === "number" && `humidity ${c!.humidity}%`,
-                typeof c!.windSpeed === "number" && `wind ${Math.round(c!.windSpeed)} km/h`,
+                // The server sends metres a second.
+                typeof c!.windSpeed === "number" && `wind ${Math.round(c!.windSpeed * 3.6)} km/h`,
               ]
                 .filter(Boolean)
                 .join(", ")}
@@ -166,7 +139,6 @@ export default function Home() {
   const isChatOpen = useAgentStore((s) => s.isChatOpen);
   const setContext = useAgentStore((s) => s.setContext);
   const sendMessage = useAgentStore((s) => s.sendMessage);
-  const [, navigate] = useLocation();
   const { toast } = useToast();
 
   useEffect(() => {
@@ -206,7 +178,7 @@ export default function Home() {
     return (
       <div className="page">
         <div className="split">
-          <PageHead title={title} />
+          <PageHead title={isLoading || error ? title : "Where to?"} />
           <div>
             {isLoading ? (
               <Still label="Loading your trips" />
@@ -218,28 +190,7 @@ export default function Home() {
                 They're safe. Check your connection and try again.
               </Empty>
             ) : (
-              <>
-                <Empty
-                  title="Where to first?"
-                  action={
-                    <Button size="lg" onClick={() => navigate("/app/planner")}>
-                      Plan your first trip
-                    </Button>
-                  }
-                >
-                  Pick a place, then send your friends one link so everyone can vote on the plan.
-                </Empty>
-                <ul className="rows border-t border-border">
-                  {FIRST_STEPS.map((s) => (
-                    <li key={s.href}>
-                      <Link href={s.href} className="block py-4 hover:underline">
-                        <h3>{s.title}</h3>
-                        <p className="text-muted-foreground">{s.body}</p>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </>
+              <WhereTo />
             )}
           </div>
         </div>
@@ -353,7 +304,7 @@ export default function Home() {
             </div>
             <div className="rows mt-2">
               {others.map((t) => (
-                <TripCard key={t.id} trip={t as any} brief />
+                <TripLine key={t.id} trip={t as any} />
               ))}
             </div>
           </section>
