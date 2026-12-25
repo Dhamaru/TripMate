@@ -13,25 +13,26 @@ the live app still has the problem.
 
 ## Is it true?
 
-| Screen        | Problem                                                                                                     | Severity | Fixed                                    |
-| ------------- | ----------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------- |
-| Planner       | Plans were topped up with places that don't exist ("City Museum", "Grand Temple")                           | High     | Yes, #14                                 |
-| Planner       | Total cost came from the model; the budget was dropped before it was read, then raised 1.5x on the last try | High     | Yes, #14                                 |
-| Planner       | Meal prices were random numbers                                                                             | High     | Yes, #14                                 |
-| Planner, trip | Travel legs "from Hotel" when nobody had chosen a hotel                                                     | High     | Yes, #14                                 |
-| Planner       | "Confidence in this plan" had nothing behind it                                                             | Medium   | Yes, #14                                 |
-| Trip, Places  | Quiet spots were made up, and for an unknown place came from Vadodara                                       | High     | Yes, #14                                 |
-| Trip, Places  | The same stock tips for every place when Atlas was down                                                     | Medium   | Yes, #14                                 |
-| Weather       | When the forecast failed, the model or the season supplied one                                              | High     | Yes, #14                                 |
-| Home          | Wind was labelled km/h but was in m/s                                                                       | Medium   | Yes, #16                                 |
-| Currency      | When today's rate failed, a fixed old rate was shown                                                        | High     | Yes, #14                                 |
-| Trip, Budget  | Said "spending faster than planned" before the trip had started                                             | Medium   | Yes, #14                                 |
-| Trip, Budget  | Planned total left out stay, food and transport                                                             | High     | Yes, #14                                 |
-| Trip, Budget  | Changing the number of people or days kept the old costs                                                    | High     | Yes, #14: they are removed               |
-| Emergency     | An answer without a country would have shown India's 100, 108 and 101                                       | High     | Yes, audit PR. Not reachable today       |
-| Packing       | A starter list looked like one you had made                                                                 | Low      | Yes, audit PR                            |
-| Atlas chat    | Its budget breakdown splits the money by fixed shares, not by the checked prices                            | Medium   | No. Changing Atlas needs a live AI check |
-| Trip, Budget  | The day-of-travel fare is a rough estimate from distance (labelled as one)                                  | Low      | No. Needs a fare source                  |
+| Screen        | Problem                                                                                                                             | Severity | Fixed                                          |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------- |
+| Planner       | Plans were topped up with places that don't exist ("City Museum", "Grand Temple")                                                   | High     | Yes, #14                                       |
+| Planner       | Total cost came from the model; the budget was dropped before it was read, then raised 1.5x on the last try                         | High     | Yes, #14                                       |
+| Planner       | Meal prices were random numbers                                                                                                     | High     | Yes, #14                                       |
+| Planner, trip | Travel legs "from Hotel" when nobody had chosen a hotel                                                                             | High     | Yes, #14                                       |
+| Planner       | "Confidence in this plan" had nothing behind it                                                                                     | Medium   | Yes, #14                                       |
+| Trip, Places  | Quiet spots were made up, and for an unknown place came from Vadodara                                                               | High     | Yes, #14                                       |
+| Trip, Places  | The same stock tips for every place when Atlas was down                                                                             | Medium   | Yes, #14                                       |
+| Weather       | When the forecast failed, the model or the season supplied one                                                                      | High     | Yes, #14                                       |
+| Home          | Wind was labelled km/h but was in m/s                                                                                               | Medium   | Yes, #16                                       |
+| Currency      | When today's rate failed, a fixed old rate was shown                                                                                | High     | Yes, #14                                       |
+| Trip, Budget  | Said "spending faster than planned" before the trip had started                                                                     | Medium   | Yes, #14                                       |
+| Trip, Budget  | Planned total left out stay, food and transport                                                                                     | High     | Yes, #14                                       |
+| Trip, Budget  | Changing the number of people or days kept the old costs                                                                            | High     | Yes, #14: they are removed                     |
+| Emergency     | An answer without a country would have shown India's 100, 108 and 101                                                               | High     | Yes, audit PR. Not reachable today             |
+| Packing       | A starter list looked like one you had made                                                                                         | Low      | Yes, audit PR                                  |
+| Atlas chat    | Its budget breakdown splits the money by fixed shares, not by the checked prices                                                    | Medium   | No. Changing Atlas needs a live AI check       |
+| Trip, Budget  | The day-of-travel fare is a rough estimate from distance (labelled as one)                                                          | Low      | No. Needs a fare source                        |
+| Trip, Plan    | A stop with both a cost and an entry fee shows only the cost; the Budget tab adds both, so on some old plans one price counts twice | Medium   | No. Old plans need a decision on which to keep |
 
 ## Is what they typed kept?
 
@@ -70,10 +71,9 @@ the live app still has the problem.
 
 ## Is there anything nobody needs?
 
-| Screen            | Problem                                                       | Severity | Fixed                              |
-| ----------------- | ------------------------------------------------------------- | -------- | ---------------------------------- |
-| Signed-in devices | Showed the browser's raw identification text                  | Low      | Yes, audit PR: "Chrome on Windows" |
-| Profile           | The notification switch is 28 px tall; 44 px is easier to hit | Low      | No                                 |
+| Screen            | Problem                                      | Severity | Fixed                              |
+| ----------------- | -------------------------------------------- | -------- | ---------------------------------- |
+| Signed-in devices | Showed the browser's raw identification text | Low      | Yes, audit PR: "Chrome on Windows" |
 
 ## Not checked
 
