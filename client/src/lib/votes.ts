@@ -28,6 +28,19 @@ export function countVotes(act: any, mine: Vote) {
   };
 }
 
+/** How many are still going: the organiser, and everyone who isn't out. */
+export const stillIn = (trip: any): number =>
+  1 + (trip?.collaborators ?? []).filter((c: any) => !c.out).length;
+
+/**
+ * Whether everyone still going has voted on a spot. Only on what the server
+ * has saved, and never on older trips, which can't say how many voted.
+ */
+export function everyoneVoted(act: any, mine: Vote, saved: Vote, going: number): boolean {
+  const { split, othersIn, othersSkip } = countVotes(act, mine);
+  return split && going > 1 && mine === saved && othersIn + othersSkip + +(mine !== 0) === going;
+}
+
 /**
  * How many are in, and how many are skipping. `net` only ranks spots. Older
  * trips stored nothing but the net score: at least that many are in.

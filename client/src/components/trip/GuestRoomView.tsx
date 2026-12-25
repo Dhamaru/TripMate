@@ -22,7 +22,7 @@ import { useSpotFocus } from "@/hooks/useSpotFocus";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import type { PresenceMember } from "@/hooks/usePresence";
 import { apiRequestJson } from "@/lib/queryClient";
-import { asVote, isOut, tally, type Vote } from "@/lib/votes";
+import { asVote, everyoneVoted, isOut, stillIn, tally, type Vote } from "@/lib/votes";
 import { useAuthStore } from "@/store";
 import type { Trip } from "@/types/api.types";
 
@@ -51,6 +51,8 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
 
   const voteOf = (act: any): Vote => (out ? 0 : (tapped[act.id] ?? asVote(act.myVote)));
 
+  const savedVote = (act: any): Vote => (out ? 0 : (saved.current[act.id] ?? asVote(act.myVote)));
+
   const cast = (act: any, dayIndex: number, value: 1 | -1) => {
     const id = String(act.id);
     const next: Vote = voteOf(act) === value ? 0 : value;
@@ -76,6 +78,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
           vote: next,
         });
         saved.current[id] = next;
+        setFailed((f) => ({ ...f, [id]: false })); // draw it again as saved
       } catch {
         if (wanted.current[id] !== next) return;
         setTapped((t) => ({ ...t, [id]: saved.current[id] ?? before }));
@@ -123,7 +126,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
 
   const people = useCrew(
     tripId,
-    { id: user?.id, name: me, here: isOnline, host: trip.organiserName },
+    { id: user?.id, name: me, here: isOnline, out, host: trip.organiserName },
     presenceMembers,
   );
 
@@ -215,7 +218,10 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
                               {place && <p className="spot-place">{place}</p>}
                             </div>
                             <div className="spot-score" data-testid={`vote-count-${id}`}>
-                              <Score {...tally(act, mine)} />
+                              <Score
+                                {...tally(act, mine)}
+                                allVoted={everyoneVoted(act, mine, savedVote(act), stillIn(trip))}
+                              />
                             </div>
                             <div
                               className="spot-actions"
