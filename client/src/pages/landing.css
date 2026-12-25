@@ -14,7 +14,7 @@
   padding: 0 0.625rem 0 1.25rem;
   color: var(--text);
 }
-.land-top > span {
+.land-top > span:last-child {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -57,6 +57,10 @@
 .lead-body {
   width: 100%;
   padding: 1.5rem 1.25rem 0.25rem;
+}
+.lead-logo {
+  width: clamp(6.5rem, 30vw, 11rem);
+  margin-bottom: 0.75rem;
 }
 .land .lead h1 {
   overflow: hidden;

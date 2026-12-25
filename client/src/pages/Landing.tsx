@@ -1,3 +1,4 @@
+import { LogoFull, TripMateLogo } from "@/components/TripMateLogo";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { Field } from "@/components/page/PageParts";
@@ -301,6 +302,7 @@ function Lead() {
         />
       )}
       <div className="lead-body">
+        <LogoFull className="lead-logo" />
         <h1
           data-testid="hero-title"
           style={{ "--fit": `${size}cqi`, fontStretch: stretch } as CSSProperties}
@@ -369,7 +371,7 @@ export default function Landing() {
   return (
     <div className="land">
       <header className="land-top lit">
-        <span className="room-wordmark">TripMate</span>
+        <TripMateLogo className="room-wordmark" />
         <span>
           <Link href="/signin" className="link">
             Sign in

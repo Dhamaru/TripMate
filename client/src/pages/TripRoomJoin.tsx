@@ -1,3 +1,4 @@
+import { LogoFull } from "@/components/TripMateLogo";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, Link, useLocation } from "wouter";
@@ -212,10 +213,13 @@ export default function TripRoomJoin() {
   return (
     <div className="room" data-testid="invite-preview">
       <ScrollHero destination={room.destination} image={image} action={<JoinLink form={form} />}>
-        <p className="stage-line">
-          {host && host !== "Guest" ? `${host} wants you on this trip.` : "You're invited."}
-          <span>{tripDates(room.days, room.startDate, room.endDate)}</span>
-        </p>
+        <div className="join-invite">
+          <p className="stage-line">
+            {host && host !== "Guest" ? `${host} wants you on this trip.` : "You're invited."}
+            <span>{tripDates(room.days, room.startDate, room.endDate)}</span>
+          </p>
+          <LogoFull />
+        </div>
       </ScrollHero>
 
       <main className="room-sheet">

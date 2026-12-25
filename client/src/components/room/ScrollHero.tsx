@@ -1,3 +1,4 @@
+import { TripMateLogo } from "@/components/TripMateLogo";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { TripPhoto } from "@/lib/tripPhoto";
 import { destinationPhoto } from "@/lib/destinationPhoto";
@@ -104,7 +105,7 @@ export function ScrollHero({
         <span className="hero-fill" />
         {lead}
         <span className="hero-slot">
-          {!inApp && <span className="room-wordmark hero-mark">TripMate</span>}
+          {!inApp && <TripMateLogo className="room-wordmark hero-mark" />}
           <span className="hero-mini" data-name={place} aria-hidden="true" />
         </span>
         {action}

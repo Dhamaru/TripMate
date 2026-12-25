@@ -1,3 +1,4 @@
+import { TripMateLogo } from "@/components/TripMateLogo";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { ThemeToggle } from "@/components/room/RoomParts";
@@ -7,7 +8,7 @@ import "./public.css";
 export function PublicFooter({ children }: { children?: ReactNode }) {
   return (
     <footer className="public-end">
-      {children ?? <span className="room-wordmark">TripMate</span>}
+      {children ?? <TripMateLogo className="room-wordmark" />}
       <nav aria-label="More">
         <Link href="/help" className="link">
           Help
@@ -32,7 +33,7 @@ export function PublicPage({ children }: { children: ReactNode }) {
     <div className="public">
       <header className="public-top">
         <Link href="/" className="room-wordmark" aria-label="TripMate, back to the start">
-          TripMate
+          <TripMateLogo />
         </Link>
         <ThemeToggle />
       </header>

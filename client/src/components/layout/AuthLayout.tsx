@@ -1,3 +1,4 @@
+import { TripMateLogo } from "@/components/TripMateLogo";
 import { forwardRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -36,7 +37,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
   const top = (
     <>
       <Link href="/" className="room-wordmark inline-flex min-h-[44px] items-center">
-        TripMate
+        <TripMateLogo />
       </Link>
       <ThemeToggle />
     </>
