@@ -48,7 +48,7 @@ Common codes are `VALIDATION_ERROR` (400), `NOT_FOUND` (404) and `RATE_LIMITED` 
 | Method       | Path                          | Auth     | Description                                                                                                         |
 | ------------ | ----------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
 | GET          | `/csrf`                       | None     | Get a CSRF token                                                                                                    |
-| POST         | `/signup`                     | None     | Register                                                                                                            |
+| POST         | `/signup`                     | None     | Register. With a trip guest's session, that guest becomes the account                                               |
 | POST         | `/signin`                     | None     | Sign in and set the cookie                                                                                          |
 | POST         | `/guest`                      | None     | Guest sign-in                                                                                                       |
 | POST         | `/signout`                    | None     | Revoke the session and clear the cookie                                                                             |

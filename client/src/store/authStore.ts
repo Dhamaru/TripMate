@@ -48,6 +48,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     );
     if (!user) return message;
     clearUserCaches();
+    setLogsSuppressed(false);
     set({ user, isAuthenticated: true, isLoading: false });
   },
   signOut: async () => {

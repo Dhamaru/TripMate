@@ -86,6 +86,13 @@ export class SocketService {
         if (!session || session.revoked || session.expiresAt < new Date()) {
           return next(new Error("UNAUTHORIZED"));
         }
+        // Same rule as over HTTP: once a guest has an account, no guest token counts.
+        if (
+          decoded.isRoomGuest &&
+          !(await UserModel.exists({ _id: decoded.sub, isRoomGuest: true }))
+        ) {
+          return next(new Error("UNAUTHORIZED"));
+        }
         socket.userId = decoded.sub;
         socket.data.sessionId = decoded.sid;
         socket.data.isRoomGuest = Boolean(decoded.isRoomGuest);

@@ -20,6 +20,8 @@ export interface AuthUser {
   avatar?: string;
   profileImageUrl?: string;
   isGuest?: boolean;
+  /** Joined a trip by nickname, without an account. */
+  isRoomGuest?: boolean;
   googleConnected?: boolean;
   googleId?: string;
 }

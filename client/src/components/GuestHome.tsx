@@ -1,21 +1,12 @@
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { RoomLoading, RoomNotice } from "@/components/room/RoomParts";
-import { apiRequestJson } from "@/lib/queryClient";
-
-const joinedAt = (trip: any) =>
-  Date.parse(trip.collaborators?.find((c: any) => c.isSelf)?.joinedAt) || 0;
+import { useGuestRoom } from "@/hooks/useGuestRoom";
 
 /** A room guest has no home, planner or profile: only the trip they joined last. */
 export default function GuestHome() {
   const [, navigate] = useLocation();
-  const { data, error, refetch } = useQuery<any[]>({
-    queryKey: ["guest-rooms"],
-    queryFn: () => apiRequestJson("GET", "/api/v1/trips"),
-    staleTime: 0,
-  });
-  const room = data && [...data].sort((a, b) => joinedAt(b) - joinedAt(a))[0];
+  const { data, room, error, refetch } = useGuestRoom();
 
   useEffect(() => {
     if (room) navigate(`/app/trips/${room.id}`, { replace: true });

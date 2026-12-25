@@ -294,6 +294,8 @@ export async function purgeOldGuests(): Promise<number> {
   let removed = 0;
   for (const g of guests) {
     try {
+      // They may have made an account since the list was read.
+      if (!(await UserModel.exists({ _id: g._id, isGuest: true }))) continue;
       await deleteUserData(String(g._id));
       removed++;
     } catch (e) {
