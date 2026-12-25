@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { config } from "../config";
-import { SessionModel } from "@shared/schema";
+import { SessionModel, UserModel } from "@shared/schema";
 import { renewRoomGuestSession } from "../controllers/auth.controller";
 
 interface AllowlistRule {
@@ -20,6 +20,8 @@ const ROOM_GUEST_ALLOWLIST: AllowlistRule[] = [
   { method: "GET", pattern: /^\/v1\/auth\/profile$/ },
   { method: "GET", pattern: /^\/v1\/auth\/user$/ },
   { method: "POST", pattern: /^\/v1\/auth\/signout$/ },
+  // Turns this guest into an account. Signing in to an existing one isn't offered.
+  { method: "POST", pattern: /^\/v1\/auth\/signup$/ },
   { method: "GET", pattern: /^\/v1\/trips$/ },
   { method: "GET", pattern: /^\/v1\/trips\/[A-Za-z0-9_-]+$/ },
   { method: "POST", pattern: /^\/v1\/trips\/[A-Za-z0-9_-]+\/itinerary\/vote$/ },
@@ -59,10 +61,14 @@ export async function blockRoomGuestsExceptAllowlist(
       return next();
     }
 
-    const session = decoded.sid
-      ? await SessionModel.findOne({ sessionId: decoded.sid }).select("revoked expiresAt").lean()
-      : null;
-    if (!session || session.revoked || session.expiresAt.getTime() < Date.now()) {
+    const [session, stillGuest] = await Promise.all([
+      decoded.sid
+        ? SessionModel.findOne({ sessionId: decoded.sid }).select("revoked expiresAt").lean()
+        : null,
+      // Once they have an account, no old guest cookie counts, revoked or not.
+      UserModel.exists({ _id: decoded.sub, isRoomGuest: true }),
+    ]);
+    if (!session || !stillGuest || session.revoked || session.expiresAt.getTime() < Date.now()) {
       // A dead session is nobody: anything private still answers 401, but the
       // cookie mustn't stop its owner opening an invite and joining again.
       if (req.cookies) delete req.cookies.token;
