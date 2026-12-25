@@ -94,7 +94,8 @@ export function EmergencyServices({
     fire: "112",
     common: "112",
   };
-  const countryCode = data?.countryCode || "Unknown";
+  // The server sends "DEFAULT" when it can't tell which country this is.
+  const countryCode = data?.countryCode === "DEFAULT" ? "" : data?.countryCode || "";
 
   const servicesWithDistance = useMemo(() => {
     const calc = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -177,7 +178,6 @@ export function EmergencyServices({
     window.open(mapsUrl, "_blank");
   };
 
-  const known = countryCode !== "Unknown";
   let country = countryCode;
   try {
     country = new Intl.DisplayNames("en", { type: "region" }).of(countryCode) ?? countryCode;
@@ -196,7 +196,7 @@ export function EmergencyServices({
       <section className="split-stay">
         <PageHead title="Emergency" className="mb-5" />
         <button type="button" className="sos" onClick={handleSOSCall} data-testid="button-sos">
-          <span>{known ? `Emergency number in ${country}` : "Emergency number"}</span>
+          <span>{country ? `Emergency number in ${country}` : "Emergency number"}</span>
           <strong>Call {sosNumbers.common || "112"}</strong>
         </button>
         <div className="numbers">
