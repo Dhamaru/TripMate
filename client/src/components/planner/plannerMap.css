@@ -1,0 +1,74 @@
+/* The planner's poster: a folded map over the name. The map takes whatever the
+   name leaves, so the poster keeps its height and the form never moves. */
+.planner-map {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+}
+.planner-map svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  --shade: 0.16;
+}
+.map-paper {
+  fill: color-mix(in srgb, var(--text) 10%, transparent);
+  stroke: var(--edge);
+  stroke-width: 1;
+}
+/* Over a photo the sheet is smoked glass, so the route reads on a pale sky. */
+.stage:has(.stage-photo) .map-paper {
+  fill: rgb(18 16 14 / 0.55);
+}
+.map-shade {
+  fill: var(--text);
+  opacity: var(--shade);
+}
+.map-route {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.map-stop,
+.map-start,
+.map-person {
+  fill: var(--text);
+}
+.map-day {
+  fill: var(--ground);
+  font: 700 12px var(--sans);
+  text-anchor: middle;
+}
+.map-label {
+  fill: var(--text);
+  font: 600 14px var(--sans);
+}
+.map-more {
+  text-anchor: end;
+}
+.stage:has(.planner-map) {
+  min-height: 0;
+  --name-h: 18svh;
+}
+.stage:has(.planner-map) .stage-top {
+  flex: 1 1 0;
+  min-height: 0;
+  align-items: stretch;
+}
+@container room (max-width: 859.98px) {
+  .stage-compact:has(.planner-map) {
+    height: 20rem;
+  }
+  .stage-compact:has(.planner-map) .stage-top {
+    padding: 0.75rem 1.25rem;
+  }
+  .stage-compact:has(.planner-map) .stage-name {
+    font-size: min(var(--one), 6rem);
+  }
+}
+@container room (min-width: 860px) {
+  .shell .stage:has(.planner-map) .stage-top {
+    padding: 1.5rem 2.25rem;
+  }
+}
