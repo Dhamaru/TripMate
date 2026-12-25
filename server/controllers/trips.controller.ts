@@ -3,8 +3,6 @@ import crypto from "crypto";
 import { asyncHandler } from "../middleware/asyncHandler";
 import {
   TripModel,
-  CrowdDensityModel,
-  ICrowdDensity,
   AtlasConversationModel,
   ImportPlanCacheModel,
   ImportPlanRequestLogModel,
@@ -607,44 +605,6 @@ export const getQuietPlaces = asyncHandler(
     const trip = await TripModel.findOne({ _id: req.params.id, userId });
     if (!trip) throw new NotFoundError("Trip not found");
 
-    // Try to find coordinates for the destination to search nearby
-    // We'll look at the first activity if available, or just search by destination name in a future enhancement
-    let searchLat = 22.3072; // Default Vadodara
-    let searchLon = 73.1812;
-
-    if (trip.itinerary && trip.itinerary.length > 0) {
-      const firstDay = trip.itinerary[0];
-      if (firstDay.activities && firstDay.activities.length > 0) {
-        const act = firstDay.activities.find((a) => a.lat && a.lon);
-        if (act) {
-          searchLat = act.lat!;
-          searchLon = act.lon!;
-        }
-      }
-    }
-
-    // Search for low density spots (density < 4) within a ~10km radius (approx 0.1 degrees)
-    const radius = 0.1;
-    const reports = await CrowdDensityModel.find({
-      latitude: { $gte: searchLat - radius, $lte: searchLat + radius },
-      longitude: { $gte: searchLon - radius, $lte: searchLon + radius },
-      density: { $lt: 4 },
-      timestamp: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-    }).limit(5);
-
-    if (reports.length > 0) {
-      const spots = reports.map((r: ICrowdDensity) => ({
-        name: r.placeId || "Quiet Scenic Spot",
-        address: `Near ${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}`,
-        crowdLevel: r.density < 2 ? "Low" : "Minimal",
-        type: "Outdoors",
-        bestTime: "Morning",
-        reason: "Real-time data indicates very low footfall in this area.",
-      }));
-      return res.json({ spots });
-    }
-
-    // No real-time crowd sensor data for this area — generate destination-specific suggestions
     const aiService = new AiUtilitiesService();
     const spots = await aiService.getQuietPlaceSuggestions(trip.destination);
     res.json({ spots });

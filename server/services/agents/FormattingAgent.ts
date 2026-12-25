@@ -208,9 +208,9 @@ export class FormattingAgent {
                 ];
 
                 return {
-                  title: act.name || act.title || "Local Spot",
-                  placeName: act.name || act.placeName || "Local Spot",
-                  address: act.address || act.location || "Central, TBD",
+                  title: act.name || act.title || act.placeName || "",
+                  placeName: act.name || act.placeName || act.title || "",
+                  address: act.address || act.location || "",
                   type: validTypes.includes(mappedType) ? mappedType : "sightseeing",
                   entryFee: act.entryFee || 0,
                   cost: Number(act.cost) || Number(act.estimatedCost) || 0,

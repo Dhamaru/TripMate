@@ -7,7 +7,9 @@ import { FeasibilityModeler } from "./services/FeasibilityModeler";
 import { PlanValidator } from "./services/PlanValidator";
 import { getCostInputs } from "./services/transitEstimate";
 import { AiFallbackEventModel } from "@shared/schema";
-import { applyCosts, checkBudget, type BudgetCheck } from "@shared/tripCost";
+import { applyCosts, checkBudget, plannedSpending, type BudgetCheck } from "@shared/tripCost";
+import { addLegs, dropStandIns, spreadOver } from "@shared/realPlaces";
+import { AppError } from "./errors";
 
 type CacheEntry<T> = { data: T; expiresAt: number };
 
@@ -172,94 +174,16 @@ export class AiUtilitiesService {
     return R * c;
   }
 
-  /**
-   * Enforces deterministic constraints on a trip plan (distances, transit times, buffers).
-   */
-  private async enforceTransitConstraints(plan: any): Promise<any> {
-    const destination = plan.destination;
-    const avgSpeedKph = 30; // Average city traffic speed
-    const minBufferMinutes = 30;
-
-    for (const day of plan.itinerary) {
-      if (!day.activities || day.activities.length === 0) continue;
-
-      // Track major attractions for fatigue check
-      let majorAttractionCount = 0;
-
-      for (let i = 0; i < day.activities.length; i++) {
-        const activity = day.activities[i];
-
-        // Fatigue check: Flag major attractions
-        if (["sightseeing", "museum", "temple"].includes(activity.type)) {
-          majorAttractionCount++;
-        }
-
-        // Resolve coordinates if missing (some grounded places might not have them)
-        if (activity.lat === undefined || activity.lon === undefined) {
-          const coords = await this.resolveCoordinates(
-            activity.placeName || activity.title,
-            destination,
-          );
-          if (coords) {
-            activity.lat = coords.lat;
-            activity.lon = coords.lon;
-          }
-        }
-
-        // Calculate route from previous
-        if (i > 0) {
-          const prev = day.activities[i - 1];
-          if (
-            prev.lat !== undefined &&
-            prev.lon !== undefined &&
-            activity.lat !== undefined &&
-            activity.lon !== undefined
-          ) {
-            const distance = this.calculateHaversineDistance(
-              prev.lat,
-              prev.lon,
-              activity.lat,
-              activity.lon,
-            );
-            const travelTime = Math.round((distance / avgSpeedKph) * 60) + 15; // +15 min overhead
-
-            activity.routeFromPrevious = {
-              mode: distance < 0.8 ? "walk" : "taxi",
-              distance_km: parseFloat(distance.toFixed(2)),
-              travel_time_minutes: travelTime,
-              from: prev.title || prev.placeName,
-              to: activity.title || activity.placeName,
-            };
-
-            // Explainability note
-            if (travelTime > 60) {
-              plan.notes =
-                (plan.notes || "") + ` | Long travel alert on Day ${day.day} to ${activity.title}`;
-            }
-          }
-        } else {
-          // First activity of the day (start from hotel/center)
-          activity.routeFromPrevious = activity.routeFromPrevious || {
-            mode: "taxi",
-            distance_km: 5,
-            travel_time_minutes: 20,
-            from: "Hotel",
-            to: activity.title || activity.placeName,
-          };
-        }
-
-        // Add mandatory buffer to duration for realistic planning
-        activity.duration_minutes = (activity.duration_minutes || 60) + minBufferMinutes;
-      }
-
-      // Add fatigue warning if too many major spots
-      if (majorAttractionCount > 3) {
-        plan.notes =
-          (plan.notes || "") +
-          ` | Fatigue alert: Day ${day.day} is very busy. Consider local transport for recovery.`;
-      }
+  /** Looks up where each stop is, when the draft doesn't say. */
+  private async locateStops(plan: any): Promise<any> {
+    for (const activity of plan.itinerary.flatMap((day: any) => day.activities || [])) {
+      if (activity.lat !== undefined && activity.lon !== undefined) continue;
+      const coords = await this.resolveCoordinates(
+        activity.placeName || activity.title,
+        plan.destination,
+      );
+      if (coords) Object.assign(activity, { lat: coords.lat, lon: coords.lon });
     }
-
     return plan;
   }
 
@@ -610,69 +534,14 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
         } = { current, forecast, recommendations, source: "openweather" };
         return this.setCached(key, result);
       }
-      const prompt = `Provide the current weather and 7-day forecast for ${c}. If exact realtime data is unavailable, provide best predictive estimation based on known climate patterns, season, geography, altitude, and historical averages. Return JSON EXACTLY matching this shape and these field names (temperatures in Celsius, plain numbers, no units in the value): { "current": { "temperature": number, "condition": string, "humidity": number, "windSpeed": number }, "forecast": [ { "day": string, "high": number, "low": number, "condition": string } ] (7 items), "recommendations": string[] }.`;
-      let content: string;
-      // Falls over to Gemini on any OpenAI failure (e.g. quota exhausted), not just a missing key.
-      if (this.openai) {
-        try {
-          const completion = await this.openai.chat.completions.create({
-            model: "gemini-3.6-flash",
-            temperature: 0,
-            messages: [
-              { role: "system", content: prompt },
-              { role: "user", content: c },
-            ],
-          });
-          content = completion.choices?.[0]?.message?.content?.trim() || "{}";
-        } catch (openaiErr) {
-          console.warn(
-            `[Weather] OpenAI call failed for "${c}", falling back to Gemini:`,
-            openaiErr instanceof Error ? openaiErr.message : openaiErr,
-          );
-          content = await this.generateWithGemini(c, prompt);
-        }
-      } else {
-        content = await this.generateWithGemini(c, prompt);
-      }
-      const json = this.parseJson(content);
-      // Live-caught: the model doesn't reliably use the field names every
-      // other branch of this method produces (temperature/humidity/
-      // windSpeed/condition) — a real response came back as
-      // temperature_c/humidity_percent/wind_kph instead, which the
-      // frontend's WeatherWidget doesn't read, rendering as "NaN°" and
-      // blank stats. Accept either naming rather than trust the prompt
-      // alone to hold across every model call.
-      const rawCurrent = json.current || {};
-      const current = {
-        ...rawCurrent,
-        temperature: rawCurrent.temperature ?? rawCurrent.temperature_c ?? rawCurrent.temp,
-        humidity: rawCurrent.humidity ?? rawCurrent.humidity_percent,
-        windSpeed: rawCurrent.windSpeed ?? rawCurrent.wind_kph ?? rawCurrent.wind_kmh,
-        condition: rawCurrent.condition,
-      };
-      const forecast = (Array.isArray(json.forecast) ? json.forecast.slice(0, 7) : []).map(
-        (day: any) => ({
-          ...day,
-          high: day.high ?? day.high_c ?? day.temp_high_c,
-          low: day.low ?? day.low_c ?? day.temp_low_c,
-        }),
-      );
-      const recommendations = Array.isArray(json.recommendations) ? json.recommendations : [];
-      const result: {
-        current: any;
-        forecast: any[];
-        recommendations: any[];
-        source?: "openweather" | "ai" | "fallback-route" | "fallback";
-      } = { current, forecast, recommendations, source: "ai" };
-      return this.setCached(key, result);
+      throw new Error("no OpenWeather key");
     } catch (primaryErr) {
       // Log which layer broke; otherwise a fully-failed fallback chain is undiagnosable.
       const primaryErrMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
       console.warn(
-        `[Weather] Primary (OWM/AI) path failed for "${c}", trying Open-Meteo fallback:`,
+        `[Weather] OpenWeather path failed for "${c}", trying Open-Meteo fallback:`,
         primaryErrMsg,
       );
-      let fallbackErrMsg = "";
       // Try Open-Meteo (free, no API key) via Nominatim geocoding
       try {
         let lat: string, lon: string;
@@ -697,7 +566,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
         }
         {
           const meteoRes = await fetch(
-            `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,weathercode&forecast_days=7&timezone=auto`,
+            `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&current=relative_humidity_2m&windspeed_unit=ms&daily=temperature_2m_max,temperature_2m_min,weathercode&forecast_days=7&timezone=auto`,
           );
           // Throw on non-ok so the failure is logged instead of silently falling through to the generic estimate.
           if (!meteoRes.ok) throw new Error(`open-meteo ${meteoRes.status}`);
@@ -722,34 +591,34 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
               Mist: "fas fa-smog",
             };
             const cond = condMap(wc);
-            const temp = Math.round(meteo.current_weather?.temperature ?? 20);
+            if (meteo.current_weather?.temperature == null) throw new Error("no reading");
+            const temp = Math.round(meteo.current_weather.temperature);
             // Open-Meteo's current_weather already reports is_day (0/1) at
             // no extra cost — same day/night fix as the primary OWM path.
             const isDay = meteo.current_weather?.is_day !== 0;
             const current = {
               temperature: temp,
               condition: cond,
-              humidity: 60,
-              windSpeed: Math.round(meteo.current_weather?.windspeed ?? 10),
+              humidity: meteo.current?.relative_humidity_2m,
+              windSpeed: meteo.current_weather?.windspeed,
               icon: cond === "Clear" && !isDay ? "fas fa-moon" : iconMap[cond] || "fas fa-cloud",
               isDay,
             };
             const daily = meteo.daily || {};
-            const forecast = Array.from({ length: 7 }, (_, i) => {
-              const hi = Math.round(daily.temperature_2m_max?.[i] ?? temp);
-              const lo = Math.round(daily.temperature_2m_min?.[i] ?? temp - 5);
+            // Only the days it really forecast.
+            const forecast = ((daily.time ?? []) as string[]).flatMap((date, i) => {
+              if (daily.temperature_2m_max?.[i] == null || daily.temperature_2m_min?.[i] == null) {
+                return [];
+              }
+              const hi = Math.round(daily.temperature_2m_max[i]);
+              const lo = Math.round(daily.temperature_2m_min[i]);
               const dc = condMap(daily.weathercode?.[i] ?? 0);
-              const now2 = new Date();
-              const dayLabel = new Date(
-                now2.getFullYear(),
-                now2.getMonth(),
-                now2.getDate() + i,
-              ).toLocaleDateString("en-US", { weekday: "short" });
               return {
-                ...(daily.time?.[i] && daily.temperature_2m_max?.[i] != null
-                  ? { date: String(daily.time[i]) }
-                  : {}),
-                day: dayLabel,
+                date: String(date),
+                day: new Date(date).toLocaleDateString("en-US", {
+                  weekday: "short",
+                  timeZone: "UTC",
+                }),
                 high: hi,
                 low: lo,
                 condition: dc,
@@ -772,43 +641,14 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
           }
         }
       } catch (fallbackErr) {
-        fallbackErrMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
         console.warn(
-          `[Weather] Open-Meteo/Nominatim fallback also failed for "${c}", using generic estimate:`,
-          fallbackErrMsg,
+          `[Weather] Open-Meteo/Nominatim fallback also failed for "${c}":`,
+          fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr),
         );
       }
 
-      // Last resort: generic month-based estimate (clearly labelled)
-      const now = new Date();
-      const month = now.getMonth();
-      const baseTemp = [20, 22, 26, 30, 32, 33, 32, 31, 30, 28, 24, 21][month] || 28;
-      const current = {
-        temperature: Math.round(baseTemp),
-        humidity: 60,
-        windSpeed: 10,
-        condition: baseTemp >= 30 ? "Sunny" : baseTemp >= 25 ? "Partly Cloudy" : "Cloudy",
-      };
-      const fallbackNow = new Date();
-      const forecast = Array.from({ length: 7 }, (_, i) => ({
-        day: new Date(
-          fallbackNow.getFullYear(),
-          fallbackNow.getMonth(),
-          fallbackNow.getDate() + i,
-        ).toLocaleDateString("en-US", { weekday: "short" }),
-        high: Math.round(baseTemp + (i % 3) - 1),
-        low: Math.round(baseTemp - 5 + (i % 2)),
-        condition:
-          i % 4 === 0 ? "Sunny" : i % 4 === 1 ? "Partly Cloudy" : i % 4 === 2 ? "Cloudy" : "Rain",
-      }));
-      // primaryErrMsg/fallbackErrMsg stay in the console.warn calls above, not echoed into the API response.
-      const result = {
-        current,
-        forecast,
-        recommendations: ["Weather data unavailable — shown estimate only"],
-        source: "fallback" as const,
-      };
-      return this.setCached(key, result);
+      // No reading, no weather: a made-up week looks just like a real one.
+      throw new AppError("The weather isn't available right now.", 503);
     }
   }
 
@@ -831,97 +671,15 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     }>(key);
     if (cached) return cached;
 
-    try {
-      if (!this.openai) throw new Error("ai_disabled");
-      const client = this.openai!;
-      const prompt = `Convert ${amt} from ${from} to ${to} using approximate real market exchange rates as of ${today}. Return JSON: { rate, convertedAmount, currencyName, disclaimer }.`;
-      const completion = await client.chat.completions.create({
-        model: "gemini-3.6-flash",
-        temperature: 0,
-        messages: [
-          { role: "system", content: prompt },
-          { role: "user", content: `${amt} ${from} -> ${to}` },
-        ],
-      });
-      const content = completion.choices?.[0]?.message?.content?.trim() || "{}";
-      const json = this.parseJson(content);
-      const rate = Number(json.rate || 0);
-      const convertedAmount = Number(json.convertedAmount || amt * rate);
-      const currencyName = String(json.currencyName || to);
-      const disclaimer = String(json.disclaimer || "Estimated based on historical patterns.");
-      const result = { rate, convertedAmount, currencyName, disclaimer };
-      return this.setCached(key, result);
-    } catch {
-      // Fallback: Use free API (Frankfurter)
-      try {
-        if (from === to) {
-          return this.setCached(key, {
-            rate: 1,
-            convertedAmount: amt,
-            currencyName: to,
-            disclaimer: "1:1 Conversion",
-          });
-        }
-        // Frankfurter doesn't support all currencies, but supports major ones.
-        // It uses EUR as base.
-        const r = await fetch(
-          `https://api.frankfurter.app/latest?amount=${amt}&from=${from}&to=${to}`,
-        );
-        if (r.ok) {
-          const j = await r.json();
-          const rate = j.rates[to];
-          return this.setCached(key, {
-            rate: rate / amt,
-            convertedAmount: rate,
-            currencyName: to,
-            disclaimer: "Real-time rate from Frankfurter API",
-          });
-        }
-      } catch (e) {
-        console.warn("Currency API fallback failed", e);
-      }
-
-      // Final Fallback mock rates
-      const exchangeRates: Record<string, Record<string, number>> = {
-        USD: { EUR: 0.95, GBP: 0.79, JPY: 150, INR: 84, CAD: 1.4, AUD: 1.54, CHF: 0.88, CNY: 7.25 },
-        EUR: {
-          USD: 1.05,
-          GBP: 0.83,
-          JPY: 158,
-          INR: 89,
-          CAD: 1.48,
-          AUD: 1.62,
-          CHF: 0.93,
-          CNY: 7.63,
-        },
-        GBP: {
-          USD: 1.26,
-          EUR: 1.2,
-          JPY: 190,
-          INR: 106,
-          CAD: 1.77,
-          AUD: 1.94,
-          CHF: 1.11,
-          CNY: 9.16,
-        },
-        INR: {
-          USD: 0.012,
-          EUR: 0.011,
-          GBP: 0.009,
-          JPY: 1.78,
-          CAD: 0.017,
-          AUD: 0.018,
-          CHF: 0.01,
-          CNY: 0.086,
-        },
-      };
-      const rate = exchangeRates[from]?.[to] || 1;
-      const convertedAmount = amt * rate;
-      const currencyName = to;
-      const disclaimer = "Mock exchange rate (Fallback) - DEBUG CHECK";
-      const result = { rate, convertedAmount, currencyName, disclaimer };
-      return this.setCached(key, result);
-    }
+    // Published rates only. No answer beats one an AI guessed or we typed in once.
+    const answer = (rate: number, disclaimer: string) =>
+      this.setCached(key, { rate, convertedAmount: amt * rate, currencyName: to, disclaimer });
+    if (from === to) return answer(1, "Same currency");
+    const rate = await fetch(`https://api.frankfurter.app/latest?from=${from}&to=${to}`)
+      .then(async (r) => (r.ok ? Number((await r.json())?.rates?.[to]) : 0))
+      .catch(() => 0);
+    if (!rate) throw new AppError(`We don't have a rate for ${from} to ${to} right now.`, 503);
+    return answer(rate, "Daily reference rate from Frankfurter");
   }
 
   // National emergency dial codes rarely change and are the same nationwide,
@@ -1199,8 +957,12 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     );
     const estimatedTransit = Number(breakdown.transport || breakdown.transportINR || 0);
 
+    // Trips drafted with calculated costs use the same total as the Budget tab.
+    const planned = plannedSpending(trip, expenses);
     const totalSpent = manualSpent + itineraryCost;
-    const estimatedFinalCost = totalSpent + estimatedAccommodation + estimatedTransit;
+    const estimatedFinalCost = planned
+      ? planned.total
+      : totalSpent + estimatedAccommodation + estimatedTransit;
     // No budget set (0, the field's default) isn't "already over budget" --
     // it's "nothing to compare against yet". Treating 0 as a real target
     // made every fresh trip with any planned cost immediately read as over
@@ -1210,7 +972,9 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     const remainingBudget = Math.max(0, budget - totalSpent);
 
     // 4. Calculate Burn Rate (Proportional)
-    // If we have a startDate, calculate actual days passed. Otherwise, assume progress based on logged expenses.
+    // Only money really spent, on a trip that has started, says anything about pace.
+    // Counting planned stops told people they were overspending before they left.
+    const started = !!trip.startDate && new Date(trip.startDate).getTime() <= Date.now();
     let currentDay = 1;
     if (trip.startDate) {
       const start = new Date(trip.startDate);
@@ -1221,11 +985,11 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
 
     const daysRemaining = Math.max(0, totalDays - currentDay);
     const expectedDailyBudget = budget / totalDays;
-    const actualDailySpent = totalSpent / currentDay;
+    const actualDailySpent = manualSpent / currentDay;
     // With no budget set, there's no target to compare spending against --
     // burnRate stays 0 (not Infinity-via-the-old-"|| 1"-fallback) so none of
     // the alerts below fire on a trip that was never given a budget.
-    const burnRate = hasBudget ? actualDailySpent / expectedDailyBudget : 0;
+    const burnRate = hasBudget && started ? actualDailySpent / expectedDailyBudget : 0;
 
     // 5. Generate Intelligent Alerts & Pivots
     const alerts: string[] = [];
@@ -1315,6 +1079,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       }
     | { error: "invalid_model_output" | "providers_unavailable"; message: string }
     | ({ error: "budget_too_low"; currency: string } & BudgetCheck)
+    /** We found nowhere real to send them, so there's no plan. */
+    | { error: "no_places"; destination: string }
   > {
     const {
       origin: rawOrigin,
@@ -1342,9 +1108,10 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     const currency = sanitize(rawCurrency || "INR", 3).toUpperCase();
     const typeOfTrip = sanitize(rawTypeOfTrip, 64);
     const travelMedium = sanitize(rawTravelMedium, 64);
-    // v2: plans cached before costs were calculated in code must not come back.
-    // Notes and food preferences shape the plan, so they are part of the key too.
-    const key = `planTrip:v2:${origin ?? "x"}:${destination}:${days}:${persons}:${budget ?? "x"}:${currency}:${typeOfTrip}:${travelMedium}:${existingItinerary ? "opt" : "fresh"}:${JSON.stringify([preferences || "", cuisinePreferences || [], dietaryPreferences || []])}`;
+    // v3: plans cached before costs were calculated in code, or with invented
+    // places, must not come back. Notes and food preferences shape the plan, so
+    // they are part of the key too.
+    const key = `planTrip:v3:${origin ?? "x"}:${destination}:${days}:${persons}:${budget ?? "x"}:${currency}:${typeOfTrip}:${travelMedium}:${existingItinerary ? "opt" : "fresh"}:${JSON.stringify([preferences || "", cuisinePreferences || [], dietaryPreferences || []])}`;
     const cached = input.fresh ? null : this.getCached<any>(key);
     if (cached) return cached;
     if (this.inflight.has(key)) {
@@ -1557,8 +1324,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
             `Grounding: ${destination}`,
           );
 
-          // DETERMINISTIC CONSTRAINT ENGINE (Stage 5 Architecture)
-          finalPlan = await this.enforceTransitConstraints(finalPlan);
+          finalPlan = await this.locateStops(finalPlan);
         } catch (postProcessingError: any) {
           console.error(
             `[AiUtilities] Grounding or Constraint enforcement failed for ${destination}, falling back to pristine AI plan:`,
@@ -1569,12 +1335,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
 
         // Runs no matter what happened above (grounding succeeded, timed
         // out, or threw) — see finalizeAttractionDedup's own comment.
-        finalPlan = this.finalizeAttractionDedup(finalPlan);
-
-        // Final explainability tag
-        finalPlan.notes =
-          (finalPlan.notes || "") +
-          " | Cognitive Validator applied: Multi-Agent architecture active.";
+        finalPlan = dropStandIns(this.finalizeAttractionDedup(finalPlan));
+        for (const day of finalPlan.itinerary) addLegs(day.activities);
 
         // Reject (and never cache) a plan with any empty day — Zod's shape
         // check on zTripPlan allows `activities: []`, so a bad LLM response
@@ -1844,107 +1606,43 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       note: p.rating ? `Rated ${p.rating}/5 on Google` : undefined,
     }));
 
-    const itinerary: any[] = [];
-    const backupActivities = [
-      { type: "sightseeing", name: "Historic City Center", suffix: "" },
-      { type: "museum", name: "City Museum", suffix: "" },
-      { type: "park", name: "Central Park", suffix: "" },
-      { type: "market", name: "Local Market", suffix: "" },
-      { type: "temple", name: "Grand Temple", suffix: "" },
-      { type: "sightseeing", name: "Scenic Viewpoint", suffix: "" },
+    // Only places the search really returned. When they run out, days get fewer
+    // stops and the plan says so.
+    const named = (ps: any[]) => [
+      ...new Map(ps.filter((p) => p.name).map((p) => [p.name, p])).values(),
     ];
+    const notSights = ["lodging", "travel_agency", "restaurant", "food"];
+    const sights = named(realPlaces).filter(
+      (p) => !p.types.some((t: string) => notSights.includes(t)),
+    );
+    const eats = named(restaurantPlaces);
+    if (!sights.length && !eats.length) return { error: "no_places", destination };
 
-    for (let i = 1; i <= days; i++) {
-      const dailyActivities: any[] = [];
-      const p1Index = (i - 1) * 2;
-      const p1 = realPlaces[p1Index] || backupActivities[p1Index % backupActivities.length];
+    const stop = (p: any, time: string, type: string, duration_minutes: number) => ({
+      time,
+      title: p.name,
+      placeName: p.name,
+      address: p.formatted_address || "",
+      type,
+      entryFee: 0,
+      duration_minutes,
+      lat: p.geometry?.location?.lat,
+      lon: p.geometry?.location?.lng,
+      localFoodRecommendations: [],
+    });
+    const sightsByDay = spreadOver(sights, days, 2);
+    const eatsByDay = spreadOver(eats, days, 1);
+    const itinerary = sightsByDay.map(([morning, afternoon], i) => {
+      const activities = [
+        ...(morning ? [stop(morning, "09:00 AM", "sightseeing", 120)] : []),
+        ...eatsByDay[i].map((p) => stop(p, "01:00 PM", "restaurant", 60)),
+        ...(afternoon ? [stop(afternoon, "03:00 PM", "sightseeing", 120)] : []),
+      ];
+      addLegs(activities);
+      return { day: i + 1, activities };
+    });
 
-      dailyActivities.push({
-        time: "09:00 AM",
-        title: p1.name || "Historic Site",
-        placeName: p1.name || "Historic Site",
-        address: p1.formatted_address || `${destination} Center`,
-        type: "sightseeing",
-        entryFee: 0,
-        duration_minutes: 120,
-        lat: p1.geometry?.location?.lat,
-        lon: p1.geometry?.location?.lng,
-        localFoodRecommendations: ["Local Breakfast"],
-        routeFromPrevious: {
-          mode: travelMedium,
-          distance_km: 5,
-          travel_time_minutes: 15,
-          from: "Hotel",
-          to: p1.name || "Site",
-        },
-      });
-
-      // Activity 2: Lunch (Restaurant)
-      // Pick a restaurant from the specific search results, cycle through them
-      const pFood =
-        restaurantPlaces.length > 0
-          ? restaurantPlaces[(i - 1) % restaurantPlaces.length]
-          : realPlaces.find((p) => p.types.includes("restaurant") || p.types.includes("food")) || {
-              name: "Local Restaurant",
-              formatted_address: `${destination} Downtown`,
-              price_level: 2,
-            };
-
-      dailyActivities.push({
-        time: "01:00 PM",
-        title: pFood.name || "Local Restaurant",
-        placeName: pFood.name || "Local Restaurant",
-        address: pFood.formatted_address || `${destination} Downtown`,
-        type: "restaurant",
-        entryFee: 0,
-        duration_minutes: 60,
-        lat: pFood.geometry?.location?.lat,
-        lon: pFood.geometry?.location?.lng,
-        localFoodRecommendations: ["Local Dish"],
-        routeFromPrevious: {
-          mode: "walk",
-          distance_km: 1,
-          travel_time_minutes: 10,
-          from: p1.name || "Site",
-          to: "Restaurant",
-        },
-      });
-
-      const p2Index = (i - 1) * 2 + 1;
-      const p2 = realPlaces[p2Index] || backupActivities[p2Index % backupActivities.length];
-
-      dailyActivities.push({
-        time: "03:00 PM",
-        title: p2.name || "City Park",
-        placeName: p2.name || "City Park",
-        address: p2.formatted_address || `${destination} Area`,
-        type: "sightseeing",
-        entryFee: 0,
-        duration_minutes: 120,
-        lat: p2.geometry?.location?.lat,
-        lon: p2.geometry?.location?.lng,
-        localFoodRecommendations: ["Street Food"],
-        routeFromPrevious: {
-          mode: "taxi",
-          distance_km: 3,
-          travel_time_minutes: 15,
-          from: "Restaurant",
-          to: p2.name || "Park",
-        },
-      });
-
-      itinerary.push({ day: i, activities: dailyActivities });
-    }
-
-    // Real root cause of the reported repeated-landmark bug: this is the
-    // path that actually ran (confirmed live via the response's `notes`
-    // field) — the multi-agent path's strict Zod schema evidently fails
-    // for an obscure destination like Ameenpur and falls through to here,
-    // so the earlier DraftingAgent prompt fix and the grounding-pass
-    // dedup never had a chance to run at all. This function has its own,
-    // separate duplication source: it indexes sequentially into one
-    // `searchPlaces` result array per day (p1Index/p2Index) with no
-    // dedup, and Google Places itself returns multiple distinct Place
+    // Google Places itself returns multiple distinct Place
     // IDs for facets of the same landmark (the lake, "Lake View Point",
     // "Lake Walking Track" — three separate real Google entries, one
     // physical place) — for a small destination with few real results,
@@ -1965,9 +1663,10 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       },
       ...(accommodationSuggestions.length > 0 ? { accommodationSuggestions } : {}),
       itinerary,
+      fewPlaces: sights.length < days * 2,
       packingList: ["Clothes", "Toiletries", "Charger", "ID Proof"],
       safetyTips: ["Stay hydrated", "Keep emergency numbers handy"],
-      notes: "Generated by Smart Fallback (Real Places + Estimated Costs)",
+      notes: "",
     });
   }
 
@@ -2395,7 +2094,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     // Validate destination
     if (!this.validateDestination(destination)) {
       console.warn(`[getTravelHacks] Invalid destination: "${destination}"`);
-      return this.getRegionAwareFallbackHacks(destination);
+      return { hacks: [], economicalAlternatives: [] };
     }
 
     const prompt = `Provide 6-8 SPECIFIC travel hacks and insider tips for ${destination}, focusing on practical money-saving and time-saving strategies that work specifically in this location.
@@ -2461,126 +2160,19 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
         });
       };
 
-      let result = {
+      const result = {
         hacks: ensureStringArray(json.hacks),
         economicalAlternatives: ensureStringArray(json.economicalAlternatives),
       };
-
-      // If AI failed, use region-aware fallback
-      if (
-        !result.hacks ||
-        result.hacks.length === 0 ||
-        !result.economicalAlternatives ||
-        result.economicalAlternatives.length === 0
-      ) {
-        const fallback = this.getRegionAwareFallbackHacks(destination);
-        result = {
-          hacks: result.hacks && result.hacks.length > 0 ? result.hacks : fallback.hacks,
-          economicalAlternatives:
-            result.economicalAlternatives && result.economicalAlternatives.length > 0
-              ? result.economicalAlternatives
-              : fallback.economicalAlternatives,
-        };
+      if (!result.hacks.length && !result.economicalAlternatives.length) {
+        throw new Error("no tips came back");
       }
-
       return this.setCached(key, result, 24 * 60 * 60 * 1000);
     } catch (e: any) {
+      // The page says tips aren't available. It used to show the same stock list for
+      // every place, with savings nobody had checked, as if written for this one.
       console.error(`[getTravelHacks] Failed for ${destination}:`, e.message);
-      return this.getRegionAwareFallbackHacks(destination);
-    }
-  }
-
-  /**
-   * Returns region-specific fallback travel hacks based on destination
-   */
-  private getRegionAwareFallbackHacks(destination: string): {
-    hacks: string[];
-    economicalAlternatives: string[];
-  } {
-    const destLower = destination.toLowerCase();
-
-    // Detect region
-    const isAsian =
-      /india|china|japan|thailand|vietnam|singapore|malaysia|indonesia|philippines|korea|bangladesh|nepal|sri lanka|cambodia/i.test(
-        destLower,
-      );
-    const isEuropean =
-      /europe|france|germany|italy|spain|uk|britain|england|portugal|greece|netherlands|belgium|austria|switzerland|poland|czech/i.test(
-        destLower,
-      );
-    const isMiddleEast = /dubai|uae|qatar|saudi|egypt|turkey|jordan|israel/i.test(destLower);
-
-    if (isAsian) {
-      return {
-        hacks: [
-          "Negotiate prices at markets - bargaining is expected and can save 30-50%",
-          "Use local ride-sharing apps (Grab, Ola, etc.) instead of tourist taxis",
-          "Eat at local food stalls and street vendors for authentic meals at 1/4 the price",
-          "Visit temples and cultural sites early morning (6-8 AM) to avoid crowds and heat",
-          "Download offline translation apps - Google Translate works offline",
-          "Carry small bills - many vendors don't accept large denominations",
-          "Book trains/buses directly from official apps, not tourist agencies",
-        ],
-        economicalAlternatives: [
-          "Stay in homestays or guesthouses instead of hotels for authentic local experience",
-          "Use sleeper trains/buses for overnight journeys to save on accommodation",
-          "Visit free temples and parks instead of paid tourist monuments",
-          "Eat at local 'thali' restaurants or food courts in malls",
-        ],
-      };
-    } else if (isEuropean) {
-      return {
-        hacks: [
-          "Get a city pass or museum pass for discounted entry to multiple attractions",
-          "Use public transport day passes - usually cheaper than individual tickets",
-          "Visit museums on free entry days (usually first Sunday of month)",
-          "Book trains 2-3 months in advance for up to 70% discount",
-          "Eat lunch instead of dinner at restaurants - lunch menus are cheaper",
-          "Stay outside city center and use metro - accommodation is 40-60% cheaper",
-        ],
-        economicalAlternatives: [
-          "Use BlaBlaCar for intercity travel instead of trains",
-          "Shop at local supermarkets for picnic supplies instead of restaurants",
-          "Walk or rent bikes instead of hop-on-hop-off buses",
-          "Visit free walking tours (tip-based) instead of paid bus tours",
-        ],
-      };
-    } else if (isMiddleEast) {
-      return {
-        hacks: [
-          "Dress modestly to respect local culture and avoid unwanted attention",
-          "Visit malls for free AC and affordable food courts",
-          "Use metro/public transport - very modern and cheap in Gulf cities",
-          "Book desert safaris through local operators, not hotel concierge",
-          "Carry water bottle - staying hydrated is critical",
-          "Shop at local souks (markets) and bargain for better prices",
-        ],
-        economicalAlternatives: [
-          "Use Careem or local ride-sharing instead of hotel taxis",
-          "Visit public beaches instead of hotel beach clubs",
-          "Eat at local shawarma shops and cafeterias instead of restaurants",
-          "Stay in neighboring emirates/areas for cheaper accommodation",
-        ],
-      };
-    } else {
-      // General fallback for other regions
-      return {
-        hacks: [
-          "Carry a refillable water bottle to save on drinks",
-          "Use public transport apps for the best routes and discounts",
-          "Visit attractions early morning or late afternoon to avoid crowds",
-          "Download offline maps before arriving",
-          "Learn basic phrases in the local language for better prices",
-          "Book accommodation with free cancellation for flexibility",
-          "Check free walking tour options - great for orientation",
-        ],
-        economicalAlternatives: [
-          "Use local buses instead of tourist taxis",
-          "Eat at local markets instead of touristy restaurants",
-          "Stay in neighborhoods where locals live for better prices",
-          "Visit free attractions and parks instead of paid tourist spots",
-        ],
-      };
+      throw new AppError("Tips aren't available right now.", 503);
     }
   }
 
@@ -2720,36 +2312,23 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       const quietTtl = 24 * 60 * 60 * 1000; // a place's quiet spots don't change day to day
       return this.setCached(
         quietKey,
-        spots.slice(0, 5).map((s: any) => ({
-          name: String(s.name || "Quiet Spot"),
-          address: String(s.address || destination),
-          crowdLevel: String(s.crowdLevel || "Low"),
-          type: String(s.type || "Outdoors"),
-          bestTime: String(s.bestTime || "Morning"),
-          reason: String(s.reason || "A calmer alternative away from the main tourist areas."),
-        })),
+        spots
+          .filter((s: any) => s?.name)
+          .slice(0, 5)
+          .map((s: any) => ({
+            name: String(s.name),
+            address: String(s.address || destination),
+            crowdLevel: String(s.crowdLevel || "Low"),
+            type: String(s.type || "Outdoors"),
+            bestTime: String(s.bestTime || "Morning"),
+            reason: String(s.reason || "A calmer alternative away from the main tourist areas."),
+          })),
         quietTtl,
       );
     } catch (e) {
+      // The page says it couldn't look. A made-up library or garden is worse than none.
       console.error("[AiUtilities] Failed to generate quiet place suggestions:", e);
-      return [
-        {
-          name: "Local Public Library",
-          address: `${destination} — City Center`,
-          crowdLevel: "Minimal",
-          type: "Education",
-          bestTime: "Morning",
-          reason: "Ideal for remote work or reading in silence.",
-        },
-        {
-          name: "Botanical Garden",
-          address: `${destination} — Suburb Area`,
-          crowdLevel: "Low",
-          type: "Nature",
-          bestTime: "Afternoon",
-          reason: "Expansive green space with very few visitors during weekdays.",
-        },
-      ];
+      throw new AppError("Quieter places aren't available right now.", 503);
     }
   }
 
@@ -2764,13 +2343,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     // 1. Static fallback for performance and reliability
     const nameLower = name.toLowerCase().trim();
     if (this.CITIES_COORD_MAP[nameLower]) {
-      const base = this.CITIES_COORD_MAP[nameLower];
-      // Add a micro-jitter (approx 100-200m) to avoid exact overlaps at city center
-      const jitter = () => (Math.random() - 0.5) * 0.005;
-      return this.setCached(key, {
-        lat: base.lat + jitter(),
-        lon: base.lon + jitter(),
-      });
+      return this.CITIES_COORD_MAP[nameLower];
     }
 
     try {

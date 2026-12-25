@@ -18,7 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, apiRequestJson, invalidateTrips, queryClient } from "@/lib/queryClient";
 import { useLeaveGuard } from "@/hooks/useLeaveGuard";
-import { haversineMeters } from "@/lib/geo";
+import { planFromPlaces } from "@/lib/devicePlan";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { logError, logInfo } from "@/lib/logger";
 import { useLocation } from "wouter";
@@ -548,6 +548,8 @@ export default function TripPlanner() {
         return json;
       }
 
+      // Then asking the same planner again would only find nothing again.
+      let nothingFound = false;
       try {
         const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
         if (res.ok) {
@@ -555,6 +557,7 @@ export default function TripPlanner() {
           const parsed = trySafeParse(json);
           if (parsed?.error === "budget_too_low") return parsed;
           if (parsed && isValidPlanLike(parsed)) return parsed;
+          nothingFound = parsed?.error === "no_places";
           throw new Error("parse_failed");
         }
       } catch (err) {
@@ -568,8 +571,8 @@ export default function TripPlanner() {
       }
 
       try {
-        const res2 = await apiRequest("POST", "/api/tools/planTrip", payload);
-        if (res2.ok) {
+        const res2 = nothingFound ? null : await apiRequest("POST", "/api/tools/planTrip", payload);
+        if (res2?.ok) {
           let data2: any = null;
           try {
             data2 = await res2.json();
@@ -584,41 +587,6 @@ export default function TripPlanner() {
           { error: String(err) },
         );
       }
-      const speedKmH = travelMedium === "walk" ? 4 : travelMedium === "transit" ? 20 : 30;
-      const pace =
-        typeOfTrip === "relaxed" ? "relaxed" : typeOfTrip === "adventure" ? "fast" : "normal";
-      const startHour = pace === "relaxed" ? 9 : pace === "fast" ? 8 : 8.5;
-      const lunchHour = 13;
-      const dinnerHour = 19;
-      const activityDuration = pace === "relaxed" ? 75 : pace === "fast" ? 60 : 90;
-      const bufferMin = 15;
-      const toKm = (lat1: number, lon1: number, lat2: number, lon2: number) =>
-        haversineMeters({ lat: lat1, lon: lon1 }, { lat: lat2, lon: lon2 }) / 1000;
-      const travelTime = (km: number) =>
-        Math.min(180, Math.max(10, Math.round((km / speedKmH) * 60)));
-      const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
-      const fmt = (h: number, m: number) => `${pad(h)}:${pad(m)}`;
-      const addMinutes = (h: number, m: number, add: number) => {
-        const t = h * 60 + m + add;
-        const nh = Math.floor(t / 60);
-        const nm = t % 60;
-        return { h: nh, m: nm };
-      };
-      let center = { lat: 0, lon: 0, display: dest };
-      try {
-        const geoRes = await apiRequest("GET", `/api/v1/geocode?q=${encodeURIComponent(dest)}`);
-        const data = await geoRes.json().catch(() => []);
-        const gj = Array.isArray(data) ? data[0] : null;
-        if (gj && Number.isFinite(gj.lat) && Number.isFinite(gj.lon)) {
-          center = {
-            lat: Number(gj.lat),
-            lon: Number(gj.lon),
-            display: String(gj.displayName || dest),
-          };
-        } else {
-          // center stays (0,0) — planTrip AI fallback will still run
-        }
-      } catch {}
       const fetchItems = async (q: string) => {
         try {
           const r = await apiRequest(
@@ -635,7 +603,6 @@ export default function TripPlanner() {
                 i.lon ?? i.location?.lng ?? i.location?.lon ?? i.geometry?.location?.lng,
               );
               return {
-                id: String(i.id || i.osm_id || Math.random()),
                 name: String(i.name || i.name_en || i.name_local || i.display_name || ""),
                 address:
                   i.address ||
@@ -649,176 +616,19 @@ export default function TripPlanner() {
                 display: String(i.display_name || i.formatted_address || ""),
               };
             })
-            .filter((x: any) => Number.isFinite(x.lat) && Number.isFinite(x.lon) && x.lat !== 0);
+            .filter(
+              (x: any) => x.name && Number.isFinite(x.lat) && Number.isFinite(x.lon) && x.lat !== 0,
+            );
         } catch {
           return [];
         }
       };
-      const attractions = await fetchItems(`${dest} tourist attractions`);
-      const restaurants = await fetchItems(`${dest} restaurants`);
-      // Geocoding for `dest` can fail while place search still returns real coordinates —
-      // without this, distances are computed from (0,0), producing multi-day travel times.
-      if (center.lat === 0 && center.lon === 0) {
-        const anyPlace = attractions[0] || restaurants[0];
-        if (anyPlace) center = { lat: anyPlace.lat, lon: anyPlace.lon, display: dest };
-      }
-      const pickNearest = (from: { lat: number; lon: number }, pool: any[]) => {
-        if (!pool.length) return null;
-        let best = pool[0];
-        let bd = toKm(from.lat, from.lon, best.lat, best.lon);
-        for (let i = 1; i < pool.length; i++) {
-          const d = toKm(from.lat, from.lon, pool[i].lat, pool[i].lon);
-          if (d < bd) {
-            bd = d;
-            best = pool[i];
-          }
-        }
-        return best;
-      };
-      const daysOut: any[] = [];
-      let remaining = attractions.slice(0);
-      let remainingRestaurants = restaurants.slice(0);
-      const nextRestaurant = (from: { lat: number; lon: number }) => {
-        if (!remainingRestaurants.length) {
-          // Reuse the full pool once exhausted rather than repeating the same
-          // pick forever, but never re-include a restaurant on the immediate
-          // next meal by excluding whichever restaurant closes out cursor.
-          remainingRestaurants = restaurants.slice(0);
-        }
-        const pick = pickNearest(from, remainingRestaurants);
-        if (pick) remainingRestaurants = remainingRestaurants.filter((x: any) => x.id !== pick.id);
-        return pick;
-      };
-      for (let d = 0; d < days; d++) {
-        let cursor = { lat: center.lat, lon: center.lon };
-        let h = Math.floor(startHour);
-        let m = Math.round((startHour - Math.floor(startHour)) * 60);
-        const acts: any[] = [];
-        acts.push({
-          time: fmt(h, m),
-          placeName: "Wake up",
-          address: center.display,
-          type: "park",
-          entryFeeINR: 0,
-          duration_minutes: 0,
-          localFoodRecommendations: [],
-          routeFromPrevious: {
-            mode: travelMedium,
-            distance_km: 0,
-            travel_time_minutes: 0,
-            from: "Accommodation",
-            to: "Start",
-          },
-        });
-        let count = 0;
-        while (count < 3 && remaining.length) {
-          const next = pickNearest(cursor, remaining);
-          if (!next) break;
-          const dist = toKm(cursor.lat, cursor.lon, next.lat, next.lon);
-          const tt = travelTime(dist);
-          const dep = addMinutes(h, m, tt);
-          const at = dep;
-          const end = addMinutes(at.h, at.m, activityDuration);
-          acts.push({
-            time: fmt(at.h, at.m),
-            placeName: next.name,
-            address: next.address,
-            type: "sightseeing",
-            entryFeeINR: 0,
-            duration_minutes: activityDuration,
-            localFoodRecommendations: [],
-            routeFromPrevious: {
-              mode: travelMedium,
-              distance_km: Math.round(dist * 10) / 10,
-              travel_time_minutes: tt,
-              from: "Previous",
-              to: next.name,
-            },
-          });
-          const buf = addMinutes(end.h, end.m, bufferMin);
-          h = buf.h;
-          m = buf.m;
-          cursor = { lat: next.lat, lon: next.lon };
-          remaining = remaining.filter((x: any) => x.id !== next.id);
-          count++;
-          if (h >= lunchHour && h < lunchHour + 2) {
-            const lunchPick = nextRestaurant(cursor) || null;
-            const ldist = lunchPick
-              ? toKm(cursor.lat, cursor.lon, lunchPick.lat, lunchPick.lon)
-              : 0;
-            const ltt = travelTime(ldist);
-            const ldep = addMinutes(h, m, Math.max(0, lunchHour * 60 - (h * 60 + m)) + ltt);
-            const lstart = ldep;
-            const lend = addMinutes(lstart.h, lstart.m, 60);
-            acts.push({
-              time: fmt(lstart.h, lstart.m),
-              placeName: lunchPick ? lunchPick.name : "Lunch",
-              address: lunchPick ? lunchPick.address : center.display,
-              type: "restaurant",
-              entryFeeINR: 0,
-              duration_minutes: 60,
-              localFoodRecommendations: [],
-              routeFromPrevious: {
-                mode: travelMedium,
-                distance_km: Math.round(ldist * 10) / 10,
-                travel_time_minutes: ltt,
-                from: "Previous",
-                to: lunchPick ? lunchPick.name : "Lunch",
-              },
-            });
-            const lbuf = addMinutes(lend.h, lend.m, bufferMin);
-            h = lbuf.h;
-            m = lbuf.m;
-            if (lunchPick) cursor = { lat: lunchPick.lat, lon: lunchPick.lon };
-          }
-        }
-        if (h < dinnerHour) {
-          const dinnerPick = nextRestaurant(cursor) || null;
-          const ddist = dinnerPick
-            ? toKm(cursor.lat, cursor.lon, dinnerPick.lat, dinnerPick.lon)
-            : 0;
-          const dtt = travelTime(ddist);
-          const ddep = addMinutes(h, m, Math.max(0, dinnerHour * 60 - (h * 60 + m)) + dtt);
-          const dstart = ddep;
-          const dend = addMinutes(dstart.h, dstart.m, 75);
-          acts.push({
-            time: fmt(dstart.h, dstart.m),
-            placeName: dinnerPick ? dinnerPick.name : "Dinner",
-            address: dinnerPick ? dinnerPick.address : center.display,
-            type: "restaurant",
-            entryFeeINR: 0,
-            duration_minutes: 75,
-            localFoodRecommendations: [],
-            routeFromPrevious: {
-              mode: travelMedium,
-              distance_km: Math.round(ddist * 10) / 10,
-              travel_time_minutes: dtt,
-              from: "Previous",
-              to: dinnerPick ? dinnerPick.name : "Dinner",
-            },
-          });
-          const dbuf = addMinutes(dend.h, dend.m, bufferMin);
-          h = dbuf.h;
-          m = dbuf.m;
-        }
-        acts.push({
-          time: fmt(h, m),
-          placeName: "Return to accommodation",
-          address: center.display,
-          type: "park",
-          entryFeeINR: 0,
-          duration_minutes: 0,
-          localFoodRecommendations: [],
-          routeFromPrevious: {
-            mode: travelMedium,
-            distance_km: 0,
-            travel_time_minutes: 0,
-            from: "Dinner",
-            to: "Accommodation",
-          },
-        });
-        daysOut.push({ day: d + 1, activities: acts });
-      }
+      const [sights, eats] = await Promise.all([
+        fetchItems(`${dest} tourist attractions`),
+        fetchItems(`${dest} restaurants`),
+      ]);
+      const found = planFromPlaces(sights, eats, days);
+      if (!found) throw new Error("no_places");
       // Generate contextual packing list based on trip details
       const basePackingList = ["Phone Charger", "Toothbrush", "First Aid Kit", "Travel Documents"];
       let packingList = [...basePackingList];
@@ -882,7 +692,7 @@ export default function TripPlanner() {
         days,
         persons,
         currency,
-        itinerary: daysOut,
+        ...found,
         packingList,
         safetyTips: [
           "Keep copies of documents",
@@ -928,6 +738,14 @@ export default function TripPlanner() {
           msg.split(":").slice(1).join(":").trim() ||
           "Too many requests. Please wait a moment and try again.";
         toast({ title: "One moment", description: desc, variant: "destructive" });
+        return;
+      }
+      if (msg === "no_places") {
+        toast({
+          title: "We couldn't find real places there",
+          description: "Check the spelling, or try the nearest bigger town.",
+          variant: "destructive",
+        });
         return;
       }
       toast({
@@ -1006,9 +824,6 @@ export default function TripPlanner() {
               ? day.activities.map((act: any) => ({
                   ...act,
                   title: act.placeName || act.title || "Activity",
-                  address:
-                    act.address ||
-                    (act.type === "restaurant" ? "Nearby Restaurant" : "Near City Center"),
                 }))
               : [],
           }))
@@ -1412,6 +1227,12 @@ export default function TripPlanner() {
         {planMode === "ai" && showDraft && (
           <div aria-live="polite" role="region" aria-label="Trip plan" className="pt-6">
             <CostSummary plan={plan} ask={draft!.ask} />
+            {plan.fewPlaces && (
+              <p className="mt-3" data-testid="few-places">
+                We only found so many real places in {draft!.ask.destination}, so some days have
+                fewer stops. You can add your own after you save.
+              </p>
+            )}
 
             {Array.isArray(plan.itinerary) &&
               plan.itinerary.map((d: any) => (
@@ -1451,6 +1272,9 @@ export default function TripPlanner() {
                       </li>
                     ))}
                   </ol>
+                  {!d.activities?.length && (
+                    <p className="py-3 text-muted-foreground">Nothing planned yet.</p>
+                  )}
                 </section>
               ))}
 

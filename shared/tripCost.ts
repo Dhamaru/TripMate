@@ -227,6 +227,7 @@ interface Stop {
   cost?: number;
   /** One ticket, for one person. */
   entryFee?: number;
+  routeFromPrevious?: unknown;
 }
 /** The parts of a drafted plan this reads or fills in. */
 export interface CostedPlan {
@@ -249,7 +250,8 @@ const feeOf = (a: Stop) =>
  * doesn't fit says so in `plan.cost.fits`.
  */
 export function applyCosts<T extends CostedPlan>(plan: T, c: CostInputs | null): T {
-  const days = plan.itinerary || [];
+  if (!plan.itinerary) return plan; // nothing was drafted
+  const days = plan.itinerary;
   const activities = days.flatMap((d) => d.activities || []);
   if (!c) {
     // No checked prices for this place: no total beats a made-up one.
@@ -282,7 +284,10 @@ export function applyCosts<T extends CostedPlan>(plan: T, c: CostInputs | null):
       .filter(({ stops, a }) => (a.entryFee || 0) > 0 && stops.filter((x) => !isFood(x)).length > 1)
       .sort((x, y) => (y.a.entryFee || 0) - (x.a.entryFee || 0))[0];
     if (!paid) break;
-    paid.stops.splice(paid.stops.indexOf(paid.a), 1);
+    const at = paid.stops.indexOf(paid.a);
+    paid.stops.splice(at, 1);
+    // The next stop's leg was measured from the one just taken out.
+    if (paid.stops[at]) delete paid.stops[at].routeFromPrevious;
     activities.splice(activities.indexOf(paid.a), 1);
     swaps.push(`leaving out ${paid.a.placeName || paid.a.title} (high entry fee)`);
     choice = bestFit(c, budget, fees());
@@ -335,4 +340,45 @@ export function applyCosts<T extends CostedPlan>(plan: T, c: CostInputs | null):
     swaps,
   } satisfies PlanCost;
   return plan;
+}
+
+interface SavedTrip {
+  currency?: string;
+  groupSize?: number | string;
+  transitEstimate?: number;
+  costBreakdown?: Record<string, unknown>;
+  itinerary?: { activities?: Stop[] }[];
+}
+
+/**
+ * What a saved trip is set to cost, by expense category, counting whichever is
+ * more: what was planned or what was paid. Entry fees follow the stops as they
+ * are edited; stay, food and local transport stay as they were at drafting.
+ * Null for trips saved before costs were worked out in code.
+ */
+export function plannedSpending(
+  trip: SavedTrip,
+  expenses: { category: string; amount: number; currency?: string }[],
+) {
+  const planned = trip.costBreakdown;
+  if (typeof planned?.gettingThere !== "number") return null;
+  const n = (key: string) => Number(planned[key]) || 0;
+  const paid = (category: string) =>
+    expenses
+      .filter((e) => e.category === category && (e.currency || trip.currency) === trip.currency)
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const fees = (trip.itinerary || [])
+    .flatMap((d) => d.activities || [])
+    .reduce((sum, a) => sum + feeOf(a), 0);
+  const byCategory: Record<string, number> = {
+    Accommodation: Math.max(n("accommodation"), paid("Accommodation")),
+    Food: Math.max(n("food"), paid("Food")),
+    Transport: Math.max(n("transport"), paid("Transport")),
+    Activities: Math.max(fees * (Number(trip.groupSize) || 1), paid("Activities")),
+    Shopping: paid("Shopping"),
+    Other: paid("Other"),
+  };
+  const buffer = n("misc");
+  const sum = Object.values(byCategory).reduce((a, b) => a + b, 0);
+  return { byCategory, buffer, total: sum + buffer + (Number(trip.transitEstimate) || 0) };
 }

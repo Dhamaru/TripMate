@@ -1832,6 +1832,9 @@ export default function TripDetail() {
 
                 <section className="mt-10">
                   <h2>Away from the crowds</h2>
+                  <p className="mt-1 text-muted-foreground">
+                    Atlas's suggestions, not live crowd numbers.
+                  </p>
                   {quietPlaces?.spots?.length > 0 ? (
                     <ul className="rows mt-2">
                       {quietPlaces.spots.map((spot: any, i: number) => (
@@ -1840,11 +1843,7 @@ export default function TripDetail() {
                           <p className="text-muted-foreground">{spot.address}</p>
                           <p className="mt-1">{spot.reason}</p>
                           <p className="mt-1 text-muted-foreground">
-                            {[
-                              spot.crowdLevel && `${spot.crowdLevel} crowds`,
-                              spot.type,
-                              spot.bestTime && `best ${spot.bestTime}`,
-                            ]
+                            {[spot.type, spot.bestTime && `best ${spot.bestTime}`]
                               .filter(Boolean)
                               .join(", ")}
                           </p>

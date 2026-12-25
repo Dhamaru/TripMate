@@ -221,6 +221,9 @@ describe("planners", () => {
     reply = () => {
       throw new Error("model down");
     };
+    vi.spyOn(AiUtilitiesService.prototype as any, "searchPlaces").mockResolvedValue([
+      { name: "Sayaji Baug", types: ["park"], formatted_address: "Vadodara" },
+    ]);
     const plan = await service().planTrip({ ...ask, budget: 20000 });
     expect(plan.planner).toBe("backup");
     const inBrowser = applyCosts({ itinerary: [] } as any, { ...base, budget: 20000 });

@@ -158,13 +158,20 @@ function SortableActivity({
       : activity.title || activity.placeName;
   const place = placeLine({ title, placeName: activity.location || activity.placeName });
   const cost = Number(activity.cost) || Number(activity.entryFee);
-  const route = activity.routeFromPrevious;
+  // Trips drafted before 25 December 2026 can hold made-up legs, from "Hotel" or to
+  // and from "Restaurant". Those have no real places at their ends, so skip them.
+  const leg = activity.routeFromPrevious;
+  const route = leg && !/^(hotel|restaurant)$/i.test(leg.from) && leg.to !== "Restaurant" && leg;
   const facts = [
     TYPE_LABEL[type] ?? "Activity",
     Number(activity.duration_minutes) > 0 && `${activity.duration_minutes} min`,
     cost > 0 && `about ${getCurrencySymbol(currency)}${cost.toLocaleString("en-IN")}`,
     activity.bookingRequired && "book ahead",
-    route && `${route.mode} ${route.travel_time_minutes} min from the last stop`,
+    route &&
+      `about ${route.travel_time_minutes} min by ${route.mode} from the last stop`.replace(
+        "by walk",
+        "on foot",
+      ),
   ].filter(Boolean);
 
   const more = (

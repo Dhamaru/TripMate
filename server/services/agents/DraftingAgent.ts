@@ -81,7 +81,6 @@ export class DraftingAgent {
       4. "type": one of sightseeing | restaurant | cafe | market | museum | temple | park
       5. "duration_minutes" and "entryFee" as numbers ("entryFee" is the ticket price per person, 0 when free), and for a restaurant or cafe "cost", the price of one meal per person
       6. "time" in "HH:MM AM/PM" format
-      7. "routeFromPrevious": how the traveler actually gets from the PREVIOUS activity to THIS one — real mode (walk/auto-rickshaw/taxi/metro/bus, whichever is realistic in ${constraints.destination}), a real distance_km and travel_time_minutes estimate. Omit only for each day's very first activity, which has no previous stop.
 
       ${
         constraints.origin
@@ -124,8 +123,7 @@ export class DraftingAgent {
                 "type": "sightseeing",
                 "entryFee": 0,
                 "cost": 0,
-                "duration_minutes": 60,
-                "routeFromPrevious": { "mode": "auto-rickshaw", "distance_km": 3.2, "travel_time_minutes": 15, "from": "Kanaka Durga Temple", "to": "Prakasam Barrage" }
+                "duration_minutes": 60
               },
               {
                 "time": "01:00 PM",
