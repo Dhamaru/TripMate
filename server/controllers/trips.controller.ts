@@ -20,7 +20,7 @@ import {
   attachMyVoteToTrip,
 } from "../utils/tripSanitizer";
 
-import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
+import { AppError, BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
 import {
   getCostInputs,
@@ -315,6 +315,7 @@ const UPDATABLE_TRIP_FIELDS = new Set([
 ]);
 
 // Changing any of these makes the stored getting-there estimate wrong.
+const COST_INPUTS = ["destination", "days", "groupSize", "currency"];
 const TRANSIT_INPUTS = [
   "origin",
   "destination",
@@ -373,6 +374,14 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
         changed("destination") ||
         (before.transitEstimate !== 0 && TRANSIT_INPUTS.some(changed)));
   }
+  // Costs worked out for 2 people and 3 days say nothing about 8 people.
+  let costsStale = false;
+  if (!("costBreakdown" in updates) && COST_INPUTS.some((f) => f in updates)) {
+    const prev: any = await TripModel.findOne(canEdit, COST_INPUTS.join(" ")).lean();
+    const same = (v: unknown) => String(v ?? "").trim();
+    costsStale =
+      !!prev && COST_INPUTS.some((f) => f in updates && same(updates[f]) !== same(prev[f]));
+  }
   const trip = await TripModel.findOneAndUpdate(
     canEdit,
     {
@@ -382,10 +391,11 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
         // date would otherwise block every reminder for the new one.
         ...(startDateChanged ? { remindersSent: [] } : {}),
       },
-      ...(routeChanged || placeChanged
+      ...(routeChanged || placeChanged || costsStale
         ? {
             $unset: {
               ...(routeChanged ? { transitEstimate: "" } : {}),
+              ...(costsStale ? { costBreakdown: "" } : {}),
               ...(placeChanged ? { imageUrl: "", imageCaption: "", imageCredit: "" } : {}),
             },
           }
@@ -577,16 +587,18 @@ export const costInputs = asyncHandler(async (req: Request, res: Response) => {
   const whole = (v: unknown) => Math.min(365, Math.max(1, Math.floor(Number(v)) || 1));
   const destination = text(req.query.destination);
   if (!destination) throw new BadRequestError("Missing destination");
-  res.json(
-    await getCostInputs({
-      destination,
-      origin: text(req.query.origin) || undefined,
-      days: whole(req.query.days),
-      people: whole(req.query.people),
-      currency: text(req.query.currency).slice(0, 3) || undefined,
-      mode: text(req.query.mode) || undefined,
-    }),
-  );
+  const inputs = await getCostInputs({
+    destination,
+    origin: text(req.query.origin) || undefined,
+    days: whole(req.query.days),
+    people: whole(req.query.people),
+    currency: text(req.query.currency).slice(0, 3) || undefined,
+    mode: text(req.query.mode) || undefined,
+  }).catch((err) => {
+    console.warn("[costInputs] lookup failed:", (err as Error).message);
+    throw new AppError("Couldn't look up prices just now", 503);
+  });
+  res.json(inputs);
 });
 
 export const getHacks = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {

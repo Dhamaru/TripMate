@@ -43,7 +43,24 @@ const TYPICAL_CITY: Required<Omit<CityPrices, "hotelsPage" | "costPage" | "costD
 
 const to10 = (n: number) => Math.round(n / 10) * 10;
 
+/** Every country's English name but India's, for telling Hyderabad in Pakistan apart. */
+let elsewhere: Set<string> | undefined;
+function isAbroad(destination: string): boolean {
+  const last = destination.split(",").slice(1).pop()?.trim().toLowerCase();
+  if (!last) return false;
+  if (!elsewhere) {
+    const names = new Intl.DisplayNames("en", { type: "region", fallback: "none" });
+    const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+    const all = letters.flatMap((a) => letters.map((b) => (a + b === "IN" ? "" : names.of(a + b))));
+    elsewhere = new Set([...all.map((n) => (n || "").toLowerCase()), "usa", "uk", "uae"]);
+    elsewhere.delete("");
+    elsewhere.delete("india");
+  }
+  return elsewhere.has(last);
+}
+
 function listedCity(destination: string): CityPrices | undefined {
+  if (isAbroad(destination)) return undefined;
   const name = destination.split(",")[0].trim().toLowerCase();
   const key = Object.hasOwn(CITY_ALIASES, name) ? CITY_ALIASES[name] : name;
   return Object.hasOwn(CITY_PRICES, key) ? CITY_PRICES[key] : undefined;
@@ -130,9 +147,10 @@ function cost(c: CostInputs, choice: Choice, entryFees = 0): CostBreakdown {
   return { ...parts, misc, total: sum + misc };
 }
 
-// From most to least comfortable. Each step gives up local transport first, then
-// food, then the room; at every step the cheaper way of getting there is tried
-// before giving up anything else.
+// From most to least comfortable. Below mid-range each step gives up local
+// transport first, then food, then the room, and tries the cheaper way of getting
+// there before giving up anything else. Nobody is sent by bus to pay for a
+// premium room, so the dearer steps keep the usual fare.
 const CHOICES: Choice[] = (
   [
     [2, 2, 2],
@@ -146,7 +164,7 @@ const CHOICES: Choice[] = (
     [0, 0, 0],
   ] as [Level, Level, Level][]
 ).flatMap(([room, food, transport]) =>
-  [false, true].map((cheapFare) => ({ room, food, transport, cheapFare })),
+  (room === 2 ? [false] : [false, true]).map((cheapFare) => ({ room, food, transport, cheapFare })),
 );
 
 /** The most comfortable choice that fits, or null when even the cheapest doesn't. */
@@ -157,8 +175,12 @@ const roundUp = (n: number, step: number) => Math.ceil(n / step) * step;
 /** A round number just above `n`: 18,240 -> 18,500 and 214 -> 220. */
 export const roundBudget = (n: number) => roundUp(n, n >= 5000 ? 500 : n >= 500 ? 50 : 10);
 
-/** Mid-range costs, rounded up: what we suggest when the budget is blank. */
-export const suggestedBudget = (c: CostInputs) => roundBudget(cost(c, COMFORTABLE).total);
+/** Set aside for tickets, per person per day, in rupees. An allowance, not a price. */
+const TICKET_ALLOWANCE = 100;
+
+/** Mid-range costs and some tickets, rounded up: what we suggest when the budget is blank. */
+export const suggestedBudget = (c: CostInputs) =>
+  roundBudget(cost(c, COMFORTABLE, TICKET_ALLOWANCE * c.people * c.days * c.fx).total);
 
 export interface BudgetCheck {
   budget: number;
@@ -303,7 +325,8 @@ export function applyCosts<T extends CostedPlan>(plan: T, c: CostInputs | null):
   for (const a of activities) {
     if (!isFood(a)) continue;
     const price = Number(a.cost) || 0;
-    a.cost = price > 0 && price <= perMeal ? price : perMeal;
+    // Over the limit: show no price rather than a smaller one for the same place.
+    a.cost = price > perMeal ? 0 : price > 0 ? price : perMeal;
   }
   if (Array.isArray(plan.accommodationSuggestions)) {
     // Drop places whose cheapest quoted price is over the nightly limit.
@@ -352,8 +375,8 @@ interface SavedTrip {
 
 /**
  * What a saved trip is set to cost, by expense category, counting whichever is
- * more: what was planned or what was paid. Entry fees follow the stops as they
- * are edited; stay, food and local transport stay as they were at drafting.
+ * more: what was planned, what the stops add up to, or what was paid. A stop's
+ * price is for one person, except a stay or a journey, which is for everyone.
  * Null for trips saved before costs were worked out in code.
  */
 export function plannedSpending(
@@ -367,14 +390,21 @@ export function plannedSpending(
     expenses
       .filter((e) => e.category === category && (e.currency || trip.currency) === trip.currency)
       .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-  const fees = (trip.itinerary || [])
-    .flatMap((d) => d.activities || [])
-    .reduce((sum, a) => sum + feeOf(a), 0);
+  const people = Number(trip.groupSize) || 1;
+  const stops = { Accommodation: 0, Food: 0, Transport: 0, Activities: 0 };
+  for (const a of (trip.itinerary || []).flatMap((d) => d.activities || [])) {
+    const price = Math.max(0, Number(a.cost) || 0) + Math.max(0, Number(a.entryFee) || 0);
+    if (/^(hotel|stay)$/i.test(a.type || "")) stops.Accommodation += price;
+    else if (/^(travel|transport|flight|train|bus|car)$/i.test(a.type || ""))
+      stops.Transport += price;
+    else if (isFood(a)) stops.Food += price * people;
+    else stops.Activities += price * people;
+  }
   const byCategory: Record<string, number> = {
-    Accommodation: Math.max(n("accommodation"), paid("Accommodation")),
-    Food: Math.max(n("food"), paid("Food")),
-    Transport: Math.max(n("transport"), paid("Transport")),
-    Activities: Math.max(fees * (Number(trip.groupSize) || 1), paid("Activities")),
+    Accommodation: Math.max(n("accommodation"), stops.Accommodation, paid("Accommodation")),
+    Food: Math.max(n("food"), stops.Food, paid("Food")),
+    Transport: Math.max(n("transport"), stops.Transport, paid("Transport")),
+    Activities: Math.max(stops.Activities, paid("Activities")),
     Shopping: paid("Shopping"),
     Other: paid("Other"),
   };

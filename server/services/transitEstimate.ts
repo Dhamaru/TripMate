@@ -25,6 +25,16 @@ function haversineKm(a: { lat: number; lon: number }, b: { lat: number; lon: num
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
+/** The Andamans and Lakshadweep: no road or railway goes there. */
+const onIsland = (p: { lat: number; lon: number }) =>
+  (p.lon > 91.5 && p.lat < 15) || (p.lon > 71 && p.lon < 74.2 && p.lat < 12.6);
+
+/** Only by air, so there's no cheaper train or bus to offer. */
+const mustFly = (
+  a: { lat: number; lon: number; india?: boolean },
+  b: { lat: number; lon: number; india?: boolean },
+) => onIsland(a) !== onIsland(b);
+
 /** Planner never asks for a mode, so pick the usual one for the distance. */
 export function pickMode(km: number, mode?: string, international?: boolean): string {
   if (mode && (Object.hasOwn(FARES, mode) || mode === "car")) return mode;
@@ -67,12 +77,13 @@ function faresFor(km: number, people: number, mode?: string, international?: boo
 // Nominatim allows 1 request/second per app. Background jobs that call it
 // (this estimate, the activity-coords backfill) queue here so together they
 // stay under that. ponytail: per-process only, fine on one Render instance.
+const LOOKUP_MS = 6000; // one stuck lookup must not hold up everyone behind it
 let nominatimQueue: Promise<unknown> = Promise.resolve();
 export function nominatimSearch(q: string): Promise<Response> {
   const run = nominatimQueue.then(() =>
     fetch(
       `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
-      { headers: { "User-Agent": config.USER_AGENT } },
+      { headers: { "User-Agent": config.USER_AGENT }, signal: AbortSignal.timeout(LOOKUP_MS) },
     ),
   );
   nominatimQueue = run.catch(() => {}).then(() => new Promise((r) => setTimeout(r, 1100)));
@@ -86,6 +97,7 @@ type Coords = { lat: number; lon: number; india: boolean };
 async function photon(q: string): Promise<Coords | null> {
   const res = await fetch(`https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(q)}`, {
     headers: { "User-Agent": "TripMate/2.0.0" },
+    signal: AbortSignal.timeout(LOOKUP_MS),
   });
   if (!res.ok) throw new Error(`photon ${res.status}`);
   const hit = (await res.json())?.features?.[0];
@@ -111,7 +123,9 @@ async function geocode(q: string): Promise<Coords | null> {
 
 async function lookUp(q: string): Promise<Coords | null> {
   const city = q.split(",")[0].trim().toLowerCase();
-  if (Object.hasOwn(CITIES_COORD_MAP, city)) {
+  // "Hyderabad, Sindh, Pakistan" isn't the Hyderabad in our table.
+  const namesake = isListedCity(city) && !isListedCity(q);
+  if (Object.hasOwn(CITIES_COORD_MAP, city) && !namesake) {
     return { ...CITIES_COORD_MAP[city], india: isListedCity(city) };
   }
   try {
@@ -134,7 +148,10 @@ async function lookUp(q: string): Promise<Coords | null> {
 
 async function inrTo(currency: string): Promise<number> {
   if (currency === "INR") return 1;
-  const res = await fetch(`https://api.frankfurter.app/latest?from=INR&to=${currency}`);
+  const res = await fetch(`https://api.frankfurter.app/latest?from=INR&to=${currency}`, {
+    signal: AbortSignal.timeout(LOOKUP_MS),
+  });
+  if (res.status === 404 || res.status === 422) return 0;
   if (!res.ok) throw new Error(`frankfurter ${res.status}`);
   const rate = (await res.json())?.rates?.[currency];
   return rate || 0; // currency Frankfurter doesn't cover: no estimate
@@ -143,6 +160,7 @@ async function inrTo(currency: string): Promise<number> {
 /**
  * What the shared trip-cost calculation needs to know about a trip. Null when we
  * have no checked prices for it: the place is outside India or can't be found.
+ * Throws when a lookup failed, which says nothing about the place.
  */
 export async function getCostInputs(t: {
   origin?: string;
@@ -155,9 +173,12 @@ export async function getCostInputs(t: {
 }): Promise<CostInputs | null> {
   const currency = (t.currency || "INR").toUpperCase();
   const [to, from, fx] = await Promise.all([
-    geocode(t.destination).catch(() => null),
+    geocode(t.destination).catch((err) => {
+      if (isListedCity(t.destination)) return null;
+      throw err;
+    }),
     t.origin ? geocode(t.origin).catch(() => null) : null,
-    inrTo(currency).catch(() => 0),
+    inrTo(currency),
   ]);
   if (!(isListedCity(t.destination) || to?.india) || !fx) return null;
   return {
@@ -167,7 +188,10 @@ export async function getCostInputs(t: {
     budget: t.budget || undefined,
     currency,
     fx,
-    fares: from && to ? faresFor(haversineKm(from, to), t.people, t.mode, !from.india) : null,
+    fares:
+      from && to
+        ? faresFor(haversineKm(from, to), t.people, t.mode, !from.india || mustFly(from, to))
+        : null,
   };
 }
 
@@ -197,7 +221,7 @@ export async function refreshTransitEstimate(tripId: string): Promise<void> {
         haversineKm(from, to),
         trip.groupSize,
         trip.transportMode,
-        trip.isInternational,
+        trip.isInternational || mustFly(from, to),
       );
       if (inr > 0) amount = Math.round(inr * (await inrTo((trip.currency || "INR").toUpperCase())));
     }

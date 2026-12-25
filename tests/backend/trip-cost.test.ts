@@ -10,6 +10,7 @@ import {
   applyCosts,
   checkBudget,
   nightsFor,
+  plannedSpending,
   ratesFor,
   roomsFor,
   suggestedBudget,
@@ -97,7 +98,8 @@ describe("trip cost", () => {
     const meals = plan.itinerary.flatMap((d: any) =>
       d.activities.filter((a: any) => a.type === "restaurant"),
     );
-    expect(meals.every((m: any) => m.cost === plan.cost.perMeal && m.entryFee === 0)).toBe(true);
+    // Over the limit, so no price is shown; a smaller one would be made up.
+    expect(meals.every((m: any) => m.cost === 0 && m.entryFee === 0)).toBe(true);
   });
 
   it("says a low budget can't work and what would", () => {
@@ -116,6 +118,55 @@ describe("trip cost", () => {
     expect(plan.cost.budgetSuggested).toBe(true);
     expect(plan.cost.budget).toBe(suggestedBudget(base));
     expect(plan.costBreakdown.total).toBeLessThanOrEqual(plan.cost.budget);
+  });
+
+  it.each(["Manali", "Kochi", "Mysuru", "Vadodara"])(
+    "plans the mid-range trip it suggested for %s, flights and tickets included",
+    (destination) => {
+      const c: CostInputs = {
+        ...base,
+        destination,
+        days: 4,
+        people: 2,
+        fares: {
+          usual: { mode: "flight", total: 35000 },
+          cheapest: { mode: "bus", total: 9400 },
+        },
+      };
+      const plan = applyCosts(draft(4, 80), c) as any;
+      expect(plan.cost.gettingThereBy).toBe("flight");
+      expect(plan.cost.perRoomNight).toBe(ratesFor(destination).room[1]);
+      expect(plan.cost.swaps).toEqual([]);
+    },
+  );
+
+  it("doesn't use Indian prices for a namesake abroad", () => {
+    expect(ratesFor("Hyderabad, Sindh, Pakistan").listed).toBe(false);
+    for (const here of ["Hyderabad", "Hyderabad, Telangana", "Hyderabad, Telangana, India"])
+      expect(ratesFor(here).listed, here).toBe(true);
+  });
+
+  it("counts added stops under what they are", () => {
+    const trip = {
+      groupSize: 4,
+      costBreakdown: { gettingThere: 0, accommodation: 6000, food: 100, transport: 50, misc: 0 },
+      itinerary: [
+        {
+          activities: [
+            { type: "hotel", cost: 10000 },
+            { type: "travel", cost: 700 },
+            { type: "restaurant", cost: 300 },
+            { type: "sightseeing", cost: 500, entryFee: 200 },
+          ],
+        },
+      ],
+    };
+    expect(plannedSpending(trip, [])!.byCategory).toMatchObject({
+      Accommodation: 10000,
+      Transport: 700,
+      Food: 1200,
+      Activities: 2800,
+    });
   });
 
   it("gives 3 people two rooms and three of everything else", () => {
@@ -279,6 +330,41 @@ describe("planners", () => {
     expect(hampi!.fares!.usual.total).toBeGreaterThan(0);
     expect((await getCostInputs({ ...q, destination: "Vadodara" }))!.fares).toBeNull();
   }, 20000);
+
+  it("only offers a flight to the islands", async () => {
+    server.use(
+      http.get("https://nominatim.openstreetmap.org/search", ({ request }) => {
+        const chennai = new URL(request.url).searchParams.get("q")!.startsWith("Chennai");
+        return HttpResponse.json([
+          chennai
+            ? { lat: "13.08", lon: "80.27", display_name: "Chennai, India" }
+            : { lat: "11.62", lon: "92.73", display_name: "Port Blair, India" },
+        ]);
+      }),
+    );
+    const c = await getCostInputs({
+      destination: "Port Blair",
+      origin: "Chennai",
+      days: 4,
+      people: 2,
+    });
+    expect(c!.fares!.usual.mode).toBe("flight");
+    expect(c!.fares!.cheapest).toEqual(c!.fares!.usual);
+  }, 20000);
+
+  it("tells a failed lookup apart from having no prices", async () => {
+    server.use(
+      http.get("https://api.frankfurter.app/latest", () => HttpResponse.json({}, { status: 500 })),
+    );
+    await expect(
+      getCostInputs({ destination: "Goa", days: 3, people: 1, currency: "USD" }),
+    ).rejects.toThrow();
+  });
+
+  it("doesn't let one request ask for millions of days", async () => {
+    const plan = await service().planTrip({ ...ask, days: 4e6, persons: 4e6, budget: 1 });
+    expect(plan).toMatchObject({ error: "budget_too_low", maxDays: 0 });
+  }, 5000);
 
   it("gives no total for a place without checked prices", async () => {
     const plan = await service().planTrip({ ...ask, destination: "Osaka", budget: 20000 });

@@ -730,6 +730,7 @@ export default function PackingChecklist() {
             "GET",
             `/api/v1/weather?city=${encodeURIComponent(trip.destination)}`,
           );
+          if (!res.ok) throw new Error(`weather ${res.status}`);
           const data = await res.json();
 
           const cond = String(data?.current?.condition || "").toLowerCase();

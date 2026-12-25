@@ -18,24 +18,33 @@ export function useLeaveGuard(active: boolean, message: string) {
       e.returnValue = "";
     };
 
+    // Where we are in the browser's history, for getting back here. Browsers
+    // without the Navigation API are taken to have gone one step back.
+    const index = (): number | undefined => (window as any).navigation?.currentEntry?.index;
+    let here = index();
+
     // wouter has no way to block a move, but every move goes through pushState.
     const push = history.pushState;
     history.pushState = function (this: History, ...args: Parameters<History["pushState"]>) {
       const to = args[2] ? new URL(String(args[2]), location.href).pathname : location.pathname;
       if (to !== location.pathname && stay()) return;
       push.apply(this, args);
+      here = index();
     };
 
-    // By now the address has already changed, so staying means going forward again.
+    // By now the address has already changed, so staying means going back to it.
     let returning = false;
     const onPop = (e: PopStateEvent) => {
       if (returning) {
         returning = false;
         e.stopImmediatePropagation();
       } else if (stay()) {
-        returning = true;
+        const now = index();
+        const steps = here === undefined || now === undefined ? 1 : here - now;
         e.stopImmediatePropagation();
-        history.go(1);
+        if (!steps) return;
+        returning = true;
+        history.go(steps);
       }
     };
 

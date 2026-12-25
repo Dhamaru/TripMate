@@ -413,8 +413,8 @@ export default function TripDetail() {
     queryFn: async () => {
       const url = `/api/v1/weather?city=${encodeURIComponent(String(tripForm.destination || ""))}&units=metric&lang=en`;
       const r = await apiRequest("GET", url);
-      const j = await r.json();
-      return j;
+      if (!r.ok) throw new Error(`weather ${r.status}`);
+      return r.json();
     },
     refetchOnWindowFocus: false,
   });
