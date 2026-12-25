@@ -16,15 +16,15 @@
 
 ## In progress
 
-- Trip Rooms on `feat/trip-rooms-pivot`: built, tested and pushed; CI runs on it. Not merged or deployed. Backup, merge, live check and rollback steps are in `docs/LAUNCH.md`.
+- Trip Rooms on `feat/trip-rooms-pivot`: merged to `main` by PR 8 on 25 December 2026. Check the "After" list in `docs/LAUNCH.md`. Backup, merge, live check and rollback steps are in `docs/LAUNCH.md`.
 
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 
 ## Exact next command
 
-`gh workflow run db-backup.yml`, once the owner has added the two backup secrets (`docs/BACKUP.md`). Then the owner replies "backup done, merge", and the pull request to `main` is merged. No staging: phone checks run on the live site after deploy. Atlas audit items are deliberately untouched until the owner says otherwise; owner-only items are listed in CONTEXT.md.
+None. Next is the "After" list in `docs/LAUNCH.md` section 3, on a real phone, then the weekly room health query (section 5).
 
 ## Blocked on / decisions
 
 - Atlas summary + iteration cap are unit-tested only; a live check spends AI credit.
-- Owner decisions: month-one date and kill rule for the Decision Record, backup secrets, share ID `TESTPARIS1`, `SENTRY_DSN` (`docs/LAUNCH.md` section 6), Mongoose 9 (after the merge, own branch) and jsdom 29. An uptime monitor needs an owner account; set Render's health check path to `/api/v1/health`.
+- Owner decisions: the co-founder's agreement to the new dates in the Decision Record, share ID `TESTPARIS1`, `SENTRY_DSN` (`docs/LAUNCH.md` section 6), Mongoose 9 (after the merge, own branch) and jsdom 29. An uptime monitor needs an owner account; set Render's health check path to `/api/v1/health`.

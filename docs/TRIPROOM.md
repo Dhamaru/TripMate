@@ -13,7 +13,7 @@
 
 ## STATUS
 
-Built, approved and pushed; not merged or deployed. Next: a live database backup, the merge, then the WhatsApp link test on the live site (no staging). Steps, merge checklist and rollback are in `docs/LAUNCH.md`.
+PR 8 merges this to `main` on 25 December 2026. Next: the live checks and the WhatsApp link test (no staging). Steps, merge checklist and rollback are in `docs/LAUNCH.md`.
 
 ## REDESIGN CHECKLIST
 
@@ -99,9 +99,13 @@ After those screens, in this order:
 
 **2. The success metric is unchanged: Trip Rooms.** We judge the product by groups that get from invite to votes: trip created, invite shared, guest joined, first vote. Solo use is welcome but doesn't count as success, and work on Trip Rooms goes first. How they are measured is in decision 4.
 
-- **Target:** 150 real Trip Rooms trips by month six.
-- **Kill checkpoint:** month four.
-- **Not set yet, owner to decide:** the date month one starts, and the rule at the checkpoint (what number, and what happens below it). No earlier Decision Record was found in this repo to take them from.
+This resets **DR-005** (written 12 July 2026). Its checkpoint of 12 November 2026 was missed because Trip Rooms wasn't live. **The new dates await the co-founder's agreement.**
+
+- **Month one starts:** 25 December 2026, the day PR 8 goes live.
+- **Month-four kill checkpoint:** 25 April 2027.
+- **Month-six target:** 150 real Trip Rooms trips by 25 June 2027.
+- **Kill rule, unchanged:** if 40-50 rooms have been through the full funnel by month four and average room size is below 3, or rooms consistently die within 48 hours (no edits, joins or return visits), we re-examine the trip lead's real problem or stop. No new features and no extension without new evidence.
+- **How to check it:** the room health query in `docs/LAUNCH.md` section 5, which also says what it can't measure. Run it every week: guests who joined by nickname are deleted about a week after a trip ends, and their room can't be measured afterwards.
 
 **3. Offline maps are parked.** Downloading and exporting are hidden (`CAN_DOWNLOAD` in `OfflineMaps.tsx`). Maps people already saved still open and can be deleted. In-app turn-by-turn is replaced by a Google Maps link. Why: phones already do both better, and neither helps a group decide. Look again if travellers ask for offline maps, or if a map provider that allows bulk downloads is chosen.
 

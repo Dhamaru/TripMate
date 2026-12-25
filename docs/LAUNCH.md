@@ -1,14 +1,13 @@
 # Launching Trip Rooms
 
 For whoever deploys TripMate. Work through it in order: backup, merge, live
-checks, and rollback only if needed. Nothing here has been run on the live site yet.
+checks, and rollback only if needed.
 
 ## 1. Before anything else: a backup that works
 
-No backup of the live database exists yet, because the two GitHub secrets were
-never added. Follow [BACKUP.md](BACKUP.md): add `MONGODB_URI` and
-`BACKUP_PASSPHRASE`, run **Database Backup** once by hand, and restore the
-result into a scratch database. Don't merge until that has worked.
+Done on 25 December 2026: the backup ran and decrypts. Still worth doing: restore
+it into a scratch database, as [BACKUP.md](BACKUP.md) describes. Take a new one
+before any later merge or rollback.
 
 ## 2. No staging
 
@@ -27,8 +26,8 @@ Before:
 - [ ] `CONTACT_EMAIL` is set on the live Render service. Without it, outside
       services get the site address instead and backup translation drops to
       MyMemory's smaller anonymous limit.
-- [ ] `SENTRY_DSN` is set on the live Render service (section 6), and
-      `ADMIN_SECRET` is set, or the daily counts can't be read.
+- [ ] `ADMIN_SECRET` is set, or the daily counts can't be read. `SENTRY_DSN`
+      (section 6) can come later; the launch goes ahead without it.
 - [ ] `FRONTEND_URL` on the live service is the live address. Link previews
       use it for the picture.
 - [ ] The live service has `MONGODB_DB_NAME` unset or `tripmate`, and its
@@ -171,6 +170,98 @@ curl -H "x-admin-secret: $ADMIN_SECRET" "https://<site>/api/v1/counts/daily?days
   copying the link; we can't see whether it was sent. Any member's vote can be
   the first vote.
 - Counting starts at deploy. Earlier trips and votes aren't added.
+
+### Room health: size and 48-hour death
+
+The daily counts can't answer the kill rule in `docs/TRIPROOM.md`. This query
+can, within the limits below. It only reads; run it in `mongosh` with a
+**read-only** database user. Run it every week and keep the output.
+
+```js
+const HOURS_48 = 48 * 3600 * 1000;
+const average = (list) =>
+  list.length ? +(list.reduce((a, b) => a + b, 0) / list.length).toFixed(2) : null;
+
+// Real trips whose invite was shared. Only sizes and times are printed.
+const rooms = db.trips
+  .find(
+    { "counted.shared": true },
+    {
+      updatedAt: 1,
+      counted: 1,
+      "collaborators.userId": 1,
+      "collaborators.joinedVia": 1,
+      "collaborators.joinedAt": 1,
+    },
+  )
+  .toArray()
+  .map((t) => {
+    const people = t.collaborators || [];
+    const invited = people.filter((c) => c.joinedVia === "invite");
+    if (!invited.length) return { funnel: !!t.counted.guestVoted, empty: true };
+    const joins = invited.map((c) => +c.joinedAt);
+    // A nickname guest's session is refreshed when they come back.
+    const visits = db.sessions
+      .find(
+        { userId: { $in: invited.map((c) => c.userId).filter((id) => /^guest_/.test(id)) } },
+        { updatedAt: 1 },
+      )
+      .toArray()
+      .map((s) => +s.updatedAt);
+    const start = Math.min(...joins);
+    return {
+      funnel: !!t.counted.guestVoted,
+      size: 1 + people.length,
+      old: Date.now() - start > HOURS_48,
+      died: Math.max(+t.updatedAt, ...joins, ...visits) - start <= HOURS_48,
+    };
+  });
+
+const health = (list) => {
+  const seen = list.filter((r) => !r.empty);
+  const old = seen.filter((r) => r.old);
+  return {
+    rooms: list.length,
+    averageSize: average(seen.map((r) => r.size)),
+    olderThan48h: old.length,
+    diedWithin48h: old.filter((r) => r.died).length,
+    noGuestsLeftToMeasure: list.length - seen.length,
+  };
+};
+printjson({
+  fullFunnel: health(rooms.filter((r) => r.funnel)),
+  sharedButNoGuestVote: health(rooms.filter((r) => !r.funnel)),
+});
+```
+
+How it counts:
+
+- **Full funnel:** a guest who joined by the link has voted. Test accounts'
+  trips are left out, as above.
+- **Size:** the organiser plus everyone on the trip now, however they joined.
+- **Died within 48 hours:** no change to the trip, no join and no guest
+  returning later than 48 hours after the first guest joined.
+
+What it can't measure:
+
+- **Finished trips.** Nickname guests are deleted about a week after a trip
+  ends. Rooms with no guest left show as `noGuestsLeftToMeasure`; rooms that
+  lost only some guests look smaller than they were. That is why it's weekly.
+- **People who left** or were removed, and rooms whose trip was deleted.
+- **Return visits by people with an account,** the organiser included. We
+  store no visits per trip, so a room they only looked at can count as dead.
+- **Exact return times.** A guest's return is noted at most once a day, so a
+  visit just after 48 hours can be missed. A guest on two trips counts as
+  returning to both.
+- **What changed.** Any saved change counts as life, including the organiser
+  working alone, a budget entry, copying the invite link again, or the app
+  repairing an old plan.
+- **The same person twice.** Someone who rejoins from another device counts as
+  two people.
+
+So deaths are partly overstated (missed visits) and partly understated (the
+organiser editing alone). Treat them as a prompt to talk to trip leads, not as
+proof.
 
 ## 6. Error reporting
 
