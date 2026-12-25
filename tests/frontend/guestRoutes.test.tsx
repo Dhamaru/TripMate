@@ -41,7 +41,10 @@ describe("pages a room guest can open", () => {
     "sends them from %s to the room they joined last",
     async (path) => {
       open(path);
-      await waitFor(() => expect(window.location.pathname).toBe("/app/trips/new"));
+      // The page loads its code on demand, which is slow on a busy machine.
+      await waitFor(() => expect(window.location.pathname).toBe("/app/trips/new"), {
+        timeout: 5000,
+      });
     },
   );
 

@@ -92,8 +92,9 @@ export async function blockRoomGuestsExceptAllowlist(
     }
 
     return next();
-  } catch {
-    // Invalid/expired JWTs fall through so route-level requireAuth handles 401
-    return next();
+  } catch (err) {
+    // Invalid/expired JWTs fall through so route-level requireAuth handles 401.
+    // Anything else, like a database error, must not wave a guest past the list.
+    return err instanceof jwt.JsonWebTokenError ? next() : next(err);
   }
 }

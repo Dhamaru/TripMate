@@ -193,7 +193,11 @@ export const signup = asyncHandler(async (req: Request, res: Response, next: Nex
   if (!user) throw new ConflictError("This guest already has an account. Reload the page.");
   if (guestId) {
     // The guest's session was good for a year and only ever needed a nickname.
-    await SessionModel.updateMany({ userId: guestId }, { $set: { revoked: true } });
+    // No guest token works from here on anyway, so a failed tidy-up mustn't
+    // stop them getting the session for the account they now have.
+    await SessionModel.updateMany({ userId: guestId }, { $set: { revoked: true } }).catch((e) =>
+      console.error("[auth] old guest sessions weren't revoked:", e),
+    );
     socketService.disconnectUser(guestId);
   }
 

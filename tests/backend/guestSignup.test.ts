@@ -1,8 +1,12 @@
 /** @vitest-environment node */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import http from "http";
+import type { AddressInfo } from "net";
 import request from "supertest";
+import { io as connect } from "socket.io-client";
 import { SessionModel, TripModel, UserModel } from "@shared/schema";
 import { app } from "../../server/index";
+import { socketService } from "../../server/services/SocketService";
 import { purgeOldGuests } from "../../server/scheduler";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
 import { createTrip, createUser } from "../helpers/factories";
@@ -189,11 +193,38 @@ describe("a room guest creating an account", () => {
     expect((await signUp(guest.cookie)).status).toBe(500);
     write.mockRestore();
     expect((await open(guest.cookie)).body.itinerary[0].activities[0].myVote).toBe(1);
-    // After it: the account is theirs, so signing in with it gets everything back.
+    // Or while checking whether they're still a guest: nothing off the list opens up.
+    const look = vi.spyOn(UserModel, "exists").mockRejectedValueOnce(new Error("down"));
+    const journal = () => request(app).get("/api/v1/journal").set("Cookie", guest.cookie);
+    expect((await journal()).status).toBe(500);
+    look.mockRestore();
+    // After it: they get their account, and the old guest cookie is dead even unrevoked.
     const end = vi.spyOn(SessionModel, "updateMany").mockRejectedValueOnce(new Error("down"));
-    expect((await signUp(guest.cookie)).status).toBe(500);
+    const done = await signUp(guest.cookie);
     end.mockRestore();
+    expect(done.status).toBe(201);
+    expect((await open(cookieOf(done))).body.itinerary[0].activities[0].myVote).toBe(1);
+    expect(await SessionModel.countDocuments({ userId: guest.id, revoked: false })).toBe(2);
     expect((await open(guest.cookie)).status).toBe(401);
+    // Live updates refuse it too.
+    const server = http.createServer();
+    socketService.init(server);
+    await new Promise<void>((r) => server.listen(0, () => r()));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const live = (cookie: string) =>
+      new Promise<string>((resolve) => {
+        const s = connect(url, {
+          auth: { token: cookie.replace("token=", "") },
+          transports: ["websocket"],
+          reconnection: false,
+        });
+        const end = (what: string) => (s.disconnect(), resolve(what));
+        s.once("connect", () => end("in"));
+        s.once("connect_error", (e) => end(e.message));
+      });
+    expect(await live(guest.cookie)).toBe("UNAUTHORIZED");
+    expect(await live(cookieOf(done))).toBe("in");
+    server.close();
     const signin = await request(app)
       .post("/api/v1/auth/signin")
       .set("Cookie", guest.cookie)
