@@ -212,6 +212,39 @@ describe("Step A: Shareable Invite Link (TDD Red Phase)", () => {
     expect(preview.body.inviteToken).toBeUndefined();
   });
 
+  it("sends a Wikipedia photo with its credit, and no other kind of photo", async () => {
+    const { tripId, ownerToken } = await seedTrip();
+    const created = await request(app)
+      .post(`/api/v1/trips/${tripId}/invite`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({});
+    const imageCredit = {
+      author: "Tana",
+      license: "CC BY-SA 4.0",
+      sourceUrl: "https://commons.wikimedia.org/wiki/File:Goa.jpg",
+    };
+    const wikipedia = "https://thumb.wikimedia.org/goa.jpg";
+    const preview = async (image: object) => {
+      await TripModel.updateOne({ _id: tripId }, { $set: { imageCaption: "Secret", ...image } });
+      return (await request(app).get(`/api/v1/trips/invite/${created.body.inviteToken}`)).body;
+    };
+
+    const shown = await preview({ imageUrl: wikipedia, imageCredit });
+    expect(shown.imageUrl).toBe(wikipedia);
+    expect(shown.imageCredit).toEqual(imageCredit);
+    expect(shown.imageCaption).toBeUndefined();
+
+    for (const image of [
+      { imageUrl: "/api/v1/places/photo?placeId=abc", imageCredit },
+      { imageUrl: "https://upload.wikimedia.org.example.com/x.jpg", imageCredit },
+      { imageUrl: wikipedia, imageCredit: null },
+    ]) {
+      const hidden = await preview(image);
+      expect(hidden.imageUrl).toBeUndefined();
+      expect(hidden.imageCredit).toBeUndefined();
+    }
+  });
+
   it("applies rate-limit headers to the invite preview endpoint", async () => {
     const { tripId, ownerToken } = await seedTrip();
     const created = await request(app)

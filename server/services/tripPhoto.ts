@@ -3,6 +3,7 @@
 // banner, and only ones we can credit.
 
 import { TripModel, type ImageCredit } from "@shared/schema";
+import { FUNERAL } from "@shared/handPicked";
 import { config } from "../config";
 import { googleFetch, type QuotaUser } from "./billedQuota";
 
@@ -82,6 +83,8 @@ export async function wikipediaPhoto(destination: string): Promise<TripPhoto | n
   // Maps, flags and logos are PNG or SVG; photos are JPEG.
   if (info?.mime !== "image/jpeg" || !isBanner(info.width, info.height)) return null;
   if (!author || !license || !imageUrl || !sourceUrl) return null;
+  const about = [sourceUrl, meta.ObjectName?.value, meta.ImageDescription?.value];
+  if (FUNERAL.test([...about, meta.Categories?.value].join(" "))) return null;
   const licenseUrl = safeUrl(meta.LicenseUrl?.value);
   return {
     imageUrl,
@@ -128,7 +131,10 @@ export async function googlePhoto(
       searches.set(q.toLowerCase(), { at: Date.now(), results });
     }
     const usable = results.filter(
-      (p) => p.place_id && isBanner(p.photos?.[0]?.width, p.photos?.[0]?.height),
+      (p) =>
+        p.place_id &&
+        !FUNERAL.test(p.name ?? "") &&
+        isBanner(p.photos?.[0]?.width, p.photos?.[0]?.height),
     );
     const place = usable[skip % usable.length];
     if (place)

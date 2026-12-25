@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { TripPhoto } from "@/lib/tripPhoto";
 import { destinationPhoto } from "@/lib/destinationPhoto";
 import { PhotoCredit, ThemeToggle, fitLine } from "./RoomParts";
@@ -12,7 +12,7 @@ export function useScrolledPast() {
     setPast(false);
     if (!el || typeof IntersectionObserver === "undefined") return;
     const seen = new IntersectionObserver(
-      ([e]) => setPast(!e.isIntersecting && e.boundingClientRect.top < 0),
+      ([e]) => setPast(!e.isIntersecting && e.boundingClientRect.bottom <= 57),
       { rootMargin: "-56px 0px 0px 0px" },
     );
     seen.observe(el);
@@ -21,14 +21,12 @@ export function useScrolledPast() {
   return [past, ref] as const;
 }
 
-const prefersStill = () =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 interface ScrollHeroProps {
   destination?: string;
   /** A shorter opening on phones, when there's work to do right below it. */
   compact?: boolean;
+  /** Opens on plain near-black; the photo comes up behind the whole page on scroll. */
+  reveal?: boolean;
   /** Lines under the name. */
   children?: ReactNode;
   /** Left of the bar, before the name. */
@@ -43,13 +41,14 @@ interface ScrollHeroProps {
 }
 
 /**
- * The photo and name open the page. As you scroll, the photo stays behind
- * the plan and the name shrinks into the bar. The page carries the name up to
- * the bar by itself, so the name only has to scale on the way.
+ * The name opens the page and scrolls away under the bar, which then carries it
+ * in small. The photo stays fixed behind everything. All the moving parts are
+ * CSS transitions on opacity and transform; the script only says where we are.
  */
 export function ScrollHero({
   destination = "",
   compact,
+  reveal,
   children,
   lead,
   action,
@@ -59,107 +58,27 @@ export function ScrollHero({
 }: ScrollHeroProps) {
   const [place, ...region] = destination.split(",").map((s) => s.trim());
   const photo = image ? image.photo : destinationPhoto(destination);
+  const poster = !photo && !reveal;
   const { size, stretch } = fitLine(place || " ");
-  // With no photo, a short name is stretched upwards to fill the poster.
-  const tall = photo ? 1 : Math.min(2, Math.max(1, 44 / size));
+  // On a poster, a short name is stretched upwards to fill it.
+  const tall = poster ? Math.min(2, Math.max(1, 44 / size)) : 1;
 
-  const root = useRef<HTMLDivElement>(null);
-  // Reduced motion, or Motion failed to load: the finished bar, nothing moving.
-  const [still, setStill] = useState(prefersStill);
-
+  const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    const el = root.current;
-    if (!el || still || typeof ResizeObserver === "undefined") return;
-    let live = true;
-    let stop = () => {};
-    let watch: ResizeObserver | undefined;
-
-    const start = async () => {
-      // Motion waits for the page to finish, so it never competes with the join
-      // button on a slow phone. Scroll sooner and the page just scrolls.
-      if (document.readyState !== "complete") {
-        await new Promise((done) => window.addEventListener("load", done, { once: true }));
-      }
-      await new Promise((done) => setTimeout(done, 200));
-      if (!live) return;
-      const { animate, scroll } = await import("framer-motion/dom");
-      await document.fonts.ready;
-      if (!live) return;
-      const get = (part: string) => el.querySelector<HTMLElement>(`[data-hero=${part}]`);
-
-      const setUp = () => {
-        stop();
-        const name = get("name")!;
-        const mini = get("mini")!;
-        const from = name.getBoundingClientRect();
-        const to = mini.getBoundingClientRect();
-        const big = parseFloat(getComputedStyle(name).fontSize);
-        const small = parseFloat(getComputedStyle(mini).fontSize);
-        const stretched = parseFloat(getComputedStyle(name).getPropertyValue("--rise")) || 1;
-        const oneLine = from.height < big * stretched * 1.4;
-        // How far the page scrolls before both names stand on the same line.
-        const barTop = get("bar")!.getBoundingClientRect().top;
-        const travel = Math.max(1, from.bottom + window.scrollY - (to.bottom - barTop));
-        const swap = oneLine ? [0, 0.98, 1] : [0, 0.75, 1];
-
-        const run = (
-          part: string,
-          frames: Record<string, string[] | number[]>,
-          times?: number[],
-        ) => {
-          const target = get(part);
-          if (!target) return () => {};
-          const control = animate(target, frames, { ease: "linear", duration: 1, times });
-          const unlink = scroll(control, { offset: ["0px 0px", `${travel}px 0px`] as any });
-          return () => {
-            unlink();
-            control.cancel();
-            for (const key of Object.keys(frames)) target.style.removeProperty(key);
-          };
-        };
-        const parts = [
-          run("name", {
-            transform: [
-              "translateX(0px) scale(1, 1)",
-              `translateX(${to.left - from.left}px) scale(${small / big}, ${small / big / stretched})`,
-            ],
-          }),
-          run("ink", { opacity: [1, 1, 0] }, swap),
-          // The lines under the name are gone before they'd slide behind the bar.
-          run("lines", { opacity: [1, 1, 0, 0] }, [0, 0.7, 0.95, 1]),
-          run("mini", { opacity: [0, 0, 1] }, swap),
-          run("mark", { opacity: [1, 0, 0] }, [0, 0.6, 1]),
-          run("fill", { opacity: [0, 0, 1] }, [0, 0.6, 1]),
-          run("photo", { transform: ["translateY(0%)", "translateY(-10%)"] }),
-          scroll((p: number) => el.toggleAttribute("data-stuck", p >= 1), {
-            offset: ["0px 0px", `${travel}px 0px`] as any,
-          }),
-        ];
-        stop = () => parts.forEach((end) => end());
-      };
-
-      let width = 0;
-      watch = new ResizeObserver(() => {
-        // A phone's address bar changes the height mid-scroll; only width counts.
-        if (window.innerWidth === width) return;
-        width = window.innerWidth;
-        setUp();
-      });
-      watch.observe(el.querySelector(".hero-open")!);
-    };
-    start().catch(() => live && setStill(true));
-
-    return () => {
-      live = false;
-      watch?.disconnect();
-      stop();
-    };
-  }, [destination, still]);
+    const look = () => setScrolled(window.scrollY > 8);
+    look();
+    window.addEventListener("scroll", look, { passive: true });
+    return () => window.removeEventListener("scroll", look);
+  }, []);
+  const [named, name] = useScrolledPast();
+  const [stuck, opening] = useScrolledPast();
 
   return (
     <div
-      ref={root}
-      className={`hero${photo ? "" : " hero-poster"}${compact ? " hero-compact" : ""}${still ? " hero-still" : ""}${/[gjpqy]/.test(place || "") ? " hero-low" : ""}`}
+      className={`hero${poster ? " hero-poster" : ""}${compact ? " hero-compact" : ""}${reveal ? " hero-reveal" : ""}${/[gjpqy]/.test(place || "") ? " hero-low" : ""}`}
+      data-scrolled={scrolled || undefined}
+      data-named={named || undefined}
+      data-stuck={stuck || undefined}
       style={
         {
           "--one": `${size}cqi`,
@@ -172,7 +91,6 @@ export function ScrollHero({
       {photo && (
         <div className="hero-back">
           <img
-            data-hero="photo"
             src={photo.sm}
             srcSet={`${photo.sm} 1100w, ${photo.lg} 1600w`}
             sizes="100vw"
@@ -182,29 +100,25 @@ export function ScrollHero({
           />
         </div>
       )}
-      <div className="hero-bar" data-hero="bar">
-        <span className="hero-fill" data-hero="fill" />
+      <div className="hero-bar">
+        <span className="hero-fill" />
         {lead}
         <span className="hero-slot">
-          {!inApp && (
-            <span className="room-wordmark" data-hero="mark">
-              TripMate
-            </span>
-          )}
-          <span className="hero-mini" data-hero="mini" data-name={place} aria-hidden="true" />
+          {!inApp && <span className="room-wordmark hero-mark">TripMate</span>}
+          <span className="hero-mini" data-name={place} aria-hidden="true" />
         </span>
         {action}
         {!inApp && <ThemeToggle />}
       </div>
       <header className="hero-open">
-        <h1 data-hero="name" data-testid={titleTestId}>
-          <span data-hero="ink">{place}</span>
+        <h1 data-testid={titleTestId} ref={name}>
+          <span>{place}</span>
         </h1>
-        <div data-hero="lines">
+        <div className="hero-foot" ref={opening}>
           {region.length > 0 && <p className="stage-region">{region.join(", ")}</p>}
           {children}
+          {photo && <PhotoCredit photo={photo} />}
         </div>
-        {photo && <PhotoCredit photo={photo} />}
       </header>
     </div>
   );
