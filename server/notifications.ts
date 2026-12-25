@@ -17,6 +17,14 @@ interface CreateNotificationInput {
 const NOTIF_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
 const GROUP_WINDOW_MS = 30 * 60 * 1000; // 30 min
 
+/** Notification types allowed for room guests and invite-joined viewers. */
+const ALLOWED_INVITE_VIEWER_NOTIFICATION_TYPES = new Set([
+  "itinerary-updated",
+  "collaborator-invite",
+  "collaborator-removed",
+  "vote-updated",
+]);
+
 /** Writes the notification to the DB (source of truth, survives reloads/
  * other devices) and pushes it live over the socket. Skips both if the
  * recipient muted this type — enforced here, the single choke point.
@@ -24,7 +32,12 @@ const GROUP_WINDOW_MS = 30 * 60 * 1000; // 30 min
  * that row is bumped instead of creating a new one. Returns null when
  * muted, the doc otherwise. */
 export async function notifyUser(input: CreateNotificationInput) {
-  const recipient = await UserModel.findById(input.userId).select("mutedNotificationTypes").lean();
+  const recipient = await UserModel.findById(input.userId)
+    .select("mutedNotificationTypes isRoomGuest")
+    .lean();
+  if ((recipient as any)?.isRoomGuest && !ALLOWED_INVITE_VIEWER_NOTIFICATION_TYPES.has(input.type)) {
+    return null;
+  }
   if (recipient?.mutedNotificationTypes?.includes(input.type)) {
     return null;
   }
@@ -82,19 +95,28 @@ export async function notifyUser(input: CreateNotificationInput) {
 
 interface TripParticipants {
   userId: string; // owner
-  collaborators?: { userId: string }[];
+  collaborators?: { userId: string; role?: string; joinedVia?: string }[];
 }
 
 /** Notifies every participant on a trip (owner + collaborators) except the
- * person who caused the event. */
+ * person who caused the event. Invite-joined viewers only receive allowlisted
+ * room notification types (never expenses, journal, or packing details). */
 export async function notifyTripParticipants(
   trip: TripParticipants,
   actorUserId: string,
   notif: Omit<CreateNotificationInput, "userId">,
 ) {
+  const allowForInviteViewers = ALLOWED_INVITE_VIEWER_NOTIFICATION_TYPES.has(notif.type);
+  const eligibleCollaborators = (trip.collaborators ?? []).filter((c) => {
+    if (c.joinedVia === "invite" && (c.role || "viewer") === "viewer") {
+      return allowForInviteViewers;
+    }
+    return true;
+  });
+
   const participantIds = new Set<string>([
     String(trip.userId),
-    ...(trip.collaborators ?? []).map((c) => String(c.userId)),
+    ...eligibleCollaborators.map((c) => String(c.userId)),
   ]);
   participantIds.delete(String(actorUserId));
 

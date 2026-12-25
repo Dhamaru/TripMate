@@ -58,10 +58,10 @@ export function ToolCallBadge({ toolName }: Props) {
   const Icon = meta.icon;
   return (
     <span
-      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs bg-muted text-muted-foreground border border-border"
+      className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"
       aria-label={`Tool used: ${meta.label}`}
     >
-      <Icon className="w-3 h-3 flex-shrink-0" aria-hidden="true" />
+      <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
       {meta.label}
     </span>
   );

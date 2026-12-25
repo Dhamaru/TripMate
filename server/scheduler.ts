@@ -18,6 +18,7 @@ import {
   SessionModel,
 } from "@shared/schema";
 import { deleteUserData } from "./services/deleteUserData";
+import { keptGuestIds } from "./services/guestKeeping";
 import { normalizeCurrency } from "@shared/currency";
 import { notifyTripParticipants } from "./notifications";
 import { weatherHandler } from "./agent/tools/handlers/weatherHandler";
@@ -269,6 +270,8 @@ export async function runReminderSweep(): Promise<void> {
 // they and their trips piled up on the 512MB free database. A guest with a
 // live session is still using the app and is kept; once every session has
 // expired the guest can't sign back in, so the data is unreachable anyway.
+// Room guests go by their trips instead (keepsGuestsUntil): their vote counts
+// for as long as they can come back, and goes when they do.
 const GUEST_MAX_AGE_DAYS = 30;
 export async function purgeOldGuests(): Promise<number> {
   const cutoff = new Date(Date.now() - GUEST_MAX_AGE_DAYS * 86400000);
@@ -280,14 +283,25 @@ export async function purgeOldGuests(): Promise<number> {
   const guests = await UserModel.find({
     isGuest: true,
     createdAt: { $lt: cutoff },
-    _id: { $nin: active },
+    $or: [
+      { isRoomGuest: true, _id: { $nin: await keptGuestIds() } },
+      { isRoomGuest: { $ne: true }, _id: { $nin: active } },
+    ],
   })
     .select("_id")
     .limit(200)
     .lean();
-  for (const g of guests) await deleteUserData(String(g._id));
-  if (guests.length) console.log(`[scheduler] removed ${guests.length} old guest account(s)`);
-  return guests.length;
+  let removed = 0;
+  for (const g of guests) {
+    try {
+      await deleteUserData(String(g._id));
+      removed++;
+    } catch (e) {
+      console.error("[scheduler] a guest couldn't be removed, trying again tomorrow:", e);
+    }
+  }
+  if (removed) console.log(`[scheduler] removed ${removed} old guest account(s)`);
+  return removed;
 }
 
 export function startScheduler(): void {

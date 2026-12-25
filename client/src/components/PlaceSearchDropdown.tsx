@@ -1,5 +1,4 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { Loader2, MapPin } from "lucide-react";
 import type { PlaceSuggestion } from "@/hooks/usePlaceSuggestions";
 
 interface Props {
@@ -79,14 +78,10 @@ export function PlaceSearchDropdown({
   return (
     <div
       role="listbox"
-      className={`absolute z-50 left-0 right-0 mt-1 bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-lg overflow-hidden backdrop-blur-xl ${className ?? ""}`}
-      style={{ boxShadow: "var(--shadow-card)" }}
+      className={`rows absolute left-0 right-0 z-50 mt-1 max-h-[50svh] overflow-y-auto rounded border-2 border-input bg-popover text-popover-foreground ${className ?? ""}`}
     >
       {isLoading && suggestions.length === 0 ? (
-        <div className="flex items-center gap-2 px-4 py-3 text-sm text-[hsl(var(--muted-foreground))]">
-          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          Searching…
-        </div>
+        <p className="px-4 py-3 text-muted-foreground">Looking for places</p>
       ) : (
         suggestions.map((place, i) => (
           <button
@@ -98,19 +93,14 @@ export function PlaceSearchDropdown({
             // after 150ms, which a slow tap could lose the race against.
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onSelect(place)}
-            className={`w-full text-left px-4 py-2.5 hover:bg-[var(--amber-dim)] border-b border-[hsl(var(--border))] last:border-0 transition-colors group flex items-start gap-2.5 ${i === activeIndex ? "bg-[var(--amber-dim)]" : ""}`}
+            className={`block min-h-[48px] w-full px-4 py-2.5 text-left hover:bg-muted ${i === activeIndex ? "bg-muted" : ""}`}
           >
-            <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0 text-[var(--ink-blue-text)]" />
-            <div className="min-w-0">
-              <div className="font-medium text-[hsl(var(--foreground))] group-hover:text-[var(--ink-blue-text)] transition-colors truncate">
-                {place.name || place.display_name?.split(",")[0]}
-              </div>
-              {place.address && (
-                <div className="text-xs text-[hsl(var(--muted-foreground))] truncate mt-0.5">
-                  {place.address}
-                </div>
-              )}
-            </div>
+            <span className="block truncate font-semibold">
+              {place.name || place.display_name?.split(",")[0]}
+            </span>
+            {place.address && (
+              <span className="block truncate text-muted-foreground">{place.address}</span>
+            )}
           </button>
         ))
       )}

@@ -1,0 +1,173 @@
+/* Tools: one big answer, everything else calm around it. */
+.tool-list {
+  margin-top: 2rem;
+  border-top: 1px solid var(--hair);
+}
+.tool-list li {
+  border-bottom: 1px solid var(--hair);
+}
+.tool-list a {
+  display: grid;
+  gap: 0.25rem;
+  padding: 1rem 0 1.125rem;
+}
+.tool-list strong {
+  font: 400 clamp(2.25rem, 2rem + 1.1vw, 3rem) / 0.95 var(--tall);
+}
+.tool-list span {
+  color: var(--soft);
+}
+.tool-list a:hover strong {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
+
+.answer {
+  font: 400 clamp(3.5rem, 18cqi, 7rem) / 0.86 var(--tall);
+  overflow-wrap: anywhere;
+}
+.answer-unit {
+  margin-left: 0.5rem;
+  font: 500 1.25rem/1 var(--sans);
+}
+.swap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 0.625rem;
+}
+.trend {
+  display: block;
+  width: 100%;
+  height: 7rem;
+  overflow: visible;
+}
+.trend polyline {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+.trend-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+  color: var(--soft);
+}
+
+/* A week of highs and lows on one shared scale. */
+.week li {
+  display: grid;
+  grid-template-columns: 4.5rem 2.75rem minmax(2rem, 1fr) 2.75rem;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+  padding: 0.75rem 0;
+}
+.week b {
+  font: 400 2rem/1 var(--tall);
+}
+.week b:last-of-type {
+  text-align: right;
+}
+.week small {
+  grid-column: 2 / -1;
+  font-size: 0.9375rem;
+  color: var(--soft);
+}
+.week-bar {
+  position: relative;
+  height: 0.5rem;
+  background: var(--hair);
+}
+.week-bar i {
+  position: absolute;
+  inset-block: 0;
+  background: var(--text);
+}
+
+.said {
+  font-size: clamp(1.75rem, 7cqi, 3.25rem);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.sos {
+  display: grid;
+  width: 100%;
+  gap: 0.25rem;
+  padding: 1rem 1.25rem 1.25rem;
+  border-radius: 4px;
+  background: var(--action);
+  color: var(--on-action);
+  text-align: left;
+}
+.sos:hover {
+  background: var(--action-down);
+}
+.sos strong {
+  font: 400 clamp(3.75rem, 21cqi, 6rem) / 0.85 var(--tall);
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin-top: 0.625rem;
+}
+.numbers button {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  border: 2px solid var(--edge);
+  border-radius: 4px;
+  text-align: left;
+}
+.numbers button:hover {
+  border-color: var(--text);
+}
+.numbers strong {
+  font: 400 2.5rem/0.95 var(--tall);
+}
+.near li {
+  display: grid;
+  gap: 0.875rem;
+  padding: 1.25rem 0;
+}
+@container page (min-width: 860px) {
+  .tool-list a {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    align-items: baseline;
+    column-gap: 4rem;
+    font-size: 1.25rem;
+  }
+  .answer {
+    font-size: clamp(4.5rem, 9cqi, 7rem);
+  }
+  .said {
+    font-size: clamp(2rem, 3.6cqi, 3.25rem);
+  }
+  .sos strong {
+    font-size: 6rem;
+  }
+  .near li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+.talk {
+  display: grid;
+  gap: 3rem;
+  margin-top: 2.5rem;
+}
+.talk section {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+}
+@container page (min-width: 860px) {
+  .talk {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4rem;
+  }
+}

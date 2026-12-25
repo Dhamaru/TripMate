@@ -32,11 +32,13 @@ const envSchema = z.object({
   SMTP_PASS: z.string().optional(),
   SMTP_PORT: z.coerce.number().default(587),
   SMTP_FROM_EMAIL: z.string().optional(),
-  // No default — a real personal email address was hardcoded here
-  // (kasivasi2005@gmail.com), which meant it lived in tracked source in a
-  // public repo. Set ADMIN_EMAIL in the environment instead; email.ts
-  // already handles it being unset (skips the admin notification).
+  // No default: a personal address must never live in this public repo.
+  // email.ts skips the admin notification when it is unset.
   ADMIN_EMAIL: z.string().optional(),
+  // Address given to free outside services (Nominatim, Wikipedia, MyMemory)
+  // so they can reach the app's owner. Optional: see USER_AGENT below and the
+  // MyMemory fallback in AiUtilitiesService.ts for what happens without it.
+  CONTACT_EMAIL: z.string().trim().optional(),
   // Service-to-service secret for the automated feedback-triage routine —
   // deliberately NOT a user login, so no account password ever has to sit
   // in a scheduled cloud-agent's stored config. Unset by default so the
@@ -51,6 +53,8 @@ const envSchema = z.object({
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
+  // Error reporting (services/errorReporting.ts). Unset: nothing is sent.
+  SENTRY_DSN: z.string().trim().optional(),
   BODY_JSON_LIMIT: z.string().default("1mb"),
   BODY_URLENCODED_LIMIT: z.string().default("1mb"),
   CORS_ALLOWED_ORIGINS: z.string().optional(),
@@ -87,7 +91,12 @@ const processEnv = {
 
 const _config = envSchema.parse(processEnv);
 
+// Nominatim and Wikipedia ask callers to identify the app and say how to
+// reach it. The site address does that when no contact email is set.
+const contact = _config.CONTACT_EMAIL || _config.FRONTEND_URL;
+
 const derivedConfig = {
+  USER_AGENT: contact ? `TripMate/2.0.0 (${contact})` : "TripMate/2.0.0",
   CSRF_ENABLED: _config.CSRF_ENABLED ?? _config.NODE_ENV !== "test",
 };
 

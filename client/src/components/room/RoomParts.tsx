@@ -1,0 +1,324 @@
+import type { CSSProperties, ReactNode } from "react";
+import { Moon, Sun } from "lucide-react";
+import { useTheme } from "@/components/layout/ThemeProvider";
+import type { TripPhoto } from "@/lib/tripPhoto";
+import { destinationPhoto, type DestinationPhoto } from "@/lib/destinationPhoto";
+import { parseTimeToMinutes } from "@/lib/time";
+import "./room.css";
+
+/** Full-page frame for the Trip Room screens. */
+export function Room({ children, ...rest }: { children: ReactNode; "data-testid"?: string }) {
+  return (
+    <div className="room" {...rest}>
+      <div className="room-grid">{children}</div>
+    </div>
+  );
+}
+
+export function ThemeToggle() {
+  const { theme, setTheme } = useTheme();
+  return (
+    <button
+      type="button"
+      className="room-theme"
+      onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+      aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+    >
+      {theme === "dark" ? <Sun aria-hidden size={20} /> : <Moon aria-hidden size={20} />}
+    </button>
+  );
+}
+
+// League Gothic's average advance per character, in em. Close enough to size a
+// line before it's painted, without measuring the DOM.
+function emWidth(text: string, narrow: boolean): number {
+  const em = Array.from(text).reduce((sum, ch) => {
+    if (/[MWmw]/.test(ch)) return sum + 0.5;
+    if (/[ilIjtf.' -]/.test(ch)) return sum + 0.2;
+    if (/[A-Z]/.test(ch)) return sum + 0.37;
+    if (/[\u0000-\u024f]/.test(ch)) return sum + 0.32;
+    return sum + 0.7; // other scripts fall back to a wider face
+  }, 0);
+  return em * (narrow ? 0.71 : 1);
+}
+
+/** Font size (in cqi) that sets `text` across the stage, and the cut to use. */
+export function fitLine(text: string) {
+  const narrow = emWidth(text, false) > 2.9;
+  return { size: 87 / emWidth(text, narrow), stretch: narrow ? "75%" : "100%" };
+}
+
+function toLines(name: string): string[] {
+  const words = name.split(/\s+/).filter(Boolean);
+  const per = Math.ceil(words.length / 3);
+  return per <= 1
+    ? words
+    : [0, 1, 2].map((i) => words.slice(i * per, (i + 1) * per).join(" ")).filter(Boolean);
+}
+
+interface StageNameProps {
+  name: string;
+  poster: boolean;
+  as: "h1" | "h2";
+  testId?: string;
+}
+
+/**
+ * The destination, as large as the space allows. Over a photo every line
+ * shares one size; on the poster each line is set to the full width.
+ */
+function StageName({ name, poster, as: Tag, testId }: StageNameProps) {
+  const lines = toLines(name).map((text) => ({ text, ...fitLine(text) }));
+  const smallest = Math.min(...lines.map((l) => l.size));
+  const sizes = lines.map((l) => (poster ? l.size : smallest));
+  const total = sizes.reduce((a, b) => a + b, 0);
+  const whole = fitLine(name);
+  return (
+    <Tag
+      data-testid={testId}
+      className={`stage-name${/[gjpqy]/.test(lines[lines.length - 1]?.text ?? "") ? " stage-name-low" : ""}`}
+      style={{ "--one": `${whole.size}cqi`, "--one-stretch": whole.stretch } as CSSProperties}
+    >
+      {lines.map((l, i) => {
+        // A single long name can't get taller by growing, so stretch it.
+        const tall = poster && lines.length === 1 ? Math.min(2, Math.max(1, 44 / l.size)) : 1;
+        return (
+          <span
+            key={i}
+            style={
+              {
+                "--fit": `${sizes[i]}cqi`,
+                "--share": sizes[i] / total,
+                "--stretch": l.stretch,
+                "--tall-by": tall,
+              } as CSSProperties
+            }
+          >
+            {i > 0 && " "}
+            {l.text}
+          </span>
+        );
+      })}
+    </Tag>
+  );
+}
+
+/** Whose photo it is and on what terms. Goes wherever the photo goes. */
+export function PhotoCredit({ photo }: { photo: DestinationPhoto }) {
+  return (
+    <p className="stage-credit">
+      <a href={photo.sourceUrl} target="_blank" rel="noreferrer">
+        Photo: {photo.author}
+      </a>
+      {photo.licenseUrl ? (
+        <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
+          {photo.license}, cropped
+        </a>
+      ) : (
+        <span>{photo.license}, cropped</span>
+      )}
+    </p>
+  );
+}
+
+interface StageProps {
+  destination?: string;
+  children?: ReactNode;
+  compact?: boolean;
+  /** Replaces the wordmark row; pass null inside the app frame. */
+  top?: ReactNode;
+  heading?: "h1" | "h2";
+  titleTestId?: string;
+  /** From `useTripPhoto`, for a trip. Without it only our own photos show. */
+  image?: TripPhoto;
+}
+
+/** Photo with credit when we hold a licensed one, otherwise a type poster. */
+export function Stage({
+  destination = "",
+  children,
+  compact,
+  top,
+  heading = "h1",
+  titleTestId,
+  image,
+}: StageProps) {
+  const [place, ...region] = destination.split(",").map((s) => s.trim());
+  const photo = image ? image.photo : destinationPhoto(destination);
+  return (
+    <header
+      className={`stage${compact ? " stage-compact" : ""}${photo ? "" : " stage-poster"}${image ? " stage-any" : ""}`}
+    >
+      {photo && (
+        <img
+          className="stage-photo"
+          src={photo.sm}
+          srcSet={`${photo.sm} 1100w, ${photo.lg} 1600w`}
+          sizes="(min-width: 900px) 50vw, 100vw"
+          alt={photo.alt}
+          style={{ objectPosition: photo.focus }}
+          onError={image?.onError}
+        />
+      )}
+      <div className="stage-top">
+        {top === undefined ? (
+          <>
+            <span className="room-wordmark">TripMate</span>
+            <ThemeToggle />
+          </>
+        ) : (
+          top
+        )}
+      </div>
+      <div className="stage-foot">
+        <StageName name={place} poster={!photo} as={heading} testId={titleTestId} />
+        {region.length > 0 && <p className="stage-region">{region.join(", ")}</p>}
+        {children}
+        {photo && <PhotoCredit photo={photo} />}
+      </div>
+    </header>
+  );
+}
+
+const day = (d: Date, opts: Intl.DateTimeFormatOptions) =>
+  d.toLocaleDateString("en-IN", { timeZone: "UTC", ...opts });
+
+/** "15 to 17 January, 3 days" */
+export function tripDates(days?: number, start?: string | Date, end?: string | Date): string {
+  const length = days ? `${days} ${Number(days) === 1 ? "day" : "days"}` : "";
+  const s = start ? new Date(start) : null;
+  if (!s || Number.isNaN(s.getTime())) return length;
+  const e = end ? new Date(end) : null;
+  const long = { day: "numeric", month: "long" } as const;
+  if (!e || Number.isNaN(e.getTime()) || e <= s) return `${day(s, long)}, ${length}`;
+  const sameMonth = s.getUTCMonth() === e.getUTCMonth();
+  return `${day(s, sameMonth ? { day: "numeric" } : long)} to ${day(e, long)}, ${length}`;
+}
+
+export function dayDate(start: string | Date | undefined, index: number): string {
+  const s = start ? new Date(start) : null;
+  if (!s || Number.isNaN(s.getTime())) return "";
+  s.setUTCDate(s.getUTCDate() + index);
+  return day(s, { weekday: "long", day: "numeric", month: "long" });
+}
+
+export function sortByTime<T extends { time?: string }>(activities: T[] = []): T[] {
+  const at = (a: T) => (a.time ? parseTimeToMinutes(a.time) : Infinity);
+  return [...activities].sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)));
+}
+
+export function SpotTime({ time }: { time?: string }) {
+  if (!time) return <span className="spot-time spot-time-none">Any time</span>;
+  const total = parseTimeToMinutes(time);
+  const h = Math.floor(total / 60);
+  return (
+    <span className="spot-time">
+      {h % 12 || 12}:{String(total % 60).padStart(2, "0")}
+      <small>{h < 12 ? "am" : "pm"}</small>
+    </span>
+  );
+}
+
+/** What the group thinks of a spot: everyone in, minus everyone skipping. */
+export function Score({ net, voted, detail }: { net: number; voted: boolean; detail?: ReactNode }) {
+  return (
+    <p className={`score${net ? "" : " score-none"}`}>
+      <b>{net > 0 ? `+${net}` : net < 0 ? `\u2212${-net}` : "0"}</b>
+      <small>{voted ? "score" : "no votes"}</small>
+      {detail}
+    </p>
+  );
+}
+
+export const initial = (name: string) => (Array.from(name.trim())[0] || "?").toUpperCase();
+
+interface CrewProps {
+  people: Array<{ name: string; here?: boolean; me?: boolean }>;
+  /** The visitor's own tile; an empty string shows the open seat. */
+  you?: string;
+}
+
+const MAX_TILES = 6;
+
+/** Everyone who's in, as a row of tall initials. */
+export function Crew({ people, you }: CrewProps) {
+  const shown = people.length > MAX_TILES ? people.slice(0, MAX_TILES - 1) : people;
+  const more = people.length - shown.length;
+  const here = people.filter((p) => p.here && !p.me).map((p) => p.name);
+  return (
+    <>
+      <ul className="crew" aria-label="Who's in">
+        {shown.map(({ name }, i) => (
+          <li key={i}>
+            <span className="crew-tile" aria-hidden="true">
+              {initial(name)}
+            </span>
+            <span className="crew-name">{name}</span>
+          </li>
+        ))}
+        {more > 0 && (
+          <li>
+            <span className="crew-tile crew-more" aria-hidden="true">
+              +{more}
+            </span>
+            <span className="crew-name">more</span>
+          </li>
+        )}
+        {you !== undefined && (
+          <li>
+            <span
+              className={`crew-tile ${you.trim() ? "crew-you" : "crew-seat"}`}
+              aria-hidden="true"
+            >
+              {you.trim() ? initial(you) : ""}
+            </span>
+            <span className="crew-name">You</span>
+          </li>
+        )}
+      </ul>
+      {here.length > 0 && <p className="crew-here">Here now: {here.join(", ")}</p>}
+    </>
+  );
+}
+
+interface NoticeProps {
+  title: string;
+  body: string;
+  action?: ReactNode;
+  testId: string;
+  /** An ordinary page title instead of the full poster. */
+  plain?: boolean;
+}
+
+/** Expired, missing, offline and failed states share one poster layout. */
+export function RoomNotice({ title, body, action, testId, plain }: NoticeProps) {
+  return (
+    <div className="room room-notice" data-testid={testId}>
+      <div className="stage-top">
+        <span className="room-wordmark">TripMate</span>
+        <ThemeToggle />
+      </div>
+      <div className={`notice-body${plain ? " notice-plain" : ""}`}>
+        <h1>{title}</h1>
+        <p>{body}</p>
+        {action}
+      </div>
+    </div>
+  );
+}
+
+/** Still, not pulsing: nothing on these screens loops. */
+export function RoomLoading({ label, testId }: { label: string; testId: string }) {
+  return (
+    <div className="room room-notice" data-testid={testId} role="status">
+      <div className="stage-top">
+        <span className="room-wordmark">TripMate</span>
+      </div>
+      <div className="notice-body">
+        <p className="loading-label">{label}</p>
+        <span className="loading-bar" />
+        <span className="loading-bar loading-bar-short" />
+      </div>
+    </div>
+  );
+}

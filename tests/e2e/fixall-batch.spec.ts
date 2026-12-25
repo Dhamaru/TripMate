@@ -3,8 +3,14 @@
  *
  * Regression suite for the 6 bugs fixed in commit f61bcf0 (plus the
  * ad-hoc-marker-leak fix from the follow-up agent-review commit).
- * Runs against production (https://tripmate-ylt6.onrender.com).
- * Uses the persistent QA account claude.agent@tripmate.dev — never delete it.
+ * Runs against a local server with a throwaway database. It signs in and
+ * creates and deletes trips, so never point it at the live site without the
+ * owner's say-so. Set:
+ *   E2E_BASE_URL   default http://localhost:5055
+ *   E2E_EMAIL, E2E_PASSWORD   an account on that server
+ *   E2E_TRIP_ID    its trip with a sight and two restaurants, on the map
+ * On localhost, place searches and map lookups get fixed answers: no key, no
+ * billed calls, nothing sent to public services.
  *
  * Edge-case probing beyond the original happy-path pass:
  *   1. Atlas-added activity coords + title (obscure name graceful failure)
@@ -27,13 +33,26 @@
  * that shares one login and one set of throwaway trips end to end.
  */
 
-import { test, expect, type BrowserContext } from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 
-const BASE = "https://tripmate-ylt6.onrender.com";
-const QA_EMAIL = "claude.agent@tripmate.dev";
-const QA_PASS = "AtlasAgent#2026!Trip";
-// Manali trip — persistent, never delete.
-const MANALI_TRIP_ID = "6a9903eb74bd832b3e941e4b";
+const BASE = process.env.E2E_BASE_URL || "http://localhost:5055";
+const QA_EMAIL = process.env.E2E_EMAIL || "";
+const QA_PASS = process.env.E2E_PASSWORD || "";
+const MANALI_TRIP_ID = process.env.E2E_TRIP_ID || "";
+const IS_LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(BASE);
+
+const PLACES = ["One", "Two", "Three"].map((n, i) => ({
+  id: `local-${n}`,
+  name: `Test place ${n}`,
+  address: "Manali",
+  location: { lat: 32.24 + i / 100, lng: 77.19 + i / 100 },
+}));
+
+// Each row's map, places and edit buttons sit behind its "…" button.
+async function openRowTools(page: Page): Promise<void> {
+  const closed = page.locator('[data-testid^="button-spot-tools-"][aria-expanded="false"]');
+  while ((await closed.count()) > 0) await closed.first().click();
+}
 
 // Wait for the target host to actually respond before any test runs, rather
 // than letting the first navigation fail with a confusing timeout when the
@@ -148,6 +167,15 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
   test.beforeAll(async ({ browser }) => {
     await waitForHealthy(BASE);
     sharedCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    if (IS_LOCAL) {
+      await sharedCtx.route("**/api/v1/places/search**", (r) =>
+        r.fulfill({ json: { items: PLACES } }),
+      );
+      // The public map lookup throttles repeated runs, and then no map loads.
+      await sharedCtx.route("**/api/v1/geocode**", (r) =>
+        r.fulfill({ json: [{ lat: "32.2396", lon: "77.1887", display_name: "Manali, India" }] }),
+      );
+    }
     await login(sharedCtx);
   });
 
@@ -201,6 +229,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
         // The activity row should appear — no crash
         const row = page.getByText("Xyzqfoobar Restaurant");
         await expect(row).toBeVisible({ timeout: 8000 });
+        await openRowTools(page);
         // No View-on-Map button (activity has no coords) — graceful absence
         const vmBtn = page.getByTestId("button-view-on-map");
         expect(await vmBtn.count(), "no View-on-Map for coord-less activity").toBe(0);
@@ -346,7 +375,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
             body: JSON.stringify({ error: "injected-500" }),
           });
         } else {
-          await route.continue();
+          await route.fallback();
         }
       });
 
@@ -398,7 +427,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
             body: JSON.stringify({ err: "injected" }),
           });
         } else {
-          await route.continue();
+          await route.fallback();
         }
       });
 
@@ -433,7 +462,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
       await page.goto("/app/trips/" + MANALI_TRIP_ID, { waitUntil: "networkidle" });
       // Wait for itinerary content to load
       await page
-        .waitForSelector('[data-testid="button-view-in-places"]', { timeout: 20000 })
+        .waitForSelector('[data-testid^="button-spot-tools-"]', { timeout: 20000 })
         .catch(() => {});
       await sleep(3000);
 
@@ -444,6 +473,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
         await sleep(1000);
       }
 
+      await openRowTools(page);
       // Collect all View-in-Places buttons
       const vipBtns = page.getByTestId("button-view-in-places");
       const vipCount = await vipBtns.count();
@@ -463,6 +493,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
         await itab.click({ force: true });
         await sleep(800);
       }
+      await openRowTools(page);
       await vipBtns.nth(1).click({ force: true });
       await sleep(2500);
       const banner2El = page.getByTestId("places-target-banner").first();
@@ -521,11 +552,11 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
       const activeTabState1 = await activeTab1.getAttribute("data-state").catch(() => "");
       expect(activeTabState1, "Map tab activated after click 1").toBe("active");
 
-      // .custom-marker is Leaflet's own generated className on a dynamically
+      // .map-pin is markup inside a dynamically
       // created L.divIcon, not a JSX component prop — there's no React
       // element to attach a data-testid to, so a class selector is the
       // correct (and only) way to count map markers here.
-      const markersAfter1 = await page.locator(".custom-marker").count();
+      const markersAfter1 = await page.locator(".map-pin").count();
       expect(markersAfter1, "at least 1 marker visible after click 1").toBeGreaterThanOrEqual(1);
 
       // Go back to Places tab and click a DIFFERENT result
@@ -536,7 +567,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
       await vmLinks2.nth(1).click({ force: true });
       await sleep(3000);
 
-      const markersAfter2 = await page.locator(".custom-marker").count();
+      const markersAfter2 = await page.locator(".map-pin").count();
       // Marker count must not grow — the previous ad-hoc marker was removed
       expect(
         markersAfter2,
@@ -572,7 +603,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
       await vmLinks.first().click({ force: true });
       await sleep(3000);
 
-      const markersAfterAdhoc = await page.locator(".custom-marker").count();
+      const markersAfterAdhoc = await page.locator(".map-pin").count();
       expect(markersAfterAdhoc, "ad-hoc marker present").toBeGreaterThanOrEqual(1);
 
       // Now go to the Itinerary tab and click "View on Map" on a real
@@ -581,6 +612,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
       const itab = page.getByTestId("tab-itinerary");
       await itab.click({ force: true });
       await sleep(1500);
+      await openRowTools(page);
       const realViewOnMapBtn = page.getByTestId("button-view-on-map").first();
       const realBtnCount = await realViewOnMapBtn.count();
       if (realBtnCount === 0) {
@@ -590,7 +622,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
       await realViewOnMapBtn.click({ force: true });
       await sleep(3000);
 
-      const markersAfterReal = await page.locator(".custom-marker").count();
+      const markersAfterReal = await page.locator(".map-pin").count();
       // The ad-hoc pin from the Places-tab place must be gone now — total
       // marker count should be no higher than just the real itinerary
       // markers (i.e. not greater than what was on the map before the
@@ -633,7 +665,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
       // View a result on map
       await vmLinks.first().click({ force: true });
       await sleep(3000);
-      const markersBeforeAdd = await page.locator(".custom-marker").count();
+      const markersBeforeAdd = await page.locator(".map-pin").count();
       // Go back to places and add the same result to itinerary
       await ptab.click({ force: true });
       await sleep(1500);
@@ -650,7 +682,7 @@ test.describe.serial("fixall-batch (f61bcf0 regression)", () => {
         await mapTab.click({ force: true });
         await sleep(3000);
       }
-      const markersAfterAdd = await page.locator(".custom-marker").count();
+      const markersAfterAdd = await page.locator(".map-pin").count();
       // After adding, marker count should not be higher than before
       // (ad-hoc removed, real itinerary marker added — net zero or one extra if
       // the real marker is at a slightly different key rounding)

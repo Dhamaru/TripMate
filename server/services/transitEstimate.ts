@@ -2,6 +2,7 @@
 // shown in the Budget tab as "Getting there & back (estimate)".
 // Free services only: Nominatim for coordinates, Frankfurter for currency.
 
+import { config } from "../config";
 import { TripModel } from "@shared/schema";
 import { socketService } from "./SocketService";
 import { CITIES_COORD_MAP } from "../AiUtilitiesService";
@@ -55,7 +56,7 @@ export function nominatimSearch(q: string): Promise<Response> {
   const run = nominatimQueue.then(() =>
     fetch(
       `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`,
-      { headers: { "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)" } },
+      { headers: { "User-Agent": config.USER_AGENT } },
     ),
   );
   nominatimQueue = run.catch(() => {}).then(() => new Promise((r) => setTimeout(r, 1100)));

@@ -1,5 +1,6 @@
 // Task 14 — Journal AI controllers: contextualize, enhance, confirmEnhancement, generateRecap
 
+import { fullTripReadFilter } from "../utils/tripSanitizer";
 import { Request, Response, NextFunction } from "express";
 import { JournalEntryModel, TripModel } from "@shared/schema";
 import { NotFoundError, InternalServerError, ForbiddenError, BadRequestError } from "../errors";
@@ -196,7 +197,7 @@ export const generateRecap = async (req: Request, res: Response, next: NextFunct
 
     const trip = await TripModel.findOne({
       _id: tripId,
-      $or: [{ userId }, { "collaborators.userId": userId }],
+      ...fullTripReadFilter(userId),
     });
     if (!trip) throw new NotFoundError("Trip not found or access denied");
 

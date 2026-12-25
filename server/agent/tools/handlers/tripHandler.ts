@@ -75,7 +75,17 @@ export async function tripHandler(args: {
           status: doc.status,
           startDate: doc.startDate,
           endDate: doc.endDate,
-          itinerary: doc.itinerary || [],
+          // Vote maps are keyed by account id (an email for Google sign-ups)
+          // and this goes to Gemini, so they stay out.
+          itinerary: (doc.itinerary || []).map((day: any) => {
+            const plain = typeof day?.toObject === "function" ? day.toObject() : day;
+            return {
+              ...plain,
+              activities: (plain?.activities || []).map(
+                ({ userVotes: _userVotes, ...activity }: any) => activity,
+              ),
+            };
+          }),
           expenses: doc.expenses || [],
           notes: doc.notes,
           costBreakdown: doc.costBreakdown,

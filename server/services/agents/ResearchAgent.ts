@@ -1,3 +1,5 @@
+import { config } from "../../config";
+
 export class ResearchAgent {
   private placesService: any;
   private weatherService: any;
@@ -56,7 +58,7 @@ export class ResearchAgent {
     try {
       const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(dest)}&limit=1`;
       const response = await fetch(url, {
-        headers: { "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)" },
+        headers: { "User-Agent": config.USER_AGENT },
       });
       if (!response.ok) throw new Error("Geocoding failed");
       const data = await response.json();

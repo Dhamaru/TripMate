@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { Field, PageHead } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useAuth } from "@/hooks/useAuth";
-import { useLocation } from "wouter";
 import { WeatherWidget } from "@/components/WeatherWidget";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import { friendlyGeolocationError } from "@/lib/geolocationMessage";
-import { LocateFixed } from "lucide-react";
 
 // Flat-earth approximation, fine at suggestion-sorting distances (a few
 // hundred km at most) — matches the precision the geocode API itself gives.
@@ -17,9 +15,6 @@ function roughDistance(a: { lat: number; lon: number }, b: { lat: number; lon: n
 }
 
 export default function WeatherPage() {
-  const { user } = useAuth() as { user: any };
-  const [, navigate] = useLocation();
-
   const [location, setLocation] = useState<string>(""); // resolved location label used by widget when coords empty
   const [searchLocation, setSearchLocation] = useState<string>(""); // input value
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
@@ -44,6 +39,7 @@ export default function WeatherPage() {
   const userLocation = useUserLocation();
 
   useEffect(() => {
+    mountedRef.current = true;
     // Auto-load user's location weather on mount
     locateMe();
 
@@ -194,7 +190,7 @@ export default function WeatherPage() {
 
   async function locateMe() {
     if (!("geolocation" in navigator)) {
-      setMessage("Geolocation not supported.");
+      setMessage("This browser can't share your location. Search for a place instead.");
       return;
     }
     setLoading(true);
@@ -255,7 +251,7 @@ export default function WeatherPage() {
   async function handleSearch(q?: string) {
     const query = (q ?? searchLocation).trim();
     if (!query) {
-      setMessage("Please enter a location.");
+      setMessage("Type a place first.");
       return;
     }
     setLoading(true);
@@ -263,7 +259,7 @@ export default function WeatherPage() {
     try {
       const parsed = await geocodeQuery(query);
       if (!parsed || Number.isNaN(parsed.lat) || Number.isNaN(parsed.lon)) {
-        setMessage("Location not found");
+        setMessage("We couldn't find that place. Check the spelling.");
         setCoords(null);
         setDisplayName("");
         setLocation("");
@@ -279,7 +275,7 @@ export default function WeatherPage() {
       setActiveIndex(-1);
       setMessage("");
     } catch {
-      setMessage("Location not found");
+      setMessage("We couldn't find that place. Check the spelling.");
       setCoords(null);
       setDisplayName("");
       setLocation("");
@@ -288,131 +284,109 @@ export default function WeatherPage() {
     }
   }
 
+  const choose = (s: { name: string; lat: number; lon: number }) => {
+    setCoords({ lat: s.lat, lon: s.lon });
+    setDisplayName(s.name);
+    setLocation(s.name);
+    skipNextSuggestFetchRef.current = true;
+    setSearchLocation(s.name);
+    setSuggestions([]);
+    setMessage("");
+  };
+  const place = displayName || location;
+
   return (
-    <div className="space-y-6 max-w-2xl mx-auto">
-      <div>
-        <h1 className="text-3xl font-bold text-foreground tracking-tight">Weather Insights</h1>
-        <p className="text-muted-foreground text-sm mt-0.5">
-          7-day forecasts and travel weather recommendations
-        </p>
-      </div>
-
-      <div className="bg-card rounded-2xl border border p-4">
-        <div className="flex gap-2">
-          <Input
-            aria-label="Search location"
-            type="text"
-            value={searchLocation}
-            onChange={(e) => setSearchLocation(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                if (activeIndex >= 0 && suggestions[activeIndex]) {
-                  const s = suggestions[activeIndex];
-                  setCoords({ lat: s.lat, lon: s.lon });
-                  setDisplayName(s.name);
-                  setLocation(s.name);
-                  skipNextSuggestFetchRef.current = true;
-                  setSearchLocation(s.name);
-                  setSuggestions([]);
-                } else {
-                  handleSearch();
-                }
-              }
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setActiveIndex((i) => Math.min(i + 1, Math.max(0, suggestions.length - 1)));
-              }
-              if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setActiveIndex((i) => Math.max(i - 1, -1));
-              }
+    <div className="page">
+      <div className="split">
+        <div className="split-stay grid gap-6">
+          <PageHead title="Weather" />
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (activeIndex >= 0 && suggestions[activeIndex]) choose(suggestions[activeIndex]);
+              else handleSearch();
             }}
-            placeholder="Search location (e.g., Goa, Tokyo)"
-            className="flex-1 min-w-0 bg-muted border text-foreground placeholder:text-muted-foreground focus-visible:ring-[hsl(var(--ring))]"
-            data-testid="input-weather-location"
-          />
-          <Button
-            type="button"
-            onClick={() => handleSearch()}
-            className="bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white shrink-0"
-            data-testid="button-weather-search"
-            disabled={loading}
           >
-            {loading ? (
-              <span className="flex items-center gap-1">
-                <i className="fas fa-spinner animate-spin" />
-                Searching
-              </span>
-            ) : (
-              "Search"
-            )}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => locateMe()}
-            className="border text-foreground hover:bg-muted shrink-0"
-            title="Use my location"
-          >
-            <LocateFixed className="w-4 h-4 sm:hidden" />
-            <span className="hidden sm:inline">My Location</span>
-          </Button>
-        </div>
-
-        {suggestions.length > 0 && (
-          <div
-            role="listbox"
-            aria-label="Location suggestions"
-            className="mt-2 bg-card border border rounded-xl shadow-md"
-          >
-            {suggestions.map((s, idx) => (
-              <button
-                key={`${s.name}-${idx}`}
-                role="option"
-                aria-selected={activeIndex === idx}
-                className={`w-full text-left px-3 py-2 text-sm text-foreground rounded-xl ${activeIndex === idx ? "bg-muted" : "hover:bg-muted"}`}
-                onMouseEnter={() => setActiveIndex(idx)}
-                onClick={() => {
-                  setCoords({ lat: s.lat, lon: s.lon });
-                  setDisplayName(s.name);
-                  setLocation(s.name);
-                  skipNextSuggestFetchRef.current = true;
-                  setSearchLocation(s.name);
-                  setSuggestions([]);
-                }}
-                type="button"
+            <Field id="weather-place" label="Where?">
+              <div className="relative">
+                <Input
+                  id="weather-place"
+                  autoComplete="off"
+                  value={searchLocation}
+                  onChange={(e) => setSearchLocation(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setActiveIndex((i) => Math.min(i + 1, Math.max(0, suggestions.length - 1)));
+                    }
+                    if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setActiveIndex((i) => Math.max(i - 1, -1));
+                    }
+                    if (e.key === "Escape") setSuggestions([]);
+                  }}
+                  placeholder="Goa, Manali, Tokyo"
+                  role="combobox"
+                  aria-expanded={suggestions.length > 0}
+                  aria-controls="weather-places"
+                  aria-activedescendant={
+                    activeIndex >= 0 ? `weather-place-${activeIndex}` : undefined
+                  }
+                  data-testid="input-weather-location"
+                />
+                {suggestions.length > 0 && (
+                  <div
+                    id="weather-places"
+                    role="listbox"
+                    aria-label="Places"
+                    className="absolute inset-x-0 top-full z-20 mt-1 rounded border-2 border-input bg-background"
+                  >
+                    {suggestions.map((s, i) => (
+                      <button
+                        key={`${s.name}-${i}`}
+                        id={`weather-place-${i}`}
+                        type="button"
+                        role="option"
+                        tabIndex={-1}
+                        aria-selected={activeIndex === i}
+                        className={`block min-h-12 w-full px-3 py-2 text-left ${activeIndex === i ? "bg-muted" : ""}`}
+                        onMouseEnter={() => setActiveIndex(i)}
+                        onClick={() => choose(s)}
+                      >
+                        {s.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Field>
+            <div className="flex flex-wrap gap-2.5">
+              <Button
+                type="submit"
+                className="flex-1"
+                data-testid="button-weather-search"
+                disabled={loading}
               >
-                {s.name}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div
-          className="text-center text-sm text-muted-foreground mt-3"
-          role="status"
-          aria-live="polite"
-        >
-          {loading
-            ? "Searching…"
-            : coords
-              ? `Showing weather for ${displayName}`
-              : message ||
-                (location
-                  ? `Showing weather for ${location}`
-                  : "Search a location to view weather")}
+                {loading ? "Looking" : "Show weather"}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => locateMe()} disabled={loading}>
+                Use my location
+              </Button>
+            </div>
+          </form>
+          <p role="status" className="text-muted-foreground">
+            {loading
+              ? "Finding the place"
+              : message || (place ? place : "Search for a place to start.")}
+          </p>
         </div>
+        {/* Nothing until there's a place: with location blocked this sat on
+            its loading state forever. */}
+        {(coords || location) && (
+          <WeatherWidget location={coords ? undefined : location} coords={coords} />
+        )}
       </div>
-
-      {/* Nothing to show until there's a place: with location blocked the
-          widget sat on its loading skeleton forever. */}
-      {(coords || location) && (
-        <WeatherWidget
-          location={coords ? undefined : location}
-          coords={coords}
-          className="max-w-2xl"
-        />
-      )}
     </div>
   );
 }

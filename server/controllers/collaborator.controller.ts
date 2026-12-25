@@ -5,6 +5,13 @@ import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
 import { sendCollaboratorInviteEmail } from "../email";
 import { notifyUser } from "../notifications";
+import { removeVotes } from "../services/removeVotes";
+import {
+  shouldSanitizeTripForUser,
+  sanitizeTripForGuest,
+  sanitizeCollaboratorsForGuest,
+  opaqueMemberId,
+} from "../utils/tripSanitizer";
 
 export const addCollaborator = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
@@ -99,23 +106,38 @@ export const removeCollaborator = asyncHandler(
     const userId = req.user?._id || req.user?.id;
     const { id: tripId, collaboratorId } = req.params;
 
-    // The owner can remove anyone; a collaborator can remove themselves (leave).
-    const leaving = String(userId) === String(collaboratorId);
+    // The owner can remove anyone; a collaborator can remove themselves (leave),
+    // including via their sanitized opaqueMemberId (member_<hash>) or "me".
+    const leaving =
+      String(userId) === String(collaboratorId) ||
+      String(collaboratorId) === "me" ||
+      String(collaboratorId) === opaqueMemberId(userId);
+    const targetCollaboratorId = leaving ? String(userId) : String(collaboratorId);
     const trip = await TripModel.findOne(
       leaving ? { _id: tripId, "collaborators.userId": String(userId) } : { _id: tripId, userId },
     );
     if (!trip) throw new NotFoundError("Trip not found or access denied");
 
-    // Only someone actually on the trip can be removed (and notified).
-    const updatedTrip = await TripModel.findOneAndUpdate(
-      { _id: tripId, "collaborators.userId": String(collaboratorId) },
-      { $pull: { collaborators: { userId: String(collaboratorId) } } },
-      { new: true },
+    const isRoomGuest = Boolean((req.user as any)?.isRoomGuest);
+    const shouldSanitize = shouldSanitizeTripForUser(
+      trip,
+      userId ? String(userId) : undefined,
+      isRoomGuest,
     );
-    if (!updatedTrip) throw new NotFoundError("That person isn't on this trip");
+
+    // Only someone actually on the trip can be removed (and notified). They
+    // leave the member list first, so they can't vote again, then their votes go.
+    const removed = await TripModel.findOneAndUpdate(
+      { _id: tripId, "collaborators.userId": targetCollaboratorId },
+      { $pull: { collaborators: { userId: targetCollaboratorId } } },
+    );
+    if (!removed) throw new NotFoundError("That person isn't on this trip");
+    await removeVotes(targetCollaboratorId, tripId);
+    const updatedTrip = await TripModel.findById(tripId);
+    if (!updatedTrip) throw new NotFoundError("Trip not found or access denied");
 
     // Out of the room first, so the removed user doesn't get this last update.
-    socketService.removeFromTrip(collaboratorId, tripId);
+    socketService.removeFromTrip(targetCollaboratorId, tripId);
     socketService.broadcastMutation(
       tripId,
       { type: "collaborators-updated", data: updatedTrip },
@@ -126,14 +148,18 @@ export const removeCollaborator = asyncHandler(
     // (which reads the trip's current participant list) can't reach them.
     if (!leaving) {
       await notifyUser({
-        userId: collaboratorId,
+        userId: targetCollaboratorId,
         type: "collaborator-removed",
         title: "Removed from a trip",
         message: `You were removed as a collaborator on the trip to ${trip.destination}.`,
       });
     }
 
-    res.json(updatedTrip);
+    res.json(
+      shouldSanitize
+        ? sanitizeTripForGuest(updatedTrip, userId ? String(userId) : undefined)
+        : updatedTrip,
+    );
   },
 );
 
@@ -154,6 +180,17 @@ export const getCollaborators = asyncHandler(
     });
 
     if (!trip) throw new ForbiddenError("Trip not found or access denied");
+
+    const isRoomGuest = Boolean((req.user as any)?.isRoomGuest);
+    if (shouldSanitizeTripForUser(trip, userId ? String(userId) : undefined, isRoomGuest)) {
+      res.json(
+        sanitizeCollaboratorsForGuest(
+          trip.collaborators || [],
+          userId ? String(userId) : undefined,
+        ),
+      );
+      return;
+    }
 
     res.json(trip.collaborators || []);
   },

@@ -1,28 +1,37 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
-import { Mountain, Armchair, Landmark, Utensils } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "framer-motion";
-// Map (Leaflet) and budget (recharts) load only when their tab is opened.
+// Map (Leaflet) and budget load only when their tab is opened.
 const TripMap = lazy(() => import("@/components/TripMap").then((m) => ({ default: m.TripMap })));
 const BudgetTracker = lazy(() =>
   import("@/components/budget/BudgetTracker").then((m) => ({ default: m.BudgetTracker })),
 );
-const TabLoading = () => (
-  <div className="h-64 flex items-center justify-center text-sm text-muted-foreground">
-    Loading…
-  </div>
-);
 import { ItineraryManager } from "@/components/itinerary/ItineraryManager";
 import { CollaboratorManager } from "@/components/collaboration/CollaboratorManager";
 import { RecapPanel } from "@/components/journal/RecapPanel";
-import PresenceBubbles from "@/components/collaboration/PresenceBubbles";
 import { usePresence } from "@/hooks/usePresence";
 import { TripStatusBadge } from "@/components/trip/TripStatusBadge";
+import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
+import { BeforeYouGo, weatherSource } from "@/components/trip/BeforeYouGo";
+import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { useSocket } from "@/hooks/useSocket";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Empty, Still } from "@/components/page/PageParts";
+import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
+import { Crew, sortByTime, tripDates } from "@/components/room/RoomParts";
+import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
+import { asVote } from "@/lib/votes";
+import { useCrew } from "@/hooks/useCrew";
+import { ArrowLeft, MoreHorizontal } from "lucide-react";
+import { parseTimeToMinutes } from "@/lib/time";
 import {
   Select,
   SelectContent,
@@ -31,7 +40,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, apiRequestJson, invalidateTrips } from "@/lib/queryClient";
 import { haversineMeters } from "@/lib/geo";
@@ -59,13 +67,12 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Copy, Check } from "lucide-react";
 
 const travelStyles = [
-  { id: "adventure", icon: Mountain, name: "Adventure", color: "text-[var(--ink-blue-text)]" },
-  { id: "relaxed", icon: Armchair, name: "Relaxed", color: "text-amber-500" },
-  { id: "cultural", icon: Landmark, name: "Cultural", color: "text-[var(--ink-blue-text)]" },
-  { id: "culinary", icon: Utensils, name: "Culinary", color: "text-[var(--transit-green-text)]" },
+  { id: "adventure", name: "Adventure" },
+  { id: "relaxed", name: "Relaxed" },
+  { id: "cultural", name: "Cultural" },
+  { id: "culinary", name: "Food" },
 ];
 
 // Throws on a failed search (rate-limited, upstream error) so the empty-state can tell "search failed" from a genuine zero-result search.
@@ -80,16 +87,6 @@ async function fetchPlaces(q: string) {
 }
 
 export default function TripDetail() {
-  const getWeatherIcon = (condition: string) => {
-    const c = (condition || "").toLowerCase();
-    if (c.includes("clear") || c.includes("sun")) return "fas fa-sun text-amber-500";
-    if (c.includes("rain") || c.includes("drizzle"))
-      return "fas fa-cloud-rain text-[var(--ink-blue-text)]";
-    if (c.includes("snow")) return "fas fa-snowflake text-blue-200";
-    if (c.includes("storm") || c.includes("thunder")) return "fas fa-bolt text-purple-400";
-    return "fas fa-cloud text-muted-foreground";
-  };
-
   const { id } = useParams<{ id: string }>();
   const [, setLocation] = useLocation();
   // For the socket handler below without re-subscribing on every render.
@@ -122,6 +119,19 @@ export default function TripDetail() {
     return cId === currentUserId;
   });
   const canEditTrip = isOwner || collaboratorEntry?.role === "editor";
+  const isRoomGuest = Boolean((user as any)?.isRoomGuest);
+  const isInviteViewer = isRoomGuest || (trip as any)?.myRole === "viewer";
+  const people = useCrew(
+    id || "",
+    {
+      id: currentUserId,
+      name: user?.firstName || "You",
+      here: true,
+      isOwner,
+      host: trip?.organiserName,
+    },
+    presenceMembers,
+  );
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   // Share link — UX-audit finding: shareTrip/getPublicTrip were fully
   // built and hardened server-side with zero client entry point. Owner
@@ -129,6 +139,7 @@ export default function TripDetail() {
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [shareLoading, setShareLoading] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [statusGone, status] = useScrolledPast();
   const { toast, dismiss } = useToast();
   const activeToastId = useRef<string | null>(null);
   const queryClient = useQueryClient();
@@ -176,6 +187,8 @@ export default function TripDetail() {
 
       // Server-side background fills (coords, travel estimate): nobody to credit.
       if (mutation.type === "trip-refreshed") return;
+      // Invited viewers see counts change in place; a toast per vote would cover the room.
+      if ((useTripStore.getState().currentTrip as any)?.myRole === "viewer") return;
 
       // Atlas changes reach the actor's own tab too; don't call that "a collaborator".
       const me = useAuthStore.getState().user?.id;
@@ -207,7 +220,7 @@ export default function TripDetail() {
   // Drives the main Tabs below (was uncontrolled — defaultValue only sets
   // the initial tab, there was no way to jump to a tab programmatically)
   // and the "View on Map" flow: itinerary -> map tab + fly to that pin.
-  const [activeMainTab, setActiveMainTab] = useState("overview");
+  const [activeMainTab, setActiveMainTab] = useState("itinerary");
   const [mapFocusTarget, setMapFocusTarget] = useState<{
     lat: number;
     lon: number;
@@ -236,7 +249,6 @@ export default function TripDetail() {
     setHighlightActivityId(activityId);
     setHighlightNonce((n) => n + 1); // same id twice in a row still re-triggers the scroll/highlight
   };
-  const [heroImgError, setHeroImgError] = useState(false);
   const [isAtlasThinking, setIsAtlasThinking] = useState(false);
   const [tripForm, setTripForm] = useState({
     origin: "",
@@ -318,10 +330,6 @@ export default function TripDetail() {
     }
   }, [planStage]);
 
-  useEffect(() => {
-    setHeroImgError(false);
-  }, [trip?.imageUrl]);
-
   const {
     data: hotelResults,
     isLoading: hotelsLoading,
@@ -383,7 +391,7 @@ export default function TripDetail() {
     isError: weatherError,
   } = useQuery<any>({
     queryKey: ["weather_forecast", tripForm.destination],
-    enabled: !!tripForm.destination,
+    enabled: !!tripForm.destination && !isRoomGuest,
     queryFn: async () => {
       const url = `/api/v1/weather?city=${encodeURIComponent(String(tripForm.destination || ""))}&units=metric&lang=en`;
       const r = await apiRequest("GET", url);
@@ -395,14 +403,15 @@ export default function TripDetail() {
 
   // Both throw on a failed request, so the cards can say so: a failure
   // used to leave "Fetching smart tips..." forever, or claim there were no
-  // quiet spots. No retries: each attempt is a billed AI call.
+  // quiet spots. No retries: each attempt is a billed AI call, so they also
+  // wait until someone opens the tab that shows them.
   const {
     data: hacks,
     isLoading: hacksLoading,
     isError: hacksFailed,
   } = useQuery<any>({
     queryKey: ["trip_hacks", id],
-    enabled: !!id && isAuthenticated,
+    enabled: activeMainTab === "overview" && !!trip && isAuthenticated && !isRoomGuest,
     retry: false,
     queryFn: () => apiRequestJson("GET", `/api/v1/trips/${id}/hacks`),
   });
@@ -413,7 +422,7 @@ export default function TripDetail() {
     isError: quietFailed,
   } = useQuery<any>({
     queryKey: ["trip_quiet_places", id],
-    enabled: !!id && isAuthenticated,
+    enabled: activeMainTab === "overview" && !!trip && isAuthenticated && !isRoomGuest,
     retry: false,
     queryFn: () => apiRequestJson("GET", `/api/v1/trips/${id}/quiet-places`),
   });
@@ -504,12 +513,13 @@ export default function TripDetail() {
   // trip (not the route id, which can be undefined while leaving the page:
   // live "POST /trips/undefined/image" 500s), and not re-run on every trip
   // update: the endpoint can fall back to billed Google Places.
+  const image = useTripPhoto(trip?.destination, trip ?? undefined);
   const imageRequestedFor = useRef<string | null>(null);
   const tripKey = trip
     ? String((trip as { id?: string; _id?: string }).id ?? (trip as { _id?: string })._id ?? "")
     : "";
   useEffect(() => {
-    if (!tripKey || trip?.imageUrl || !isAuthenticated) return;
+    if (!tripKey || !trip || !needsPhoto(trip) || !isAuthenticated) return;
     if (imageRequestedFor.current === tripKey) return;
     imageRequestedFor.current = tripKey;
     apiRequest("POST", `/api/v1/trips/${tripKey}/image`)
@@ -524,11 +534,16 @@ export default function TripDetail() {
             )
           : "";
         if (data?.imageUrl && latest && latestKey === tripKey) {
-          setCurrentTrip({ ...latest, imageUrl: data.imageUrl, imageCaption: data.imageCaption });
+          setCurrentTrip({
+            ...latest,
+            imageUrl: data.imageUrl,
+            imageCaption: data.imageCaption,
+            imageCredit: data.imageCredit,
+          });
         }
       })
       .catch(() => {});
-  }, [tripKey, trip?.imageUrl, isAuthenticated, setCurrentTrip]);
+  }, [tripKey, trip, isAuthenticated, setCurrentTrip]);
 
   // Only this trip's entries: the whole journal (every trip, with photos)
   // used to be fetched and filtered here. Key stays under "/api/v1/journal"
@@ -536,7 +551,7 @@ export default function TripDetail() {
   const { data: tripJournalEntries = [] } = useQuery<JournalEntry[]>({
     queryKey: ["/api/v1/journal", "trip", id],
     queryFn: () => apiRequestJson("GET", `/api/v1/journal?tripId=${encodeURIComponent(id)}`),
-    enabled: !!id,
+    enabled: !!id && !isRoomGuest,
   });
 
   const trimItineraryMutation = useMutation({
@@ -659,7 +674,7 @@ export default function TripDetail() {
   const renderPlaceActions = (place: any, type: "accommodation" | "food" | "sightseeing") => {
     const hasCoords = place.location?.lat != null && place.location?.lng != null;
     return (
-      <div className="flex items-center gap-3 mt-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         {/* Viewers can't change the itinerary; the server would reject it. */}
         {canEditTrip && (
           <button
@@ -667,9 +682,9 @@ export default function TripDetail() {
             onClick={() => addPlaceToItinerary(place, type)}
             disabled={addActivityMutation.isPending}
             data-testid="button-add-place-to-itinerary"
-            className="text-xs text-[var(--ink-blue-text)] hover:underline inline-flex items-center disabled:opacity-50"
+            className="btn btn-sm"
           >
-            <i className="fas fa-plus mr-1 text-[11px]"></i> Add to Itinerary
+            Add to day 1
           </button>
         )}
         {hasCoords && (
@@ -679,9 +694,9 @@ export default function TripDetail() {
               handleViewOnMap(place.location.lat, place.location.lng, place.name || place.title)
             }
             data-testid="button-view-place-on-map"
-            className="text-xs text-[var(--ink-blue-text)] hover:underline inline-flex items-center"
+            className="btn btn-ghost btn-sm"
           >
-            View on Map <i className="fas fa-map-marker-alt ml-1 text-[11px]"></i>
+            See on map
           </button>
         )}
       </div>
@@ -742,9 +757,12 @@ export default function TripDetail() {
     }
   }, []);
 
+  const seededFor = useRef("");
   useEffect(() => {
     // Only reseed from the store when the edit form is closed — a background refresh mid-edit (socket broadcast, query invalidation) would otherwise revert typed values.
-    if (trip && !isEditing) {
+    // The first load always seeds: ?edit=1 opens the form before the trip arrives.
+    if (trip && (!isEditing || seededFor.current !== String(trip.id))) {
+      seededFor.current = String(trip.id);
       setTripForm({
         origin: trip.origin || "",
         destination: trip.destination,
@@ -911,9 +929,6 @@ export default function TripDetail() {
   // schedule flow can produce either), but travelStyles' own ids are always
   // lowercase — a trip created via that path never matched a style tile
   // here without normalizing case first.
-  const selectedStyle = travelStyles.find(
-    (style) => style.id === (tripForm.travelStyle || "").toLowerCase(),
-  );
 
   const generatePlanMutation = useMutation({
     mutationFn: async () => {
@@ -1066,40 +1081,31 @@ export default function TripDetail() {
     const isAuthIssue = errorStatus === 401 || errorStatus === 403;
     const isNotFound = errorStatus === 404;
     return (
-      <div className=" flex items-center justify-center">
-        <Card className="bg-card border-border max-w-md">
-          <CardContent className="p-8 text-center">
-            <div className="text-[var(--stamp-red-text)] mb-4">
-              <i className="fas fa-exclamation-triangle text-5xl"></i>
-            </div>
-            <h2 className="text-xl font-bold text-foreground mb-2">
-              {isAuthIssue ? "Sign In Required" : "Trip Not Found"}
-            </h2>
-            <p className="text-muted-foreground mb-4">
-              {isAuthIssue
-                ? "Your session needs to be confirmed before this trip can load."
-                : isNotFound
-                  ? "The trip you're looking for doesn't exist or you don't have access to it."
-                  : "Something went wrong loading this trip. Your connection may be slow or unstable."}
-            </p>
-            <div className="flex gap-2 justify-center">
-              {!isNotFound && (
-                <Button
-                  variant="outline"
-                  onClick={retryTripFetch}
-                  className="border-border text-foreground"
-                >
-                  Try Again
-                </Button>
-              )}
-              <Link href="/">
-                <Button className="bg-[var(--customs-blue)] hover:bg-[var(--amber)]">
-                  Go Back Home
-                </Button>
+      <div className="page">
+        <Empty
+          page
+          title={
+            isAuthIssue
+              ? "Sign in to see this"
+              : isNotFound
+                ? "No trip here"
+                : "The trip didn't load"
+          }
+          action={
+            <div className="flex flex-wrap gap-3">
+              {!isNotFound && <Button onClick={retryTripFetch}>Try again</Button>}
+              <Link href="/app/trips" className="btn">
+                Your trips
               </Link>
             </div>
-          </CardContent>
-        </Card>
+          }
+        >
+          {isAuthIssue
+            ? "Your session needs to be confirmed before this trip can open."
+            : isNotFound
+              ? "It may have been deleted, or it was never shared with you."
+              : "Your connection may be slow. The trip itself is safe."}
+        </Empty>
       </div>
     );
   }
@@ -1117,13 +1123,8 @@ export default function TripDetail() {
   const awaitingRetry = !!error && !tripLoading && !trip && retryCountRef.current < 1;
   if ((tripLoading || awaitingRetry) && !trip) {
     return (
-      <div className="">
-        <div className="flex items-center justify-center min-h-screen">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--customs-blue)] mx-auto mb-4"></div>
-            <p className="text-muted-foreground">Loading trip details...</p>
-          </div>
-        </div>
+      <div className="page">
+        <Still label="Loading trip details" />
       </div>
     );
   }
@@ -1132,783 +1133,628 @@ export default function TripDetail() {
     return null;
   }
 
+  if (isInviteViewer && !canEditTrip) {
+    return <GuestRoomView trip={trip} presenceMembers={presenceMembers} />;
+  }
+
+  const styles = (trip as any).travelStyles?.length
+    ? (trip as any).travelStyles.join(", ")
+    : String(trip.travelStyle || "").replace("-", " ");
+  const facts: Array<[string, string]> = [
+    ["Length", `${trip.days} ${Number(trip.days) === 1 ? "day" : "days"}`],
+    [
+      "Group",
+      /^\d+$/.test(String(trip.groupSize))
+        ? `${trip.groupSize} ${Number(trip.groupSize) === 1 ? "person" : "people"}`
+        : String(trip.groupSize || "Just you").replace("-", " "),
+    ],
+    [
+      "Budget",
+      `${getCurrencySymbol(trip.currency)}${Number(trip.budget || 0).toLocaleString("en-IN")}`,
+    ],
+    ["Style", styles],
+    ["Getting there", trip.transportMode || ""],
+    ["From", trip.origin || ""],
+    [
+      "Weather now",
+      weatherSource(weather)
+        ? `${Math.round(weather.current.temperature)}°C, ${weather.current.condition}`
+        : weatherLoading
+          ? "Checking"
+          : "Not available",
+    ],
+  ];
+
+  const placeName = (p: any) =>
+    String(
+      p.name ||
+        p.title ||
+        p.name_en ||
+        p.name_local ||
+        p.display_name?.split(",")[0] ||
+        "Unnamed place",
+    );
+  const placeAddress = (p: any) =>
+    String(
+      p.address ||
+        (p.display_name?.includes(",")
+          ? p.display_name.split(",").slice(1).join(",").trim()
+          : p.display_name) ||
+        "",
+    );
+  const placeLists = [
+    {
+      key: "hotels",
+      label: "Hotels",
+      on: showHotels,
+      toggle: () => {
+        setShowHotels(!showHotels);
+        setPlacesTarget(null);
+      },
+      target: "hotels",
+      type: "accommodation",
+      items: hotelResults,
+      loading: hotelsLoading,
+      failed: hotelsError,
+      retry: refetchHotels,
+    },
+    {
+      key: "restaurants",
+      label: "Restaurants",
+      on: showRestaurants,
+      toggle: () => {
+        setShowRestaurants(!showRestaurants);
+        setPlacesTarget(null);
+      },
+      target: "food",
+      type: "food",
+      items: foodResults,
+      loading: foodLoading,
+      failed: foodError,
+      retry: refetchFood,
+    },
+    {
+      key: "spots",
+      label: "Sights",
+      on: showSpots,
+      toggle: () => setShowSpots(!showSpots),
+      target: null,
+      type: "sightseeing",
+      items: sightsResults,
+      loading: sightsLoading,
+      failed: sightsError,
+      retry: refetchSights,
+    },
+  ] as const;
+
+  // On the trip: which stop is next, by the clock.
+  const today =
+    trip.status === "active" && Array.isArray(trip.itinerary)
+      ? trip.itinerary.find(
+          (d) => d.date && new Date(d.date).toDateString() === new Date().toDateString(),
+        )
+      : undefined;
+  const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
+  const nextStop =
+    today &&
+    sortByTime(today.activities).find((a) => a.time && parseTimeToMinutes(a.time) >= nowMinutes);
+
+  const plan = (Array.isArray(trip.itinerary) ? trip.itinerary : []).map((d, i) => ({
+    index: i,
+    label: d.day || i + 1,
+    spots: (d.activities || []) as any[],
+  }));
+  const spots = plan.flatMap((d) => d.spots);
+  const unvoted = spots.filter((a) => a.id && asVote(a.myVote) === 0);
+  const solo = isOwner && !trip.collaborators?.length;
+  const left = activeMainTab === "itinerary" && !isEditing && !solo ? unvoted.length : 0;
+  const top = topThree(
+    plan.flatMap((d) =>
+      d.spots.map((a) => ({
+        id: String(a.id),
+        title: a.title || a.placeName,
+        day: d.label,
+        score: a.votes ?? 0,
+      })),
+    ),
+  );
+  const jump = () => {
+    const row = document.getElementById(`spot-${unvoted[0]?.id}`);
+    row?.scrollIntoView({ block: "center" });
+    row?.querySelector("button")?.focus({ preventScroll: true });
+  };
+
   return (
-    <div className="min-h-screen bg-background text-foreground print:bg-white print:text-black">
-      {/* Same print pattern as packing/index.tsx: hide chrome, force a
-          plain white page, expand anything scroll-clipped. Radix only
-          mounts the active TabsContent, so printing from the Itinerary
-          tab naturally prints just that tab's content. */}
+    <div className="room trip-page">
       <style>{`
         @media print {
           @page { margin: 1cm; size: auto; }
-          body, #root, main, .min-h-screen {
-            background-color: white !important;
-            color: black !important;
-            overflow: visible !important;
-            height: auto !important;
-            width: auto !important;
-            position: relative !important;
-            display: block !important;
-          }
-          .no-print, button, [role="tablist"], header, nav, .fixed { display: none !important; }
-          .overflow-y-auto, .overflow-hidden { overflow: visible !important; height: auto !important; }
+          :root { --ground: #fff; --text: #000; --soft: #333; --hair: #ccc; }
+          .hero, .no-print, button, [role="tablist"], .day-strip, .brief-vote, .brief { display: none !important; }
+          .room-split { display: block !important; }
+          .room-sheet { background: none !important; }
         }
       `}</style>
-      {/* Navigation Header */}
-
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-24">
-        {/* Trip Header */}
-        <div className="mb-5 border-b border-border pb-5">
-          <nav className="flex items-center gap-1.5 text-xs text-muted-foreground font-sans-clean mb-2.5">
-            <button
-              onClick={() => setLocation("/app/trips")}
-              className="hover:text-foreground transition-colors"
-            >
-              Trips
-            </button>
-            <span aria-hidden="true">/</span>
-            <span className="text-foreground truncate max-w-[220px]">{trip.destination}</span>
-          </nav>
-          <div className="flex flex-col lg:flex-row lg:items-start justify-between mb-1 gap-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1
-                  className="font-display text-[1.9rem] sm:text-[2.2rem] lg:text-[2.5rem] leading-[1.05] font-semibold text-foreground"
-                  data-testid="trip-title"
-                >
-                  {trip.destination}
-                </h1>
-                <TripStatusBadge status={trip?.status} />
-              </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground mt-1.5 font-sans-clean">
-                {trip.origin && (
-                  <>
-                    <span>from {trip.origin}</span>
-                    <span aria-hidden="true">·</span>
-                  </>
-                )}
-                <span className="font-mono-data text-xs">
-                  {trip.days} {Number(trip.days) === 1 ? "day" : "days"}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono-data text-xs">
-                  {getCurrencySymbol(trip.currency)}
-                  {Number(trip.budget || 0).toLocaleString()}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="capitalize">
-                  {String(trip.groupSize || "Solo").replace("-", " ")}
-                  {/^\d+$/.test(String(trip.groupSize))
-                    ? Number(trip.groupSize) === 1
-                      ? " traveller"
-                      : " travellers"
-                    : ""}
-                </span>
-              </div>
-            </div>
-            <AnimatePresence>
-              {isAtlasThinking && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="flex items-center space-x-2 bg-blue-500/10 border border-blue-500/20 px-3 py-1.5 rounded-full"
-                >
-                  <div className="flex space-x-1">
-                    <motion.div
-                      animate={{ opacity: [0.3, 1, 0.3] }}
-                      transition={{ duration: 1.5, repeat: Infinity, delay: 0 }}
-                      className="w-1.5 h-1.5 bg-[var(--customs-blue)] rounded-full"
-                    />
-                    <motion.div
-                      animate={{ opacity: [0.3, 1, 0.3] }}
-                      transition={{ duration: 1.5, repeat: Infinity, delay: 0.2 }}
-                      className="w-1.5 h-1.5 bg-[var(--customs-blue)] rounded-full"
-                    />
-                    <motion.div
-                      animate={{ opacity: [0.3, 1, 0.3] }}
-                      transition={{ duration: 1.5, repeat: Infinity, delay: 0.4 }}
-                      className="w-1.5 h-1.5 bg-[var(--customs-blue)] rounded-full"
-                    />
-                  </div>
-                  <span className="text-xs font-medium text-[var(--ink-blue-text)]">
-                    Atlas is thinking...
-                  </span>
-                </motion.div>
-              )}
-            </AnimatePresence>
-            <div className="flex items-center gap-2 self-start flex-wrap">
-              {!isEditing && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {id && trip && (
-                    <div className="flex items-center space-x-4">
-                      <PresenceBubbles members={presenceMembers} />
-                      <CollaboratorManager tripId={id} ownerId={trip.userId} />
-                    </div>
-                  )}
-                  {/* Edit + Delete kept in their own flex group (mirrors the
-                      PresenceBubbles/CollaboratorManager grouping above) so at
-                      narrow widths they wrap together as a pair instead of
-                      Delete orphaning alone onto its own line, which read as
-                      an oversized, disconnected red circle at 375px. */}
-                  {isOwner && (
-                    <Button
-                      onClick={() => setShareDialogOpen(true)}
-                      aria-label="Share trip"
-                      variant="outline"
-                      size="sm"
-                      className="border-border text-foreground hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue-text)] no-print"
-                      data-testid="button-share-trip"
-                    >
-                      <i className="fas fa-share-nodes md:mr-2"></i>
-                      <span className="hidden md:inline">Share</span>
-                    </Button>
-                  )}
-                  {/* Print itinerary — UX-audit finding: window.print()
-                      already exists for the packing list and the
-                      pre-save AI plan preview, but not for the itinerary
-                      a traveler actually saved and travels with. Same
-                      pattern as packing/index.tsx's print CSS below. */}
-                  {activeMainTab === "itinerary" && (
-                    <Button
-                      onClick={() => window.print()}
-                      aria-label="Print trip"
-                      variant="outline"
-                      size="sm"
-                      className="border-border text-foreground hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue-text)] no-print"
-                      data-testid="button-print-itinerary"
-                    >
-                      <i className="fas fa-print md:mr-2"></i>
-                      <span className="hidden md:inline">Print</span>
-                    </Button>
-                  )}
-                  {/* Edit is owner+editor; Delete is owner-only (matches
-                      the server: deleteTrip scopes to { _id, userId }). A
-                      viewer previously saw both buttons and just got a
-                      rejected request on click (UX-audit finding). */}
-                  {(canEditTrip || isOwner) && (
-                    <div className="flex items-center gap-2">
-                      {canEditTrip && (
-                        <Button
-                          onClick={() => setIsEditing(true)}
-                          aria-label="Edit trip"
-                          variant="outline"
-                          size="sm"
-                          className="border-border text-foreground hover:border-[var(--ink-blue)] hover:text-[var(--ink-blue-text)] "
-                          data-testid="button-edit-trip"
-                        >
-                          <i className="fas fa-edit md:mr-2"></i>
-                          <span className="hidden md:inline">Edit</span>
-                        </Button>
-                      )}
-                      {isOwner && (
-                        <Button
-                          onClick={() => setDeleteConfirmOpen(true)}
-                          aria-label="Delete trip"
-                          variant="outline"
-                          size="sm"
-                          className="bg-muted/50 border-[var(--stamp-red)] text-[var(--stamp-red-text)] hover:bg-[var(--stamp-red-deep)] hover:text-white "
-                          data-testid="button-delete-trip"
-                        >
-                          <i className="fas fa-trash md:mr-2"></i>
-                          <span className="hidden md:inline">Delete</span>
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Hero Image */}
-          <div className="relative rounded-xl overflow-hidden w-full aspect-video md:aspect-auto md:h-80 bg-muted/50 flex items-center justify-center group">
-            {trip.imageUrl && !heroImgError ? (
-              <>
-                <img
-                  src={trip.imageUrl}
-                  alt={trip.destination}
-                  onError={() => setHeroImgError(true)}
-                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
-
-                {(trip as any).imageCaption && (
-                  <div className="absolute bottom-4 left-4 z-10">
-                    <div className="bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 flex items-center gap-2">
-                      <i className="fas fa-camera text-[var(--ink-blue-text)] text-xs"></i>
-                      <span className="text-white text-xs font-medium tracking-wide drop-shadow-sm">
-                        {(trip as any).imageCaption}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Image refresh button */}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="absolute top-4 right-4 z-20 text-white/70 hover:text-white bg-black/40 hover:bg-black/60 backdrop-blur-md transition-all rounded-full border border-white/10"
-                  onClick={async (e) => {
-                    e.stopPropagation();
-                    toast({
-                      title: "Refreshing image...",
-                      description: "Looking for a better photo.",
-                    });
-                    try {
-                      const res = await apiRequest("POST", `/api/v1/trips/${id}/image?force=true`);
-                      const data = await res.json();
-                      if (data?.imageUrl && trip) {
-                        setCurrentTrip({
-                          ...trip,
-                          imageUrl: data.imageUrl,
-                          imageCaption: data.imageCaption,
-                        });
-                      }
-                      if (data?.imageChanged) {
-                        toast({ title: "Image updated!", description: "Found a new photo." });
-                      } else {
-                        toast({
-                          title: "No new photo found",
-                          description: "That's the best match we could find for this destination.",
-                          variant: "destructive",
-                        });
-                      }
-                    } catch (err) {
-                      toast({ title: "Failed to refresh", variant: "destructive" });
-                    }
-                  }}
-                  title="Refresh Image"
-                >
-                  <i className="fas fa-sync-alt hover:animate-spin"></i>
-                </Button>
-              </>
-            ) : (
-              <div className="absolute inset-0 hero-fallback-ink transition-opacity"></div>
-            )}
-
-            {/* Text overlay removed to prevent duplication with the main header */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent"></div>
-          </div>
-        </div>
-
-        {/* Edit Form */}
-        {isEditing && (
-          <Card className="bg-card border-border mb-8">
-            <CardHeader>
-              <CardTitle className="text-xl font-bold text-foreground">Edit Trip Details</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form className="space-y-6" data-testid="trip-edit-form">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label
-                      htmlFor="trip-starting-location"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Starting Location
-                    </label>
-                    <Input
-                      id="trip-starting-location"
-                      type="text"
-                      value={tripForm.origin}
-                      onChange={(e) => setTripForm((prev) => ({ ...prev, origin: e.target.value }))}
-                      className="bg-muted/50 border text-foreground"
-                      placeholder="Where are you traveling from?"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="trip-destination"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Destination <span className="text-[var(--stamp-red-text)]">*</span>
-                    </label>
-                    <Input
-                      id="trip-destination"
-                      type="text"
-                      value={tripForm.destination}
-                      onChange={(e) =>
-                        setTripForm((prev) => ({ ...prev, destination: e.target.value }))
-                      }
-                      className="bg-muted/50 border text-foreground"
-                      data-testid="input-edit-destination"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="trip-budget-inr"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Budget (INR)
-                    </label>
-                    <Input
-                      id="trip-budget-inr"
-                      type="number"
-                      value={tripForm.budget}
-                      onChange={(e) => setTripForm((prev) => ({ ...prev, budget: e.target.value }))}
-                      className="bg-muted/50 border text-foreground"
-                      data-testid="input-edit-budget"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label
-                        htmlFor="edit-start-date"
-                        className="block text-sm font-semibold text-foreground mb-2"
-                      >
-                        Start date
-                      </label>
-                      <Input
-                        id="edit-start-date"
-                        type="date"
-                        value={tripForm.startDate}
-                        onChange={(e) =>
-                          setTripForm((prev) => ({ ...prev, startDate: e.target.value }))
-                        }
-                        className="bg-muted/50 border text-foreground"
-                        data-testid="input-edit-start-date"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="edit-end-date"
-                        className="block text-sm font-semibold text-foreground mb-2"
-                      >
-                        End date
-                      </label>
-                      <Input
-                        id="edit-end-date"
-                        type="date"
-                        min={tripForm.startDate || undefined}
-                        value={tripForm.endDate}
-                        onChange={(e) =>
-                          setTripForm((prev) => ({ ...prev, endDate: e.target.value }))
-                        }
-                        className="bg-muted/50 border text-foreground"
-                        data-testid="input-edit-end-date"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="trip-days"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Trip Duration <span className="text-[var(--stamp-red-text)]">*</span>
-                    </label>
-                    <div className="relative">
-                      <Input
-                        id="trip-days"
-                        type="number"
-                        min="1"
-                        value={tripForm.days}
-                        onChange={(e) => setTripForm((prev) => ({ ...prev, days: e.target.value }))}
-                        className="bg-muted/50 border text-foreground pr-12"
-                        data-testid="input-edit-duration"
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                        {Number(tripForm.days) === 1 ? "day" : "days"}
-                      </span>
-                    </div>
-                    {Array.isArray(trip.itinerary) &&
-                      trip.itinerary.length > 0 &&
-                      Number(tripForm.days) < trip.itinerary.length && (
-                        <p className="text-xs text-[var(--ink-blue-text)] mt-1.5">
-                          Your itinerary has {trip.itinerary.length}{" "}
-                          {trip.itinerary.length === 1 ? "day" : "days"} planned — saving will ask
-                          you to confirm before removing the extra{" "}
-                          {trip.itinerary.length - Number(tripForm.days) === 1 ? "day" : "days"}.
-                        </p>
-                      )}
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="trip-status"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Status
-                    </label>
-                    <Select
-                      value={tripForm.status}
-                      onValueChange={(value: "planning" | "active" | "completed") =>
-                        setTripForm((prev) => ({ ...prev, status: value }))
-                      }
-                    >
-                      <SelectTrigger
-                        id="trip-status"
-                        className="bg-muted/50 border text-foreground"
-                        data-testid="select-edit-status"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent className="bg-muted/50 border">
-                        <SelectItem value="planning" className="text-foreground hover:bg-card">
-                          Planning
-                        </SelectItem>
-                        <SelectItem value="active" className="text-foreground hover:bg-card">
-                          Active
-                        </SelectItem>
-                        <SelectItem value="completed" className="text-foreground hover:bg-card">
-                          Completed
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="trip-group-size"
-                      className="block text-sm font-semibold text-foreground mb-2"
-                    >
-                      Group Size <span className="text-[var(--stamp-red-text)]">*</span>
-                    </label>
-                    {/* Live-reported: this field was required by handleSave's
-                        validation and included in every PUT payload, but had
-                        no input anywhere in this form — travelStyle right
-                        below had the identical bug. Both silently re-saved
-                        whatever the trip already had, with no way to
-                        actually change either through Edit Trip. */}
-                    <Select
-                      value={tripForm.groupSize}
-                      onValueChange={(value) =>
-                        setTripForm((prev) => ({ ...prev, groupSize: value }))
-                      }
-                    >
-                      <SelectTrigger
-                        id="trip-group-size"
-                        className="bg-muted/50 border text-foreground"
-                        data-testid="select-edit-group-size"
-                      >
-                        <SelectValue placeholder="Select group size" />
-                      </SelectTrigger>
-                      <SelectContent className="bg-muted/50 border">
-                        <SelectItem value="1" className="text-foreground hover:bg-card">
-                          Solo traveler
-                        </SelectItem>
-                        <SelectItem value="2" className="text-foreground hover:bg-card">
-                          Couple (2 people)
-                        </SelectItem>
-                        <SelectItem value="4" className="text-foreground hover:bg-card">
-                          Small group (3–5 people)
-                        </SelectItem>
-                        <SelectItem value="8" className="text-foreground hover:bg-card">
-                          Large group (6+ people)
-                        </SelectItem>
-                        <SelectItem value="15" className="text-foreground hover:bg-card">
-                          Big group (10–20 people)
-                        </SelectItem>
-                        <SelectItem value="30" className="text-foreground hover:bg-card">
-                          Group tour (20+ people)
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div>
-                  <p className="block text-sm font-semibold text-foreground mb-2">
-                    Travel Style <span className="text-[var(--stamp-red-text)]">*</span>
-                  </p>
-                  {/* Live-reported (friend's feedback): "the Travel Style
-                      section shows only one option" — that was true twice
-                      over. First, this form had no picker at all (fixed
-                      first pass). Second, once it did, it was single-select
-                      only — a trip that's genuinely both cultural AND
-                      culinary had no way to say so. Now toggles freely;
-                      travelStyles carries the full set, travelStyle stays
-                      the first pick for older code that only reads one. */}
-                  <p className="text-xs text-muted-foreground mb-2">Pick as many as fit.</p>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    {travelStyles.map((style) => {
-                      const selected = tripForm.travelStyles.includes(style.id);
-                      return (
-                        <button
-                          key={style.id}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() =>
-                            setTripForm((prev) => {
-                              const next = selected
-                                ? prev.travelStyles.filter((s) => s !== style.id)
-                                : [...prev.travelStyles, style.id];
-                              return { ...prev, travelStyles: next, travelStyle: next[0] || "" };
-                            })
-                          }
-                          className={`stamp-press relative overflow-hidden rounded-xl h-24 flex flex-col items-center justify-center gap-2 transition-all duration-200 border-2 bg-[hsl(var(--card))] ${
-                            selected
-                              ? "border-[var(--amber)] scale-[1.02]"
-                              : "border-[hsl(var(--border))] hover:border-[var(--amber-hover-border)]"
-                          }`}
-                          data-testid={`edit-travel-style-${style.id}`}
-                        >
-                          <style.icon className={`${style.color} w-6 h-6`} />
-                          <span className="text-sm font-bold text-foreground">{style.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="trip-notes"
-                    className="block text-sm font-semibold text-foreground mb-2"
-                  >
-                    Notes
-                  </label>
-                  <Textarea
-                    id="trip-notes"
-                    value={tripForm.notes}
-                    onChange={(e) => setTripForm((prev) => ({ ...prev, notes: e.target.value }))}
-                    placeholder="Add any notes about your trip..."
-                    className="bg-muted/50 border text-foreground placeholder:text-muted-foreground min-h-[100px]"
-                    data-testid="textarea-edit-notes"
-                  />
-                </div>
-
-                <div className="flex space-x-4">
-                  <Button
-                    type="button"
-                    onClick={handleCancel}
-                    variant="outline"
-                    className="flex-1 bg-muted/50 border text-foreground hover:bg-card "
-                    data-testid="button-cancel-edit"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    onClick={handleSave}
-                    disabled={updateTripMutation.isPending}
-                    className="flex-1 bg-[var(--customs-blue)] hover:bg-[var(--amber)]"
-                    data-testid="button-save-trip"
-                  >
-                    {updateTripMutation.isPending ? (
-                      <>
-                        <i className="fas fa-spinner fa-spin mr-2"></i>
-                        Saving...
-                      </>
-                    ) : (
-                      <>
-                        <i className="fas fa-save mr-2"></i>
-                        Save Changes
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Trip Content — Tabbed */}
-        <Tabs value={activeMainTab} onValueChange={setActiveMainTab} className="space-y-0">
-          <TabsList
-            // justify-start overrides TabsList's base justify-center: when the
-            // triggers overflow this strip at ~375px, centering pushes the first
-            // tab past the left edge where scrolling can never reach it
-            // (scrollLeft is already 0) — live-measured as the active tab
-            // rendering as "iew". Icons are hidden below sm so all five tabs fit
-            // at 390px instead of cutting off "Budget" behind a scroll.
-            className="flex w-full justify-start bg-muted/50 rounded-xl mb-6 p-1 h-auto gap-0.5 overflow-x-auto"
-          >
-            <TabsTrigger
-              value="overview"
-              data-testid="tab-overview"
-              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
-            >
-              <i className="fas fa-compass max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
-              Overview
-            </TabsTrigger>
-            <TabsTrigger
-              value="itinerary"
-              data-testid="tab-itinerary"
-              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
-            >
-              <i className="fas fa-route max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
-              Itinerary
-            </TabsTrigger>
-            <TabsTrigger
-              value="map"
-              data-testid="tab-map"
-              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
-            >
-              <i className="fas fa-map-marked-alt max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
-              Map
-            </TabsTrigger>
-            <TabsTrigger
-              value="budget"
-              data-testid="tab-budget"
-              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
-            >
-              <i className="fas fa-wallet max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
-              Budget
-            </TabsTrigger>
-            <TabsTrigger
-              value="places"
-              data-testid="tab-places"
-              className="flex-shrink-0 sm:flex-1 whitespace-nowrap rounded-lg text-xs font-semibold px-2 sm:px-1 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm py-2"
-            >
-              <i className="fas fa-search-location max-sm:!hidden sm:mr-1.5" aria-hidden="true" />
-              Places
-            </TabsTrigger>
-          </TabsList>
-
-          {/* ── Overview tab ─────────────────────────────────── */}
-          <TabsContent value="overview" className="space-y-6 mt-0">
-            {/* "Today" panel — UX-audit finding: a completed trip's detail
-                page was byte-for-byte identical to an active one, no
-                day-of-travel view at all. Scoped down from a full
-                separate view to a lightweight card here: only renders
-                for an active trip with dated days, finds today's day by
-                date match, and surfaces "next up" by comparing activity
-                times against the current clock. Real feature work (a
-                dedicated live-tracking view) is still a bigger ask than
-                this — flagged as such, not claiming full parity. */}
-            {trip.status === "active" &&
-              Array.isArray(trip.itinerary) &&
-              (() => {
-                const todayStr = new Date().toDateString();
-                const todayDay = trip.itinerary.find(
-                  (d) => d.date && new Date(d.date).toDateString() === todayStr,
-                );
-                if (!todayDay) return null;
-                const now = new Date();
-                const nowMinutes = now.getHours() * 60 + now.getMinutes();
-                const toMinutes = (t?: string) => {
-                  if (!t) return null;
-                  const m = /^(\d{1,2}):(\d{2})/.exec(t);
-                  if (!m) return null;
-                  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
-                };
-                const upcoming = todayDay.activities
-                  .map((a) => ({ a, mins: toMinutes(a.time) }))
-                  .filter((x) => x.mins != null && x.mins >= nowMinutes)
-                  .sort((x, y) => (x.mins as number) - (y.mins as number));
-                const nextUp = upcoming[0]?.a;
-                return (
-                  <Card className="bg-card border-[rgb(var(--transit-green-rgb)/40%)] border-2">
-                    <CardHeader>
-                      <CardTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-                        <span className="stamp text-[11px] text-[var(--forest)]">Today</span>
-                        Day {todayDay.day ?? todayDay.dayIndex + 1}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      {nextUp ? (
-                        <div className="bg-muted/50 rounded-xl p-4">
-                          <p className="label-xs text-muted-foreground mb-1">Next up</p>
-                          <p className="font-bold text-foreground">
-                            {nextUp.time && (
-                              <span className="font-mono-data mr-2">{nextUp.time}</span>
-                            )}
-                            {nextUp.title || nextUp.placeName}
-                          </p>
-                        </div>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">
-                          No more scheduled activities today.
-                        </p>
-                      )}
-                      <div className="text-xs text-muted-foreground">
-                        {todayDay.activities.length}{" "}
-                        {todayDay.activities.length === 1 ? "activity" : "activities"} planned today
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })()}
-
-            <Card className="bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-xl font-bold text-foreground">Trip Overview</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="text-center p-4 bg-muted/50 rounded-xl">
-                    <i className="fas fa-calendar text-[var(--ink-blue-text)] text-xl mb-2"></i>
-                    <p className="text-sm text-muted-foreground">Duration</p>
-                    <p className="font-bold text-foreground">{trip.days} days</p>
-                  </div>
-                  <div className="text-center p-4 bg-muted/50 rounded-xl">
-                    <i className="fas fa-wallet text-[var(--transit-green-text)] text-xl mb-2"></i>
-                    <p className="text-sm text-muted-foreground">Budget</p>
-                    <p className="font-bold text-foreground">
-                      {getCurrencySymbol(trip.currency)}
-                      {Number(trip.budget || 0).toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="text-center p-4 bg-muted/50 rounded-xl">
-                    <i className="fas fa-users text-amber-500 text-xl mb-2"></i>
-                    <p className="text-sm text-muted-foreground">Group</p>
-                    <p className="font-bold text-foreground capitalize">
-                      {String(trip.groupSize).replace("-", " ")}
-                    </p>
-                  </div>
-                  <div className="text-center p-4 bg-muted/50 rounded-xl">
-                    {selectedStyle && (
-                      <selectedStyle.icon
-                        className={`${selectedStyle.color} w-6 h-6 mb-2 mx-auto`}
-                      />
-                    )}
-                    <p className="text-sm text-muted-foreground">Style</p>
-                    <p className="font-bold text-foreground capitalize">
-                      {Array.isArray((trip as any).travelStyles) &&
-                      (trip as any).travelStyles.length > 0
-                        ? (trip as any).travelStyles.join(" + ")
-                        : (trip.travelStyle || "standard").replace("-", " ")}
-                    </p>
-                  </div>
-                  <div className="text-center p-4 bg-muted/50 rounded-xl">
-                    {weather?.current ? (
-                      <>
-                        <div className="flex items-center justify-center gap-2 mb-2">
-                          <i
-                            className={`${weather.current.icon || getWeatherIcon(weather.current.condition)} text-2xl`}
-                          ></i>
-                        </div>
-                        <p className="text-sm text-muted-foreground">{weather.current.condition}</p>
-                        <p className="font-bold text-foreground">
-                          {Math.round(weather.current.temperature)}°C
-                        </p>
-                      </>
-                    ) : weatherLoading ? (
-                      <>
-                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-[var(--customs-blue)] mx-auto mb-2"></div>
-                        <p className="text-sm text-muted-foreground">Weather</p>
-                        <p className="font-bold text-foreground text-xs">Loading...</p>
-                      </>
-                    ) : (
-                      <>
-                        <i className="fas fa-exclamation-circle text-muted-foreground text-xl mb-2"></i>
-                        <p className="text-sm text-muted-foreground">Weather</p>
-                        <p className="font-bold text-muted-foreground text-xs">Unavailable</p>
-                      </>
-                    )}
-                  </div>
-                  {trip.transportMode && (
-                    <div className="text-center p-4 bg-muted/50 rounded-xl">
-                      <i
-                        className={`${trip.transportMode === "flight" ? "fas fa-plane" : trip.transportMode === "train" ? "fas fa-train" : trip.transportMode === "bus" ? "fas fa-bus" : trip.transportMode === "car" ? "fas fa-car-side" : "fas fa-ship"} text-[var(--ink-blue-text)] text-xl mb-2`}
-                      ></i>
-                      <p className="text-sm text-muted-foreground">Transport</p>
-                      <p className="font-bold text-foreground capitalize">{trip.transportMode}</p>
-                    </div>
-                  )}
-                </div>
-
-                {tripForm.notes && (
-                  <div className="mt-6">
-                    <h4 className="font-semibold text-foreground mb-2">Notes</h4>
-                    <p className="text-muted-foreground bg-muted/50 rounded-xl p-4">
-                      {tripForm.notes}
-                    </p>
-                  </div>
-                )}
-
+      <ScrollHero
+        compact
+        inApp
+        image={image}
+        destination={trip.destination}
+        titleTestId="trip-title"
+        lead={
+          <Link href="/app/trips" className="hero-lead" aria-label="Your trips">
+            <ArrowLeft aria-hidden size={22} />
+          </Link>
+        }
+        action={
+          !isEditing && (
+            <>
+              {statusGone && left > 0 && (
                 <button
                   type="button"
+                  className="btn btn-main btn-sm"
+                  onClick={jump}
+                  data-testid="vote-jump-bar"
+                >
+                  {left} to vote
+                </button>
+              )}
+              {id && (
+                <CollaboratorManager
+                  tripId={id}
+                  ownerId={trip.userId}
+                  hasInviteLink={(trip as any).inviteEnabled !== false}
+                  quiet={left > 0}
+                />
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-icon"
+                    aria-label="More for this trip"
+                    data-testid="button-trip-more"
+                  >
+                    <MoreHorizontal aria-hidden />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-64">
+                  <DropdownMenuItem onSelect={toggleChat} data-testid="button-trip-atlas">
+                    Ask Atlas
+                  </DropdownMenuItem>
+                  {/* Edit is for the owner and editors; the server only lets the
+                    owner share or delete. */}
+                  {canEditTrip && (
+                    <DropdownMenuItem
+                      onSelect={() => setIsEditing(true)}
+                      data-testid="button-edit-trip"
+                    >
+                      Edit trip details
+                    </DropdownMenuItem>
+                  )}
+                  {isOwner && (
+                    <DropdownMenuItem
+                      onSelect={() => setShareDialogOpen(true)}
+                      data-testid="button-share-trip"
+                    >
+                      Share a read-only copy
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setActiveMainTab("itinerary");
+                      // Let the menu close and the plan mount before printing.
+                      setTimeout(() => window.print(), 300);
+                    }}
+                    data-testid="button-print-itinerary"
+                  >
+                    Print the plan
+                  </DropdownMenuItem>
+                  {isOwner && (
+                    <DropdownMenuItem
+                      onSelect={() => setDeleteConfirmOpen(true)}
+                      data-testid="button-delete-trip"
+                    >
+                      Delete trip
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          )
+        }
+      >
+        <p className="stage-line">{tripDates(trip.days, trip.startDate, trip.endDate)}</p>
+      </ScrollHero>
+
+      <div className="room-sheet">
+        {isEditing ? (
+          <form
+            className="trip-form"
+            data-testid="trip-edit-form"
+            onSubmit={(e) => e.preventDefault()}
+          >
+            <h2 className="side-title">Edit trip</h2>
+            <div>
+              <Label htmlFor="trip-destination">Destination</Label>
+              <Input
+                id="trip-destination"
+                value={tripForm.destination}
+                onChange={(e) => setTripForm((prev) => ({ ...prev, destination: e.target.value }))}
+                data-testid="input-edit-destination"
+                required
+              />
+            </div>
+            <div>
+              <Label htmlFor="trip-starting-location">Starting from</Label>
+              <Input
+                id="trip-starting-location"
+                value={tripForm.origin}
+                onChange={(e) => setTripForm((prev) => ({ ...prev, origin: e.target.value }))}
+                placeholder="Your city"
+              />
+            </div>
+            <div className="trip-form-pair">
+              <div>
+                <Label htmlFor="edit-start-date">First day</Label>
+                <Input
+                  id="edit-start-date"
+                  type="date"
+                  value={tripForm.startDate}
+                  onChange={(e) => setTripForm((prev) => ({ ...prev, startDate: e.target.value }))}
+                  data-testid="input-edit-start-date"
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit-end-date">Last day</Label>
+                <Input
+                  id="edit-end-date"
+                  type="date"
+                  min={tripForm.startDate || undefined}
+                  value={tripForm.endDate}
+                  onChange={(e) => setTripForm((prev) => ({ ...prev, endDate: e.target.value }))}
+                  data-testid="input-edit-end-date"
+                />
+              </div>
+            </div>
+            <div className="trip-form-pair">
+              <div>
+                <Label htmlFor="trip-days">Number of days</Label>
+                <Input
+                  id="trip-days"
+                  type="number"
+                  min="1"
+                  value={tripForm.days}
+                  onChange={(e) => setTripForm((prev) => ({ ...prev, days: e.target.value }))}
+                  data-testid="input-edit-duration"
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="trip-budget-inr">Budget (INR)</Label>
+                <Input
+                  id="trip-budget-inr"
+                  type="number"
+                  value={tripForm.budget}
+                  onChange={(e) => setTripForm((prev) => ({ ...prev, budget: e.target.value }))}
+                  data-testid="input-edit-budget"
+                />
+              </div>
+            </div>
+            {Array.isArray(trip.itinerary) &&
+              trip.itinerary.length > 0 &&
+              Number(tripForm.days) < trip.itinerary.length && (
+                <p className="font-semibold">
+                  Your plan covers {trip.itinerary.length}{" "}
+                  {trip.itinerary.length === 1 ? "day" : "days"}. Before saving, we'll ask you to
+                  confirm removing the extra{" "}
+                  {trip.itinerary.length - Number(tripForm.days) === 1 ? "day" : "days"}.
+                </p>
+              )}
+            <div className="trip-form-pair">
+              <div>
+                <Label htmlFor="trip-status">Status</Label>
+                <Select
+                  value={tripForm.status}
+                  onValueChange={(value: "planning" | "active" | "completed") =>
+                    setTripForm((prev) => ({ ...prev, status: value }))
+                  }
+                >
+                  <SelectTrigger id="trip-status" data-testid="select-edit-status">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="planning">Planning</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="completed">Completed</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="trip-group-size">Group size</Label>
+                <Select
+                  value={tripForm.groupSize}
+                  onValueChange={(value) => setTripForm((prev) => ({ ...prev, groupSize: value }))}
+                >
+                  <SelectTrigger id="trip-group-size" data-testid="select-edit-group-size">
+                    <SelectValue placeholder="Choose" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {/* Imported and older trips can hold an exact head count. */}
+                    {!["", "1", "2", "4", "8", "15", "30"].includes(tripForm.groupSize) && (
+                      <SelectItem value={tripForm.groupSize}>
+                        {tripForm.groupSize} people
+                      </SelectItem>
+                    )}
+                    <SelectItem value="1">Just me</SelectItem>
+                    <SelectItem value="2">2 people</SelectItem>
+                    <SelectItem value="4">3 to 5 people</SelectItem>
+                    <SelectItem value="8">6 or more</SelectItem>
+                    <SelectItem value="15">10 to 20</SelectItem>
+                    <SelectItem value="30">Over 20</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <fieldset>
+              <legend className="mb-2 font-semibold">Travel style, pick as many as fit</legend>
+              <div className="flex flex-wrap gap-2">
+                {travelStyles.map((style) => {
+                  const selected = tripForm.travelStyles.includes(style.id);
+                  return (
+                    <button
+                      key={style.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        setTripForm((prev) => {
+                          const next = selected
+                            ? prev.travelStyles.filter((s) => s !== style.id)
+                            : [...prev.travelStyles, style.id];
+                          // travelStyle stays the first pick for code that reads one.
+                          return { ...prev, travelStyles: next, travelStyle: next[0] || "" };
+                        })
+                      }
+                      className="btn"
+                      data-testid={`edit-travel-style-${style.id}`}
+                    >
+                      {style.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <div>
+              <Label htmlFor="trip-notes">Notes</Label>
+              <Textarea
+                id="trip-notes"
+                value={tripForm.notes}
+                onChange={(e) => setTripForm((prev) => ({ ...prev, notes: e.target.value }))}
+                placeholder="Anything the group should know"
+                data-testid="textarea-edit-notes"
+              />
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                type="button"
+                onClick={handleSave}
+                disabled={updateTripMutation.isPending}
+                className="flex-1"
+                data-testid="button-save-trip"
+              >
+                {updateTripMutation.isPending ? "Saving" : "Save changes"}
+              </Button>
+              <Button
+                type="button"
+                onClick={handleCancel}
+                variant="outline"
+                data-testid="button-cancel-edit"
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <BeforeYouGo
+              trip={trip}
+              weather={weather}
+              onShowHotels={() => handleViewInPlaces("hotels")}
+            />
+            <Tabs value={activeMainTab} onValueChange={setActiveMainTab}>
+              <TabsList className="trip-tabs">
+                <TabsTrigger value="itinerary" data-testid="tab-itinerary">
+                  Plan
+                </TabsTrigger>
+                <TabsTrigger value="map" data-testid="tab-map">
+                  Map
+                </TabsTrigger>
+                <TabsTrigger value="budget" data-testid="tab-budget">
+                  Budget
+                </TabsTrigger>
+                <TabsTrigger value="places" data-testid="tab-places">
+                  Places
+                </TabsTrigger>
+                <TabsTrigger value="overview" data-testid="tab-overview">
+                  Details
+                </TabsTrigger>
+              </TabsList>
+
+              {isAtlasThinking && (
+                <p className="atlas-busy" role="status">
+                  Atlas is working on this trip
+                </p>
+              )}
+
+              <TabsContent value="itinerary" className={solo ? "trip-solo" : "room-split"}>
+                {!solo && (
+                  <VotePrompt
+                    total={spots.length}
+                    left={unvoted.length}
+                    onJump={jump}
+                    statusRef={status}
+                  />
+                )}
+                <div className="room-plan">
+                  {today && (
+                    <div className="next-stop">
+                      <p>{nextStop ? "Next stop today" : "Nothing else planned today"}</p>
+                      {nextStop && (
+                        <p className="h-tall mt-1">
+                          {nextStop.time} {nextStop.title || nextStop.placeName}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {spots.length > 0 && (
+                    <DayStrip days={plan.map((d) => ({ ...d, count: d.spots.length }))} />
+                  )}
+                  <section className="plan" aria-label="The plan">
+                    <ItineraryManager
+                      trip={trip}
+                      onViewOnMap={handleViewOnMap}
+                      highlightActivityId={highlightActivityId}
+                      highlightNonce={highlightNonce}
+                      onViewInPlaces={handleViewInPlaces}
+                      solo={solo}
+                    />
+                  </section>
+                </div>
+                {!solo && (
+                  <TripBrief top={top}>
+                    <Crew people={people} />
+                  </TripBrief>
+                )}
+              </TabsContent>
+
+              <TabsContent value="map" className="trip-tab">
+                <Suspense fallback={<Still label="Loading the map" />}>
+                  <TripMap
+                    destination={trip.destination}
+                    itinerary={Array.isArray(trip.itinerary) ? trip.itinerary : []}
+                    origin={trip.origin}
+                    onAddActivity={canEditTrip ? handleMapAddActivity : undefined}
+                    onDeleteActivity={canEditTrip ? handleMapDeleteActivity : undefined}
+                    onViewInItinerary={handleViewInItinerary}
+                    focusTarget={mapFocusTarget}
+                    tripStatus={trip.status}
+                  />
+                </Suspense>
+              </TabsContent>
+
+              <TabsContent value="budget" className="trip-tab">
+                <Suspense fallback={<Still label="Loading the budget" />}>
+                  <BudgetTracker trip={trip} canEdit={canEditTrip} />
+                </Suspense>
+              </TabsContent>
+
+              <TabsContent value="places" className="trip-tab">
+                <div id="suggested-places-section">
+                  <h2>What are you looking for?</h2>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {placeLists.map((l) => (
+                      <button
+                        key={l.key}
+                        type="button"
+                        className="btn"
+                        aria-pressed={l.on}
+                        onClick={l.toggle}
+                        data-testid={`button-toggle-${l.key}`}
+                      >
+                        {l.label}
+                      </button>
+                    ))}
+                  </div>
+                  {placeLists
+                    .filter((l) => l.on)
+                    .map((l) => {
+                      const wanted =
+                        l.target && placesTarget?.category === l.target ? placesTarget.name : "";
+                      const items = (l.items || []).slice(0, 5);
+                      return (
+                        <section key={l.key} className="mt-8">
+                          <h3 className="h-tall">{l.label}</h3>
+                          {wanted && (
+                            <p className="mt-1" data-testid="places-target-banner">
+                              Results for "{wanted}".{" "}
+                              <button
+                                type="button"
+                                className="link"
+                                onClick={() => setPlacesTarget(null)}
+                                data-testid={`button-show-all-${l.key}`}
+                              >
+                                Show all {l.label.toLowerCase()}
+                              </button>
+                            </p>
+                          )}
+                          {l.loading ? (
+                            <p className="py-4 text-muted-foreground">
+                              Looking for {l.label.toLowerCase()}
+                            </p>
+                          ) : l.failed ? (
+                            <div className="py-4" data-testid={`error-${l.key}`}>
+                              <p className="mb-3">
+                                The search failed, so we can't tell what's there.
+                              </p>
+                              <Button
+                                variant="outline"
+                                onClick={() => l.retry()}
+                                data-testid={`button-retry-${l.key}`}
+                              >
+                                Try again
+                              </Button>
+                            </div>
+                          ) : items.length === 0 ? (
+                            <p className="py-4 text-muted-foreground">
+                              No {l.label.toLowerCase()} found here.
+                            </p>
+                          ) : (
+                            <ul className="rows mt-2">
+                              {items.map((p: any) => (
+                                <li key={p.id} className="py-4">
+                                  <h4>
+                                    {placeName(p)}
+                                    {wanted &&
+                                      wanted.toLowerCase().includes(placeName(p).toLowerCase()) && (
+                                        <span className="tag tag-on ml-2">Your stop</span>
+                                      )}
+                                  </h4>
+                                  <p className="text-muted-foreground">{placeAddress(p)}</p>
+                                  {renderPlaceActions(p, l.type)}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </section>
+                      );
+                    })}
+                </div>
+              </TabsContent>
+
+              <TabsContent value="overview" className="trip-tab">
+                <div className="flex items-center justify-between gap-3">
+                  <h2>The trip</h2>
+                  <TripStatusBadge status={trip.status} />
+                </div>
+                <dl className="facts">
+                  {facts
+                    .filter(([, v]) => v)
+                    .map(([k, v]) => (
+                      <div key={k}>
+                        <dt>{k}</dt>
+                        <dd>{v}</dd>
+                      </div>
+                    ))}
+                </dl>
+                {tripForm.notes && (
+                  <section className="mt-6">
+                    <h3>Notes</h3>
+                    <p className="whitespace-pre-wrap">{tripForm.notes}</p>
+                  </section>
+                )}
+                <Button
+                  variant="outline"
+                  className="mt-6"
                   onClick={() => {
                     setContext({ currentTripId: id, currentPage: "trip-detail" });
                     if (!isChatOpen) toggleChat();
@@ -1917,590 +1763,128 @@ export default function TripDetail() {
                         `Check the destination's weather for the trip dates first and tailor the list to it ` +
                         `(rain gear, warm layers, sun protection as appropriate).`,
                     );
-                    // Land on the packing page with this trip pre-selected so
-                    // the list Atlas saves shows up where the user works on it.
+                    // The packing page opens on this trip, where the list will land.
                     setLocation(`/app/packing?tripId=${id}`);
                   }}
-                  className="mt-6 w-full text-left flex items-center justify-between p-4 bg-muted/50 hover:bg-muted rounded-xl cursor-pointer transition-colors group"
-                  aria-label="Have Atlas build a weather-aware packing list for this trip"
                 >
-                  <div className="flex items-center gap-3">
-                    <i className="fas fa-suitcase-rolling text-[var(--ink-blue-text)] text-lg"></i>
-                    <div>
-                      <p className="font-semibold text-foreground">Smart packing list</p>
-                      <p className="text-xs text-muted-foreground">
-                        Atlas suggests items based on the destination's weather
-                      </p>
-                    </div>
-                  </div>
-                  <i className="fas fa-chevron-right text-muted-foreground group-hover:text-foreground transition-colors"></i>
-                </button>
-              </CardContent>
-            </Card>
+                  Have Atlas write a packing list
+                </Button>
 
-            {/* Travel Smart Section */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Travel Hacks */}
-              <Card className="bg-card border-border">
-                <CardHeader>
-                  <CardTitle className="text-xl font-bold text-foreground flex items-center gap-2">
-                    <i className="fas fa-lightbulb text-amber-500"></i>
-                    Travel Hacks & Savvy Tips
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    {hacks?.hacks?.map((hack: string, i: number) => (
-                      <div key={i} className="flex gap-3 text-sm text-muted-foreground">
-                        <div className="text-amber-500 pt-1">•</div>
-                        <div>{hack}</div>
-                      </div>
-                    ))}
-                    {(!hacks || !hacks.hacks?.length) && (
-                      <p
-                        className="text-muted-foreground italic text-sm"
-                        aria-live="polite"
-                      >
-                        {hacksLoading ? (
-                          <>
-                            <i className="fas fa-spinner fa-spin mr-2"></i>
-                            {hacksTakingLong
-                              ? "Still generating tips — this usually takes 10–30 seconds."
-                              : "Fetching smart tips..."}
-                          </>
-                        ) : hacksFailed ? (
-                          "Tips aren't available right now. Try again later."
-                        ) : (
-                          "No tips for this trip yet."
-                        )}
-                      </p>
-                    )}
-                  </div>
-                  {hacks?.economicalAlternatives?.length > 0 && (
-                    <div className="mt-6">
-                      <h4 className="text-sm font-bold text-foreground mb-3">
-                        Economical Alternatives
-                      </h4>
-                      <div className="space-y-2">
-                        {hacks.economicalAlternatives.map((alt: string, i: number) => (
-                          <div
-                            key={i}
-                            className="bg-[rgb(var(--transit-green-rgb)/10%)] border border-[rgb(var(--transit-green-rgb)/20%)] rounded-xl p-3 text-xs text-[var(--transit-green-text)]"
-                          >
-                            <i className="fas fa-wallet mr-2"></i>
-                            {alt}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                <section className="mt-10">
+                  <h2>Good to know</h2>
+                  {hacks?.hacks?.length > 0 ? (
+                    <ul className="rows mt-2">
+                      {hacks.hacks.map((hack: string, i: number) => (
+                        <li key={i} className="py-3">
+                          {hack}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-muted-foreground" aria-live="polite">
+                      {hacksLoading
+                        ? hacksTakingLong
+                          ? "Still writing tips. This usually takes 10 to 30 seconds."
+                          : "Looking up tips"
+                        : hacksFailed
+                          ? "Tips aren't available right now. Try again later."
+                          : "No tips for this trip yet."}
+                    </p>
                   )}
-                </CardContent>
-              </Card>
+                  {hacks?.economicalAlternatives?.length > 0 && (
+                    <>
+                      <h3 className="mt-6">Ways to spend less</h3>
+                      <ul className="rows">
+                        {hacks.economicalAlternatives.map((alt: string, i: number) => (
+                          <li key={i} className="py-3">
+                            {alt}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </section>
 
-              {/* Quiet Alternatives */}
-              <Card className="bg-card border-border">
-                <CardHeader>
-                  <CardTitle className="text-xl font-bold text-foreground flex items-center gap-2">
-                    <i className="fas fa-leaf text-[var(--transit-green-text)]"></i>
-                    Escape the Crowds
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    {quietPlaces?.spots?.map((spot: any, i: number) => (
-                      <div key={i} className="border-b border-border pb-4 last:border-0 last:pb-0">
-                        <div className="font-bold text-foreground text-sm mb-1">{spot.name}</div>
-                        <div className="text-xs text-muted-foreground mb-2">{spot.address}</div>
+                <section className="mt-10">
+                  <h2>Away from the crowds</h2>
+                  {quietPlaces?.spots?.length > 0 ? (
+                    <ul className="rows mt-2">
+                      {quietPlaces.spots.map((spot: any, i: number) => (
+                        <li key={i} className="py-4">
+                          <h3>{spot.name}</h3>
+                          <p className="text-muted-foreground">{spot.address}</p>
+                          <p className="mt-1">{spot.reason}</p>
+                          <p className="mt-1 text-muted-foreground">
+                            {[
+                              spot.crowdLevel && `${spot.crowdLevel} crowds`,
+                              spot.type,
+                              spot.bestTime && `best ${spot.bestTime}`,
+                            ]
+                              .filter(Boolean)
+                              .join(", ")}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-muted-foreground" aria-live="polite">
+                      {quietLoading
+                        ? quietTakingLong
+                          ? "Still looking. This usually takes 10 to 30 seconds."
+                          : "Looking for quieter places"
+                        : quietFailed
+                          ? "We couldn't look right now. Try again later."
+                          : "No quieter places found near here."}
+                    </p>
+                  )}
+                </section>
+              </TabsContent>
+            </Tabs>
 
-                        <div className="flex flex-wrap gap-2 mb-2">
-                          {spot.crowdLevel && (
-                            <Badge
-                              variant="outline"
-                              className="text-xs bg-[rgb(var(--transit-green-rgb)/15%)] text-[var(--transit-green-text)] border-[rgb(var(--transit-green-rgb)/40%)]"
-                            >
-                              <i className="fas fa-users-slash mr-1"></i> {spot.crowdLevel} Crowds
-                            </Badge>
-                          )}
-                          {spot.type && (
-                            <Badge
-                              variant="outline"
-                              className="text-xs bg-[rgb(var(--customs-blue-rgb)/15%)] text-[var(--ink-blue-text)] border-[rgb(var(--customs-blue-rgb)/40%)]"
-                            >
-                              {spot.type}
-                            </Badge>
-                          )}
-                          {spot.bestTime && (
-                            <Badge
-                              variant="outline"
-                              className="text-xs bg-[rgb(var(--warning-amber-rgb)/15%)] text-[var(--warning-amber)] border-[rgb(var(--warning-amber-rgb)/40%)]"
-                            >
-                              <i className="fas fa-clock mr-1"></i> {spot.bestTime}
-                            </Badge>
-                          )}
-                        </div>
-
-                        <div className="text-xs text-[var(--ink-blue-text)] bg-[rgb(var(--customs-blue-rgb)/10%)] border border-[rgb(var(--customs-blue-rgb)/20%)] p-2 rounded-lg">
-                          <i className="fas fa-info-circle mr-2"></i>
-                          {spot.reason}
-                        </div>
-                      </div>
-                    ))}
-                    {(!quietPlaces?.spots || quietPlaces.spots.length === 0) && (
-                      <p
-                        className="text-muted-foreground italic text-sm"
-                        aria-live="polite"
-                      >
-                        {quietLoading ? (
-                          <>
-                            <i className="fas fa-spinner fa-spin mr-2"></i>
-                            {quietTakingLong
-                              ? "Still discovering quiet spots — this usually takes 10–30 seconds."
-                              : "Discovery in progress..."}
-                          </>
-                        ) : quietFailed ? (
-                          "Couldn't look for quiet spots right now. Try again later."
-                        ) : (
-                          "No quiet spots found for this area."
-                        )}
-                      </p>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
-
-          {/* ── Itinerary tab ─────────────────────────────────── */}
-          <TabsContent value="itinerary" className="mt-0">
-            <ItineraryManager
-              trip={trip}
-              onViewOnMap={handleViewOnMap}
-              highlightActivityId={highlightActivityId}
-              highlightNonce={highlightNonce}
-              onViewInPlaces={handleViewInPlaces}
-            />
-          </TabsContent>
-
-          {/* ── Map tab ─────────────────────────────────── */}
-          <TabsContent value="map" className="mt-0">
-            <Suspense fallback={<TabLoading />}>
-              <TripMap
-                destination={trip.destination}
-                itinerary={Array.isArray(trip.itinerary) ? trip.itinerary : []}
-                origin={trip.origin}
-                onAddActivity={canEditTrip ? handleMapAddActivity : undefined}
-                onDeleteActivity={canEditTrip ? handleMapDeleteActivity : undefined}
-                onViewInItinerary={handleViewInItinerary}
-                focusTarget={mapFocusTarget}
-                tripStatus={trip.status}
-              />
-            </Suspense>
-          </TabsContent>
-
-          {/* ── Budget tab ─────────────────────────────────── */}
-          <TabsContent value="budget" className="mt-0">
-            <Suspense fallback={<TabLoading />}>
-              <BudgetTracker trip={trip} canEdit={canEditTrip} />
-            </Suspense>
-          </TabsContent>
-
-          {/* ── Places tab ─────────────────────────────────── */}
-          <TabsContent value="places" className="mt-0">
-            <div id="suggested-places-section" className="space-y-6">
-              <div className="flex flex-col items-center gap-4">
-                <h3 className="text-foreground font-semibold text-lg flex items-center gap-2">
-                  <i className="fas fa-map-marked-alt text-[var(--ink-blue-text)]"></i>
-                  What are you looking for at your destination?
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-lg mx-auto">
-                  <Button
-                    onClick={() => {
-                      setShowHotels(!showHotels);
-                      setPlacesTarget(null);
-                    }}
-                    variant={showHotels ? "default" : "outline"}
-                    data-testid="button-toggle-hotels"
-                    className={` h-12 ${showHotels ? "bg-[var(--customs-blue)] text-white hover:bg-[rgb(var(--customs-blue-rgb)/90%)]" : "bg-muted/50 border text-muted-foreground hover:text-foreground"}`}
-                  >
-                    <i className="fas fa-bed mr-2"></i>
-                    Hotels
-                  </Button>
-                  <Button
-                    onClick={() => {
-                      setShowRestaurants(!showRestaurants);
-                      setPlacesTarget(null);
-                    }}
-                    variant={showRestaurants ? "default" : "outline"}
-                    data-testid="button-toggle-restaurants"
-                    className={` h-12 ${showRestaurants ? "bg-emerald-500 text-white hover:bg-emerald-500/90" : "bg-muted/50 border text-muted-foreground hover:text-foreground"}`}
-                  >
-                    <i className="fas fa-utensils mr-2"></i>
-                    Restaurants
-                  </Button>
-                  <Button
-                    onClick={() => setShowSpots(!showSpots)}
-                    variant={showSpots ? "default" : "outline"}
-                    data-testid="button-toggle-spots"
-                    className={` h-12 ${showSpots ? "bg-[var(--customs-blue)] text-white hover:bg-[var(--amber)]" : "bg-muted/50 border text-muted-foreground hover:text-foreground"}`}
-                  >
-                    <i className="fas fa-camera mr-2"></i>
-                    Tourist Spots
-                  </Button>
-                </div>
-              </div>
-
-              {(showHotels || showRestaurants || showSpots) && (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5 }}
-                >
-                  <Card className="bg-card border-border">
-                    <CardHeader>
-                      <CardTitle className="text-foreground text-base">Suggested Places</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      {(hotelsLoading || foodLoading || sightsLoading) &&
-                      !(hotelResults || foodResults || sightsResults) ? (
-                        <div className="flex justify-center py-8">
-                          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--customs-blue)]"></div>
-                        </div>
-                      ) : (
-                        <div
-                          className={`grid gap-6 ${
-                            [showHotels, showRestaurants, showSpots].filter(Boolean).length === 1
-                              ? "grid-cols-1"
-                              : [showHotels, showRestaurants, showSpots].filter(Boolean).length ===
-                                  2
-                                ? "grid-cols-1 sm:grid-cols-2"
-                                : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
-                          }`}
-                        >
-                          {/* Hotels */}
-                          {showHotels && (
-                            <div>
-                              <div className="flex items-center gap-2 mb-3 text-foreground font-semibold border-b border pb-2">
-                                <i className="fas fa-bed text-[var(--ink-blue-text)]"></i> Hotels
-                              </div>
-                              {placesTarget?.category === "hotels" && (
-                                <div
-                                  className="text-xs text-muted-foreground mb-2 flex items-center gap-2"
-                                  data-testid="places-target-banner"
-                                >
-                                  Showing results for "{placesTarget.name}"
-                                  <button
-                                    type="button"
-                                    onClick={() => setPlacesTarget(null)}
-                                    data-testid="button-show-all-hotels"
-                                    className="text-[var(--ink-blue-text)] hover:underline"
-                                  >
-                                    Show all hotels
-                                  </button>
-                                </div>
-                              )}
-                              <div className="space-y-3">
-                                {hotelsLoading ? (
-                                  <div className="text-muted-foreground text-xs">
-                                    Loading hotels...
-                                  </div>
-                                ) : (
-                                  <>
-                                    {(hotelResults || []).slice(0, 5).map((i: any) => {
-                                      const placeName = String(
-                                        i.name || i.title || i.name_en || i.name_local || "",
-                                      );
-                                      const isTarget =
-                                        placesTarget?.category === "hotels" &&
-                                        placeName &&
-                                        placesTarget.name
-                                          .toLowerCase()
-                                          .includes(placeName.toLowerCase());
-                                      return (
-                                        <div
-                                          key={`h-${i.id}`}
-                                          className={`text-sm text-foreground bg-muted/50 rounded-xl p-3 hover:bg-muted/50 transition-colors ${isTarget ? "ring-2 ring-[var(--explorer-blue)]" : ""}`}
-                                        >
-                                          <div className="font-semibold">
-                                            {String(
-                                              i.name ||
-                                                i.title ||
-                                                i.name_en ||
-                                                i.name_local ||
-                                                i.display_name?.split(",")[0] ||
-                                                "Unknown Place",
-                                            )}
-                                          </div>
-                                          <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                                            {String(
-                                              i.address ||
-                                                (i.display_name?.includes(",")
-                                                  ? i.display_name
-                                                      .split(",")
-                                                      .slice(1)
-                                                      .join(",")
-                                                      .trim()
-                                                  : i.display_name) ||
-                                                "",
-                                            )}
-                                          </div>
-                                          {renderPlaceActions(i, "accommodation")}
-                                        </div>
-                                      );
-                                    })}
-                                    {hotelsError ? (
-                                      <div className="text-xs" data-testid="error-hotels">
-                                        <p className="text-[var(--stamp-red-text)]">
-                                          Couldn't load hotels — the search failed, not that there
-                                          aren't any.
-                                        </p>
-                                        <button
-                                          type="button"
-                                          onClick={() => refetchHotels()}
-                                          data-testid="button-retry-hotels"
-                                          className="text-[var(--ink-blue-text)] hover:underline mt-1"
-                                        >
-                                          Try again
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      (!hotelResults || hotelResults.length === 0) && (
-                                        <div className="text-muted-foreground text-xs italic">
-                                          No hotels found
-                                        </div>
-                                      )
-                                    )}
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Restaurants */}
-                          {showRestaurants && (
-                            <div>
-                              <div className="flex items-center gap-2 mb-3 text-foreground font-semibold border-b border pb-2">
-                                <i className="fas fa-utensils text-[var(--transit-green-text)]"></i>{" "}
-                                Restaurants
-                              </div>
-                              {placesTarget?.category === "food" && (
-                                <div
-                                  className="text-xs text-muted-foreground mb-2 flex items-center gap-2"
-                                  data-testid="places-target-banner"
-                                >
-                                  Showing results for "{placesTarget.name}"
-                                  <button
-                                    type="button"
-                                    onClick={() => setPlacesTarget(null)}
-                                    data-testid="button-show-all-restaurants"
-                                    className="text-[var(--ink-blue-text)] hover:underline"
-                                  >
-                                    Show all restaurants
-                                  </button>
-                                </div>
-                              )}
-                              <div className="space-y-3">
-                                {foodLoading ? (
-                                  <div className="text-muted-foreground text-xs">
-                                    Loading restaurants...
-                                  </div>
-                                ) : (
-                                  <>
-                                    {(foodResults || []).slice(0, 5).map((i: any) => {
-                                      const placeName = String(
-                                        i.name || i.title || i.name_en || i.name_local || "",
-                                      );
-                                      const isTarget =
-                                        placesTarget?.category === "food" &&
-                                        placeName &&
-                                        placesTarget.name
-                                          .toLowerCase()
-                                          .includes(placeName.toLowerCase());
-                                      return (
-                                        <div
-                                          key={`f-${i.id}`}
-                                          className={`text-sm text-foreground bg-muted/50 rounded-xl p-3 hover:bg-muted/50 transition-colors ${isTarget ? "ring-2 ring-[var(--explorer-blue)]" : ""}`}
-                                        >
-                                          <div className="font-semibold">
-                                            {String(
-                                              i.name ||
-                                                i.title ||
-                                                i.name_en ||
-                                                i.name_local ||
-                                                i.display_name?.split(",")[0] ||
-                                                "Unknown Place",
-                                            )}
-                                          </div>
-                                          <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                                            {String(
-                                              i.address ||
-                                                (i.display_name?.includes(",")
-                                                  ? i.display_name
-                                                      .split(",")
-                                                      .slice(1)
-                                                      .join(",")
-                                                      .trim()
-                                                  : i.display_name) ||
-                                                "",
-                                            )}
-                                          </div>
-                                          {renderPlaceActions(i, "food")}
-                                        </div>
-                                      );
-                                    })}
-                                    {foodError ? (
-                                      <div className="text-xs" data-testid="error-restaurants">
-                                        <p className="text-[var(--stamp-red-text)]">
-                                          Couldn't load restaurants — the search failed, not that
-                                          there aren't any.
-                                        </p>
-                                        <button
-                                          type="button"
-                                          onClick={() => refetchFood()}
-                                          data-testid="button-retry-restaurants"
-                                          className="text-[var(--ink-blue-text)] hover:underline mt-1"
-                                        >
-                                          Try again
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      (!foodResults || foodResults.length === 0) && (
-                                        <div className="text-muted-foreground text-xs italic">
-                                          No restaurants found
-                                        </div>
-                                      )
-                                    )}
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Tourist Spots */}
-                          {showSpots && (
-                            <div>
-                              <div className="flex items-center gap-2 mb-3 text-foreground font-semibold border-b border pb-2">
-                                <i className="fas fa-camera text-amber-500"></i> Tourist Spots
-                              </div>
-                              <div className="space-y-3">
-                                {sightsLoading ? (
-                                  <div className="text-muted-foreground text-xs">
-                                    Loading spots...
-                                  </div>
-                                ) : (
-                                  <>
-                                    {(sightsResults || []).slice(0, 5).map((i: any) => (
-                                      <div
-                                        key={`s-${i.id}`}
-                                        className="text-sm text-foreground bg-muted/50 rounded-xl p-3 hover:bg-muted/50 transition-colors"
-                                      >
-                                        <div className="font-semibold">
-                                          {String(
-                                            i.name ||
-                                              i.title ||
-                                              i.name_en ||
-                                              i.name_local ||
-                                              i.display_name?.split(",")[0] ||
-                                              "Unknown Place",
-                                          )}
-                                        </div>
-                                        <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                                          {String(
-                                            i.address ||
-                                              (i.display_name?.includes(",")
-                                                ? i.display_name
-                                                    .split(",")
-                                                    .slice(1)
-                                                    .join(",")
-                                                    .trim()
-                                                : i.display_name) ||
-                                              "",
-                                          )}
-                                        </div>
-                                        {renderPlaceActions(i, "sightseeing")}
-                                      </div>
-                                    ))}
-                                    {sightsError ? (
-                                      <div className="text-xs" data-testid="error-spots">
-                                        <p className="text-[var(--stamp-red-text)]">
-                                          Couldn't load spots — the search failed, not that there
-                                          aren't any.
-                                        </p>
-                                        <button
-                                          type="button"
-                                          onClick={() => refetchSights()}
-                                          data-testid="button-retry-spots"
-                                          className="text-[var(--ink-blue-text)] hover:underline mt-1"
-                                        >
-                                          Try again
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      (!sightsResults || sightsResults.length === 0) && (
-                                        <div className="text-muted-foreground text-xs italic">
-                                          No spots found
-                                        </div>
-                                      )
-                                    )}
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                </motion.div>
-              )}
-            </div>
-          </TabsContent>
-        </Tabs>
-
-        {/* Journal Entries — always shown below tabs */}
-        {tripJournalEntries.length > 0 && (
-          <Card className="bg-card border-border mt-6">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-xl font-bold text-foreground">Trip Journal</CardTitle>
-                <div className="flex items-center gap-2">
-                  <RecapPanel
-                    tripId={id!}
-                    destination={trip.destination}
-                    entryCount={tripJournalEntries.length}
-                    onRecapSaved={() =>
-                      queryClient.invalidateQueries({ queryKey: ["/api/v1/journal"] })
-                    }
-                    recapJournalEntry={tripJournalEntries.find((e) => e.isRecap === true)}
-                  />
-                  <Link href="/app/journal">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="bg-muted/50 border text-foreground hover:bg-card"
-                    >
-                      View All
-                    </Button>
+            {tripJournalEntries.length > 0 && (
+              <section className="trip-tab no-print">
+                <div className="side-head border-t border-border pt-5">
+                  <h2>Journal</h2>
+                  <Link href="/app/journal" className="link">
+                    All entries
                   </Link>
                 </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {tripJournalEntries.slice(0, 3).map((entry) => (
-                  <div key={entry.id} className="bg-muted/50 rounded-xl p-4">
-                    <h4 className="font-bold text-foreground mb-2">{entry.title}</h4>
-                    <p className="text-sm text-muted-foreground mb-2 line-clamp-2">
-                      {entry.content}
-                    </p>
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>{entry.location}</span>
-                      <span>{new Date(entry.createdAt!).toLocaleDateString()}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+                <ul className="rows">
+                  {tripJournalEntries.slice(0, 3).map((entry) => (
+                    <li key={entry.id}>
+                      <Link
+                        href={`/app/journal/${entry.id}`}
+                        className="block py-4 hover:underline"
+                      >
+                        <h3>{entry.title}</h3>
+                        <p className="line-clamp-2">{entry.content}</p>
+                        <p className="text-muted-foreground">
+                          {[
+                            entry.location,
+                            new Date(entry.createdAt!).toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "long",
+                            }),
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <RecapPanel
+                  tripId={id!}
+                  destination={trip.destination}
+                  entryCount={tripJournalEntries.length}
+                  onRecapSaved={() =>
+                    queryClient.invalidateQueries({ queryKey: ["/api/v1/journal"] })
+                  }
+                  recapJournalEntry={tripJournalEntries.find((e) => e.isRecap === true)}
+                />
+              </section>
+            )}
+          </>
         )}
       </div>
 
@@ -2509,37 +1893,34 @@ export default function TripDetail() {
           <AlertDialogHeader>
             <AlertDialogTitle>
               Remove {trimConfirm?.droppedDays} {trimConfirm?.droppedDays === 1 ? "day" : "days"}{" "}
-              from the itinerary?
+              from the plan?
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div>
                 <p>
-                  Shortening this trip to {trimConfirm?.newDays}{" "}
-                  {trimConfirm?.newDays === 1 ? "day" : "days"} will permanently delete the
-                  following planned days:
+                  A {trimConfirm?.newDays}-day trip has no room for these days. They'll be deleted
+                  for good:
                 </p>
-                <ul className="list-disc list-inside mt-2 space-y-1 max-h-[40vh] overflow-y-auto">
+                <ul className="mt-2 max-h-[40vh] overflow-y-auto font-semibold text-foreground">
                   {trip.itinerary
                     ?.filter((d) => (d.dayIndex ?? d.day - 1) >= (trimConfirm?.newDays ?? 0))
                     .map((d) => (
                       <li key={d.dayIndex ?? d.day}>
-                        Day {d.day ?? (d.dayIndex ?? 0) + 1} — {d.activities?.length ?? 0}{" "}
-                        {(d.activities?.length ?? 0) === 1 ? "activity" : "activities"}
+                        Day {d.day ?? (d.dayIndex ?? 0) + 1}, {d.activities?.length ?? 0}{" "}
+                        {(d.activities?.length ?? 0) === 1 ? "stop" : "stops"}
                       </li>
                     ))}
                 </ul>
-                <p className="mt-2">This cannot be undone.</p>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>Keep them</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmTrimAndSave}
               disabled={trimItineraryMutation.isPending || updateTripMutation.isPending}
-              className="bg-red-600 hover:bg-red-700 text-white"
             >
-              {trimItineraryMutation.isPending ? "Removing..." : "Remove & Save"}
+              {trimItineraryMutation.isPending ? "Removing" : "Remove and save"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2550,18 +1931,14 @@ export default function TripDetail() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this trip?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently deletes "{trip.destination}" and its itinerary, budget, and packing
-              data. This cannot be undone.
+              {trip.destination} goes for good, with its plan, votes, budget and packing list.
+              Everyone you invited loses it too.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              disabled={deleteTripMutation.isPending}
-              className="bg-red-600 hover:bg-red-700 text-white"
-            >
-              {deleteTripMutation.isPending ? "Deleting..." : "Delete Trip"}
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleteTripMutation.isPending}>
+              {deleteTripMutation.isPending ? "Deleting" : "Delete trip"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2570,24 +1947,22 @@ export default function TripDetail() {
       <Dialog open={shareDialogOpen} onOpenChange={setShareDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Share this trip</DialogTitle>
+            <DialogTitle>Share a read-only copy</DialogTitle>
             <DialogDescription>
-              Anyone with the link can view a read-only copy of your itinerary — no account needed,
-              no edit access.
+              Anyone with this link can read the plan. They can't vote or change it. To plan
+              together, use Invite friends instead.
             </DialogDescription>
           </DialogHeader>
-          {trip?.isPublic && trip?.shareId ? (
+          {trip.isPublic && trip.shareId ? (
             <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Input
-                  readOnly
-                  value={`${window.location.origin}/share/${trip.shareId}`}
-                  className="bg-muted border text-foreground font-mono-data text-xs"
-                  onFocus={(e) => e.currentTarget.select()}
-                />
+              <Input
+                readOnly
+                aria-label="Link to the read-only copy"
+                value={`${window.location.origin}/share/${trip.shareId}`}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <div className="flex flex-wrap gap-3">
                 <Button
-                  size="icon"
-                  variant="outline"
                   onClick={async () => {
                     await navigator.clipboard.writeText(
                       `${window.location.origin}/share/${trip.shareId}`,
@@ -2595,32 +1970,21 @@ export default function TripDetail() {
                     setLinkCopied(true);
                     setTimeout(() => setLinkCopied(false), 2000);
                   }}
-                  aria-label="Copy link"
                 >
-                  {linkCopied ? (
-                    <Check className="h-4 w-4 text-[var(--transit-green-text)]" />
-                  ) : (
-                    <Copy className="h-4 w-4" />
-                  )}
+                  {linkCopied ? "Copied" : "Copy link"}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => toggleShare(false)}
+                  disabled={shareLoading}
+                >
+                  {shareLoading ? "Working" : "Stop sharing"}
                 </Button>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => toggleShare(false)}
-                disabled={shareLoading}
-                className="text-[var(--stamp-red-text)] border-[rgb(var(--stamp-red-rgb)/50%)] hover:bg-[rgb(var(--stamp-red-rgb)/10%)]"
-              >
-                {shareLoading ? "Working…" : "Stop sharing"}
-              </Button>
             </div>
           ) : (
-            <Button
-              onClick={() => toggleShare(true)}
-              disabled={shareLoading}
-              className="bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white w-full"
-            >
-              {shareLoading ? "Creating link…" : "Create public link"}
+            <Button onClick={() => toggleShare(true)} disabled={shareLoading} className="w-full">
+              {shareLoading ? "Creating the link" : "Create the link"}
             </Button>
           )}
         </DialogContent>

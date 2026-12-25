@@ -9,12 +9,6 @@ import { AiFallbackEventModel } from "@shared/schema";
 
 type CacheEntry<T> = { data: T; expiresAt: number };
 
-// MyMemory's anonymous quota is 100 requests/day; a registered `de` email
-// param raises that to 10,000 words/day at no cost. Only used as the last
-// fallback (Gemini and Google Translate are tried first) but real usage
-// was hitting the anonymous ceiling under light load.
-const MYMEMORY_CONTACT_EMAIL = "kasivasi2005@gmail.com";
-
 function sanitize(input: string, max = 2000): string {
   const trimmed = (input || "").toString().trim();
   const safe = trimmed.replace(/[\u0000-\u001F\u007F]/g, "");
@@ -426,10 +420,11 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       // rate ceiling from 100 req/day (anonymous) to 10,000 words/day —
       // without it, real usage burns through the anonymous quota quickly
       // and MyMemory starts returning its error text as if it were a
-      // translation.
+      // translation. Without CONTACT_EMAIL it runs on the anonymous quota.
       try {
         const langPair = `${from === "auto" ? "en" : from}|${to}`;
-        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(t)}&langpair=${encodeURIComponent(langPair)}&de=${encodeURIComponent(MYMEMORY_CONTACT_EMAIL)}`;
+        const de = config.CONTACT_EMAIL ? `&de=${encodeURIComponent(config.CONTACT_EMAIL)}` : "";
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(t)}&langpair=${encodeURIComponent(langPair)}${de}`;
         const r = await fetch(url, { headers: { "User-Agent": "TripMate/2.0.0" } });
         if (r.ok) {
           const json = await r.json();
@@ -587,42 +582,20 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
             byDate[d].low = Math.min(byDate[d].low, tMin);
           }
         }
-        const now = new Date();
-        const forecast: Array<{
-          day: string;
-          high: number;
-          low: number;
-          condition: string;
-          icon?: string;
-        }> = [];
-        for (let i = 0; i < 7; i++) {
-          const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)
-            .toISOString()
-            .slice(0, 10);
-          const label = new Date(
-            now.getFullYear(),
-            now.getMonth(),
-            now.getDate() + i,
-          ).toLocaleDateString("en-US", { weekday: "short" });
-          const entry = byDate[d];
-          if (entry) {
-            forecast.push({
-              day: label,
-              high: Math.round(entry.high),
-              low: Math.round(entry.low),
-              condition: entry.main,
-              icon: iconMap[entry.main] || "fas fa-cloud",
-            });
-          } else {
-            forecast.push({
-              day: label,
-              high: current.temperature,
-              low: Math.max(0, current.temperature - 5),
-              condition: current.condition,
-              icon: current.icon,
-            });
-          }
-        }
+        // Only days OpenWeather really forecast (about 5). Padding the week
+        // with today's temperature showed an invented forecast.
+        const forecast = Object.keys(byDate)
+          .filter(Boolean)
+          .sort()
+          .slice(0, 7)
+          .map((date) => ({
+            date,
+            day: new Date(date).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }),
+            high: Math.round(byDate[date].high),
+            low: Math.round(byDate[date].low),
+            condition: byDate[date].main,
+            icon: iconMap[byDate[date].main] || "fas fa-cloud",
+          }));
         const recommendations: string[] = [];
         if (current.temperature >= 30) recommendations.push("Stay hydrated");
         if (current.condition.includes("Rain")) recommendations.push("Carry a raincoat");
@@ -712,7 +685,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
             // qualify) — this diverged from the working /geocode route's
             // header, which spells out contact info and doesn't hit this
             // problem.
-            { headers: { "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)" } },
+            { headers: { "User-Agent": config.USER_AGENT } },
           );
           if (!geoRes.ok) throw new Error(`geo_fail: nominatim ${geoRes.status}`);
           const geoJson = await geoRes.json();
@@ -771,6 +744,9 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
                 now2.getDate() + i,
               ).toLocaleDateString("en-US", { weekday: "short" });
               return {
+                ...(daily.time?.[i] && daily.temperature_2m_max?.[i] != null
+                  ? { date: String(daily.time[i]) }
+                  : {}),
                 day: dayLabel,
                 high: hi,
                 low: lo,
@@ -1255,36 +1231,21 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
 
     if (burnRate > 1.2) {
       alerts.push(
-        `Critical Burn Rate: You are spending ${Math.round((burnRate - 1) * 100)}% faster than planned.`,
+        `You are spending ${Math.round((burnRate - 1) * 100)}% faster than planned.`,
       );
-      pivots.push("Switch to public transport (Metro/Buses) for the next 48 hours.");
-      pivots.push("Prioritize free sightseeing spots or city parks for the next two days.");
+      pivots.push("Take buses or the metro for the next two days.");
+      pivots.push("Pick free sights for the next two days.");
     } else if (burnRate > 1.05) {
-      alerts.push("Moderate Overspending: Careful, you might exceed the budget by the trip's end.");
-      pivots.push(
-        "Limit dining to local 'Hidden Gems' or street food hubs instead of fine dining.",
-      );
+      alerts.push("At this pace you may go a little over by the end of the trip.");
+      pivots.push("Eat at local places instead of restaurants for a few meals.");
     }
 
     if (hasBudget && manualSpent > budget * 0.7 && currentDay < totalDays / 2) {
-      alerts.push(
-        "Resource Exhaustion: You've used 70% of your budget in less than half the trip.",
-      );
+      alerts.push("You have used 70% of the budget in less than half the trip.");
     }
 
     if (!isOverBudget && remainingBudget < expectedDailyBudget * 0.5 && daysRemaining > 1) {
-      alerts.push(
-        "Low Liquidity: Remaining funds are insufficient for your current daily spending habits.",
-      );
-    }
-
-    // Generic helpful advice if doing well -- meaningless without a budget
-    // to actually be "within", same reasoning as the alerts above.
-    if (hasBudget && burnRate < 0.8 && totalSpent > 0) {
-      alerts.push("Excellent Budget Management: You are well within your financial limits!");
-      pivots.push(
-        "Consider upgrading to a premium experience or a unique local activity on your final day.",
-      );
+      alerts.push("What is left may not cover the days still to come.");
     }
 
     return {

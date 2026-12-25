@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -10,12 +9,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
-import { apiRequest } from "@/lib/queryClient";
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+import "./tools.css";
 
 const LANGUAGES = [
-  { code: "auto", name: "Detect Language" },
+  { code: "auto", name: "Detect language" },
   { code: "en", name: "English" },
   { code: "hi", name: "Hindi" },
   { code: "ta", name: "Tamil" },
@@ -49,7 +49,7 @@ async function runTranslate(
     const body = await res.json().catch(() => null);
     const message =
       res.status === 429
-        ? "Too many requests — please wait a moment and try again."
+        ? "Too many translations at once. Wait a moment and try again."
         : body?.error || body?.message || `Translation failed (${res.status}).`;
     throw new Error(message);
   }
@@ -61,8 +61,39 @@ async function runTranslate(
   };
 }
 
-export function LanguageTranslator({ className = "" }: { className?: string }) {
-  const [text, setText] = useState("");
+function LanguageSelect({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  return (
+    <Field id={id} label={label}>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id}>
+          <SelectValue placeholder="Choose" />
+        </SelectTrigger>
+        <SelectContent>
+          {LANGUAGES.map((lang) => (
+            <SelectItem key={lang.code} value={lang.code}>
+              {lang.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+export function LanguageTranslator() {
+  const [text, setText] = useState(
+    () => new URLSearchParams(window.location.search).get("text")?.slice(0, 200) ?? "",
+  );
   const [fromLanguage, setFromLanguage] = useState("en");
   const [toLanguage, setToLanguage] = useState("hi");
   const [replyText, setReplyText] = useState("");
@@ -129,150 +160,116 @@ export function LanguageTranslator({ className = "" }: { className?: string }) {
     setToLanguage(fromLanguage);
   };
 
+  const onEnter = (run: () => void) => (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      run();
+    }
+  };
+  const language = (code: string) => LANGUAGES.find((l) => l.code === code)?.name ?? "";
+  const backup = translation?.source === "mymemory";
+
   return (
-    <Card className={`bg-card border p-4 space-y-4 ${className}`} data-testid="language-translator">
-      <CardHeader>
-        <CardTitle className="text-lg font-semibold text-foreground">Language Translator</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div>
-          <label
-            htmlFor="translate-text-to-translate"
-            className="block text-sm text-foreground mb-1"
-          >
-            Text to Translate
-          </label>
-          <Textarea
-            id="translate-text-to-translate"
-            autoFocus
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                handleTranslateClick();
-              }
-            }}
-            placeholder="Enter text..."
-            className="bg-muted border text-foreground placeholder:text-muted-foreground"
+    <div data-testid="language-translator">
+      <PageHead title="Translate" />
+      <div className="mt-6 grid max-w-xl gap-6">
+        <div className="swap">
+          <LanguageSelect
+            id="translate-from"
+            label="You speak"
+            value={fromLanguage}
+            onChange={setFromLanguage}
+          />
+          <Button type="button" onClick={swapLanguages} variant="outline">
+            Swap
+          </Button>
+          <LanguageSelect
+            id="translate-to"
+            label="They speak"
+            value={toLanguage}
+            onChange={setToLanguage}
           />
         </div>
-        <div className="flex gap-3">
-          <div className="flex-1">
-            <label htmlFor="translate-from" className="block text-sm text-foreground mb-1">
-              From
-            </label>
-            <Select value={fromLanguage} onValueChange={setFromLanguage}>
-              <SelectTrigger id="translate-from" className="bg-muted border text-foreground">
-                <SelectValue placeholder="Select" />
-              </SelectTrigger>
-              <SelectContent className="bg-card border">
-                {LANGUAGES.map((lang) => (
-                  <SelectItem key={lang.code} value={lang.code} className="text-foreground">
-                    {lang.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Button
-            className="self-end bg-muted border text-foreground hover:bg-muted/80"
-            type="button"
-            onClick={swapLanguages}
-            variant="outline"
-            aria-label="Swap languages"
-          >
-            ⇄
+      </div>
+
+      <div className="talk">
+        <section>
+          <h2>Say it</h2>
+          <Field id="translate-text-to-translate" label="What do you want to say?">
+            <Textarea
+              id="translate-text-to-translate"
+              className="min-h-28"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={onEnter(handleTranslateClick)}
+              placeholder="How much is this?"
+            />
+          </Field>
+          <Button onClick={handleTranslateClick} disabled={isLoading || !text.trim()}>
+            {isLoading ? "Translating" : "Translate"}
           </Button>
-          <div className="flex-1">
-            <label htmlFor="translate-to" className="block text-sm text-foreground mb-1">
-              To
-            </label>
-            <Select value={toLanguage} onValueChange={setToLanguage}>
-              <SelectTrigger id="translate-to" className="bg-muted border text-foreground">
-                <SelectValue placeholder="Select" />
-              </SelectTrigger>
-              <SelectContent className="bg-card border">
-                {LANGUAGES.map((lang) => (
-                  <SelectItem key={lang.code} value={lang.code} className="text-foreground">
-                    {lang.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        <Button
-          onClick={handleTranslateClick}
-          className="w-full bg-[var(--explorer-blue)] hover:bg-[var(--explorer-blue-deep)]"
-          disabled={isLoading || !text.trim()}
-        >
-          Translate
-        </Button>
-        {isLoading ? (
-          <Skeleton className="w-full h-20" />
-        ) : translation?.translatedText ? (
-          <div className="p-3 border rounded bg-muted">
-            <div className="flex items-center justify-between gap-2">
-              <strong className="text-[var(--ink-blue-text)]">Result:</strong>
-              {translation.source &&
-                translation.source !== "gemini" &&
-                translation.source !== "google" && (
-                  <span
-                    className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--amber-dim)] text-[var(--ink-blue-text)]"
-                    title="Our primary translation engine is temporarily unavailable — this came from a backup source and may be less accurate for uncommon phrases."
-                  >
-                    Backup source
-                  </span>
-                )}
-            </div>
-            <p className="text-[var(--transit-green-text)] mt-1 text-lg">
-              {translation.translatedText}
-            </p>
-            {translation.pronunciation && (
-              <p className="text-muted-foreground mt-2 text-sm italic border-t pt-1">
-                Pronunciation: {translation.pronunciation}
-              </p>
+          <div aria-live="polite">
+            {isLoading ? (
+              <Still label="Finding the words" />
+            ) : (
+              translation?.translatedText && (
+                <>
+                  <p className="said" lang={toLanguage}>
+                    {translation.translatedText}
+                  </p>
+                  {translation.pronunciation && (
+                    <p className="mt-2 text-muted-foreground">Say: {translation.pronunciation}</p>
+                  )}
+                  {backup && (
+                    <p className="mt-2 text-muted-foreground">
+                      From our backup translator, so rarer phrases may be off.
+                    </p>
+                  )}
+                </>
+              )
             )}
           </div>
-        ) : null}
+        </section>
 
-        <div className="border-t pt-4 space-y-2">
-          <label htmlFor="translate-reply" className="block text-sm text-foreground mb-1">
-            Their Reply (paste what they said back, in their language — we'll translate it to yours)
-          </label>
-          <Textarea
+        <section>
+          <h2>Read their reply</h2>
+          <Field
             id="translate-reply"
-            value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                handleReplyTranslateClick();
-              }
-            }}
-            placeholder={`Paste their reply here...`}
-            className="bg-muted border text-foreground placeholder:text-muted-foreground"
-          />
+            label={
+              toLanguage === "auto"
+                ? "What they wrote"
+                : `What they wrote in ${language(toLanguage)}`
+            }
+          >
+            <Textarea
+              id="translate-reply"
+              className="min-h-28"
+              value={replyText}
+              onChange={(e) => setReplyText(e.target.value)}
+              onKeyDown={onEnter(handleReplyTranslateClick)}
+              placeholder="Paste it here"
+            />
+          </Field>
           <Button
+            variant="outline"
             onClick={handleReplyTranslateClick}
-            className="w-full bg-[var(--explorer-blue)] hover:bg-[var(--explorer-blue-deep)]"
             disabled={isReplyLoading || !replyText.trim()}
           >
-            Translate Their Reply
+            {isReplyLoading ? "Translating" : "Translate the reply"}
           </Button>
-          {isReplyLoading ? (
-            <Skeleton className="w-full h-20" />
-          ) : replyTranslation?.translatedText ? (
-            <div className="p-3 border rounded bg-muted">
-              <strong className="text-[var(--ink-blue-text)]">What they meant:</strong>
-              <p className="text-[var(--transit-green-text)] mt-1 text-lg">
-                {replyTranslation.translatedText}
-              </p>
-            </div>
-          ) : null}
-        </div>
-      </CardContent>
-    </Card>
+          <div aria-live="polite">
+            {isReplyLoading ? (
+              <Still label="Finding the words" />
+            ) : (
+              replyTranslation?.translatedText && (
+                <p className="said" lang={fromLanguage}>
+                  {replyTranslation.translatedText}
+                </p>
+              )
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
   );
 }

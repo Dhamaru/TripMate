@@ -1,0 +1,45 @@
+.chat {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.75rem 0.75rem 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--hair);
+}
+.chat-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.625rem;
+  padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--hair);
+}
+.chat-you {
+  display: flex;
+  justify-content: flex-end;
+}
+.chat-you > div {
+  max-width: 85%;
+  padding: 0.625rem 0.875rem;
+  border-radius: 4px;
+  background: var(--text);
+  color: var(--ground);
+}
+.chat-you a,
+.chat-you strong {
+  color: inherit;
+}
+@media (min-width: 768px) {
+  .chat {
+    left: auto;
+    width: 30rem;
+    border-left: 2px solid var(--edge);
+  }
+}

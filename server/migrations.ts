@@ -2,6 +2,7 @@
 // redeploy or a Render free-tier spin-down/wake cycle never re-runs one.
 // Called from server/index.ts's startServer(), after the DB connects and
 // before the server accepts requests.
+import { config } from "./config";
 import {
   JournalEntryModel,
   NotificationModel,
@@ -90,9 +91,12 @@ async function broadcastFixAnnouncement(): Promise<string> {
 // or more than one account, it's skipped and reported rather than guessed
 // — a personal message going to the wrong real stranger is worse than one
 // not sending at all.
-async function notifyFounders(): Promise<string> {
+export async function notifyFounders(): Promise<string> {
   const candidates: Array<{ label: string; query: Record<string, unknown> }> = [
-    { label: "Dhamaru", query: { email: "kasivasi2005@gmail.com" } },
+    // Left out entirely when unset: an undefined filter would match anyone.
+    ...(config.CONTACT_EMAIL
+      ? [{ label: "Owner", query: { email: config.CONTACT_EMAIL.toLowerCase() } }]
+      : []),
     { label: "Sai", query: { firstName: /sai/i, lastName: /bandangi/i } },
   ];
 

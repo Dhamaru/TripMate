@@ -1,0 +1,102 @@
+.auth {
+  max-width: 34rem;
+  padding: 1rem 1.25rem 2.5rem;
+}
+.room .auth h1 {
+  font: 400 clamp(2.5rem, 10cqi, 4rem) / 0.9 var(--tall);
+}
+.auth h1 + p {
+  margin-top: 0.25rem;
+  max-width: 42ch;
+}
+.auth form {
+  display: grid;
+  gap: 0.875rem;
+  margin-top: 1rem;
+}
+.auth-more {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--hair);
+}
+.auth-google {
+  margin-top: 0.75rem;
+}
+.auth-google a[aria-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  color: var(--soft);
+}
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--hair);
+}
+.auth-google + form {
+  margin-top: 0.5rem;
+}
+.auth-note {
+  padding-left: 0.75rem;
+  border-left: 4px solid currentColor;
+}
+.auth-more p a,
+.auth-note a {
+  padding-block: 0.875rem;
+}
+.auth-show {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 60px;
+  height: 44px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* Keeps the wordmark readable over a bright sky. */
+.stage:has(+ .auth) .stage-top {
+  background: linear-gradient(rgb(18 16 14 / 0.55) 60%, transparent);
+}
+/* On a phone the photo is a strip: name and credit on one line, form right under it. */
+@container room (max-width: 859.98px) {
+  .stage:has(+ .auth) {
+    min-height: 0;
+  }
+  .stage:has(+ .auth):has(.stage-photo)::after {
+    background: rgb(18 16 14 / 0.7);
+  }
+  .stage:has(+ .auth) .stage-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 1rem;
+    padding-bottom: 0.25rem;
+  }
+  .stage:has(+ .auth) .stage-name {
+    padding-bottom: 0;
+    font-size: min(var(--one), 2.75rem);
+  }
+  .stage:has(+ .auth) .stage-line {
+    display: none;
+  }
+  .stage:has(+ .auth) .stage-credit {
+    margin: 0 -0.625rem;
+  }
+}
+@container room (min-width: 860px) {
+  .auth {
+    align-self: center;
+    max-width: 38rem;
+    padding: 3rem 3rem 4rem;
+  }
+}

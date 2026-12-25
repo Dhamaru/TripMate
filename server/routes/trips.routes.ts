@@ -5,13 +5,16 @@ import * as itineraryController from "../controllers/itinerary.controller";
 import * as expenseController from "../controllers/expense.controller";
 import * as collaboratorController from "../controllers/collaborator.controller";
 import { validate } from "../middleware/validate";
-import { requireAuth } from "../middleware/auth.middleware";
+import { optionalAuth, requireAuth } from "../middleware/auth.middleware";
 import {
   generationLimiter,
   aiLimiter,
   importPlanLimiter,
   tripImageLimiter,
   inviteLimiter,
+  invitePreviewLimiter,
+  inviteTokenJoinLimiter,
+  inviteIpJoinLimiter,
 } from "../middleware/rateLimit.middleware";
 import { createTripSchema, updateTripSchema, parseScheduleSchema } from "../schemas/trip.schemas";
 import {
@@ -28,6 +31,14 @@ const router = Router();
 
 // Public routes (No auth required)
 router.get("/public/:shareId", tripsController.getPublicTrip);
+router.get("/invite/:inviteToken", invitePreviewLimiter, tripsController.getInvitePreview);
+router.post(
+  "/invite/:inviteToken/join",
+  optionalAuth,
+  inviteIpJoinLimiter,
+  inviteTokenJoinLimiter,
+  tripsController.joinByInvite,
+);
 
 // Secure all other trip routes
 router.use(requireAuth);
@@ -39,8 +50,10 @@ router.get("/:id", tripsController.getTrip);
 router.put("/:id", validate(updateTripSchema), tripsController.updateTrip);
 router.delete("/:id", tripsController.deleteTrip);
 
-// Sharing
+// Sharing & Invite Links
 router.post("/:id/share", tripsController.shareTrip);
+router.post("/:id/invite", tripsController.createOrRotateInvite);
+router.delete("/:id/invite", tripsController.disableInvite);
 
 // AI Itinerary Generation (Internal/Sync)
 router.post("/generate-itinerary", generationLimiter, tripsController.generateItinerary);

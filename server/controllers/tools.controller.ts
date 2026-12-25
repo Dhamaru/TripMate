@@ -1,12 +1,16 @@
+import { TEST_EMAIL_RE } from "../utils/testAccounts";
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
+import { HAND_PICKED } from "@shared/handPicked";
 import { snapWikimediaThumb } from "@shared/wikimediaThumb";
+import { placePhoto } from "../services/tripPhoto";
 import { config } from "../config";
 import { BadRequestError, NotFoundError, TooManyRequestsError } from "../errors";
 import mongoose from "mongoose";
 import { AiUtilitiesService } from "../AiUtilitiesService";
 import { TripModel, UserModel } from "@shared/schema";
 import { googleFetch, takeGoogleQuota } from "../services/billedQuota";
+import { COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 const startTime = Date.now();
 
@@ -26,7 +30,7 @@ const aiUtils = new AiUtilitiesService();
 // a guest session must never inflate public-facing numbers — same rule
 // already enforced everywhere else real-vs-test accounts are counted in
 // this codebase.
-const QA_EMAIL_RE = /@(example\.com|tripmate\.dev)$/i;
+const QA_EMAIL_RE = TEST_EMAIL_RE;
 
 let publicStatsCache: { data: any; expiresAt: number } | null = null;
 const PUBLIC_STATS_TTL_MS = 5 * 60 * 1000;
@@ -81,7 +85,9 @@ const JUNK_DESTINATION_RE = /\b(test|spoof|sample|dummy|lorem|asdf|qwerty)\b/i;
 
 // Only images our own pipeline produced (Places via our proxy, Wikimedia);
 // a trip's imageUrl is user-editable and must not reach the public page.
-const OWN_IMAGE_RE = /^(\/api\/v1\/places\/photo\?|https:\/\/upload\.wikimedia\.org\/)/;
+// Hand-picked places need no stored photo.
+const HAND_PICKED_RE = new RegExp(`(^|\\P{L})(${HAND_PICKED.join("|")})(?!\\p{L})`, "iu");
+const OWN_IMAGE_RE = /^(\/api\/v1\/places\/photo\?|https:\/\/(upload|thumb)\.wikimedia\.org\/)/;
 // Destinations whose image failed to load; left off the showcase until the
 // next restart rather than showing a broken tile to every visitor.
 const brokenDestinationImages = new Set<string>();
@@ -131,7 +137,7 @@ async function buildTopDestinations() {
       $match: {
         userId: { $nin: excludedUserIds },
         isDraft: { $ne: true },
-        imageUrl: { $regex: OWN_IMAGE_RE },
+        $or: [{ imageUrl: { $regex: OWN_IMAGE_RE } }, { destination: HAND_PICKED_RE }],
       },
     },
     {
@@ -183,7 +189,7 @@ async function buildTopDestinations() {
 
   destinationImageUrls.clear();
   const results = shown.slice(0, 10).map((r) => {
-    destinationImageUrls.set(r.destination.trim().toLowerCase(), r.imageUrl);
+    if (r.imageUrl) destinationImageUrls.set(r.destination.trim().toLowerCase(), r.imageUrl);
     return {
       destination: displayName(r.destination),
       tripCount: r.tripCount,
@@ -220,7 +226,7 @@ async function fallbackImageUrl(destination: string): Promise<string | null> {
   const j = await fetch(
     `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=pageimages&format=json&pithumbsize=960&redirects=1`,
     {
-      headers: { "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)" },
+      headers: { "User-Agent": config.USER_AGENT },
       signal: AbortSignal.timeout(8_000),
     },
   )
@@ -322,6 +328,15 @@ export const getDestinationImage = asyncHandler(
     let target: URL;
     if (rawUrl.startsWith("/api/v1/places/photo")) {
       const params = new URLSearchParams(rawUrl.split("?")[1] || "");
+      const placeId = params.get("placeId");
+      if (placeId) {
+        const photo = await placePhoto(placeId, req.user as any);
+        if (!photo) throw new NotFoundError("No photo for this place");
+        res.setHeader("Content-Type", photo.type);
+        res.setHeader("Cache-Control", "public, max-age=3600");
+        res.send(photo.body);
+        return;
+      }
       const ref = params.get("ref");
       if (!ref) throw new BadRequestError("Stored image URL is malformed");
       const w = Math.min(1600, Math.max(1, parseInt(params.get("w") || "400", 10) || 400));
@@ -545,7 +560,7 @@ export const geocode = asyncHandler(async (req: Request, res: Response, next: Ne
     const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(query)}&limit=5${viewboxParam}`;
     const response = await fetch(url, {
       headers: {
-        "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)",
+        "User-Agent": config.USER_AGENT,
       },
     });
 
@@ -782,24 +797,7 @@ export const getWeather = asyncHandler(async (req: Request, res: Response, next:
   res.json(result);
 });
 
-const COUNTRY_SOS: Record<
-  string,
-  { police: string; medical: string; fire: string; common: string }
-> = {
-  IN: { police: "100", medical: "108", fire: "101", common: "112" },
-  US: { police: "911", medical: "911", fire: "911", common: "911" },
-  GB: { police: "999", medical: "999", fire: "999", common: "999" },
-  AU: { police: "000", medical: "000", fire: "000", common: "000" },
-  CA: { police: "911", medical: "911", fire: "911", common: "911" },
-  DE: { police: "110", medical: "112", fire: "112", common: "112" },
-  FR: { police: "17", medical: "15", fire: "18", common: "112" },
-  JP: { police: "110", medical: "119", fire: "119", common: "110" },
-  CN: { police: "110", medical: "120", fire: "119", common: "110" },
-  SG: { police: "999", medical: "995", fire: "995", common: "999" },
-  AE: { police: "999", medical: "998", fire: "997", common: "999" },
-  TH: { police: "191", medical: "1669", fire: "199", common: "191" },
-  DEFAULT: { police: "112", medical: "112", fire: "112", common: "112" },
-};
+const DEFAULT_SOS = { police: "112", medical: "112", fire: "112", common: "112" };
 
 async function detectCountryCode(location: string): Promise<string> {
   try {
@@ -834,7 +832,7 @@ export const getEmergencyContacts = asyncHandler(
       detectCountryCode(location),
     ]);
 
-    const sos = COUNTRY_SOS[countryCode] || COUNTRY_SOS["DEFAULT"];
+    const sos = COUNTRY_SOS[countryCode] || DEFAULT_SOS;
     res.json({
       services: services.map((s: any, i: number) => ({
         id: s.id || String(i),
@@ -872,7 +870,7 @@ export const reverseGeocode = asyncHandler(
     try {
       const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`;
       const response = await fetch(url, {
-        headers: { "User-Agent": "TripMate/2.0.0 (kasivasl2005@gmail.com)" },
+        headers: { "User-Agent": config.USER_AGENT },
       });
 
       if (!response.ok) throw new Error(`Nominatim returned ${response.status}`);

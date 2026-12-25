@@ -109,6 +109,8 @@ export interface Trip {
   _id?: string;
   updatedAt?: string;
   userId: string;
+  /** The organiser's first name; sent to everyone but the organiser. */
+  organiserName?: string;
   origin?: string;
   destination: string;
   startDate: string | Date;
@@ -128,6 +130,7 @@ export interface Trip {
   notes?: string;
   imageUrl?: string;
   imageCaption?: string;
+  imageCredit?: ImageCredit;
   destinationPhotoUrl?: string;
   currency?: string;
   days: number;
@@ -226,4 +229,12 @@ export interface JournalEntry {
   // `e.type === 'recap'` in TripDetail.tsx silently always false.
   isRecap?: boolean;
   createdAt: string;
+}
+
+/** Who took a photo and on what terms. */
+export interface ImageCredit {
+  author: string;
+  license: string;
+  licenseUrl?: string;
+  sourceUrl: string;
 }

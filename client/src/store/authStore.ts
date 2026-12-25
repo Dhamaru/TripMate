@@ -1,13 +1,20 @@
 import { create } from "zustand";
 import type { AuthUser } from "../types/api.types";
 import { ApiRequestError, apiRequestJson, queryClient } from "../lib/queryClient";
+import { setLogsSuppressed } from "../lib/logger";
 
 interface AuthStore {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, firstName: string, lastName: string) => Promise<void>;
+  /** Returns the server's message when it emailed a link instead of signing in. */
+  signUp: (
+    email: string,
+    password: string,
+    firstName: string,
+    lastName: string,
+  ) => Promise<string | undefined>;
   signOut: () => Promise<void>;
   checkSession: (retryCount?: number) => Promise<void>;
   guestSignIn: () => Promise<void>;
@@ -16,8 +23,8 @@ interface AuthStore {
 // Whenever the account changes, drop everything cached for the previous one
 // so the next person on a shared device can't be shown their trips. The
 // service worker's trips cache also serves offline, outliving the tab.
-function clearUserCaches() {
-  queryClient.clear();
+function clearUserCaches(hadUser = true) {
+  if (hadUser) queryClient.clear();
   if (typeof caches !== "undefined") caches.delete("trips-api-cache").catch(() => {});
 }
 
@@ -34,12 +41,12 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     set({ user, isAuthenticated: true, isLoading: false });
   },
   signUp: async (email, password, firstName, lastName) => {
-    const { user } = await apiRequestJson<{ user: AuthUser }>("POST", "/api/v1/auth/signup", {
-      email,
-      password,
-      firstName,
-      lastName,
-    });
+    const { user, message } = await apiRequestJson<{ user?: AuthUser; message?: string }>(
+      "POST",
+      "/api/v1/auth/signup",
+      { email, password, firstName, lastName },
+    );
+    if (!user) return message;
     clearUserCaches();
     set({ user, isAuthenticated: true, isLoading: false });
   },
@@ -54,15 +61,19 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   checkSession: async (retryCount = 0) => {
     try {
       const user = await apiRequestJson<AuthUser>("GET", "/api/v1/auth/profile");
+      setLogsSuppressed(Boolean((user as any)?.isRoomGuest));
       set({ user, isAuthenticated: true, isLoading: false });
     } catch (err) {
       const status =
         err instanceof ApiRequestError ? err.status : ((err as { status?: number }).status ?? 0);
       if (status === 401 || status === 403) {
+        setLogsSuppressed(false);
         // Expired or revoked session: the next person must not see its data.
         // (A signed-out bootstrap 401 is expected; we clear to signed-out state
         // without surfacing it as an error.)
-        clearUserCaches();
+        // Nobody was signed in: memory holds only public data, such as
+        // the invite this visitor is looking at.
+        clearUserCaches(Boolean(get().user));
         set({ user: null, isAuthenticated: false, isLoading: false });
       } else if (status === 0 && typeof navigator !== "undefined" && !navigator.onLine) {
         // Offline cold start: trust the last confirmed sign-in so downloaded

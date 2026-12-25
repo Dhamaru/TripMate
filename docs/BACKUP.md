@@ -9,6 +9,10 @@ Production runs on MongoDB Atlas's free tier, which has no backups of its own.
   public, so a dump is never stored unencrypted.
 - Kept as a workflow artifact for 30 days.
 
+**Status, 25 December 2026:** the first backup ran and decrypts correctly.
+Restoring it into a scratch database hasn't been tried yet; the same commands
+were tested on a local database, and every collection matched.
+
 ## One-time setup
 
 1. In GitHub, go to repo **Settings → Secrets and variables → Actions** and add:

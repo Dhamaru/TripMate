@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef } from "react";
+import { Field } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmergencyServices } from "@/components/EmergencyServices";
-import { useAuth } from "@/hooks/useAuth";
-import { useLocation } from "wouter";
 import { usePlaceSuggestions, type PlaceSuggestion } from "@/hooks/usePlaceSuggestions";
 import { PlaceSearchDropdown, usePlaceSearchKeys } from "@/components/PlaceSearchDropdown";
 import { friendlyGeolocationError } from "@/lib/geolocationMessage";
@@ -11,9 +10,6 @@ import { useLiveLocation } from "@/hooks/useLiveLocation";
 import { apiRequest } from "@/lib/queryClient";
 
 export default function EmergencyPage() {
-  const { user } = useAuth() as { user: any };
-  const [, navigate] = useLocation();
-
   const [searchLocation, setSearchLocation] = useState<string>("");
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [displayName, setDisplayName] = useState<string>("");
@@ -87,7 +83,7 @@ export default function EmergencyPage() {
 
   async function locateMe() {
     if (!navigator.geolocation) {
-      setMessage("Geolocation not supported in this browser.");
+      setMessage("This browser can't share your location. Search for a place instead.");
       return;
     }
     setMessage("");
@@ -223,7 +219,7 @@ export default function EmergencyPage() {
   async function handleSearch(q?: string) {
     const query = (q ?? searchLocation).trim();
     if (!query) {
-      setMessage("Please enter a location to search.");
+      setMessage("Type a place first.");
       return;
     }
     setMessage("");
@@ -234,7 +230,7 @@ export default function EmergencyPage() {
         // Keep any already-known-good location intact — don't wipe a working
         // result just because a re-search of the same (often overly specific)
         // address failed to forward-geocode.
-        setMessage("Location not found");
+        setMessage("We couldn't find that place. Check the spelling.");
         return;
       }
       setCoords({ lat: parsed.lat, lon: parsed.lon });
@@ -243,116 +239,15 @@ export default function EmergencyPage() {
       setSearchLocation(parsed.displayName ?? query);
       setMessage("");
     } catch {
-      setMessage("Location not found");
+      setMessage("We couldn't find that place. Check the spelling.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
-          Emergency Services
-        </h1>
-        <p className="text-muted-foreground text-sm mt-0.5">
-          Locate nearby hospitals, police, and embassies
-        </p>
-      </div>
-
-      <div className="bg-card rounded-2xl border border p-4 max-w-2xl">
-        {/* Full-width input on phones, buttons on the next row: side by side
-            the box shrank to "Search loc" at 375px. */}
-        <div className="flex flex-wrap gap-2 relative">
-          <div className="relative basis-full sm:basis-0 sm:flex-1 min-w-0">
-            <Input
-              aria-label="Location to search"
-              type="text"
-              value={searchLocation}
-              onChange={(e) => {
-                setSearchLocation(e.target.value);
-                setShowSuggestions(e.target.value.trim().length >= 3);
-              }}
-              onKeyDown={(e) => {
-                if (placeKeys.onKeyDown(e)) return;
-                if (e.key === "Enter") {
-                  setShowSuggestions(false);
-                  handleSearch();
-                }
-              }}
-              onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-              placeholder="Search location (e.g., Goa, Mumbai, Tokyo)"
-              className="bg-muted border text-foreground placeholder:text-muted-foreground focus-visible:ring-[hsl(var(--ring))]"
-              data-testid="input-emergency-location"
-            />
-            <PlaceSearchDropdown
-              suggestions={suggestions}
-              isLoading={suggestionsLoading}
-              visible={showSuggestions}
-              activeIndex={placeKeys.activeIndex}
-              onSelect={selectPlace}
-            />
-          </div>
-          <Button
-            onClick={() => handleSearch()}
-            className="flex-1 sm:flex-none bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white"
-            data-testid="button-emergency-search"
-            disabled={loading}
-          >
-            {loading ? (
-              <span className="flex items-center gap-1">
-                <i className="fas fa-spinner animate-spin" />
-                Searching
-              </span>
-            ) : (
-              "Search"
-            )}
-          </Button>
-          <Button
-            onClick={() => locateMe()}
-            variant="outline"
-            className="border text-foreground hover:bg-muted"
-            title="Use my location"
-            aria-label="Use my location"
-            disabled={loading}
-          >
-            <i className="fas fa-location-arrow text-[var(--ink-blue-text)]" />
-          </Button>
-          <Button
-            onClick={() => {
-              setLiveTracking((v) => !v);
-              if (!liveTracking) lastLiveCellRef.current = null;
-            }}
-            variant={liveTracking ? "default" : "outline"}
-            className={
-              liveTracking
-                ? "bg-[var(--amber)] hover:bg-[var(--airbnb-primary-active)] text-white"
-                : "border text-foreground hover:bg-muted"
-            }
-            title="Keep this list updated as you travel"
-            aria-label="Keep this list updated as you travel"
-            aria-pressed={liveTracking}
-            disabled={loading}
-          >
-            <i
-              className={`fas fa-satellite-dish ${liveTracking ? "" : "text-[var(--ink-blue-text)]"}`}
-            />
-          </Button>
-        </div>
-        {message && <p className="text-destructive mt-2 text-sm">{message}</p>}
-        <div className="text-sm text-muted-foreground mt-2">
-          {loading
-            ? "Searching…"
-            : liveTracking
-              ? `Tracking live — nearest services near ${displayName || "your location"}`
-              : coords
-                ? `Emergency services near ${displayName}`
-                : "Search a location to find nearby emergency services"}
-        </div>
-      </div>
-
+    <div className="page">
       <EmergencyServices
-        className="max-w-2xl"
         coords={coords}
         location={
           shortName && shortName !== "Current location"
@@ -361,7 +256,77 @@ export default function EmergencyPage() {
               ? displayName
               : "Current Location"
         }
-      />
+      >
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setShowSuggestions(false);
+            handleSearch();
+          }}
+        >
+          <Field id="emergency-place" label="Where are you?">
+            <div className="relative">
+              <Input
+                id="emergency-place"
+                autoComplete="off"
+                value={searchLocation}
+                onChange={(e) => {
+                  setSearchLocation(e.target.value);
+                  setShowSuggestions(e.target.value.trim().length >= 3);
+                }}
+                onKeyDown={placeKeys.onKeyDown}
+                onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                placeholder="Town, area or landmark"
+                data-testid="input-emergency-location"
+              />
+              <PlaceSearchDropdown
+                suggestions={suggestions}
+                isLoading={suggestionsLoading}
+                visible={showSuggestions}
+                activeIndex={placeKeys.activeIndex}
+                onSelect={selectPlace}
+              />
+            </div>
+          </Field>
+          <div className="flex flex-wrap gap-2.5">
+            <Button
+              type="submit"
+              variant="outline"
+              className="flex-1"
+              data-testid="button-emergency-search"
+              disabled={loading}
+            >
+              {loading ? "Looking" : "Search"}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => locateMe()}
+              variant="outline"
+              className="flex-1"
+              disabled={loading}
+            >
+              Use my location
+            </Button>
+          </div>
+          <button
+            type="button"
+            className="pick"
+            onClick={() => {
+              setLiveTracking((v) => !v);
+              if (!liveTracking) lastLiveCellRef.current = null;
+            }}
+            aria-pressed={liveTracking}
+            disabled={loading}
+          >
+            <strong>Follow me as I travel</strong>
+            <span>Keeps the nearest hospitals and police up to date.</span>
+          </button>
+          <p role="status" className="text-muted-foreground">
+            {loading ? "Finding you" : message || (coords ? displayName : "")}
+          </p>
+        </form>
+      </EmergencyServices>
     </div>
   );
 }

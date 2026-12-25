@@ -6,7 +6,7 @@ import { Fragment, type ReactNode } from "react";
 
 const CURSOR = (
   <span
-    className="inline-block w-1.5 h-4 bg-current opacity-60 ml-1 align-middle animate-pulse"
+    className="inline-block w-1.5 h-4 bg-current opacity-60 ml-1 align-middle "
     aria-hidden="true"
   />
 );

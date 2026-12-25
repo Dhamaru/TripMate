@@ -1,25 +1,25 @@
 import { useEffect, Suspense, lazy } from "react";
-import { Switch, Route, useLocation } from "wouter";
+import { Switch, Route, useLocation, useParams } from "wouter";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { PublicRoute } from "@/components/PublicRoute";
+import { Still } from "@/components/page/PageParts";
 
 // Performance-audit finding: every route below was a static top-level
 // import, so a single ~1.9MB vendor+app chunk was the fixed cost of even
 // just loading the sign-in page — the itinerary manager, maps, journal
 // photo viewer etc. all shipped on that very first request regardless of
-// which page (if any of these) the visitor ever opened. Kept eager only
-// the handful of pages a real visit almost always touches immediately
-// (the public landing page, sign in/up, and the post-login home page) —
-// everything reachable only through in-app navigation is now its own
-// chunk, fetched on first visit to that route.
-import Landing from "@/pages/Landing";
-import SignInPage from "@/pages/auth/SignInPage";
-import SignUpPage from "@/pages/auth/SignUpPage";
-import Home from "@/pages/Home";
+// which page (if any of these) the visitor ever opened. Every page is its own
+// chunk, fetched on first visit to that route. That includes landing, auth and
+// home: most first visits now arrive on /join from a WhatsApp link and were
+// paying for all four.
+const Landing = lazy(() => import("@/pages/Landing"));
+const SignInPage = lazy(() => import("@/pages/auth/SignInPage"));
+const SignUpPage = lazy(() => import("@/pages/auth/SignUpPage"));
+const Home = lazy(() => import("@/pages/Home"));
 
 const ForgotPasswordPage = lazy(() => import("@/pages/auth/ForgotPasswordPage"));
 const ResetPasswordPage = lazy(() => import("@/pages/auth/ResetPasswordPage"));
@@ -48,19 +48,19 @@ const Feedback = lazy(() => import("@/pages/Feedback"));
 const TripsHistory = lazy(() => import("@/pages/TripsHistory"));
 const NotFound = lazy(() => import("@/pages/not-found"));
 const PublicTripPage = lazy(() => import("@/pages/PublicTrip"));
+const TripRoomJoin = lazy(() => import("@/pages/TripRoomJoin"));
+const GuestRoom = lazy(() => import("@/pages/GuestRoom"));
 
-import AuthLayout from "@/components/layout/AuthLayout";
-import AppLayout from "@/components/layout/Layout";
+const AuthLayout = lazy(() => import("@/components/layout/AuthLayout"));
+const AppLayout = lazy(() => import("@/components/layout/Layout"));
+import { recallHost } from "@/lib/roomHost";
+import { useAuthStore, useTripStore } from "@/store";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
-// Same spinner ProtectedRoute.tsx already uses for its own full-page
-// auth-check fallback — a lazy chunk fetch is typically much faster than
-// that check anyway, so this is rarely visible, but it exists for the real
-// cold case (slow connection, first visit to a route in this session).
 function RouteFallback() {
   return (
-    <div className="flex items-center justify-center min-h-screen bg-background">
-      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#163F73]" />
+    <div className="page">
+      <Still label="Opening TripMate" />
     </div>
   );
 }
@@ -71,6 +71,24 @@ function TripsAlias({ params }: { params: { id: string } }) {
     navigate(`/app/trips/${params.id}`, { replace: true });
   }, [navigate, params.id]);
   return null;
+}
+
+// Room guests get the light page. Friends with an account who only vote get the
+// same room, inside the usual page but without its header and tab bar.
+function TripPage() {
+  const { id = "" } = useParams<{ id: string }>();
+  const isRoomGuest = useAuthStore((s) => Boolean((s.user as any)?.isRoomGuest));
+  const role = useTripStore((s) =>
+    String(s.currentTrip?.id) === id ? (s.currentTrip as any)?.myRole : undefined,
+  );
+  if (isRoomGuest) return <GuestRoom />;
+  // Before the trip loads, someone who came in through an invite is a friend.
+  const bare = role ? role === "viewer" : Boolean(recallHost(id));
+  return (
+    <AppLayout bare={bare}>
+      <TripDetail />
+    </AppLayout>
+  );
 }
 
 function AppRedirect() {
@@ -118,6 +136,8 @@ function Router() {
         {/* Public trip share link — no auth, matches server's
           GET /api/v1/trips/public/:shareId */}
         <Route path="/share/:shareId" component={PublicTripPage} />
+        {/* Shareable Trip Room invite link — opens room preview directly */}
+        <Route path="/join/:inviteToken" component={TripRoomJoin} />
 
         {/* Support Routes */}
         <Route path="/help" component={HelpCenter} />
@@ -219,9 +239,7 @@ function Router() {
         </Route>
         <Route path="/app/trips/:id">
           <ProtectedRoute>
-            <AppLayout>
-              <TripDetail />
-            </AppLayout>
+            <TripPage />
           </ProtectedRoute>
         </Route>
         <Route path="/app/currency">

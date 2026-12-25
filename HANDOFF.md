@@ -16,13 +16,15 @@
 
 ## In progress
 
+- Trip Rooms on `feat/trip-rooms-pivot`: merged to `main` by PR 8 on 25 December 2026. Check the "After" list in `docs/LAUNCH.md`. Backup, merge, live check and rollback steps are in `docs/LAUNCH.md`.
+
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 
 ## Exact next command
 
-None queued. Atlas audit items are deliberately untouched until the owner says otherwise; owner-only items are listed in CONTEXT.md.
+None. Next is the "After" list in `docs/LAUNCH.md` section 3, on a real phone, then the weekly room health query (section 5).
 
 ## Blocked on / decisions
 
 - Atlas summary + iteration cap are unit-tested only; a live check spends AI credit.
-- Backups, error tracking and an uptime monitor need owner accounts; set Render's health check path to `/api/v1/health`.
+- Owner decisions: share ID `TESTPARIS1`, `SENTRY_DSN` (`docs/LAUNCH.md` section 6), Mongoose 9 (after the merge, own branch) and jsdom 29. An uptime monitor needs an owner account; set Render's health check path to `/api/v1/health`.

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import Home from "../../client/src/pages/Home";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore, useTripStore } from "../../client/src/store";
 
 // The dashboard page is Home.tsx now (Dashboard.tsx no longer exists).
@@ -18,10 +19,17 @@ vi.mock("../../client/src/store", () => ({
   ),
 }));
 
+const show = () =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Home />
+    </QueryClientProvider>,
+  );
+
 describe("Home (Dashboard) Page", () => {
   beforeEach(() => {
     vi.mocked(useAuthStore).mockReturnValue({
-      user: { firstName: "Dhamaru", lastName: "K", email: "kasivasi2005@gmail.com" },
+      user: { firstName: "Dhamaru", lastName: "K", email: "traveler@example.com" },
     } as unknown as ReturnType<typeof useAuthStore>);
     vi.mocked(useTripStore).mockReturnValue({
       trips: [],
@@ -32,12 +40,12 @@ describe("Home (Dashboard) Page", () => {
   });
 
   it("should greet the user by first name", () => {
-    render(<Home />);
+    show();
     expect(screen.getByRole("heading", { name: /Dhamaru's trips/i })).toBeInTheDocument();
   });
 
   it("should show a call to action to plan a new trip when there are no trips", () => {
-    render(<Home />);
+    show();
     // getByText(/Plan your first trip/i) used to match this button alone,
     // but the empty-dashboard feature-spotlight section's own subtitle
     // ("...once you plan your first trip.") now contains the same phrase,

@@ -7,19 +7,6 @@ vi.mock("../../client/src/store", () => ({
   useTripStore: { getState: () => ({ fetchTrip: vi.fn() }) },
 }));
 
-// Recharts needs real layout; not what this test is about.
-vi.mock("recharts", () => {
-  const Box = ({ children }: any) => <div>{children}</div>;
-  return {
-    ResponsiveContainer: Box,
-    PieChart: Box,
-    Pie: Box,
-    Cell: () => null,
-    Tooltip: () => null,
-    Legend: () => null,
-  };
-});
-
 const trip = {
   id: "t1",
   origin: "Delhi",

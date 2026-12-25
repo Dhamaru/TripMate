@@ -3,6 +3,8 @@ import { optionalAuth, requireAuth } from "../middleware/auth.middleware";
 import { apiProxyLimiter, placesPhotoLimiter } from "../middleware/rateLimit.middleware";
 import { config } from "../config";
 import { googleFetch } from "../services/billedQuota";
+import { placePhoto } from "../services/tripPhoto";
+import { TripModel } from "@shared/schema";
 
 const router = Router();
 
@@ -27,6 +29,16 @@ router.use(optionalAuth);
 // with cheap text-search requests.
 router.get("/photo", placesPhotoLimiter, async (req, res) => {
   try {
+    // Trip banners name a place; its photo and credit are looked up fresh.
+    const placeId = String(req.query.placeId || "");
+    if (placeId) {
+      const photo = await placePhoto(placeId, req.user as any);
+      if (!photo) return res.status(404).end();
+      if (req.query.credit) return res.json(photo.credit);
+      res.setHeader("Content-Type", photo.type);
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      return res.send(photo.body);
+    }
     const ref = String(req.query.ref || "");
     if (!ref) return res.status(400).json({ error: "ref is required" });
     const key = config.GOOGLE_API_KEY;
@@ -50,6 +62,15 @@ router.get("/photo", placesPhotoLimiter, async (req, res) => {
       res.setHeader("Content-Type", hit.type);
       res.setHeader("Cache-Control", "public, max-age=86400");
       return res.send(hit.body);
+    }
+
+    // Signed out, only photos already saved on a trip (older covers on shared
+    // trips and invites): otherwise anyone could make us pay for any photo.
+    if (!req.user) {
+      const saved = `/api/v1/places/photo?ref=${encodeURIComponent(ref)}`;
+      const exact = saved.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (!(await TripModel.exists({ imageUrl: { $regex: `^${exact}(&|$)` } })))
+        return res.status(404).end();
     }
 
     const upstream = await googleFetch(

@@ -1,23 +1,24 @@
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 /**
- * Trash button that needs a second tap: the first tap turns it into a red
- * "Delete?" for 4 seconds. Deleting an activity or expense used to happen on
- * a single (easily mistaken) tap with no undo.
+ * Needs a second tap: the first turns it into "Delete?" for 4 seconds, because
+ * there is no undo.
  */
 export function ConfirmDeleteButton({
   onConfirm,
   label,
   className,
   testId,
+  text,
 }: {
   onConfirm: () => void;
   label: string;
   className?: string;
   testId?: string;
+  /** Shown beside the icon. */
+  text?: string;
 }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -29,8 +30,8 @@ export function ConfirmDeleteButton({
   return (
     <Button
       type="button"
-      variant="ghost"
-      size={armed ? "sm" : "icon"}
+      variant={armed ? "destructive" : "ghost"}
+      size={armed || text ? "sm" : "icon"}
       onClick={(e) => {
         e.stopPropagation();
         if (armed) {
@@ -40,15 +41,16 @@ export function ConfirmDeleteButton({
       }}
       aria-label={armed ? `Confirm: ${label}` : label}
       data-testid={testId}
-      className={cn(
-        "h-10 shrink-0",
-        armed
-          ? "px-3 bg-[var(--stamp-red)] text-white hover:bg-[var(--stamp-red-deep)] hover:text-white"
-          : "w-10 text-[var(--stamp-red-text)] hover:bg-[rgb(var(--stamp-red-rgb)/10%)]",
-        className,
-      )}
+      className={className}
     >
-      {armed ? "Delete?" : <Trash2 className="w-4 h-4" />}
+      {armed ? (
+        "Delete?"
+      ) : (
+        <>
+          <Trash2 aria-hidden />
+          {text}
+        </>
+      )}
     </Button>
   );
 }

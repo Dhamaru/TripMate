@@ -5,6 +5,7 @@ import { createServer as createViteServer, createLogger } from "vite";
 import { type Server } from "http";
 import viteConfig from "../vite.config.ts";
 import { nanoid } from "nanoid";
+import { withInvitePreview } from "./utils/openGraph";
 
 const viteLogger = createLogger();
 
@@ -61,7 +62,11 @@ export async function setupVite(app: Express, server: Server) {
       // always reload the index.html file from disk incase it changes
       let template = await fs.promises.readFile(clientTemplate, "utf-8");
       template = template.replace(`src="/src/main.tsx"`, `src="/src/main.tsx?v=${nanoid()}"`);
-      const page = await vite.transformIndexHtml(url, template);
+      const page = await withInvitePreview(
+        await vite.transformIndexHtml(url, template),
+        url,
+        `${req.protocol}://${req.get("host")}`,
+      );
       res.status(200).set({ "Content-Type": "text/html" }).end(page);
     } catch (e) {
       vite.ssrFixStacktrace(e as Error);
@@ -118,6 +123,18 @@ export function serveStatic(app: Express) {
   app.get(["/download", "/download/"], (_req, res) => {
     res.setHeader("Cache-Control", "no-cache");
     res.sendFile(path.resolve(distPath, "download", "index.html"));
+  });
+
+  // Invite links: the same page, plus a preview for WhatsApp and friends.
+  app.get("/join/:token", async (req, res, next) => {
+    try {
+      const html = await fs.promises.readFile(path.resolve(distPath, "index.html"), "utf-8");
+      const page = await withInvitePreview(html, req.path, `${req.protocol}://${req.get("host")}`);
+      res.setHeader("Cache-Control", "no-cache");
+      res.type("html").send(page);
+    } catch (err) {
+      next(err);
+    }
   });
 
   // fall through to index.html if the file doesn't exist

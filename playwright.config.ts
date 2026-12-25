@@ -7,7 +7,8 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
-    baseURL: "https://tripmate-ylt6.onrender.com",
+    // Local by default. These tests sign in and create and delete trips.
+    baseURL: process.env.E2E_BASE_URL || "http://localhost:5055",
     viewport: { width: 1280, height: 900 },
     actionTimeout: 15_000,
     navigationTimeout: 30_000,

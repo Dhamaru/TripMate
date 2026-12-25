@@ -5,6 +5,12 @@ import jwt from "jsonwebtoken";
 import { config } from "../config";
 import { isValidObjectId } from "mongoose";
 import { TripModel, SessionModel, UserModel } from "@shared/schema";
+import {
+  shouldSanitizeTripForUser,
+  opaqueMemberId,
+  sanitizeTripForGuest,
+  sanitizeItineraryForGuest,
+} from "../utils/tripSanitizer";
 
 interface UserPresence {
   userId: string;
@@ -63,6 +69,7 @@ export class SocketService {
         const decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ["HS256"] }) as {
           sub: string;
           sid?: string;
+          isRoomGuest?: boolean;
         };
         // requireAuth/optionalAuth both check SessionModel for
         // revocation on every HTTP request — a socket connection
@@ -80,6 +87,7 @@ export class SocketService {
         }
         socket.userId = decoded.sub;
         socket.data.sessionId = decoded.sid;
+        socket.data.isRoomGuest = Boolean(decoded.isRoomGuest);
         next();
       } catch {
         return next(new Error("UNAUTHORIZED"));
@@ -119,7 +127,7 @@ export class SocketService {
           _id: tripId,
           $or: [{ userId }, { "collaborators.userId": userId }],
         })
-          .select("_id")
+          .select("userId collaborators")
           .lean();
         if (!trip) {
           socket.emit("error", { message: "Not authorized to join this trip" });
@@ -129,6 +137,11 @@ export class SocketService {
         // The socket may have dropped while the checks above awaited.
         if (!socket.connected) return;
         socket.join(`trip:${tripId}`);
+        socket.data.restricted = shouldSanitizeTripForUser(
+          trip,
+          userId,
+          Boolean(socket.data.isRoomGuest),
+        );
         log(`[Socket] User ${userId} joined trip room: ${tripId}`);
 
         // Name and avatar come from the account, not the client message
@@ -198,7 +211,20 @@ export class SocketService {
       const members = Array.from(this.presence.get(tripId)!.values()).map(
         ({ sockets: _sockets, ...member }) => member,
       );
-      this.io.to(`trip:${tripId}`).emit("presence-update", members);
+      // Some account ids are emails. Everyone gets their own id back as it is
+      // and other people's in the form the member list uses for guests.
+      for (const id of this.io.sockets.adapter.rooms.get(`trip:${tripId}`) ?? []) {
+        const sock = this.io.sockets.sockets.get(id) as AuthenticatedSocket | undefined;
+        if (!sock) continue;
+        sock.emit(
+          "presence-update",
+          sock.data.restricted
+            ? members.map((m) =>
+                m.userId === sock.userId ? m : { ...m, userId: opaqueMemberId(m.userId) },
+              )
+            : members,
+        );
+      }
     }
   }
 
@@ -226,37 +252,135 @@ export class SocketService {
     this.io = null;
   }
 
+  private static readonly ALLOWED_RESTRICTED_MUTATION_TYPES = new Set([
+    "trip-updated",
+    "collaborators-updated",
+    "itinerary-updated",
+  ]);
+
+  private async getTripAccessSnapshot(tripId: string, candidateData?: any) {
+    if (
+      candidateData &&
+      typeof candidateData === "object" &&
+      !Array.isArray(candidateData) &&
+      typeof candidateData.userId === "string" &&
+      Array.isArray(candidateData.collaborators)
+    ) {
+      return candidateData;
+    }
+    if (!isValidObjectId(tripId)) return null;
+    return TripModel.findById(tripId).select("userId collaborators").lean();
+  }
+
+  private isMemberOfTrip(trip: any, userId?: string): boolean {
+    if (!trip || !userId) return false;
+    const uid = String(userId);
+    if (String(trip.userId) === uid) return true;
+    return Array.isArray(trip.collaborators)
+      ? trip.collaborators.some((c: any) => String(c?.userId?._id || c?.userId?.id || c?.userId) === uid)
+      : false;
+  }
+
   public broadcastMutation(
+    tripId: string,
+    mutation: { type: string; data?: any; actorId?: string },
+    excludeUserId?: string,
+  ) {
+    void this.dispatchMutation(tripId, mutation, excludeUserId);
+  }
+
+  private async dispatchMutation(
     tripId: string,
     mutation: { type: string; data?: any; actorId?: string },
     excludeUserId?: string,
   ) {
     if (!this.io) return;
     const room = `trip:${tripId}`;
-    if (!excludeUserId) {
-      this.io.to(room).emit("trip-mutation", mutation);
-      return;
-    }
-    // broadcastMutation is called from REST controllers, not a socket
-    // handler, so there's no single "sender socket" to exclude with
-    // socket.to() — instead find every connected socket for this user
-    // in the room (they may have multiple tabs open) and skip those,
-    // so the actor doesn't get a "A collaborator updated..." toast for
-    // their own change.
     const roomSocketIds = this.io.sockets.adapter.rooms.get(room);
-    const excludeSocketIds = roomSocketIds
-      ? [...roomSocketIds].filter(
-          (id) =>
-            (this.io!.sockets.sockets.get(id) as AuthenticatedSocket | undefined)?.userId ===
-            excludeUserId,
-        )
-      : [];
-    this.io.to(room).except(excludeSocketIds).emit("trip-mutation", mutation);
+    if (!roomSocketIds || roomSocketIds.size === 0) return;
+
+    const tripSnapshot = await this.getTripAccessSnapshot(tripId, mutation.data);
+    const isTripPayload =
+      mutation.data &&
+      typeof mutation.data === "object" &&
+      !Array.isArray(mutation.data) &&
+      ("destination" in mutation.data || "collaborators" in mutation.data || "expenses" in mutation.data);
+    const isItineraryPayload =
+      mutation.type === "itinerary-updated" && Array.isArray(mutation.data);
+
+    for (const id of roomSocketIds) {
+      const sock = this.io.sockets.sockets.get(id) as AuthenticatedSocket | undefined;
+      if (!sock) continue;
+      if (excludeUserId && sock.userId === excludeUserId) continue;
+
+      if (tripSnapshot && !this.isMemberOfTrip(tripSnapshot, sock.userId)) {
+        sock.leave(room);
+        continue;
+      }
+
+      const isRoomGuest = Boolean(sock.data?.isRoomGuest);
+      const restricted = shouldSanitizeTripForUser(tripSnapshot, sock.userId, isRoomGuest);
+
+      sock.data.restricted = restricted;
+
+      // No trip to check against (just deleted): pass on the fact, not the data.
+      if (!tripSnapshot && mutation.data !== undefined) continue;
+
+      if (restricted) {
+        const actorId = mutation.actorId && opaqueMemberId(mutation.actorId);
+        // Deny by default: only allow explicitly permitted room mutation types
+        if (!SocketService.ALLOWED_RESTRICTED_MUTATION_TYPES.has(mutation.type)) {
+          continue;
+        }
+        if (isTripPayload) {
+          sock.emit("trip-mutation", {
+            ...mutation,
+            actorId,
+            data: sanitizeTripForGuest(mutation.data, sock.userId),
+          });
+        } else if (isItineraryPayload) {
+          sock.emit("trip-mutation", {
+            ...mutation,
+            actorId,
+            data: sanitizeItineraryForGuest(mutation.data, sock.userId),
+          });
+        }
+      } else {
+        if (isTripPayload && tripSnapshot && String(tripSnapshot.userId) !== String(sock.userId)) {
+          const safeTrip =
+            typeof mutation.data?.toJSON === "function"
+              ? mutation.data.toJSON()
+              : { ...mutation.data };
+          delete safeTrip.inviteToken;
+          delete safeTrip.inviteEnabled;
+          delete safeTrip.inviteExpiresAt;
+          sock.emit("trip-mutation", { ...mutation, data: safeTrip });
+        } else {
+          sock.emit("trip-mutation", mutation);
+        }
+      }
+    }
   }
 
   public broadcastAtlasThinking(tripId: string, isThinking: boolean) {
-    if (this.io) {
-      this.io.to(`trip:${tripId}`).emit("atlas-thinking", { isThinking });
+    void this.dispatchAtlasThinking(tripId, isThinking);
+  }
+
+  private async dispatchAtlasThinking(tripId: string, isThinking: boolean) {
+    if (!this.io) return;
+    const room = `trip:${tripId}`;
+    const roomSocketIds = this.io.sockets.adapter.rooms.get(room);
+    if (!roomSocketIds || roomSocketIds.size === 0) return;
+
+    const tripSnapshot = await this.getTripAccessSnapshot(tripId);
+    for (const id of roomSocketIds) {
+      const sock = this.io.sockets.sockets.get(id) as AuthenticatedSocket | undefined;
+      if (!sock) continue;
+      if (tripSnapshot && !this.isMemberOfTrip(tripSnapshot, sock.userId)) continue;
+      if (shouldSanitizeTripForUser(tripSnapshot, sock.userId, Boolean(sock.data?.isRoomGuest))) {
+        continue;
+      }
+      sock.emit("atlas-thinking", { isThinking });
     }
   }
 

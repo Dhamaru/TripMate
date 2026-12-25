@@ -1,12 +1,10 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
-import { motion } from "framer-motion";
-
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, PageHead } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
+import { useMapTilesNotice } from "@/components/MapTilesNotice";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { NamePromptDialog } from "@/components/ui/NamePromptDialog";
 import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/components/layout/ThemeProvider";
@@ -20,15 +18,20 @@ import {
   exportRegionToImage,
   saveBlobToDevice,
 } from "@/lib/offlineTiles";
+import { directionsUrl } from "@/lib/directions";
 import { apiRequest } from "@/lib/queryClient";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "./maps.css";
 
 const REGION_RADIUS_DEG = 0.05; // ~5.5km — matches the padding used in openOfflineMap's bounds
 const REGION_ZOOM_MIN = 12;
 const REGION_ZOOM_MAX = 15;
-const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000; // 30 days, matches the UI's "auto-expire" copy
+// Offline maps are parked: no new downloads or exports, but maps people already
+// have stay on the device, open, and can be deleted. See docs/TRIPROOM.md.
+const CAN_DOWNLOAD: boolean = false;
+const STALE_AFTER_MS = CAN_DOWNLOAD ? 30 * 24 * 60 * 60 * 1000 : Infinity;
 // OpenTopoMap — no API key, no signup. Third tile provider tried live:
 // raw OSM 403-blocked non-browser production traffic; MapTiler's key kept
 // rejecting as invalid; CARTO's anonymous endpoint turned out to require a
@@ -47,7 +50,8 @@ const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000; // 30 days, matches the UI's "a
 const TILE_URL = "https://a.tile.opentopomap.org/{z}/{x}/{y}.png";
 const TILE_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> &copy; <a href="https://opentopomap.org" target="_blank">OpenTopoMap</a>';
-const DARK_TILE_FILTER = "invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9)";
+const DARK_TILE_FILTER =
+  "invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.3)";
 
 // Esri's World_Street_Map REST tiles -- genuinely free, no API key, no
 // signup (verified live: real JPEG tiles, Access-Control-Allow-Origin: *).
@@ -113,20 +117,21 @@ interface CustomPin {
   color: string;
 }
 
-interface OfflineMapsProps {
-  className?: string;
-}
-
 const STORAGE_KEY = "tripmate_offlinemaps_v2";
 const PINS_STORAGE_KEY = "tripmate_custom_pins_v2"; // Sync versioning
 
-export function OfflineMaps({ className = "" }: OfflineMapsProps) {
+/** `kind` is ours, never user text: it lands in HTML. */
+const marker = (kind: "place" | "pin" | "me") =>
+  L.divIcon({
+    className: "",
+    html: `<span class="map-dot map-dot-${kind}"></span>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+    popupAnchor: [0, -10],
+  });
+
+export function OfflineMaps() {
   const [activeTab, setActiveTab] = useState<"explore" | "navigation" | "saved">("explore");
-  // Focus-mode bottom sheet — collapsed shows a one-line peek (Storage Usage
-  // summary + handle), expanded reveals Storage/Search/Saved Regions in full.
-  // An overlay on top of the map rather than a flow sibling, so toggling it
-  // never changes the map container's own size (no need to invalidateSize).
-  const [sheetExpanded, setSheetExpanded] = useState(false);
   // The map initializes at a world view (zoom 2) while waiting on
   // geolocation to resolve (or its fallback to fire) — at that zoom level
   // OSM tiles are mostly featureless landmass fill, and the dark-mode
@@ -137,7 +142,6 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
   // state until the map actually has something worth looking at.
   const [mapReady, setMapReady] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedRegion, setSelectedRegion] = useState<MapRegion | null>(null);
   const { theme } = useTheme();
   const [darkMode, setDarkMode] = useState(theme === "dark");
   // "topo" (OpenTopoMap, offline-downloadable) vs "street" (Esri, online
@@ -150,6 +154,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     null,
   );
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const { watchTiles, notice: tilesNotice } = useMapTilesNotice();
   const [offlineModeRegion, setOfflineModeRegion] = useState<MapRegion | null>(null);
 
   useEffect(() => {
@@ -175,10 +180,6 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     // back to it so entering an offline region never lands on a style that
     // can only be a wall of cache misses here.
     setMapStyle("topo");
-    toast({
-      title: `Opened ${region.name}`,
-      description: "You are now viewing the offline map area.",
-    });
     window.scrollTo({ top: 0, behavior: "smooth" });
 
     // "Downloaded" here only means it was written to Cache Storage at
@@ -192,9 +193,8 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
         .then((hit) => {
           if (!hit) {
             toast({
-              title: "Tiles may be missing",
-              description:
-                "This region's offline tiles seem to have been cleared. Download it again for offline use.",
+              title: "This map was cleared from your device",
+              description: "Your browser removed it to free up space.",
               variant: "destructive",
             });
           }
@@ -214,7 +214,6 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     map.setMinZoom(2);
     map.setView([20, 0], 2);
     setOfflineModeRegion(null);
-    toast({ title: "Exited Offline View", description: "Showing world map." });
   }
 
   // Custom Pins State — backed by the server (userId-scoped) so pins sync
@@ -371,16 +370,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
   const [pageSize] = useState(20);
   const [total, setTotal] = useState(0);
 
-  // Navigation State
-  // Panel is nearly full-width below `sm` (no fixed w-64 there) -- when
-  // fully expanded it covers almost the entire map on a phone, leaving no
-  // way to actually see the route while navigating. Collapsible so the map
-  // stays visible by default; expanding it is a deliberate choice.
-  const [navPanelExpanded, setNavPanelExpanded] = useState(true);
-  const [isNavigating, setIsNavigating] = useState(false);
-  const [currentHeading, setCurrentHeading] = useState<number>(0);
-  const [routePoints, setRoutePoints] = useState<[number, number][]>([]);
-  const [userLocation, setUserLocation] = useState<{ lat: number; lon: number } | null>(null);
+  // Directions
   const [selectedPlace, setSelectedPlace] = useState<{
     lat: number;
     lon: number;
@@ -393,24 +383,6 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
   const [navDestLoading, setNavDestLoading] = useState(false);
   const [showNavDestSuggestions, setShowNavDestSuggestions] = useState(false);
   const navDestDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Turn-by-turn state — populated by computeRoute() below. distanceKm/etaMin
-  // are the REMAINING distance/time from wherever the last route fetch
-  // started (current GPS position while live-tracking, not the original
-  // start point), so they read correctly as "time left" rather than
-  // "original trip time" once the user has been moving for a while.
-  const routeAbortRef = useRef<AbortController | null>(null);
-  const [routeSteps, setRouteSteps] = useState<Array<{ instruction: string; distanceM: number }>>(
-    [],
-  );
-  const [routeDistanceKm, setRouteDistanceKm] = useState<number | null>(null);
-  const [routeEtaMin, setRouteEtaMin] = useState<number | null>(null);
-  const [routeArrived, setRouteArrived] = useState(false);
-  // Throttles the live-recompute effect below — re-fetching OSRM on every
-  // single GPS tick (can fire multiple times/sec) would hammer the public
-  // OSRM demo server for no real benefit; a human's ETA doesn't need
-  // sub-10-second precision.
-  const lastRouteFetchAtRef = useRef(0);
-
   // Filters
   const [filters, setFilters] = useState({
     food: true,
@@ -424,10 +396,8 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
   const userMarkerRef = useRef<L.Marker | null>(null);
-  const routePolylineRef = useRef<L.Polyline | null>(null);
   const pinMarkersRef = useRef<L.Marker[]>([]);
   const placesAbortRef = useRef<AbortController | null>(null);
-  const watchIdRef = useRef<number | null>(null);
   // Guards the auto-fit-to-pins below to run at most once per session —
   // otherwise saving a new pin (which also updates customPins) would yank
   // the view away from wherever the user just navigated to.
@@ -482,21 +452,21 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
       setCustomPins((prev) => prev.filter((p) => p.id !== id));
       toast({ title: "Pin deleted" });
     } catch {
-      toast({ title: "Couldn't delete pin", description: "Try again.", variant: "destructive" });
+      toast({
+        title: "Pin not deleted",
+        description: "Try again in a moment.",
+        variant: "destructive",
+      });
     }
   };
 
-  // Centers the map on a saved pin and collapses the sheet so the pin is
-  // actually visible instead of hidden behind the expanded sheet.
   const locatePin = (pin: CustomPin) => {
     const map = mapInstanceRef.current;
     if (!map) return;
     map.flyTo([pin.lat, pin.lng], 15);
-    setSheetExpanded(false);
-    const marker = pinMarkersRef.current.find(
-      (m) => m.getLatLng().lat === pin.lat && m.getLatLng().lng === pin.lng,
-    );
-    marker?.openPopup();
+    pinMarkersRef.current
+      .find((m) => m.getLatLng().lat === pin.lat && m.getLatLng().lng === pin.lng)
+      ?.openPopup();
   };
 
   const refreshPinMarkers = () => {
@@ -505,13 +475,6 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     clearPinMarkers();
 
     customPins.forEach((pin) => {
-      const icon = L.divIcon({
-        className: "custom-pin-icon",
-        // pin.color is user input that lands in HTML: only a hex colour passes.
-        html: `<div style="background-color: ${/^#[0-9a-f]{3,8}$/i.test(pin.color || "") ? pin.color : "#1d4e89"}; width: 14px; height: 14px; border-radius: 50%; border: 3px solid white;"></div>`,
-        iconSize: [20, 20],
-      });
-
       // Build the popup as real DOM nodes with a bound listener instead of
       // an HTML string with an inline onclick= attribute — the CSP here has
       // no 'unsafe-inline' in script-src, so inline event handler attributes
@@ -528,14 +491,15 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
       popupEl.appendChild(document.createElement("br"));
       const deleteBtn = document.createElement("button");
       deleteBtn.textContent = "Delete";
-      deleteBtn.style.color = "red";
-      deleteBtn.style.fontSize = "10px";
-      deleteBtn.style.marginTop = "4px";
+      deleteBtn.className = "btn btn-sm";
       deleteBtn.addEventListener("click", () => handleDeletePin(pin.id));
       popupEl.appendChild(deleteBtn);
 
-      const marker = L.marker([pin.lat, pin.lng], { icon }).addTo(map).bindPopup(popupEl);
-      pinMarkersRef.current.push(marker);
+      pinMarkersRef.current.push(
+        L.marker([pin.lat, pin.lng], { icon: marker("pin"), title: pin.name })
+          .addTo(map)
+          .bindPopup(popupEl),
+      );
     });
   };
 
@@ -552,7 +516,9 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
         [-90, -180],
         [90, 180],
       ],
-    }).addTo(map);
+    });
+    watchTiles(layer);
+    layer.addTo(map);
     tileLayerRef.current = layer;
     const tilePane = map.getPane("tilePane");
     if (tilePane) tilePane.style.filter = darkMode ? DARK_TILE_FILTER : "";
@@ -561,14 +527,6 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
   // Initialize Leaflet
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
-
-    delete (L.Icon.Default.prototype as any)._getIconUrl;
-    L.Icon.Default.mergeOptions({
-      iconRetinaUrl:
-        "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
-      iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
-      shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
-    });
 
     // Leaflet wraps the world horizontally by default — at low zoom on a
     // wide viewport (exactly the container/breakpoint this component runs
@@ -585,6 +543,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
       maxBoundsViscosity: 1.0,
     }).setView([20, 0], 2);
 
+    map.attributionControl.setPrefix(false);
     makeTileLayer(map);
 
     mapInstanceRef.current = map;
@@ -596,7 +555,10 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     // those on load matters more than centering on wherever they are right
     // now, and re-centering on geolocation after the pin-fit already ran
     // would just reintroduce the exact "can't see my pins" bug.
+    // The page can be gone by the time the browser answers.
+    const gone = () => mapInstanceRef.current !== map;
     const fallbackToDownloaded = () => {
+      if (gone()) return;
       const downloadedRegion = mapRegions.find((r) => r.downloaded) ?? mapRegions[0];
       if (downloadedRegion && !pinsFitOnceRef.current) {
         map.setView([downloadedRegion.lat, downloadedRegion.lng], downloadedRegion.zoom);
@@ -606,6 +568,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          if (gone()) return;
           // Auto-locate: Just center the map, don't add a marker until requested
           if (!pinsFitOnceRef.current) {
             map.setView([pos.coords.latitude, pos.coords.longitude], 13);
@@ -629,7 +592,6 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
       }
-      if (watchIdRef.current) navigator.geolocation.clearWatch(watchIdRef.current);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -658,127 +620,6 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     makeTileLayer(map);
   }, [mapStyle]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Live Navigation Logic
-  useEffect(() => {
-    if (isNavigating) {
-      if (!navigator.geolocation) {
-        toast({ title: "Error", description: "Geolocation not supported", variant: "destructive" });
-        setIsNavigating(false);
-        return;
-      }
-
-      toast({ title: "Navigation Started", description: "Tracking your movement..." });
-      let hasWarnedThisSession = false;
-
-      watchIdRef.current = navigator.geolocation.watchPosition(
-        (pos) => {
-          const { latitude, longitude, heading } = pos.coords;
-          const map = mapInstanceRef.current;
-
-          setUserLocation({ lat: latitude, lon: longitude });
-          if (heading != null) setCurrentHeading(heading);
-
-          if (map) {
-            // Update User Marker
-            if (userMarkerRef.current) userMarkerRef.current.remove();
-
-            // Navigation Arrow Icon — #1D4E89 is the customs-blue design
-            // token (DESIGN.md); hardcoded here because Leaflet divIcons
-            // render outside the CSS/Tailwind pipeline, so it can't reference
-            // the token directly. Keep in sync with DESIGN.md if that value
-            // ever changes.
-            const arrowHtml = `
-              <div style="
-                transform: rotate(${heading || 0}deg);
-                transition: transform 0.3s ease;
-                width: 0;
-                height: 0;
-                border-left: 10px solid transparent;
-                border-right: 10px solid transparent;
-                border-bottom: 20px solid #1D4E89;
-              "></div>`;
-
-            const navIcon = L.divIcon({
-              className: "nav-arrow-icon",
-              html: arrowHtml,
-              iconSize: [20, 20],
-              iconAnchor: [10, 10],
-            });
-
-            userMarkerRef.current = L.marker([latitude, longitude], { icon: navIcon }).addTo(map);
-
-            // Auto Follow
-            map.flyTo([latitude, longitude], 17, { animate: true, duration: 0.5 });
-          }
-        },
-        (err) => {
-          console.error(err);
-          // Show the user one toast per tracking session (permission denied,
-          // GPS unavailable, etc) instead of either spamming on every retry
-          // or — the previous behavior — never surfacing the error at all.
-          if (!hasWarnedThisSession) {
-            hasWarnedThisSession = true;
-            toast({
-              title: "Location unavailable",
-              description:
-                err.code === err.PERMISSION_DENIED
-                  ? "Location permission denied. Enable it in your browser to track your position."
-                  : "Couldn't get your location. Retrying...",
-              variant: "destructive",
-            });
-          }
-        },
-        { enableHighAccuracy: true, maximumAge: 1000 },
-      );
-    } else {
-      if (watchIdRef.current) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
-        watchIdRef.current = null;
-      }
-      // Revert the nav-arrow marker back to a normal pin at the last known position.
-      const map = mapInstanceRef.current;
-      if (userMarkerRef.current) {
-        const { lat, lng } = userMarkerRef.current.getLatLng();
-        userMarkerRef.current.remove();
-        userMarkerRef.current = map
-          ? L.marker([lat, lng]).addTo(map).bindPopup("You are here")
-          : null;
-      }
-    }
-  }, [isNavigating]);
-
-  // Live turn-by-turn: recompute the route from wherever the user currently
-  // is every time live tracking reports a new GPS position, so the
-  // instruction/remaining-distance/ETA panel actually updates while moving
-  // instead of showing whatever "Get Route" calculated once at the start.
-  // Throttled to at most once per 8s (a GPS watch can fire far more often
-  // than that) and skipped once already arrived, so it doesn't keep pinging
-  // OSRM after the trip is effectively over.
-  useEffect(() => {
-    if (!isNavigating || !selectedPlace || !userLocation || routeArrived) return;
-    const now = Date.now();
-    if (now - lastRouteFetchAtRef.current < 8000) return;
-    lastRouteFetchAtRef.current = now;
-    // Aborted on cleanup so a fetch still in flight when tracking stops (or
-    // the component unmounts) can't land its response afterward and apply
-    // stale distance/ETA/step-list state for a navigation session that's
-    // already over.
-    // Only a newer reroute (at most every 8s) or stopping cancels it; a GPS
-    // tick on its own must not, or slow connections never get an update.
-    routeAbortRef.current?.abort();
-    const controller = new AbortController();
-    routeAbortRef.current = controller;
-    computeRoute(userLocation, selectedPlace, { silent: true, signal: controller.signal });
-    // computeRoute is defined in the same render scope and doesn't need to
-    // be a dep -- it closes over routePolylineRef/toast which are stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNavigating, userLocation, selectedPlace, routeArrived]);
-
-  useEffect(() => {
-    if (!isNavigating || routeArrived) routeAbortRef.current?.abort();
-  }, [isNavigating, routeArrived]);
-  useEffect(() => () => routeAbortRef.current?.abort(), []);
-
   const fetchNavDestSuggestions = (query: string) => {
     if (navDestDebounceRef.current) clearTimeout(navDestDebounceRef.current);
     if (query.trim().length < 3) {
@@ -793,16 +634,9 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
         // toward the user's actual location — otherwise a common chain name
         // like "D-Mart" or "Domino's" returns branches from anywhere in the
         // country in no particular order, no more useful than the nearest
-        // one. Falls back to wherever the map is currently centered (which
-        // itself starts at the user's location on load) if geolocation
-        // hasn't set userLocation yet.
-        const bias =
-          userLocation ||
-          (() => {
-            const c = mapInstanceRef.current?.getCenter();
-            return c ? { lat: c.lat, lon: c.lng } : null;
-          })();
-        const biasParam = bias ? `&lat=${bias.lat}&lon=${bias.lon}` : "";
+        // one. The map starts at the user's location.
+        const bias = mapInstanceRef.current?.getCenter();
+        const biasParam = bias ? `&lat=${bias.lat}&lon=${bias.lng}` : "";
         const r = await fetch(`/api/v1/geocode?q=${encodeURIComponent(query.trim())}${biasParam}`);
         const data = await r.json();
         setNavDestSuggestions(Array.isArray(data) ? data : []);
@@ -823,7 +657,6 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     setNavDestInput(name);
     setShowNavDestSuggestions(false);
     setNavDestSuggestions([]);
-    toast({ title: "Destination set", description: name });
 
     const map = mapInstanceRef.current;
     if (map) {
@@ -831,14 +664,15 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
       // A string popup is parsed as HTML; place names come from geocoders.
       const label = document.createElement("span");
       label.textContent = name;
-      markerRef.current = L.marker([lat, lon]).addTo(map).bindPopup(label).openPopup();
+      markerRef.current = L.marker([lat, lon], { icon: marker("place") })
+        .addTo(map)
+        .bindPopup(label)
+        .openPopup();
       map.flyTo([lat, lon], 14, { duration: 1 });
     }
+    return { lat, lon, name };
   };
 
-  // One-shot location fetch for "Get Route" when live tracking isn't already
-  // on — users shouldn't have to enable continuous tracking just to see a
-  // single route.
   function getCurrentLocationOnce(): Promise<{ lat: number; lon: number }> {
     if (!navigator.geolocation) return Promise.reject(new Error("Geolocation not supported"));
     const attempt = (opts: PositionOptions) =>
@@ -858,137 +692,33 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     );
   }
 
-  // OSRM's maneuver type/modifier -> a real instruction sentence. OSRM
-  // itself only returns structured maneuver data (type/modifier/road name),
-  // not prose -- every turn-by-turn UI built on it does this translation
-  // step itself. Covers the maneuver types OSRM actually emits for driving
-  // routes; anything unrecognized falls back to a generic "Continue" rather
-  // than showing raw OSRM enum strings to the user.
-  function formatManeuver(step: any): string {
-    const m = step?.maneuver;
-    const road = step?.name && String(step.name).trim() ? ` onto ${step.name}` : "";
-    if (!m) return "Continue";
-    switch (m.type) {
-      case "depart":
-        return `Head ${m.modifier || "out"}${road}`;
-      case "arrive":
-        return "Arrive at your destination";
-      case "roundabout":
-      case "rotary":
-        return `At the roundabout, take exit ${m.exit || 1}${road}`;
-      case "merge":
-        return `Merge ${m.modifier || ""}${road}`.trim();
-      case "fork":
-        return `Keep ${m.modifier || "straight"}${road}`;
-      case "end of road":
-        return `Turn ${m.modifier || ""}${road}`.trim();
-      case "new name":
-        return `Continue${road}`;
-      case "continue":
-        return `Continue ${m.modifier || "straight"}${road}`;
-      case "turn":
-      default:
-        if (m.modifier) return `Turn ${m.modifier}${road}`;
-        return `Continue${road}`;
-    }
-  }
-
-  // Shared by the "Get Route" button (fresh search, fits the map to the
-  // whole route) and the live-tracking recompute effect below (recalculates
-  // from wherever the user currently is, without yanking the map view or
-  // spamming a toast every time). Recomputing from the CURRENT position on
-  // every call — rather than tracking progress along the original route —
-  // is deliberately simple: it doubles as automatic off-route recalculation
-  // for free, at the cost of an OSRM call per update (already throttled by
-  // the caller).
-  async function computeRoute(
-    from: { lat: number; lon: number },
-    to: { lat: number; lon: number },
-    opts: { silent: boolean; signal?: AbortSignal },
-  ) {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-    try {
-      const url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson&steps=true`;
-      const res = await fetch(url, { signal: opts.signal });
-      const json = await res.json();
-      const route = json?.routes?.[0];
-      const coords: [number, number][] =
-        route?.geometry?.coordinates?.map(
-          ([lng, lat]: [number, number]) => [lat, lng] as [number, number],
-        ) ?? [];
-      if (!coords.length) throw new Error("No route found");
-
-      if (routePolylineRef.current) routePolylineRef.current.remove();
-      routePolylineRef.current = L.polyline(coords, { color: "#1D4E89", weight: 4 }).addTo(map);
-      setRoutePoints(coords);
-
-      const distKm = route.distance / 1000;
-      const mins = route.duration / 60;
-      setRouteDistanceKm(distKm);
-      setRouteEtaMin(mins);
-      // Arrived once within 30m of the destination -- OSRM's own remaining
-      // distance already accounts for road geometry, not straight-line, so
-      // this stays accurate even on a winding approach road.
-      setRouteArrived(route.distance < 30);
-
-      const steps = (route?.legs?.[0]?.steps ?? []).map((s: any) => ({
-        instruction: formatManeuver(s),
-        distanceM: s.distance,
-      }));
-      setRouteSteps(steps);
-
-      if (!opts.silent) {
-        map.fitBounds(L.latLngBounds(coords));
-        toast({
-          title: "Route Ready",
-          description: `${distKm.toFixed(1)} km · ~${Math.round(mins)} min driving`,
-        });
-      }
-    } catch {
-      if (!opts.silent) {
-        toast({
-          title: "Route unavailable",
-          description: "Could not calculate route. Check connection.",
-          variant: "destructive",
-        });
-      }
-      // Silent (live) recompute failures stay quiet -- a single dropped GPS
-      // tick or a flaky OSRM response shouldn't interrupt navigation with a
-      // toast; the panel just keeps showing the last-known numbers until
-      // the next successful tick.
-    }
-  }
-
-  // Routing via OSRM (open-source, no API key needed)
-  const handleCalculateRoute = async () => {
-    if (!selectedPlace) {
-      toast({
-        title: "No destination",
-        description: "Search for and select a destination first.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    let location = userLocation;
-    if (!location) {
-      try {
-        location = await getCurrentLocationOnce();
-        setUserLocation(location);
-      } catch {
-        toast({
-          title: "Location needed",
-          description: "Enable location access to calculate a route.",
-          variant: "destructive",
-        });
-        return;
-      }
-    }
-
-    setRouteArrived(false);
-    await computeRoute(location, selectedPlace, { silent: false });
+  /** Google Maps does the turns; it knows traffic and works while you drive. */
+  const openDirections = () => {
+    const typed = navDestInput.trim();
+    if (!typed) return document.getElementById("maps-to")?.focus();
+    const to = selectedPlace && typed === selectedPlace.name ? selectedPlace : typed;
+    window.open(directionsUrl(to), "_blank", "noopener,noreferrer");
   };
+
+  const findMe = () =>
+    getCurrentLocationOnce()
+      .then(({ lat, lon }) => {
+        const map = mapInstanceRef.current;
+        if (!map) return;
+        map.flyTo([lat, lon], 15);
+        userMarkerRef.current?.remove();
+        userMarkerRef.current = L.marker([lat, lon], { icon: marker("me") })
+          .addTo(map)
+          .bindPopup("You are here")
+          .openPopup();
+      })
+      .catch(() => {
+        toast({
+          title: "Can't find you",
+          description: "Allow location for this site, then try again.",
+          variant: "destructive",
+        });
+      });
 
   // --- Existing Fetch/Utility Logic (Briefly retained/adapted) --- //
   function parsePlaceItem(it: any): PlaceResult | null {
@@ -1073,7 +803,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
       setPlacesResults(merged);
       setTotal(totalCount);
     } catch {
-      setPlacesError("Search failed. Check your connection and try again.");
+      setPlacesError("Search didn't work. Check your connection and try again.");
       setPlacesResults([]);
     } finally {
       setPlacesLoading(false);
@@ -1090,10 +820,12 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
 
   // Generate MapRegion from a place
   function addPlaceAsRegion(p: PlaceResult) {
+    setActiveTab("saved");
+    if (mapRegions.some((r) => r.lat === p.lat && r.lng === p.lon)) return;
     const newRegion: MapRegion = {
       id: `place-${p.id}`,
       name: p.name,
-      country: p.country || "Unknown",
+      country: p.country || "",
       bytes: 0,
       tileUrls: [],
       downloaded: false,
@@ -1104,7 +836,6 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
       zoom: 12,
     };
     setMapRegions((prev) => [...prev, newRegion]);
-    toast({ title: "Map Added", description: `${p.name} added to list.` });
   }
 
   // View a place on the map (preview only, does not add to list)
@@ -1131,7 +862,10 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
       addr.textContent = p.address;
       popupEl.appendChild(addr);
     }
-    const mk = L.marker([p.lat, p.lon]).addTo(map).bindPopup(popupEl).openPopup();
+    const mk = L.marker([p.lat, p.lon], { icon: marker("place") })
+      .addTo(map)
+      .bindPopup(popupEl)
+      .openPopup();
     markerRef.current = mk;
   }
 
@@ -1155,10 +889,6 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
       REGION_ZOOM_MAX,
       darkMode,
     );
-    toast({
-      title: "Download Started",
-      description: `Fetching ${urls.length} map tiles for offline use...`,
-    });
 
     try {
       const bytes = await downloadTiles(urls, (done, total) => {
@@ -1185,16 +915,15 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
         ),
       );
       toast({
-        title: "Download Complete",
-        description: `${region.name} (${formatBytes(bytes)}) is now available offline`,
+        title: `${region.name} works offline now`,
       });
     } catch (e) {
       setMapRegions((prev) =>
         prev.map((r) => (r.id === regionId ? { ...r, downloading: false, progress: 0 } : r)),
       );
       toast({
-        title: "Download Failed",
-        description: e instanceof Error ? e.message : "Could not cache map tiles.",
+        title: "Map not downloaded",
+        description: e instanceof Error ? e.message : "Check your connection and try again.",
         variant: "destructive",
       });
     } finally {
@@ -1211,7 +940,7 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     }
 
     setMapRegions((prev) => prev.filter((r) => r.id !== regionId));
-    toast({ title: "Map Deleted", description: "Offline map removed." });
+    toast({ title: "Map deleted" });
   }
 
   // Stitches an already-downloaded region into one real .png file the
@@ -1240,13 +969,13 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
       const safeName = region.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "");
       saveBlobToDevice(blob, `TripMate-${safeName || "region"}.png`);
       toast({
-        title: "Saved to device",
-        description: `${region.name} exported as an image — check your Downloads folder.`,
+        title: "Picture saved",
+        description: "It's in your Downloads folder.",
       });
     } catch (e) {
       toast({
-        title: "Export Failed",
-        description: e instanceof Error ? e.message : "Could not export this region.",
+        title: "Picture not saved",
+        description: e instanceof Error ? e.message : "Try again in a moment.",
         variant: "destructive",
       });
     } finally {
@@ -1270,754 +999,302 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
     return tileCount * 15_000;
   }
 
+  const CATEGORIES = [
+    ["food", "Food"],
+    ["hotel", "Hotels"],
+    ["sights", "Sights"],
+  ] as const;
+
   return (
-    <div
-      className={`offline-maps-root relative h-full w-full flex flex-col overflow-hidden ${className}`}
-    >
-      {/* Slim top bar — tabs + offline/dark-mode state, not a full page header */}
-      <div className="flex-shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-border bg-card">
-        <div className="flex space-x-1 bg-muted p-1 rounded-xl">
-          <button
-            onClick={() => setActiveTab("explore")}
-            className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${activeTab === "explore" ? "bg-[rgb(var(--ink-blue-rgb))] text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            Explore
-          </button>
-          <button
-            onClick={() => setActiveTab("navigation")}
-            className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${activeTab === "navigation" ? "bg-[rgb(var(--ink-blue-rgb))] text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            Navigation
-          </button>
-          <button
-            onClick={() => setActiveTab("saved")}
-            className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${activeTab === "saved" ? "bg-[rgb(var(--ink-blue-rgb))] text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            <span className="whitespace-nowrap">Saved Pins</span>
-          </button>
-        </div>
-        {offlineModeRegion ? (
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-mono uppercase tracking-[0.1em] px-1.5 py-0.5 rounded-[3px] border border-[var(--transit-green-text)] bg-[rgb(var(--transit-green-rgb)/10%)] text-[var(--transit-green-text)] rotate-[-2deg] truncate max-w-[140px] sm:max-w-none">
-              Offline: {offlineModeRegion.name}
-            </span>
+    <div className="maps">
+      <div className="maps-view" data-testid="offline-map-display">
+        <div ref={mapContainerRef} className="maps-canvas" />
+        {!mapReady && (
+          <p className="maps-wait" role="status">
+            Finding you
+          </p>
+        )}
+        {mapReady && tilesNotice}
+        {activeTab === "saved" && mapReady && <span className="maps-cross" aria-hidden="true" />}
+        <div className="maps-tools">
+          <Button size="sm" variant="outline" onClick={findMe}>
+            Find me
+          </Button>
+          {!offlineModeRegion && (
             <Button
-              variant="ghost"
               size="sm"
-              onClick={exitOfflineMap}
-              aria-label="Exit offline map"
-              className="h-9 w-9 p-0 rounded-full bg-[rgb(var(--stamp-red-rgb)/10%)] hover:bg-[rgb(var(--stamp-red-rgb)/20%)] text-[var(--stamp-red-text)] border border-[rgb(var(--stamp-red-rgb)/50%)] flex items-center justify-center flex-shrink-0"
-            >
-              <i className="fas fa-times text-xs"></i>
-            </Button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1 flex-shrink-0">
-            <Button
-              variant="ghost"
-              size="sm"
+              variant="outline"
               onClick={() => setMapStyle(mapStyle === "street" ? "topo" : "street")}
-              className="text-muted-foreground hover:text-foreground"
-              title={mapStyle === "street" ? "Terrain View" : "Detailed Street View"}
             >
-              <i className="fas fa-road"></i>
-              <span className="hidden sm:inline ml-2">
-                {mapStyle === "street" ? "Terrain" : "Detailed"}
-              </span>
+              {mapStyle === "street" ? "Terrain" : "Streets"}
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setDarkMode(!darkMode)}
-              className="text-muted-foreground hover:text-foreground"
-              title={darkMode ? "Light Mode" : "Dark Mode"}
-            >
-              {darkMode ? <i className="fas fa-sun"></i> : <i className="fas fa-moon"></i>}
-              <span className="hidden sm:inline ml-2">{darkMode ? "Light Mode" : "Dark Mode"}</span>
+          )}
+          <Button size="sm" variant="outline" onClick={() => setDarkMode(!darkMode)}>
+            {darkMode ? "Light map" : "Dark map"}
+          </Button>
+        </div>
+      </div>
+
+      <div className="maps-panel">
+        <PageHead title="Maps" />
+        {offlineModeRegion && (
+          <div className="maps-offline">
+            <p>You're in your saved map of {offlineModeRegion.name}.</p>
+            <Button size="sm" variant="outline" onClick={exitOfflineMap}>
+              Leave it
             </Button>
           </div>
         )}
-      </div>
-
-      <div id={activeTab === "saved" ? "tab-indicator-saved" : undefined}></div>
-
-      {/* Map fills all remaining space — the bottom sheet below is an overlay
-          on top of it, not a document-flow sibling, so it never changes this
-          container's size (no invalidateSize dance needed on toggle). */}
-      <div className="relative flex-1 min-h-0" data-testid="offline-map-display">
-        <div className="relative isolate w-full h-full overflow-hidden group">
-          <div ref={mapContainerRef} className="w-full h-full bg-muted" style={{ zIndex: 0 }} />
-
-          {!mapReady && (
-            <div className="absolute inset-0 z-[500] flex flex-col items-center justify-center gap-2 bg-[hsl(var(--background))]">
-              <div className="w-6 h-6 border-2 border-[var(--amber)] border-t-transparent rounded-full animate-spin" />
-              <p className="text-sm text-[hsl(var(--muted-foreground))]">Locating you…</p>
-            </div>
-          )}
-
-          {/* Navigation Overlay Controls */}
-          {activeTab === "navigation" && (
-            <div className="absolute top-2 left-12 right-2 sm:left-16 sm:right-auto z-[400] bg-card/95 backdrop-blur p-3 rounded-xl border border-border space-y-3 sm:w-64">
-              <div className="flex items-center justify-between">
-                <h4 className="text-foreground font-serif font-bold text-sm">Live Navigation</h4>
-                <div className="flex items-center gap-2">
-                  {isNavigating && (
-                    <span className="text-[11px] font-mono uppercase tracking-[0.1em] px-1.5 py-0.5 rounded-[3px] border border-[var(--transit-green-text)] bg-[rgb(var(--transit-green-rgb)/10%)] text-[var(--transit-green-text)] rotate-[-2deg] animate-pulse">
-                      Live
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setNavPanelExpanded((v) => !v)}
-                    aria-label={
-                      navPanelExpanded ? "Collapse navigation panel" : "Expand navigation panel"
-                    }
-                    className="sm:hidden text-muted-foreground hover:text-foreground p-1 -m-1"
-                  >
-                    <i className={`fas fa-chevron-${navPanelExpanded ? "up" : "down"} text-xs`}></i>
-                  </button>
-                </div>
-              </div>
-              <div className={`${navPanelExpanded ? "" : "hidden sm:block"} space-y-3`}>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground text-xs">Tracking</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={isNavigating}
-                    aria-label="Live tracking"
-                    className={`w-12 h-6 rounded-full p-1 cursor-pointer transition-colors ${isNavigating ? "bg-[rgb(var(--transit-green-rgb))]" : "bg-muted"}`}
-                    onClick={() => setIsNavigating(!isNavigating)}
-                  >
-                    <div
-                      className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${isNavigating ? "translate-x-6" : "translate-x-0"}`}
-                    />
-                  </button>
-                </div>
-
-                <div className="border-t border-border pt-3">
-                  <h4 className="text-foreground font-serif font-bold text-sm mb-2">Route</h4>
-                  <div className="space-y-2 relative">
-                    <input
-                      aria-label="Navigation destination"
-                      type="text"
-                      autoFocus
-                      placeholder="Destination (city or place)"
-                      value={navDestInput}
-                      onChange={(e) => {
-                        setNavDestInput(e.target.value);
-                        fetchNavDestSuggestions(e.target.value);
-                      }}
-                      onFocus={() => {
-                        if (navDestSuggestions.length > 0) setShowNavDestSuggestions(true);
-                      }}
-                      onBlur={() => setTimeout(() => setShowNavDestSuggestions(false), 150)}
-                      onKeyDown={async (e) => {
-                        if (e.key === "Enter" && navDestInput.trim()) {
-                          if (navDestSuggestions.length > 0) {
-                            selectNavDestSuggestion(navDestSuggestions[0]);
-                            return;
-                          }
-                          try {
-                            const r = await fetch(
-                              `/api/v1/geocode?q=${encodeURIComponent(navDestInput.trim())}`,
-                            );
-                            const data = await r.json();
-                            if (Array.isArray(data) && data.length > 0) {
-                              selectNavDestSuggestion(data[0]);
-                            } else {
-                              toast({
-                                title: "Not found",
-                                description: "Try a different name.",
-                                variant: "destructive",
-                              });
-                            }
-                          } catch {
-                            toast({ title: "Search failed", variant: "destructive" });
-                          }
-                        }
-                      }}
-                      className="w-full bg-muted border border-border rounded px-2 py-1 text-foreground text-xs placeholder:text-muted-foreground focus:outline-none focus:border-[var(--ink-blue-bright)]"
-                    />
-                    {showNavDestSuggestions &&
-                      (navDestLoading || navDestSuggestions.length > 0) && (
-                        <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-card border border-border rounded-xl max-h-48 overflow-y-auto">
-                          {navDestLoading && (
-                            <div className="px-2 py-1.5 text-[11px] text-muted-foreground">
-                              Searching...
-                            </div>
-                          )}
-                          {!navDestLoading &&
-                            navDestSuggestions.map((s, i) => (
-                              <button
-                                key={i}
-                                type="button"
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => selectNavDestSuggestion(s)}
-                                className="w-full text-left px-2 py-1.5 text-[11px] text-foreground hover:bg-muted truncate border-b border-border last:border-b-0"
-                              >
-                                {s.display_name}
-                              </button>
-                            ))}
-                        </div>
-                      )}
-                    {selectedPlace && (
-                      <p className="text-[11px] text-[var(--ink-blue-text)] truncate">
-                        → {selectedPlace.name}
-                      </p>
-                    )}
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1 text-xs border-[var(--ink-blue-text)] text-[var(--ink-blue-text)] hover:bg-[rgb(var(--ink-blue-rgb))] hover:text-white"
-                        onClick={handleCalculateRoute}
-                      >
-                        Get Route
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1 text-xs border-[rgb(var(--stamp-red-rgb)/50%)] text-[var(--stamp-red-text)] hover:bg-[rgb(var(--stamp-red-rgb)/10%)]"
-                        onClick={() => {
-                          if (routePolylineRef.current) {
-                            routePolylineRef.current.remove();
-                            routePolylineRef.current = null;
-                          }
-                          if (markerRef.current) {
-                            markerRef.current.remove();
-                            markerRef.current = null;
-                          }
-                          setRoutePoints([]);
-                          setSelectedPlace(null);
-                          setNavDestInput("");
-                          setRouteSteps([]);
-                          setRouteDistanceKm(null);
-                          setRouteEtaMin(null);
-                          setRouteArrived(false);
-                          toast({ title: "Route Cleared" });
-                        }}
-                      >
-                        Clear
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Turn-by-turn directions — only once a route exists. While
-                    live tracking is on, this panel's numbers update every
-                    ~8s (see the live-recompute effect) instead of staying
-                    frozen at whatever "Get Route" calculated at the start. */}
-                {routeSteps.length > 0 && (
-                  <div className="border-t border-border pt-3 space-y-2">
-                    {routeArrived ? (
-                      <p className="text-sm font-semibold text-[var(--transit-green-text)]">
-                        <i className="fas fa-flag-checkered mr-1.5"></i>
-                        You've arrived
-                      </p>
-                    ) : (
-                      <>
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-muted-foreground">
-                            {routeDistanceKm != null ? `${routeDistanceKm.toFixed(1)} km` : "—"}
-                          </span>
-                          <span className="font-semibold text-foreground">
-                            {routeEtaMin != null
-                              ? `ETA ${routeEtaMin < 1 ? "<1" : Math.round(routeEtaMin)} min`
-                              : "—"}
-                          </span>
-                          {isNavigating && (
-                            <span
-                              className="text-[11px] text-muted-foreground"
-                              title="Updates automatically while live tracking is on"
-                            >
-                              <i className="fas fa-sync-alt mr-1"></i>
-                              live
-                            </span>
-                          )}
-                        </div>
-                        {routeSteps[0] && (
-                          <p className="text-sm font-semibold text-foreground">
-                            <i className="fas fa-directions mr-1.5 text-[var(--ink-blue-text)]"></i>
-                            {/* The route is recomputed from where you are, so step 0 is
-                                always "Head ..."; the next turn is what matters. */}
-                            {routeSteps[1]
-                              ? `In ${routeSteps[0].distanceM >= 1000 ? `${(routeSteps[0].distanceM / 1000).toFixed(1)} km` : `${Math.round(routeSteps[0].distanceM)} m`}, ${routeSteps[1].instruction}`
-                              : routeSteps[0].instruction}
-                          </p>
-                        )}
-                        {routeSteps.length > 1 && (
-                          <ul className="max-h-32 overflow-y-auto text-xs text-muted-foreground space-y-1 pl-1">
-                            {routeSteps.slice(1).map((s, i) => (
-                              <li key={i} className="flex justify-between gap-2">
-                                <span className="truncate">{s.instruction}</span>
-                                <span className="flex-shrink-0 font-mono">
-                                  {s.distanceM >= 1000
-                                    ? `${(s.distanceM / 1000).toFixed(1)} km`
-                                    : `${Math.round(s.distanceM)} m`}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Add Pin Button (Visible in Saved Tab) */}
-          {activeTab === "saved" && (
-            <div className="absolute top-2 right-2 sm:top-4 sm:right-4 z-[400]">
-              <Button
-                size="sm"
-                onClick={() => {
-                  const map = mapInstanceRef.current;
-                  if (map) {
-                    const center = map.getCenter();
-                    setPendingPinCenter({ lat: center.lat, lng: center.lng });
-                    setPinDialogOpen(true);
-                  }
-                }}
-                className="bg-[rgb(var(--ink-blue-rgb))] hover:bg-[#0F2C52] text-white rounded-xl text-xs sm:text-sm"
-              >
-                <i className="fas fa-plus mr-1 sm:mr-2"></i>
-                <span className="hidden xs:inline">Add Pin</span>
-                <span className="hidden sm:inline"> at Center</span>
-              </Button>
-            </div>
-          )}
-
-          <Button
-            onClick={() => {
-              // getCurrentPosition with no options has no default timeout
-              // (spec allows Infinity) — on a device with no GPS/network
-              // fallback (e.g. desktop offline) this could hang forever
-              // with no visible feedback. getCurrentLocationOnce() already
-              // has the correct high-accuracy-then-fallback timeout
-              // handling (used by Get Route); reuse it here too.
-              getCurrentLocationOnce()
-                .then(({ lat, lon }) => {
-                  const map = mapInstanceRef.current;
-                  if (!map) return;
-                  map.flyTo([lat, lon], 15);
-
-                  // Add marker only when locating
-                  if (userMarkerRef.current) userMarkerRef.current.remove();
-                  userMarkerRef.current = L.marker([lat, lon])
-                    .addTo(map)
-                    .bindPopup("You are here")
-                    .openPopup();
-
-                  // Feed the same location into Get Route so users who've
-                  // already located themselves here don't have to trigger a
-                  // second, separate geolocation request from the Navigation tab.
-                  setUserLocation({ lat, lon });
-                })
-                .catch(() => {
-                  toast({
-                    title: "Location unavailable",
-                    description: "Couldn't get your position.",
-                    variant: "destructive",
-                  });
-                });
-            }}
-            variant="secondary"
-            size="icon"
-            // z-[400] doesn't help against the sheet's z-[500] here — the
-            // isolate div this button lives in is its own stacking
-            // context, so its z-index only competes within that context,
-            // never against the sheet in the outer one. Real fix is
-            // geometric: sit clear above the peek bar's top edge (peek
-            // bar occupies 76-132px from the container bottom), not
-            // "under" it with a lower z-index. Previously hidden entirely
-            // while the sheet was expanded (no way to re-center without
-            // collapsing it first) — now stays visible and just moves
-            // higher to clear the expanded sheet instead.
-            className="absolute right-4 z-[400] bg-card text-foreground rounded-full border border-border transition-all"
-            style={{ bottom: sheetExpanded ? "calc(65% + 88px)" : 140 }}
-            title="Locate Me"
-          >
-            <i className="fas fa-crosshairs"></i>
-          </Button>
+        <div className="tabline mt-4" role="group" aria-label="Maps">
+          {(
+            [
+              ["explore", "Search"],
+              ["navigation", "Directions"],
+              ["saved", "Saved"],
+            ] as const
+          ).map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              aria-pressed={activeTab === tab}
+              onClick={() => setActiveTab(tab)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        {/* Bottom sheet — an overlay on top of the map (absolute, not a
-              flow sibling), so expanding/collapsing it never resizes the map
-              container. bottom-[76px] on mobile clears the fixed bottom nav;
-              md:bottom-0 because the desktop sidebar layout has no bottom nav
-              to clear. */}
-        <motion.div
-          className="absolute left-0 right-0 bottom-[76px] md:bottom-0 z-30 bg-card border-t border-[rgb(var(--ink-blue-rgb)/40%)] rounded-t-2xl flex flex-col overflow-hidden"
-          animate={{ height: sheetExpanded ? "65%" : 56 }}
-          transition={{ type: "spring", damping: 30, stiffness: 300 }}
-          style={{ maxHeight: "80%" }}
-        >
-          <button
-            onClick={() => setSheetExpanded((v) => !v)}
-            className="relative flex-shrink-0 flex items-center justify-between gap-3 px-4 h-14 w-full text-left"
-            aria-expanded={sheetExpanded}
-            aria-label="Toggle map details panel"
-          >
-            <div className="absolute left-1/2 -translate-x-1/2 top-1.5 w-10 h-1 rounded-full bg-border" />
-            <div className="flex items-center gap-2 min-w-0 mt-1.5">
-              {/* "X MB / 2 GB used" alone reads as a passive storage
-                  readout — it gave zero signal that tapping this collapsed
-                  bar is actually how you get to search on a page that opens
-                  to a bare world map with no other visible input. Lead with
-                  what's actually behind it on the tab where that matters. */}
-              {activeTab === "explore" ? (
-                <>
-                  <i className="fas fa-search text-muted-foreground text-sm"></i>
-                  <span className="text-sm font-medium text-foreground truncate">
-                    Tap to search places
-                  </span>
-                </>
-              ) : (
-                <>
-                  <i className="fas fa-sliders-h text-muted-foreground text-sm"></i>
-                  <span className="text-sm font-medium text-foreground truncate">
-                    <span className="font-mono">{formatBytes(totalSize)}</span> /{" "}
-                    <span className="font-mono">2 GB</span> used
-                  </span>
-                </>
-              )}
-            </div>
-            {/* Bouncing while collapsed — a static chevron reads as
-                  decoration; motion is what actually signals "more content,
-                  tap or drag to reveal" for a sheet that isn't obviously
-                  interactive at a glance. */}
-            <i
-              className={`fas fa-chevron-up text-muted-foreground text-xs transition-transform mt-1.5 ${sheetExpanded ? "rotate-180" : "animate-bounce"}`}
-              aria-hidden="true"
-            ></i>
-          </button>
-
-          {sheetExpanded && (
-            <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-4">
-              {/* Filtering & Search only visible in Explore */}
-              {activeTab === "explore" && (
-                <Card className="bg-card border-border">
-                  <CardHeader>
-                    <CardTitle className="text-foreground text-base">Search Places</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <Input
-                        aria-label="Search for a city"
-                        placeholder="Search city..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            fetchPlaces(searchQuery);
-                          }
-                        }}
-                        className="bg-muted border-border text-foreground flex-1"
-                      />
-                      <Button
-                        onClick={() => fetchPlaces(searchQuery)}
-                        disabled={placesLoading}
-                        className="bg-[rgb(var(--ink-blue-rgb))] hover:bg-[#0F2C52] rounded-xl w-full sm:w-auto"
-                      >
-                        {placesLoading ? "Searching..." : "Search"}
-                      </Button>
-                    </div>
-                    {placesLoading && (
-                      <div className="text-center py-4 text-sm text-muted-foreground">
-                        Searching...
-                      </div>
-                    )}
-
-                    {/* Category Filters */}
-                    <div className="flex flex-wrap gap-4">
-                      <label className="flex items-center space-x-2 text-foreground text-sm cursor-pointer">
-                        <Checkbox
-                          checked={filters.food}
-                          onCheckedChange={(c) => setFilters((f) => ({ ...f, food: !!c }))}
-                        />
-                        <span>Food</span>
-                      </label>
-                      <label className="flex items-center space-x-2 text-foreground text-sm cursor-pointer">
-                        <Checkbox
-                          checked={filters.hotel}
-                          onCheckedChange={(c) => setFilters((f) => ({ ...f, hotel: !!c }))}
-                        />
-                        <span>Hotels</span>
-                      </label>
-                      <label className="flex items-center space-x-2 text-foreground text-sm cursor-pointer">
-                        <Checkbox
-                          checked={filters.sights}
-                          onCheckedChange={(c) => setFilters((f) => ({ ...f, sights: !!c }))}
-                        />
-                        <span>Sights</span>
-                      </label>
-                    </div>
-
-                    {!placesLoading && placesSearched && placesResults.length === 0 && (
-                      <div className="text-center py-4 text-sm text-muted-foreground">
-                        {placesError ?? `No results for "${searchQuery}".`}
-                      </div>
-                    )}
-
-                    {placesResults.length > 0 && (
-                      <div className="grid gap-2 max-h-60 overflow-y-auto">
-                        {placesResults.map((p) => (
-                          <div
-                            key={p.id}
-                            className="p-3 border-b border-border hover:bg-secondary/50 cursor-pointer transition-colors flex gap-3"
-                            onClick={() => {
-                              viewPlaceOnMap(p); // Assuming handlePlaceSelect is viewPlaceOnMap
-                            }}
-                          >
-                            {p.photoUrl && (
-                              <div className="w-16 h-16 shrink-0 rounded-md overflow-hidden bg-muted">
-                                <img
-                                  src={p.photoUrl}
-                                  alt={p.name}
-                                  className="w-full h-full object-cover"
-                                />
-                              </div>
-                            )}
-                            <div className="flex-1 min-w-0">
-                              <div className="font-medium text-foreground truncate">{p.name}</div>
-                              <div className="text-xs text-muted-foreground truncate">
-                                {p.address || p.displayName}
-                              </div>
-                              {p.category && (
-                                <div className="mt-1">
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-[3px] border border-[var(--ink-blue-text)] rotate-[-2deg] text-[11px] font-mono uppercase tracking-[0.05em] bg-[rgb(var(--ink-blue-rgb)/10%)] text-[var(--ink-blue-text)]">
-                                    {p.category.replace(/_/g, " ")}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                            <div className="flex gap-2 items-center">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  viewPlaceOnMap(p);
-                                }}
-                              >
-                                View
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="default"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  addPlaceAsRegion(p);
-                                }}
-                              >
-                                Save
-                              </Button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              )}
-
-              {/* Storage Dashboard */}
-              <Card className="bg-card border-border">
-                <CardHeader className="pb-2">
-                  <div className="flex justify-between items-center">
-                    <CardTitle className="text-foreground text-base">Storage Usage</CardTitle>
-                    <span className="text-xs text-muted-foreground font-mono">
-                      {formatBytes(totalSize)} / 2 GB
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <Progress
-                    value={(totalSize / (2 * 1024 * 1024 * 1024)) * 100}
-                    className="h-2 bg-muted [&>div]:bg-[rgb(var(--ink-blue-rgb))]"
+        {activeTab === "explore" && (
+          <section className="maps-section">
+            <form
+              className="maps-search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                fetchPlaces(searchQuery);
+              }}
+            >
+              <Input
+                type="search"
+                aria-label="Find a place"
+                placeholder="Panaji, or a café in Panaji"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              <Button type="submit" disabled={placesLoading}>
+                {placesLoading ? "Searching" : "Search"}
+              </Button>
+            </form>
+            <fieldset className="maps-kinds">
+              <legend className="sr-only">Show</legend>
+              {CATEGORIES.map(([key, label]) => (
+                <label key={key}>
+                  <Checkbox
+                    checked={filters[key]}
+                    onCheckedChange={(c) => setFilters((f) => ({ ...f, [key]: !!c }))}
                   />
-                  <p className="text-[11px] text-muted-foreground mt-2 text-right">
-                    Offline maps auto-expire 30 days after download
-                  </p>
-                </CardContent>
-              </Card>
+                  {label}
+                </label>
+              ))}
+            </fieldset>
 
-              {/* Region Grid */}
-              <Card className="bg-card border-border">
-                <CardHeader>
-                  <CardTitle className="text-foreground">Saved Regions</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {mapRegions.length === 0 ? (
-                    <div className="text-muted-foreground text-sm py-8 text-center border-2 border-dashed border-border rounded-lg">
-                      <i className="fas fa-map-marked-alt text-4xl mb-3 opacity-50"></i>
-                      <p>No saved regions yet.</p>
-                      <p className="text-xs mt-1">Search for a city above to add it.</p>
+            {!placesLoading && placesSearched && placesResults.length === 0 && (
+              <p className="py-4 text-muted-foreground" role="status">
+                {placesError ?? `Nothing found for “${searchQuery}”.`}
+              </p>
+            )}
+            {!placesSearched && !placesLoading && (
+              <p className="text-muted-foreground">
+                Find a place to see it on the map, or drop a pin in Saved to keep a spot.
+              </p>
+            )}
+            <ul className="rows">
+              {placesResults.map((p) => (
+                <li key={p.id} className="maps-place">
+                  {p.photoUrl && <img src={p.photoUrl} alt="" loading="lazy" />}
+                  <div>
+                    <h2>{p.name}</h2>
+                    <p>{p.address || p.displayName}</p>
+                    <div className="mt-2.5 flex flex-wrap gap-2.5">
+                      <Button size="sm" variant="outline" onClick={() => viewPlaceOnMap(p)}>
+                        Show
+                      </Button>
+                      {CAN_DOWNLOAD && (
+                        <Button size="sm" variant="outline" onClick={() => addPlaceAsRegion(p)}>
+                          Save area
+                        </Button>
+                      )}
                     </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {mapRegions.map((r) => (
-                        <div
-                          key={r.id}
-                          className="bg-muted rounded-xl overflow-hidden border border-border group relative"
-                        >
-                          {/* Region header — solid ink-navy surface, not a gradient
-                      placeholder standing in for a real map thumbnail. */}
-                          <div className="h-24 bg-[#0D1B2E] relative">
-                            <div className="absolute bottom-2 left-3">
-                              <h3 className="font-serif font-bold text-lg text-white leading-tight">
-                                {r.name}
-                              </h3>
-                              <p className="text-xs text-white/60">{r.country}</p>
-                            </div>
-                            {r.downloaded && (
-                              <div className="absolute top-2 right-2 text-[11px] font-mono uppercase tracking-[0.1em] px-1.5 py-0.5 rounded-[3px] border border-[var(--transit-green-text)] bg-[rgb(var(--transit-green-rgb)/10%)] text-[var(--transit-green-text)] rotate-[-2deg]">
-                                Saved
-                              </div>
-                            )}
-                          </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
-                          <div className="p-3">
-                            <div className="flex justify-between items-center mb-3">
-                              <span className="text-xs text-muted-foreground font-mono-data">
-                                {r.downloaded
-                                  ? formatBytes(r.bytes)
-                                  : `~${formatBytes(estimateRegionBytes())}`}
-                              </span>
-                              <ConfirmDeleteButton
-                                onConfirm={() => deleteMap(r.id)}
-                                label={`Delete downloaded map ${r.name}`}
-                                testId={`button-delete-map-${r.id}`}
-                              />
-                            </div>
+        {activeTab === "navigation" && (
+          <section className="maps-section">
+            <form
+              className="grid gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                openDirections();
+              }}
+            >
+              <Field id="maps-to" label="Where to?">
+                <Input
+                  id="maps-to"
+                  autoComplete="off"
+                  placeholder="City or place"
+                  value={navDestInput}
+                  onChange={(e) => {
+                    setNavDestInput(e.target.value);
+                    fetchNavDestSuggestions(e.target.value);
+                  }}
+                  onFocus={() => navDestSuggestions.length > 0 && setShowNavDestSuggestions(true)}
+                />
+              </Field>
+              {navDestLoading && <p role="status">Searching</p>}
+              {showNavDestSuggestions && !navDestLoading && navDestSuggestions.length > 0 && (
+                <ul className="maps-guesses" aria-label="Places">
+                  {navDestSuggestions.map((s, i) => (
+                    <li key={i}>
+                      <button type="button" onClick={() => selectNavDestSuggestion(s)}>
+                        {s.display_name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div>
+                <Button type="submit">Open in Google Maps</Button>
+              </div>
+              <p className="text-muted-foreground">
+                Directions open in Google Maps, in a new tab or its app.
+              </p>
+            </form>
+          </section>
+        )}
 
-                            {r.downloaded ? (
-                              <div className="flex gap-2">
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  onClick={() => openOfflineMap(r)}
-                                  className="flex-1 rounded-xl bg-[rgb(var(--transit-green-rgb)/10%)] text-[var(--transit-green-text)] hover:bg-[rgb(var(--transit-green-rgb)/20%)] border border-[rgb(var(--transit-green-rgb)/60%)] transition-all font-semibold"
-                                >
-                                  <i className="fas fa-map-marked-alt mr-2"></i> Open Map
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={exportingId === r.id}
-                                  onClick={() => exportRegion(r.id)}
-                                  title="Save as one image file to your device's Downloads folder"
-                                  className="flex-1 rounded-xl border-[var(--ink-blue-text)] text-[var(--ink-blue-text)] hover:bg-[rgb(var(--ink-blue-rgb))] hover:text-white transition-colors"
-                                >
-                                  <i
-                                    className={`fas ${exportingId === r.id ? "fa-spinner fa-spin" : "fa-file-download"} mr-2`}
-                                  ></i>
-                                  {exportingId === r.id
-                                    ? `Saving… ${exportProgress}%`
-                                    : "Save to Device"}
-                                </Button>
-                              </div>
-                            ) : r.downloading ? (
-                              <div className="space-y-1">
-                                <div className="flex justify-between text-[11px] font-mono text-[var(--ink-blue-text)]">
-                                  <span>Saving...</span>
-                                  <span>{Math.round(r.progress)}%</span>
-                                </div>
-                                <Progress value={r.progress} className="h-1.5" />
-                              </div>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="w-full rounded-xl border-[var(--ink-blue-text)] text-[var(--ink-blue-text)] hover:bg-[rgb(var(--ink-blue-rgb))] hover:text-white transition-colors"
-                                onClick={() => downloadMap(r.id)}
-                              >
-                                <i className="fas fa-download mr-1"></i> Download
-                              </Button>
-                            )}
-                          </div>
+        {activeTab === "saved" && (
+          <section className="maps-section">
+            {(CAN_DOWNLOAD || mapRegions.length > 0) && <h2>Offline maps</h2>}
+            {CAN_DOWNLOAD && mapRegions.length === 0 && (
+              <p className="text-muted-foreground">
+                None yet. Search for a place and choose Save area.
+              </p>
+            )}
+            {mapRegions.length > 0 && (
+              <>
+                <ul className="rows">
+                  {mapRegions.map((r) => (
+                    <li key={r.id} className="py-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h3 className="maps-name">{r.name}</h3>
+                          <p className="text-muted-foreground">
+                            {r.downloaded
+                              ? `${formatBytes(r.bytes)} on this device`
+                              : CAN_DOWNLOAD
+                                ? `About ${formatBytes(estimateRegionBytes())} to download`
+                                : "Never downloaded"}
+                          </p>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Saved Pins list — previously the only way to see a saved
-                  pin was to spot its tiny marker on the map, which was
-                  often off-screen entirely (see the auto-fit fix above).
-                  A real list makes them visible regardless of where the
-                  map is currently centered, and puts name + delete one
-                  tap away instead of buried in a map popup. */}
-              <Card className="bg-card border-border">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-foreground">Saved Pins</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {customPins.length === 0 ? (
-                    <div className="text-muted-foreground text-sm py-8 text-center border-2 border-dashed border-border rounded-lg">
-                      <i className="fas fa-map-pin text-4xl mb-3 opacity-50"></i>
-                      <p>No saved pins yet.</p>
-                      <p className="text-xs mt-1">
-                        Use "Add Pin at Center" above to drop one anywhere.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {customPins.map((pin) => (
-                        <div
-                          key={pin.id}
-                          className="flex items-center gap-3 bg-muted rounded-xl border border-border p-3"
-                        >
-                          <span
-                            className="w-3 h-3 rounded-full border-2 border-white flex-shrink-0"
-                            style={{ backgroundColor: pin.color }}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-foreground truncate">
-                              {pin.name}
-                            </p>
-                            {pin.note && (
-                              <p className="text-xs text-muted-foreground truncate">{pin.note}</p>
-                            )}
+                        <ConfirmDeleteButton
+                          onConfirm={() => deleteMap(r.id)}
+                          label={`Delete map of ${r.name}`}
+                          testId={`button-delete-map-${r.id}`}
+                        />
+                      </div>
+                      {r.downloading ? (
+                        <div className="mt-3" role="status">
+                          <div className="meter">
+                            <span style={{ width: `${r.progress}%` }} />
                           </div>
+                          <p className="mt-1.5">Downloading, {Math.round(r.progress)}%</p>
+                        </div>
+                      ) : r.downloaded ? (
+                        <div className="mt-3 flex flex-wrap gap-2.5">
+                          <Button size="sm" variant="outline" onClick={() => openOfflineMap(r)}>
+                            Open
+                          </Button>
+                          {CAN_DOWNLOAD && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={exportingId === r.id}
+                              onClick={() => exportRegion(r.id)}
+                            >
+                              {exportingId === r.id
+                                ? `Saving, ${exportProgress}%`
+                                : "Save as a picture"}
+                            </Button>
+                          )}
+                        </div>
+                      ) : (
+                        CAN_DOWNLOAD && (
                           <Button
                             size="sm"
                             variant="outline"
-                            className="rounded-lg flex-shrink-0"
-                            onClick={() => locatePin(pin)}
+                            className="mt-3"
+                            onClick={() => downloadMap(r.id)}
                           >
-                            <i className="fas fa-location-crosshairs mr-1.5"></i> Locate
+                            Download
                           </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-[var(--stamp-red-text)] hover:text-[var(--stamp-red-text)] hover:bg-[rgb(var(--stamp-red-rgb)/10%)] flex-shrink-0"
-                            onClick={() => handleDeletePin(pin.id)}
-                            aria-label={`Delete pin ${pin.name}`}
-                          >
-                            <i className="fas fa-trash text-xs"></i>
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-          )}
-        </motion.div>
+                        )
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-muted-foreground">
+                  {formatBytes(totalSize)} on this device.{" "}
+                  {CAN_DOWNLOAD
+                    ? "Maps delete themselves 30 days after you download them."
+                    : "These keep working without signal. New downloads are paused."}
+                </p>
+              </>
+            )}
+
+            <h2 className={mapRegions.length > 0 ? "mt-6" : undefined}>Pins</h2>
+            <p className="text-muted-foreground">
+              {customPins.length === 0 && "None yet. "}
+              Move the map until the cross is on your spot.
+            </p>
+            <Button
+              className="justify-self-start"
+              onClick={() => {
+                const center = mapInstanceRef.current?.getCenter();
+                if (!center) return;
+                setPendingPinCenter({ lat: center.lat, lng: center.lng });
+                setPinDialogOpen(true);
+              }}
+            >
+              Drop a pin
+            </Button>
+            <ul className="rows">
+              {customPins.map((pin) => (
+                <li key={pin.id} className="flex items-center gap-2.5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words font-semibold">{pin.name}</p>
+                    {pin.note && <p className="text-muted-foreground">{pin.note}</p>}
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => locatePin(pin)}>
+                    Show
+                  </Button>
+                  <ConfirmDeleteButton
+                    onConfirm={() => handleDeletePin(pin.id)}
+                    label={`Delete pin ${pin.name}`}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
 
       <NamePromptDialog
         open={pinDialogOpen}
-        title="Pin name"
-        defaultValue="New Location"
-        confirmLabel="Add Pin"
+        title="Name this pin"
+        confirmLabel="Save pin"
         onOpenChange={setPinDialogOpen}
         onConfirm={async (name) => {
           if (!pendingPinCenter) return;
@@ -2026,15 +1303,15 @@ export function OfflineMaps({ className = "" }: OfflineMapsProps) {
               lat: pendingPinCenter.lat,
               lng: pendingPinCenter.lng,
               name,
-              color: "#B3261E", // stamp-red — DESIGN.md's "marked" ink role
+              color: "#12100e",
             });
             if (!res.ok) throw new Error("create_failed");
             const saved: CustomPin = await res.json();
             setCustomPins((prev) => [...prev, saved]);
           } catch {
             toast({
-              title: "Couldn't save pin",
-              description: "Try again.",
+              title: "Pin not saved",
+              description: "Try again in a moment.",
               variant: "destructive",
             });
           }

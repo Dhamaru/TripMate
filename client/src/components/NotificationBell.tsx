@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Settings, X, Trash2, CheckSquare, Square } from "lucide-react";
+import { Bell, Settings, X, CheckSquare, Square } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { apiRequest } from "@/lib/queryClient";
 import { useSocket } from "@/hooks/useSocket";
@@ -328,120 +327,62 @@ export function NotificationBell() {
       }}
     >
       <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative h-10 w-10 rounded-full"
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm btn-icon relative"
           data-testid="button-notifications"
           aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
         >
-          <Bell className="h-4 w-4 text-[hsl(var(--foreground))]" />
+          <Bell aria-hidden />
           {unreadCount > 0 && (
-            // Fixed: was bg-[var(--amber)] text-black — --amber is aliased
-            // to --ink-blue (deep navy), so this was near-invisible black
-            // text on navy (design-audit P0). An unread count is an alert,
-            // not a primary action — stamp-red + white reads correctly and
-            // matches the alert semantic.
-            <span className="absolute -top-0.5 -right-0.5 h-4 min-w-[16px] px-1 rounded-full bg-[var(--stamp-red)] text-white text-[11px] font-bold flex items-center justify-center">
+            <span className="absolute right-0 top-0 min-w-5 rounded bg-foreground px-1 text-[0.8125rem] font-bold leading-5 text-background">
               {unreadCount > 9 ? "9+" : unreadCount}
             </span>
           )}
-        </Button>
+        </button>
       </PopoverTrigger>
       <PopoverContent
-        align="center"
-        className="w-[min(20rem,calc(100vw-1rem))] p-0 max-h-96 overflow-hidden flex flex-col"
+        align="end"
+        collisionPadding={8}
+        className="flex max-h-[min(34rem,calc(100dvh-9rem))] w-[min(26rem,calc(100vw-1rem))] flex-col overflow-hidden p-0"
       >
-        <div className="flex items-center justify-between px-3 py-2 border-b border-[hsl(var(--border))]">
-          <span className="text-sm font-semibold text-[hsl(var(--foreground))]">Notifications</span>
-          <div className="flex items-center gap-3">
-            {notifications.length > 0 && !settingsOpen && (
-              <button
-                onClick={() => {
-                  setSelectMode((v) => !v);
-                  setSelected(new Set());
-                  setExpandedId(null);
-                }}
-                className="text-[11px] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]"
-              >
-                {selectMode ? "Cancel" : "Select"}
-              </button>
-            )}
-            {unreadCount > 0 && !selectMode && (
-              <button
-                onClick={markAllRead}
-                className="text-[11px] text-[var(--ink-blue-text)] hover:underline"
-              >
-                Mark all read
-              </button>
-            )}
-            <button
-              onClick={() => setSettingsOpen((v) => !v)}
-              aria-label="Notification settings"
-              aria-expanded={settingsOpen}
-              className="text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]"
-            >
-              <Settings className="h-3.5 w-3.5" />
-            </button>
-          </div>
+        <div className="flex items-center justify-between pl-5 pr-2 pt-3">
+          <h2 className="text-[2.25rem]">Notifications</h2>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-icon"
+            onClick={() => setSettingsOpen((v) => !v)}
+            aria-label="Notification settings"
+            aria-expanded={settingsOpen}
+          >
+            <Settings aria-hidden />
+          </button>
         </div>
 
         {!settingsOpen && !selectMode && (
-          <div className="flex items-center justify-between gap-1 px-3 py-1.5 border-b border-[hsl(var(--border))]">
-            <div className="flex gap-1">
-              {FILTERS.map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`text-[11px] px-2 py-0.5 rounded-full capitalize transition-colors ${
-                    filter === f
-                      ? "bg-[var(--ink-blue-bright)] text-white"
-                      : "text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]"
-                  }`}
-                >
-                  {f}
-                  {f === "unread" && unreadCount > 0 ? ` (${unreadCount})` : ""}
-                </button>
-              ))}
-            </div>
-            {notifications.length > 0 && (
+          <div className="tabline px-5">
+            {FILTERS.map((f) => (
               <button
-                onClick={clearAll}
-                className="text-[11px] text-[hsl(var(--muted-foreground))] hover:text-[var(--stamp-red-text)]"
+                key={f}
+                type="button"
+                onClick={() => setFilter(f)}
+                aria-pressed={filter === f}
+                className="capitalize"
               >
-                Clear all
+                {f}
+                {f === "unread" && unreadCount > 0 ? ` (${unreadCount})` : ""}
               </button>
-            )}
-          </div>
-        )}
-
-        {selectMode && (
-          <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-[hsl(var(--border))]">
-            <span className="text-[11px] text-[hsl(var(--muted-foreground))]">
-              {selected.size} selected
-            </span>
-            <button
-              onClick={deleteSelected}
-              disabled={selected.size === 0}
-              className="flex items-center gap-1 text-[11px] text-[var(--stamp-red-text)] hover:underline disabled:opacity-40 disabled:hover:no-underline"
-            >
-              <Trash2 className="h-3 w-3" /> Delete selected
-            </button>
+            ))}
           </div>
         )}
 
         {settingsOpen && (
-          <div className="px-3 py-3 border-b border-[hsl(var(--border))] bg-[hsl(var(--muted))]/40 space-y-2">
-            <p className="text-[11px] font-medium text-[hsl(var(--muted-foreground))] uppercase tracking-wide">
-              Notify me about
-            </p>
+          <div className="border-t border-border px-5 py-4">
+            <p className="mb-1 font-semibold">Notify me about</p>
             {NOTIFICATION_TYPES.map((t) => {
               const muted = mutedTypes.includes(t.value);
               return (
-                <label
-                  key={t.value}
-                  className="flex items-center gap-2 text-[13px] text-[hsl(var(--foreground))] cursor-pointer"
-                >
+                <label key={t.value} className="flex min-h-11 cursor-pointer items-center gap-3">
                   <Checkbox
                     checked={!muted}
                     onCheckedChange={(checked) => toggleMute(t.value, !checked)}
@@ -453,108 +394,126 @@ export function NotificationBell() {
           </div>
         )}
 
-        <div className="overflow-y-auto flex-1">
+        <div className="rows flex-1 overflow-y-auto">
           {notifications.length === 0 ? (
-            <div className="py-10 text-center text-sm text-[hsl(var(--muted-foreground))]">
-              {filter === "unread" ? "You're all caught up" : "No notifications yet"}
-            </div>
+            <p className="px-5 py-10 text-muted-foreground">
+              {filter === "unread"
+                ? "Nothing new. You've read everything."
+                : "Nothing yet. Votes, joins and changes to your trips show up here."}
+            </p>
           ) : (
-            <>
-              {notifications.map((notif) => {
-                const isExpanded = expandedId === notif.id;
-                const isSelected = selected.has(notif.id);
-                return (
-                  <div
-                    key={notif.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleClick(notif)}
-                    onKeyDown={(e) => e.key === "Enter" && handleClick(notif)}
-                    // --amber-dim is already an rgba() value (12% opacity baked
-                    // in) — stacking Tailwind's /20 opacity modifier on top of
-                    // an already-rgba custom property doesn't compose reliably
-                    // across browsers. Use the token directly; it already
-                    // reads as the intended subtle unread highlight.
-                    className={`group relative w-full text-left px-3 py-2.5 border-b border-[hsl(var(--border))] last:border-b-0 hover:bg-[hsl(var(--muted))] transition-colors cursor-pointer ${!notif.read ? "bg-[var(--amber-dim)]" : ""}`}
-                  >
-                    <div className="flex items-start gap-2">
-                      {selectMode && (
-                        <span className="mt-0.5 flex-shrink-0 text-[hsl(var(--muted-foreground))]">
-                          {isSelected ? (
-                            <CheckSquare className="h-4 w-4 text-[var(--ink-blue-text)]" />
-                          ) : (
-                            <Square className="h-4 w-4" />
-                          )}
+            notifications.map((notif) => {
+              const isExpanded = expandedId === notif.id;
+              const isSelected = selected.has(notif.id);
+              return (
+                <div key={notif.id} className="flex items-start gap-1 pl-5 pr-2">
+                  <div className="min-w-0 flex-1 py-3">
+                    <button
+                      type="button"
+                      onClick={() => handleClick(notif)}
+                      aria-expanded={selectMode ? undefined : isExpanded}
+                      aria-pressed={selectMode ? isSelected : undefined}
+                      className="flex w-full items-start gap-3 text-left"
+                    >
+                      {selectMode &&
+                        (isSelected ? (
+                          <CheckSquare aria-hidden className="mt-0.5 h-5 w-5 shrink-0" />
+                        ) : (
+                          <Square aria-hidden className="mt-0.5 h-5 w-5 shrink-0" />
+                        ))}
+                      <span className="min-w-0">
+                        <span className={notif.read ? "" : "font-bold"}>
+                          {notif.title}
+                          {!notif.read && <span className="sr-only"> (unread)</span>}
                         </span>
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="text-[13px] font-semibold text-[hsl(var(--foreground))]">
-                            {notif.title}
-                          </span>
-                          {!notif.read && !selectMode && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--ink-blue-bright)] flex-shrink-0 mt-1.5" />
-                          )}
-                        </div>
-                        <p
-                          className={`text-xs text-[hsl(var(--muted-foreground))] mt-0.5 ${isExpanded ? "" : "line-clamp-2"}`}
+                        <span
+                          className={`block text-[0.9375rem] text-muted-foreground ${isExpanded ? "" : "line-clamp-2"}`}
                         >
                           {notif.message}
-                        </p>
-                        <div className="flex items-center justify-between gap-2 mt-1">
-                          <span className="text-[11px] text-[hsl(var(--muted-foreground))]">
-                            {timeAgo(notif.createdAt)}
-                          </span>
-                          {isExpanded &&
-                            notif.link &&
-                            !selectMode &&
-                            // Navigating to the page you're already on is a
-                            // no-op — live-reported as "this button doesn't
-                            // do anything" from a notification whose link was
-                            // the current page. Only offer it when it would
-                            // actually go somewhere.
-                            (notif.link === location ? (
-                              <span className="text-[11px] text-[hsl(var(--muted-foreground))]">
-                                You're already here
-                              </span>
-                            ) : (
-                              <button
-                                onClick={(e) => handleOpen(e, notif.link!)}
-                                className="text-[11px] font-medium text-[var(--ink-blue-text)] hover:underline"
-                              >
-                                Open &rarr;
-                              </button>
-                            ))}
-                        </div>
-                      </div>
-                      {!selectMode && (
+                        </span>
+                        <span className="block text-sm text-muted-foreground">
+                          {timeAgo(notif.createdAt)}
+                        </span>
+                      </span>
+                    </button>
+                    {/* Offering "Open" for the page you're on looks broken. */}
+                    {isExpanded &&
+                      notif.link &&
+                      !selectMode &&
+                      (notif.link === location ? (
+                        <p className="mt-1 text-sm text-muted-foreground">You're on this page.</p>
+                      ) : (
                         <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteOne(notif.id);
-                          }}
-                          aria-label="Delete notification"
-                          className="flex-shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[hsl(var(--muted-foreground))] hover:text-[var(--stamp-red-text)] transition-opacity p-0.5 -mr-1 -mt-0.5"
+                          type="button"
+                          onClick={(e) => handleOpen(e, notif.link!)}
+                          className="btn btn-sm mt-2"
                         >
-                          <X className="h-3.5 w-3.5" />
+                          Open
                         </button>
-                      )}
-                    </div>
+                      ))}
                   </div>
-                );
-              })}
-              {hasMore && (
-                <button
-                  onClick={loadMore}
-                  disabled={loadingMore}
-                  className="w-full py-2.5 text-[12px] text-[var(--ink-blue-text)] hover:underline disabled:opacity-50"
-                >
-                  {loadingMore ? "Loading…" : "Load more"}
-                </button>
-              )}
-            </>
+                  {!selectMode && (
+                    <button
+                      type="button"
+                      onClick={() => deleteOne(notif.id)}
+                      aria-label="Delete notification"
+                      className="btn btn-ghost btn-sm btn-icon mt-1"
+                    >
+                      <X aria-hidden />
+                    </button>
+                  )}
+                </div>
+              );
+            })
+          )}
+          {hasMore && notifications.length > 0 && (
+            <button
+              type="button"
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="min-h-12 w-full font-semibold"
+            >
+              {loadingMore ? "Loading more" : "Load more"}
+            </button>
           )}
         </div>
+
+        {notifications.length > 0 && !settingsOpen && (
+          <div className="flex flex-wrap items-center gap-1 border-t border-border px-2 py-1">
+            {selectMode ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={deleteSelected}
+                disabled={selected.size === 0}
+              >
+                Delete {selected.size || ""}
+              </button>
+            ) : (
+              <>
+                {unreadCount > 0 && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={markAllRead}>
+                    Mark all read
+                  </button>
+                )}
+                <button type="button" className="btn btn-ghost btn-sm" onClick={clearAll}>
+                  Clear all
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm ml-auto"
+              onClick={() => {
+                setSelectMode((v) => !v);
+                setSelected(new Set());
+                setExpandedId(null);
+              }}
+            >
+              {selectMode ? "Cancel" : "Select"}
+            </button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

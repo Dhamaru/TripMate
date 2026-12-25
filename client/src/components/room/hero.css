@@ -1,0 +1,631 @@
+/* The hero is a lit screen in both themes, like the stage. It has no box of
+   its own, so the bar can stay stuck for the whole page. */
+.hero {
+  --ground: #12100e;
+  --text: #f6f0e6;
+  --soft: #cfc6ba;
+  --edge: #83796e;
+  --rise: 1;
+  --name-h: 25svh;
+  display: contents;
+  color: var(--text);
+}
+.hero-compact {
+  --name-h: 14svh;
+}
+html:not(.light) .hero-poster {
+  --ground: #f6f0e6;
+  --text: #12100e;
+  --soft: #5b534b;
+  --edge: #80766b;
+}
+.room:has(> .hero) {
+  --pad: 1.25rem;
+  --page: var(--ground);
+  --page-text: var(--text);
+  --page-soft: var(--soft);
+  --page-edge: var(--edge);
+  isolation: isolate;
+}
+html:has(.hero) {
+  scroll-padding-top: 4.5rem;
+}
+
+/* ── Backdrop ──────────────────────────── */
+.hero-back {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 100vh;
+  height: 100lvh;
+  overflow: hidden;
+  background: #12100e;
+}
+.hero-back img {
+  width: 100%;
+  height: 112%; /* spare height for the drift, so its edge never shows */
+  object-fit: cover;
+}
+/* Even, so the name is as readable at the top of the screen as at the bottom. */
+.hero-back::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(18 16 14 / var(--veil));
+}
+.hero-back span {
+  position: absolute;
+  inset: 0;
+  background: rgb(18 16 14 / 0.6);
+  opacity: 0;
+}
+
+/* ── Bar ───────────────────────────────── */
+.hero-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 56px;
+  padding: 0 0.625rem 0 var(--pad);
+  color: var(--text);
+}
+.hero-bar > :not(.hero-fill) {
+  position: relative;
+}
+.hero-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--ground);
+  opacity: 0;
+}
+.hero-lead {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -0.75rem;
+}
+.hero-slot {
+  display: grid;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+.hero-slot > * {
+  grid-area: 1 / 1;
+  justify-self: start;
+}
+.hero-mini {
+  max-width: 100%;
+  overflow: hidden;
+  font: 400 2rem/1 var(--tall);
+  font-stretch: var(--stretch);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+}
+.hero-mini::before {
+  content: attr(data-name); /* a drawn copy; the heading is the real text */
+}
+
+/* ── Opening ───────────────────────────── */
+.hero-open {
+  container: hero / inline-size;
+  position: relative;
+  padding: 0 var(--pad) 0.25rem;
+  color: var(--text);
+}
+.hero-open::before {
+  content: "";
+  position: absolute;
+  inset: -56px 0 0;
+  z-index: -1;
+  background: linear-gradient(to top, rgb(18 16 14 / 0.75), transparent 45%);
+}
+.hero-poster .hero-open {
+  padding-bottom: 1.25rem;
+}
+.hero-poster .hero-open::before {
+  background: var(--ground);
+}
+.room .hero-open h1 {
+  --rise: var(--tall-by);
+  width: fit-content;
+  max-width: 100%;
+  padding-top: 0.5rem;
+  font: 400 max(2.5rem, min(calc(var(--one) * 1.12), calc(var(--name-h) / var(--rise)))) / 1
+    var(--tall);
+  font-stretch: var(--stretch);
+  margin-left: -0.025em; /* the letter's own side space, so its edge lines up */
+  transform-origin: left bottom;
+  overflow-wrap: anywhere;
+}
+.hero-open h1 span {
+  display: block;
+  margin-top: calc((var(--rise) - 1) * 1em);
+  transform: scaleY(var(--rise));
+  transform-origin: bottom;
+}
+.hero-open .stage-line {
+  margin-top: 0;
+}
+
+/* Reduced motion: the bar is already the header, and nothing moves. */
+.hero-still .hero-fill,
+.hero-still .hero-mini,
+.hero-still .hero-back span {
+  opacity: 1;
+}
+.hero-still [data-hero="mark"] {
+  opacity: 0;
+}
+.room .hero-still h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.hero-still .hero-open {
+  padding-top: 1rem;
+}
+
+/* ── What sits over the backdrop ───────── */
+.room-sheet {
+  position: relative;
+  display: flow-root; /* keeps the strip's negative margin from moving the sheet */
+  min-height: 60vh;
+  overflow: clip;
+  background: color-mix(in srgb, var(--ground) 90%, transparent);
+}
+/* Rows fade out just under the bar instead of being cut by it. The strip waits
+   above the sheet, clipped, and slides into view as the sheet meets the bar. */
+.room-sheet::before {
+  content: "";
+  position: sticky;
+  top: 56px;
+  z-index: 4;
+  display: block;
+  height: 2.25rem;
+  margin-top: -2.25rem;
+  background: linear-gradient(var(--page) 15%, transparent);
+  pointer-events: none;
+}
+html.light .room-sheet {
+  background: color-mix(in srgb, var(--ground) 95%, transparent);
+}
+.room-sheet .join {
+  gap: 0.75rem;
+  padding: 0.75rem var(--pad) 1rem;
+}
+.room-sheet .plan {
+  container: plan / inline-size;
+  padding-inline: var(--pad);
+}
+.room-sheet .plan-day {
+  scroll-margin-top: 0;
+}
+.room-sheet .spot {
+  grid-template-columns: 4.75rem minmax(0, 1fr) auto;
+  column-gap: 0.5rem;
+  scroll-margin-top: 1rem;
+}
+.room-sheet .spot-actions {
+  margin-top: 0.875rem;
+}
+
+/* ── Score ─────────────────────────────── */
+.score {
+  display: grid;
+  justify-items: end;
+  align-content: start;
+  min-width: 3rem;
+  text-align: right;
+}
+.score b {
+  font: 400 2.5rem/0.9 var(--tall);
+}
+.score small {
+  font-size: 0.8125rem;
+  color: var(--soft);
+}
+.score-none b {
+  color: var(--soft);
+}
+
+/* ── Overview ──────────────────────────── */
+.brief {
+  display: grid;
+  gap: 1.75rem;
+  padding: 1.5rem var(--pad) 4rem;
+}
+.brief h2 {
+  margin-bottom: 0.25rem;
+  font: 600 1.0625rem/1.3 var(--sans);
+}
+.room .brief-lead {
+  font: 400 2.25rem/1 var(--tall);
+  text-wrap: balance;
+}
+.brief-vote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem var(--pad) 0;
+}
+.brief-vote p {
+  color: var(--soft);
+}
+.brief-vote .btn {
+  min-height: 52px;
+}
+.room-plan .plan {
+  padding-bottom: 1rem;
+}
+.room-plan .plan-day {
+  padding-top: 1rem;
+}
+.top-picks li + li {
+  border-top: 1px solid var(--hair);
+}
+.top-picks a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 56px;
+  padding: 0.375rem 0;
+  line-height: 1.25;
+}
+.top-picks a:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.top-picks strong {
+  display: block;
+  font-weight: 600;
+}
+.top-picks span span {
+  font-size: 0.9375rem;
+  color: var(--soft);
+}
+.top-picks b {
+  font: 400 2rem/1 var(--tall);
+}
+.day-strip {
+  display: flex;
+  gap: 1.75rem;
+  margin: 0.75rem var(--pad) 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--hair);
+}
+.day-strip a {
+  flex: none;
+  min-width: 44px;
+  padding: 0.25rem 0 0.625rem;
+  white-space: nowrap;
+}
+.day-strip b {
+  display: block;
+  font: 400 1.75rem/1.1 var(--tall);
+}
+.day-strip span {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+.day-strip a[aria-current] {
+  box-shadow: inset 0 -4px var(--text);
+}
+.day-strip a:focus-visible {
+  outline-offset: -4px;
+}
+
+/* ── Trip page: the same hero inside the app frame ── */
+/* The app header scrolls away and the hero's bar takes its place. */
+.shell:has(.hero) .shell-top {
+  position: static;
+}
+html:has(.trip-page) {
+  scroll-padding-top: 7rem;
+}
+/* Once it's the header, the bar wears the page's own colours. */
+.trip-page .hero:is([data-stuck], .hero-still) .hero-bar {
+  --ground: var(--page);
+  --text: var(--page-text);
+  --soft: var(--page-soft);
+  --edge: var(--page-edge);
+}
+/* Short enough that the first stop's vote buttons fit an 844px phone. */
+.trip-page .hero {
+  --name-h: 9svh;
+}
+.trip-page .hero-poster .hero-open {
+  padding-bottom: 0.75rem;
+}
+.trip-page .brief-lead {
+  font-size: 1.75rem;
+}
+.trip-page .day-foot {
+  padding-top: 1rem;
+}
+.trip-page .day-strip {
+  margin-top: 0.5rem;
+}
+.ready-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 var(--pad);
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+}
+.ready-row strong {
+  flex: none;
+  font-weight: 600;
+}
+.ready-row span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ready-row:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ready-row:focus-visible {
+  outline-offset: -4px;
+}
+.ready-item {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--hair);
+}
+.ready-item .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.ready-source {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+.ready-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+.ready-days {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+}
+.ready-days li {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+}
+.ready-dates li {
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+}
+.ready-days em {
+  display: block;
+  font-style: normal;
+  font-weight: 600;
+}
+.ready-numbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+}
+.ready-numbers dt {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+.ready-numbers a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font: 400 2rem/1 var(--tall);
+}
+.spot-more {
+  grid-column: 3;
+  grid-row: 1;
+}
+.trip-page .trip-tabs {
+  top: 56px;
+  padding: 0 var(--pad);
+}
+.trip-page .room-sheet::before {
+  display: none; /* the tabs already end the bar cleanly */
+}
+.trip-page :is(.trip-tab, .trip-form) {
+  padding-inline: var(--pad);
+}
+.trip-page .spot-actions {
+  grid-template-columns: 1fr 6.5rem 48px;
+}
+.trip-page :is(.room-split, .trip-solo) {
+  margin-top: 0;
+}
+.trip-page .next-stop {
+  margin: 1rem var(--pad) 0;
+}
+.atlas-busy {
+  padding: 0.75rem var(--pad) 0;
+  color: var(--soft);
+}
+
+/* The smallest phones: the vote button borrows the theme switch's place. */
+@container room (max-width: 379.98px) {
+  .hero-bar:has(.hero-lead):has(.btn-main) .room-theme {
+    display: none;
+  }
+}
+
+/* ── Wide ──────────────────────────────── */
+@container room (min-width: 860px) {
+  .hero-bar,
+  .hero-open,
+  .room-sheet {
+    --pad: max(3rem, calc((100cqi - 65rem) / 2));
+  }
+  .hero {
+    --name-h: calc(50svh - 11.5rem); /* with its lines, half the screen */
+  }
+  .room .hero-open h1 {
+    --rise: 1;
+    padding-top: 0;
+  }
+  .hero-bar {
+    height: 64px;
+    padding-right: calc(var(--pad) - 0.75rem);
+  }
+  .hero-open::before {
+    top: -64px;
+  }
+  .room-sheet .join {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+    gap: 3rem;
+    padding-block: 1.5rem;
+  }
+  .room-sheet .join .crew li {
+    flex: none;
+    width: 3.75rem;
+  }
+  .room-sheet .crew-tile {
+    height: 4rem;
+    font-size: 3rem;
+  }
+  .room-sheet .plan-wide .plan-day {
+    display: grid;
+    grid-template-columns: 17rem minmax(0, 1fr);
+    padding-top: 2rem;
+  }
+  .room-sheet .plan-wide .plan-day > header {
+    display: block;
+    align-self: start;
+    position: sticky;
+    top: 5.5rem;
+  }
+  .room-sheet .plan-wide .plan-day > header + ol {
+    margin-top: 0;
+  }
+  .room-split {
+    --prompt: 11.5rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    column-gap: 3rem;
+    padding-inline: var(--pad);
+  }
+  .room-split > * {
+    --pad: 0px;
+    min-width: 0;
+  }
+  .room-plan {
+    grid-area: 1 / 1;
+    padding-block: 1rem 4rem;
+  }
+  /* Two stuck blocks sharing the side column, one under the other. */
+  .room-split .brief-vote,
+  .room-split .brief {
+    position: sticky;
+    grid-area: 1 / 2;
+    align-self: start;
+  }
+  .room-split .brief-vote {
+    top: 64px;
+    display: block;
+    height: var(--prompt);
+    padding-top: 2rem;
+  }
+  .room-split .brief-vote .btn {
+    width: 100%;
+    margin-top: 1rem;
+  }
+  .room-split .brief {
+    top: calc(64px + var(--prompt));
+    margin-top: var(--prompt);
+    gap: 1.75rem;
+    padding-block: 0.5rem 2rem;
+  }
+  .room-sheet::before {
+    top: 64px;
+  }
+  .room-sheet .im-in {
+    inset-inline: 0;
+    padding-inline: 1.5rem;
+  }
+  .trip-page .hero {
+    --name-h: calc(50svh - 15.75rem); /* the app header takes its share too */
+  }
+  .trip-page .trip-form {
+    max-width: calc(44rem + 2 * var(--pad));
+  }
+  .trip-page .trip-solo {
+    padding-inline: var(--pad);
+  }
+  .trip-page .trip-solo > * {
+    --pad: 0px;
+  }
+  .trip-page .hero-bar {
+    padding-right: var(--pad);
+  }
+  .trip-page .trip-tabs {
+    top: 64px;
+  }
+  .trip-page .room-split .brief-vote {
+    top: 116px;
+  }
+  .trip-page .room-split .brief {
+    top: calc(116px + var(--prompt));
+  }
+}
+@container room (max-width: 599.98px) {
+  .hero-bar:has([data-testid="vote-jump-bar"]) .bar-invite {
+    display: none;
+  }
+}
+@container plan (min-width: 560px) {
+  .room-sheet .spot {
+    grid-template-columns: 7rem minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .room-sheet .spot-vote {
+    grid-template-columns: 6.25rem minmax(0, 1fr) auto 3.5rem;
+    column-gap: 1rem;
+  }
+  .room-sheet .spot-actions {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0;
+  }
+  .room-sheet .spot-vote .score {
+    grid-column: 4;
+  }
+  .room-sheet .spot-more {
+    grid-column: 4;
+    justify-self: end;
+  }
+  .trip-page .spot-actions {
+    grid-template-columns: 5.5rem 5rem 48px;
+  }
+  .room-sheet .spot-tools {
+    grid-column: 2 / -1;
+  }
+}

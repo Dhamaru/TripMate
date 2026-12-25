@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import TripDetail from '../../client/src/pages/TripDetail'
 import { useTripStore, useAuthStore, useAgentStore } from '../../client/src/store'
@@ -59,6 +59,90 @@ describe('TripDetailPage', () => {
     expect(screen.getByTestId('trip-title')).toHaveTextContent('Tokyo')
     // "6 days" appears both in the header and the stats grid
     expect(screen.getAllByText(/6 days/i).length).toBeGreaterThan(0)
+  })
+
+  it('shows what needs the organiser: votes left, top picks, days and edit tools', () => {
+    vi.mocked(useAuthStore).mockReturnValue({
+      user: { id: 'u1', firstName: 'Asha' },
+      isLoading: false,
+      isAuthenticated: true,
+    } as any)
+    const spot = (id: string, votes: number, myVote: number) => ({
+      id, title: `Spot ${id}`, time: '09:00', type: 'museum', votes, myVote,
+    })
+    vi.mocked(useTripStore).mockReturnValue({
+      currentTrip: {
+        id: 'trip-123',
+        userId: 'u1',
+        destination: 'Goa',
+        collaborators: [{ userId: 'u2', role: 'viewer' }],
+        days: 2,
+        itinerary: [
+          { day: 1, dayIndex: 0, activities: [spot('a', 1, 1), spot('b', 3, 0)] },
+          { day: 2, dayIndex: 1, activities: [spot('c', -1, 0)] },
+        ],
+      },
+      fetchTrip: vi.fn(),
+      isLoading: false,
+      error: null,
+    } as any)
+    Element.prototype.scrollIntoView = vi.fn()
+
+    renderTripDetail()
+
+    expect(screen.getByTestId('vote-progress')).toHaveTextContent('1 of 3 voted')
+    // Best score first; a spot people are skipping is never a pick.
+    expect(within(screen.getByTestId('top-picks')).getAllByRole('link').map((a) => a.textContent)).toEqual([
+      'Spot bDay 1+3',
+      'Spot aDay 1+1',
+    ])
+    expect(within(screen.getByRole('navigation', { name: 'Days' })).getAllByRole('link').map((a) => a.textContent)).toEqual([
+      'Day 12 spots',
+      'Day 21 spot',
+    ])
+
+    // The jump lands on the first spot without a vote.
+    fireEvent.click(screen.getByTestId('vote-jump'))
+    expect(screen.getByTestId('vote-in-b')).toHaveFocus()
+
+    // Editing is one tap away on every row, and still all there.
+    expect(screen.queryByTestId('button-edit-activity-b')).toBeNull()
+    fireEvent.click(screen.getByTestId('button-spot-tools-b'))
+    for (const tool of ['button-edit-activity-b', 'button-delete-activity-b', 'drag-activity-b']) {
+      expect(screen.getByTestId(tool)).toBeInTheDocument()
+    }
+  })
+
+  it('hides everything about voting when you are the only one going', () => {
+    vi.mocked(useAuthStore).mockReturnValue({
+      user: { id: 'u1', firstName: 'Asha' },
+      isLoading: false,
+      isAuthenticated: true,
+    } as any)
+    vi.mocked(useTripStore).mockReturnValue({
+      currentTrip: {
+        id: 'trip-123',
+        userId: 'u1',
+        destination: 'Goa',
+        collaborators: [],
+        days: 1,
+        itinerary: [
+          { day: 1, dayIndex: 0, activities: [{ id: 'a', title: 'Fort', type: 'museum', votes: 1, myVote: 1 }] },
+        ],
+      },
+      fetchTrip: vi.fn(),
+      isLoading: false,
+      error: null,
+    } as any)
+
+    renderTripDetail()
+
+    for (const gone of ['vote-progress', 'vote-jump', 'top-picks', 'who-is-in', 'vote-in-a', 'vote-count-a']) {
+      expect(screen.queryByTestId(gone)).toBeNull()
+    }
+    expect(screen.getByTestId('button-trip-team')).toHaveTextContent('Invite friends')
+    expect(screen.getByTestId('button-spot-tools-a')).toBeInTheDocument()
+    expect(screen.getByTestId('button-add-activity-0')).toBeInTheDocument()
   })
 
   it('should show loading state', () => {

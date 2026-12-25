@@ -23,20 +23,18 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
       includeAssets: ["apple-touch-icon.png", "robots.txt"],
-      // Single manifest source (the old hand-written client/public/manifest.json
-      // + its hard-coded <link> in index.html were removed). Real PNG icons of
-      // the gradient-circle mark so the install prompt shows the logo, not "T".
+      // The only manifest; the plugin adds its <link> to index.html.
       manifest: {
-        name: "TripMate — Smart Travel Companion",
+        name: "TripMate",
         short_name: "TripMate",
-        description: "AI trip planning, budgeting, offline maps, and a travel assistant.",
+        description: "Plan a trip with your friends: one link, everyone votes.",
         id: "/",
         start_url: "/",
         scope: "/",
         display: "standalone",
         orientation: "portrait-primary",
-        theme_color: "#0a121c",
-        background_color: "#0a121c",
+        theme_color: "#12100e",
+        background_color: "#12100e",
         icons: [
           { src: "pwa-192x192.png", sizes: "192x192", type: "image/png", purpose: "any" },
           { src: "pwa-512x512.png", sizes: "512x512", type: "image/png", purpose: "any" },
@@ -113,7 +111,7 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       output: {
-        // No manualChunks: Rollup's default splitting keeps recharts, leaflet,
+        // No manualChunks: Rollup's default splitting keeps leaflet,
         // dnd-kit etc. in the lazy routes that use them. A catch-all "vendor"
         // chunk made every page load 1.8MB. Don't isolate react-dom into its own
         // chunk either: that broke at runtime ("Cannot set properties of
@@ -125,7 +123,12 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:5000",
+        target: process.env.API_PROXY_TARGET || "http://127.0.0.1:5000",
+        changeOrigin: true,
+      },
+      "/socket.io": {
+        target: process.env.API_PROXY_TARGET || "http://127.0.0.1:5000",
+        ws: true,
         changeOrigin: true,
       },
       "/uploads": {

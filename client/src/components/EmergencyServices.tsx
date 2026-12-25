@@ -1,10 +1,10 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import "./tools.css";
 
 interface EmergencyService {
   id: string;
@@ -31,13 +31,14 @@ interface EmergencyResponse {
 interface EmergencyServicesProps {
   location?: string;
   coords?: { lat: number; lon: number } | null;
-  className?: string;
+  /** The place search, shown between the numbers and what's nearby. */
+  children?: ReactNode;
 }
 
 export function EmergencyServices({
   location = "Current Location",
   coords: propCoords,
-  className = "",
+  children,
 }: EmergencyServicesProps) {
   const { toast } = useToast();
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(propCoords || null);
@@ -123,30 +124,21 @@ export function EmergencyServices({
     }));
   }, [coords, emergencyServices]);
 
-  const serviceIcons: Record<EmergencyService["type"], { icon: string; color: string }> = {
-    hospital: { icon: "fas fa-hospital", color: "text-[var(--stamp-red-text)]" },
-    police: { icon: "fas fa-shield-alt", color: "text-[var(--ink-blue-text)] dark:text-blue-400" },
-    embassy: { icon: "fas fa-building", color: "text-[var(--ink-blue-text)]" },
-    fire: { icon: "fas fa-fire-extinguisher", color: "text-[var(--stamp-red-text)]" },
-    pharmacy: { icon: "fas fa-pills", color: "text-[var(--transit-green-text)]" },
-  };
-
   // A laptop/desktop browser has nothing to dial with: tel: either opens a
   // linked-phone app or silently does nothing, so "Dialing..." was a lie
   // there. Tell the person the number to dial instead.
   const canDial = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
   const dial = (number: string, label: string) => {
-    toast({
-      title: canDial ? `Calling ${label}` : `Call ${number} from your phone`,
-      description: canDial
-        ? `Dialing ${number}...`
-        : `This device can't place calls. Dial ${number} for ${label}.`,
-      variant: "destructive",
-    });
+    if (!canDial) {
+      toast({
+        title: `Call ${number} from your phone`,
+        description: `This device can't place calls. Dial ${number} for ${label}.`,
+      });
+    }
     window.location.href = `tel:${number}`;
   };
 
-  const handleSOSCall = () => dial(sosNumbers.common || "112", "local emergency");
+  const handleSOSCall = () => dial(sosNumbers.common || "112", "emergency help");
 
   const handleShareLocation = async () => {
     const shareText = `Help! I need emergency assistance. My approximate location is ${locString}. Sent from TripMate.`;
@@ -159,7 +151,7 @@ export function EmergencyServices({
           text: shareText,
           url: shareUrl,
         });
-        toast({ title: "Shared", description: "Location shared successfully" });
+        toast({ title: "Location shared" });
       } catch (err) {
         // Ignore abort
       }
@@ -177,9 +169,8 @@ export function EmergencyServices({
     // police. An empty number now shows the real limitation instead.
     if (!service.phone) {
       toast({
-        title: "No phone number available",
-        description: `${service.name} doesn't have a listed number. Try Directions instead.`,
-        variant: "destructive",
+        title: "No number listed",
+        description: `${service.name} doesn't list a phone number. Try directions instead.`,
       });
       return;
     }
@@ -189,170 +180,99 @@ export function EmergencyServices({
   const handleGetDirections = (service: EmergencyService) => {
     const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${service.latitude},${service.longitude}&travelmode=driving`;
     window.open(mapsUrl, "_blank");
-    toast({
-      title: "Directions Opened",
-      description: `Getting directions to ${service.name}`,
-    });
   };
 
+  const known = countryCode !== "Unknown";
+  let country = countryCode;
+  try {
+    country = new Intl.DisplayNames("en", { type: "region" }).of(countryCode) ?? countryCode;
+  } catch {
+    // Not a region code; show it as it came.
+  }
+  const near = locString && !/^current location$/i.test(locString) ? locString : "you";
+  const numbers = [
+    ["Police", sosNumbers.police],
+    ["Ambulance", sosNumbers.medical],
+    ["Fire", sosNumbers.fire],
+  ];
+
   return (
-    <Card className={`bg-card border ${className}`} data-testid="emergency-services">
-      <CardHeader>
-        <div className="flex flex-wrap justify-between items-center gap-2">
-          <CardTitle className="text-lg font-bold text-foreground flex items-center flex-wrap gap-x-2 gap-y-1 min-w-0">
-            <span className="flex items-center whitespace-nowrap">
-              <i className="fas fa-shield-alt text-destructive mr-2"></i>
-              Emergency Services
-            </span>
-            <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-normal whitespace-nowrap">
-              {countryCode === "Unknown" ? "Finding your area…" : `${countryCode} numbers`}
-            </span>
-          </CardTitle>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleShareLocation}
-            className="text-[var(--ink-blue-text)] hover:underline flex-shrink-0"
-          >
-            <i className="fas fa-share-alt mr-1"></i> Share
-          </Button>
+    <div data-testid="emergency-services" className="split">
+      <section className="split-stay">
+        <PageHead title="Emergency" className="mb-5" />
+        <button type="button" className="sos" onClick={handleSOSCall} data-testid="button-sos">
+          <span>{known ? `Emergency number in ${country}` : "Emergency number"}</span>
+          <strong>Call {sosNumbers.common || "112"}</strong>
+        </button>
+        <div className="numbers">
+          {numbers.map(([label, number]) => (
+            <button key={label} type="button" onClick={() => dial(number, label.toLowerCase())}>
+              <span>{label}</span>
+              <strong>{number}</strong>
+            </button>
+          ))}
         </div>
-        <p className="text-sm text-muted-foreground">
-          {/* Was the first result's own address ("near ring Near Siddhartha
-              Medical College...") — the place searched, not a hospital. */}
-          {locString && !/^current location$/i.test(locString)
-            ? `Near ${locString}`
-            : "Near your location"}
-        </p>
-      </CardHeader>
-
-      <CardContent className="space-y-4">
-        {/* Big Red SOS Button */}
-        <Button
-          onClick={handleSOSCall}
-          className="w-full bg-[var(--stamp-red)] hover:bg-[var(--stamp-red-deep)] text-white font-bold py-6 text-xl border border-[var(--stamp-red-deep)] active:scale-95 transition-transform"
-          data-testid="button-sos"
-        >
-          <i className="fas fa-phone-volume mr-3 text-2xl animate-pulse"></i>
-          <div>
-            <div>SOS EMERGENCY</div>
-            <div className="text-xs font-normal opacity-80 mt-1">Dial {sosNumbers.common}</div>
-          </div>
+        <Button variant="outline" onClick={handleShareLocation} className="mt-2.5 w-full">
+          Send someone my location
         </Button>
+      </section>
 
-        <div className="space-y-3 mt-0">
-          {isLoading && (
-            <div className="text-center py-6 text-muted-foreground" data-testid="emergency-loading">
-              Loading emergency data...
-            </div>
-          )}
-          {!isLoading && isError && (
-            <div className="text-center py-6 space-y-2" role="alert">
-              <p className="text-foreground">
-                Couldn't load nearby hospitals and police. The SOS button above still works.
-              </p>
-              <Button variant="outline" size="sm" onClick={() => refetch()}>
-                Try again
-              </Button>
-            </div>
-          )}
-          {!isLoading && !isError && fetchStatus === "idle" && !data && (
-            <div className="text-center py-6 text-muted-foreground">
-              Share your location or search for a place to see nearby hospitals and police.
-            </div>
-          )}
-          {!isLoading && !isError && data && servicesWithDistance.length === 0 && (
-            <div className="text-center py-6 text-muted-foreground">No services found nearby.</div>
-          )}
-          {!isLoading &&
-            servicesWithDistance.map((service, idx) => (
-              <motion.div
-                key={service.id}
-                className="bg-muted/50 rounded-xl p-4 border"
-                data-testid={`emergency-service-${service.id}`}
-                initial={{ opacity: 0, scale: 0.95 }}
-                whileInView={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.3, delay: idx * 0.05 }}
-                viewport={{ once: true }}
-              >
-                {(() => {
-                  // Live-crash found (2026-09-11): the nearby-search API proxies
-                  // real OSM amenity types (clinic, dentist, veterinary, ...),
-                  // not just this component's 5 known keys — an unrecognized
-                  // type threw "Cannot read properties of undefined" and took
-                  // down the whole page via the error boundary. Fall back to
-                  // the hospital icon rather than assuming the API's type set
-                  // matches this list exactly.
-                  const icon = serviceIcons[service.type] ?? serviceIcons.hospital;
-                  return (
-                    <div className="flex items-start justify-between mb-2">
-                      <div className="flex items-center space-x-3">
-                        <div className={`text-xl ${icon.color} bg-muted p-2 rounded-lg`}>
-                          <i className={icon.icon}></i>
-                        </div>
-                        <div>
-                          <h3 className="font-medium text-foreground">{service.name}</h3>
-                          <p className="text-sm text-muted-foreground line-clamp-1">
-                            {service.address}
-                          </p>
-                          {service.distance && (
-                            <p className="text-xs text-muted-foreground mt-1 flex items-center">
-                              <i className="fas fa-map-marker-alt mr-1"></i> {service.distance}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <span className="text-xs text-[var(--ink-blue-text)] bg-[#1D4E89]/10 px-2 py-1 rounded">
-                        {service.type.charAt(0).toUpperCase() + service.type.slice(1)}
-                      </span>
-                    </div>
-                  );
-                })()}
-
-                <div className="flex space-x-2 mt-3 pt-2 border-t border">
+      <section>
+        {children}
+        <h2 className="mt-10">Near {near}</h2>
+        {isLoading ? (
+          <div data-testid="emergency-loading">
+            <Still label="Finding hospitals and police" />
+          </div>
+        ) : isError ? (
+          <div role="alert" className="mt-3">
+            <p>Nearby hospitals and police didn't load. The numbers above still work.</p>
+            <Button variant="outline" onClick={() => refetch()} className="mt-3">
+              Try again
+            </Button>
+          </div>
+        ) : fetchStatus === "idle" && !data ? (
+          <p className="mt-3 text-muted-foreground">
+            Share your location or search for a place to see nearby hospitals and police.
+          </p>
+        ) : servicesWithDistance.length === 0 ? (
+          <p className="mt-3 text-muted-foreground">
+            We found nothing listed nearby. Call the number above.
+          </p>
+        ) : (
+          <ul className="rows near mt-2">
+            {servicesWithDistance.map((service) => (
+              <li key={service.id} data-testid={`emergency-service-${service.id}`}>
+                <div className="min-w-0">
+                  <h3>{service.name}</h3>
+                  <p>
+                    {service.type.charAt(0).toUpperCase() + service.type.slice(1)}
+                    {service.distance && `, ${service.distance} away`}
+                  </p>
+                  <p className="text-muted-foreground">{service.address}</p>
+                </div>
+                <div className="flex gap-2.5">
                   <Button
                     onClick={() => handleCallService(service)}
-                    size="sm"
-                    className="flex-1 bg-green-600 hover:bg-green-700 h-8"
+                    variant="outline"
+                    className="flex-1"
                   >
-                    <i className="fas fa-phone mr-2 text-xs"></i> Call
+                    Call
                   </Button>
                   <Button
                     onClick={() => handleGetDirections(service)}
                     disabled={service.latitude == null || service.longitude == null}
-                    size="sm"
-                    variant="secondary"
-                    className="flex-1 h-8"
+                    variant="outline"
+                    className="flex-1"
                   >
-                    <i className="fas fa-location-arrow mr-2 text-xs"></i> Route
+                    Directions
                   </Button>
                 </div>
-              </motion.div>
+              </li>
             ))}
-        </div>
-
-        {/* Local Numbers Reference */}
-        <div className="bg-[#1D4E89]/10 rounded-xl p-4 border border-[#1D4E89]/20">
-          <h4 className="font-medium text-[var(--ink-blue-text)] mb-2 flex items-center text-sm">
-            <i className="fas fa-info-circle mr-2"></i>
-            Local Emergency Stats ({countryCode})
-          </h4>
-          <div className="grid grid-cols-3 gap-2 text-xs text-center">
-            <div className="bg-muted p-2 rounded">
-              <div className="text-muted-foreground mb-1">Police</div>
-              <div className="font-bold text-foreground">{sosNumbers.police}</div>
-            </div>
-            <div className="bg-muted p-2 rounded">
-              <div className="text-muted-foreground mb-1">Ambulance</div>
-              <div className="font-bold text-foreground">{sosNumbers.medical}</div>
-            </div>
-            <div className="bg-muted p-2 rounded">
-              <div className="text-muted-foreground mb-1">Fire</div>
-              <div className="font-bold text-foreground">{sosNumbers.fire}</div>
-            </div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }

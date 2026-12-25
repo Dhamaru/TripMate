@@ -1,15 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
-import { useParams, Link } from "wouter";
-import { TripMateLogo } from "@/components/TripMateLogo";
-import { OptimizedImage } from "@/components/ui/OptimizedImage";
-import { Clock, Users, MapPin, ArrowRight } from "lucide-react";
+import { Link, useParams } from "wouter";
+import {
+  Room,
+  RoomLoading,
+  RoomNotice,
+  SpotTime,
+  Stage,
+  dayDate,
+  sortByTime,
+  tripDates,
+} from "@/components/room/RoomParts";
+import { useTripPhoto } from "@/lib/tripPhoto";
+import type { ImageCredit } from "@/types/api.types";
 
-// UX-audit finding: the share backend (POST /:id/share, GET
-// /public/:shareId, both already hardened — see trips.controller.ts's
-// field allowlist + per-activity userVotes strip) had zero client route
-// to reach it. A generated link 404'd into NotFound. This is the missing
-// public, unauthenticated view — read-only, no edit affordances, no
-// account required.
+// Read-only copy behind a share link: no account, no edit controls. The server
+// allowlists what it sends (see trips.controller.ts).
 interface PublicTrip {
   destination: string;
   days: number;
@@ -17,26 +22,18 @@ interface PublicTrip {
   endDate?: string;
   groupSize: number;
   travelStyle: string;
-  currency?: string;
   imageUrl?: string;
   imageCaption?: string;
+  imageCredit?: ImageCredit;
   itinerary?: Array<{
     day?: number;
     dayIndex?: number;
-    date?: string;
-    activities: Array<{
-      id?: string;
-      title?: string;
-      placeName?: string;
-      time?: string;
-      type?: string;
-    }>;
+    activities: Array<{ id?: string; title?: string; placeName?: string; time?: string }>;
   }>;
 }
 
 export default function PublicTripPage() {
   const { shareId } = useParams<{ shareId: string }>();
-
   const {
     data: trip,
     isLoading,
@@ -47,141 +44,97 @@ export default function PublicTripPage() {
     retry: false,
   });
 
+  const image = useTripPhoto(trip?.destination, trip);
+
+  if (isLoading) return <RoomLoading label="Opening the trip" testId="shared-loading" />;
+  if (error && (error as any)?.status !== 404) {
+    return (
+      <RoomNotice
+        plain
+        testId="shared-error"
+        title="This trip didn't load"
+        body="Check your connection and try again."
+        action={
+          <button type="button" onClick={() => refetch()} className="btn btn-main">
+            Try again
+          </button>
+        }
+      />
+    );
+  }
+  if (!trip) {
+    return (
+      <RoomNotice
+        plain
+        testId="shared-missing"
+        title="Trip not found"
+        body="This link is wrong, or the trip is no longer shared."
+        action={
+          <Link href="/" className="btn btn-main">
+            Go to TripMate
+          </Link>
+        }
+      />
+    );
+  }
+
+  const group = trip.groupSize === 1 ? "Going solo" : `${trip.groupSize} travellers`;
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))] font-sans-clean">
-      <header className="border-b border-[hsl(var(--border))] px-4 sm:px-6 py-4 flex items-center justify-between">
-        <Link href="/">
-          <TripMateLogo size="sm" />
-        </Link>
-        <Link
-          href="/signup"
-          className="stamp-press bg-[var(--amber)] hover:bg-[#0F2C52] text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors flex items-center gap-1.5"
-        >
-          Plan your own trip <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
-      </header>
-
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
-        {isLoading && (
-          <div className="flex items-center justify-center py-24">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[var(--ink-blue)]" />
-          </div>
-        )}
-
-        {!isLoading && error && (error as any)?.status !== 404 && (
-          <div className="text-center py-24">
-            <h1 className="font-display text-2xl font-bold mb-2">Couldn't load this trip</h1>
-            <p className="text-[hsl(var(--muted-foreground))] mb-6">
-              Check your connection and try again.
-            </p>
-            <button
-              onClick={() => refetch()}
-              className="text-[var(--ink-blue-text)] font-semibold hover:underline"
+    <Room data-testid="shared-trip">
+      <Stage destination={trip.destination} image={image}>
+        <p className="stage-line">
+          {tripDates(trip.days, trip.startDate, trip.endDate)}
+          <span>
+            {group}
+            {trip.travelStyle ? `, ${trip.travelStyle.toLowerCase()}` : ""}
+          </span>
+        </p>
+      </Stage>
+      <main className="room-main">
+        <div className="plan">
+          {trip.itinerary?.length ? (
+            trip.itinerary.map((day, i) => {
+              const index = day.day != null ? day.day - 1 : (day.dayIndex ?? i);
+              return (
+                <section key={i} className="plan-day">
+                  <header>
+                    <h2>Day {index + 1}</h2>
+                    <span className="plan-date">{dayDate(trip.startDate, index)}</span>
+                  </header>
+                  {day.activities?.length ? (
+                    <ol>
+                      {sortByTime(day.activities).map((a, j) => (
+                        <li key={a.id ?? j} className="spot">
+                          <SpotTime time={a.time} />
+                          <div>
+                            <h3>{a.title || a.placeName}</h3>
+                            {a.title && a.placeName && a.placeName !== a.title && (
+                              <p className="spot-place">{a.placeName}</p>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="plan-empty">Nothing planned yet.</p>
+                  )}
+                </section>
+              );
+            })
+          ) : (
+            <p className="plan-day plan-empty">The plan is still empty.</p>
+          )}
+          <div className="plan-day">
+            <p>Want a trip like this with your friends?</p>
+            <Link
+              href={`/signup?destination=${encodeURIComponent(trip.destination)}`}
+              className="btn btn-main mt-4"
             >
-              Try again
-            </button>
-          </div>
-        )}
-
-        {!isLoading && (error ? (error as any)?.status === 404 : !trip) && (
-          <div className="text-center py-24">
-            <h1 className="font-display text-2xl font-bold mb-2">Trip not found</h1>
-            <p className="text-[hsl(var(--muted-foreground))] mb-6">
-              This link is invalid, or the trip is no longer shared publicly.
-            </p>
-            <Link href="/" className="text-[var(--ink-blue-text)] font-semibold hover:underline">
-              Go to TripMate
+              Plan your own trip
             </Link>
           </div>
-        )}
-
-        {!isLoading && trip && (
-          <>
-            <div className="rounded-2xl overflow-hidden border border-[hsl(var(--border))] mb-8 relative h-56">
-              {trip.imageUrl ? (
-                <OptimizedImage
-                  src={trip.imageUrl}
-                  alt={trip.destination}
-                  className="w-full h-full"
-                  fallback={<div className="hero-fallback-ink w-full h-full" />}
-                />
-              ) : (
-                <div className="hero-fallback-ink w-full h-full" />
-              )}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-              <div className="absolute bottom-4 left-5 right-5">
-                <span className="stamp text-[11px] mb-2 inline-block bg-[hsl(var(--card))] text-foreground">
-                  Shared itinerary
-                </span>
-                <h1 className="font-display text-3xl font-bold text-white leading-tight">
-                  {trip.destination}
-                </h1>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-5 mb-10 text-sm text-[hsl(var(--muted-foreground))]">
-              <span className="flex items-center gap-1.5">
-                <Clock className="w-4 h-4" /> {trip.days} days
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Users className="w-4 h-4" />
-                {trip.groupSize === 1 ? "Solo" : `${trip.groupSize} travelers`}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <MapPin className="w-4 h-4" /> {trip.travelStyle}
-              </span>
-            </div>
-
-            {Array.isArray(trip.itinerary) && trip.itinerary.length > 0 ? (
-              <div className="space-y-8">
-                {trip.itinerary.map((day, i) => (
-                  <div key={i} className="perforated-edge pb-8 last:border-0">
-                    <h2 className="font-display text-xl font-bold mb-3">
-                      Day {day.day ?? (day.dayIndex != null ? day.dayIndex + 1 : i + 1)}
-                    </h2>
-                    <div className="space-y-2">
-                      {!day.activities?.length && (
-                        <p className="text-sm text-[hsl(var(--muted-foreground))]">
-                          Free day, nothing planned yet.
-                        </p>
-                      )}
-                      {(day.activities || []).map((activity, j) => (
-                        <div
-                          key={activity.id ?? j}
-                          className="flex items-center gap-3 py-1.5 border-b border-[hsl(var(--border))] last:border-0"
-                        >
-                          {activity.time && (
-                            <span className="font-mono-data text-xs text-[hsl(var(--muted-foreground))] w-14 flex-shrink-0">
-                              {activity.time}
-                            </span>
-                          )}
-                          <span className="text-sm">{activity.title || activity.placeName}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-[hsl(var(--muted-foreground))] text-center py-12">
-                No itinerary details shared yet.
-              </p>
-            )}
-
-            <div className="mt-12 text-center border-t border-[hsl(var(--border))] pt-8">
-              <p className="text-sm text-[hsl(var(--muted-foreground))] mb-3">
-                Want to plan a trip like this?
-              </p>
-              <Link
-                href="/signup"
-                className="stamp-press inline-flex items-center gap-2 bg-[var(--amber)] hover:bg-[#0F2C52] text-white px-6 py-3 rounded-lg text-sm font-semibold transition-colors"
-              >
-                Get started with TripMate <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
-          </>
-        )}
+        </div>
       </main>
-    </div>
+    </Room>
   );
 }

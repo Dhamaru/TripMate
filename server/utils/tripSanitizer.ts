@@ -1,0 +1,158 @@
+import crypto from "crypto";
+
+function toPlain(doc: any): any {
+  if (!doc) return doc;
+  return typeof doc.toJSON === "function" ? doc.toJSON() : { ...doc };
+}
+
+export function opaqueMemberId(rawId: unknown): string {
+  const s = String(rawId || "");
+  if (!s) return "";
+  if (!s.includes("@")) return s;
+  return `member_${crypto.createHash("sha256").update(s).digest("hex").slice(0, 12)}`;
+}
+
+/**
+ * Determines whether a user should receive the sanitized Trip Room view.
+ * Based on BOTH account type (`isRoomGuest`) AND how they joined (`joinedVia === "invite"`
+ * while still at `role === "viewer"`). Upgrading an invited user to `editor` unlocks
+ * the normal collaborator view.
+ */
+export function shouldSanitizeTripForUser(
+  trip: any,
+  userId?: string | null,
+  isRoomGuest?: boolean,
+): boolean {
+  if (isRoomGuest) return true;
+  if (!trip || !userId) return false;
+  const uid = String(userId);
+  if (String(trip.userId) === uid) return false;
+  const collab = Array.isArray(trip.collaborators)
+    ? trip.collaborators.find((c: any) => String(c?.userId?._id || c?.userId?.id || c?.userId) === uid)
+    : null;
+  if (!collab) return false;
+  return collab.joinedVia === "invite" && collab.role === "viewer";
+}
+
+/**
+ * Mongo filter for people who may read everything on a trip: the owner and
+ * members, but not a friend who only joined by invite to vote. The query twin
+ * of `shouldSanitizeTripForUser`; use it for budgets, journals and packing.
+ */
+export function fullTripReadFilter(userId: unknown) {
+  return {
+    $or: [
+      { userId },
+      {
+        collaborators: {
+          $elemMatch: {
+            userId,
+            $or: [{ joinedVia: { $ne: "invite" } }, { role: { $ne: "viewer" } }],
+          },
+        },
+      },
+    ],
+  };
+}
+
+export function sanitizeItineraryForGuest(itinerary: any, viewerUserId?: string | null): any[] {
+  if (!Array.isArray(itinerary)) return [];
+  const voteKey = viewerUserId ? Buffer.from(String(viewerUserId)).toString("base64url") : null;
+
+  return itinerary.map((day: any) => ({
+    day: day?.day,
+    dayIndex: day?.dayIndex,
+    ...(day?.date ? { date: day.date } : {}),
+    activities: (Array.isArray(day?.activities) ? day.activities : []).map((a: any) => {
+      const rawVote = voteKey && a?.userVotes ? a.userVotes[voteKey] : 0;
+      const myVote = rawVote === 1 || rawVote === -1 ? rawVote : 0;
+      return {
+        id: a?.id,
+        title: a?.title,
+        placeName: a?.placeName,
+        time: a?.time,
+        type: a?.type,
+        votes: typeof a?.votes === "number" ? a.votes : 0,
+        ...(Array.isArray(a?.vibeSignals) ? { vibeSignals: a.vibeSignals } : {}),
+        myVote,
+      };
+    }),
+  }));
+}
+
+export function sanitizeCollaboratorsForGuest(
+  collaborators: any,
+  viewerUserId?: string | null,
+): any[] {
+  if (!Array.isArray(collaborators)) return [];
+  const uid = viewerUserId ? String(viewerUserId) : "";
+
+  return collaborators.map((col: any) => {
+    const rawUser = col?.userId;
+    const isPopulated = rawUser && typeof rawUser === "object";
+    const rawId = isPopulated ? rawUser.id || rawUser._id : rawUser;
+    const safeId = opaqueMemberId(rawId);
+    const isSelf = Boolean(uid && String(rawId) === uid);
+
+    return {
+      role: col?.role || "viewer",
+      joinedVia: col?.joinedVia || "email",
+      joinedAt: col?.joinedAt,
+      isSelf,
+      userId: isPopulated
+        ? {
+            id: safeId,
+            firstName: rawUser.firstName || "Guest",
+            ...(rawUser.lastName ? { lastName: rawUser.lastName } : {}),
+            ...(rawUser.avatar ? { avatar: rawUser.avatar } : {}),
+            ...(rawUser.profileImageUrl ? { profileImageUrl: rawUser.profileImageUrl } : {}),
+          }
+        : safeId,
+    };
+  });
+}
+
+/**
+ * Strict allowlist serializer for guests and invite-joined viewers.
+ * Strips owner userId, emails, expenses, budget, notes, shareId, inviteToken,
+ * activity costs/notes, and userVotes maps.
+ */
+export function sanitizeTripForGuest(trip: any, viewerUserId?: string | null): any {
+  const plain = toPlain(trip);
+  if (!plain) return plain;
+
+  return {
+    id: plain.id || String(plain._id || ""),
+    destination: plain.destination,
+    days: plain.days,
+    ...(plain.startDate ? { startDate: plain.startDate } : {}),
+    ...(plain.endDate ? { endDate: plain.endDate } : {}),
+    groupSize: plain.groupSize,
+    travelStyle: plain.travelStyle,
+    currency: plain.currency,
+    ...(plain.imageUrl ? { imageUrl: plain.imageUrl } : {}),
+    ...(plain.imageCaption ? { imageCaption: plain.imageCaption } : {}),
+    ...(plain.imageCredit ? { imageCredit: plain.imageCredit } : {}),
+    status: plain.status,
+    myRole: "viewer",
+    itinerary: sanitizeItineraryForGuest(plain.itinerary, viewerUserId),
+    collaborators: sanitizeCollaboratorsForGuest(plain.collaborators, viewerUserId),
+    createdAt: plain.createdAt,
+    updatedAt: plain.updatedAt,
+  };
+}
+
+export function attachMyVoteToTrip(trip: any, viewerUserId?: string | null): any {
+  const plain = toPlain(trip);
+  if (!plain || !viewerUserId || !Array.isArray(plain.itinerary)) return plain;
+  const voteKey = Buffer.from(String(viewerUserId)).toString("base64url");
+  plain.itinerary = plain.itinerary.map((day: any) => ({
+    ...day,
+    activities: (Array.isArray(day?.activities) ? day.activities : []).map((a: any) => {
+      const rawVote = a?.userVotes ? a.userVotes[voteKey] : 0;
+      const myVote = rawVote === 1 || rawVote === -1 ? rawVote : 0;
+      return { ...a, myVote };
+    }),
+  }));
+  return plain;
+}

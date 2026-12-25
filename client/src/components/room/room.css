@@ -1,0 +1,704 @@
+/* The stage is a lit screen in both themes. */
+.stage {
+  --ground: #12100e;
+  --text: #f6f0e6;
+  --soft: #cfc6ba;
+  --edge: #83796e;
+}
+.room {
+  container: room / inline-size;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--ground);
+  color: var(--text);
+  font: 400 1.0625rem/1.4 var(--sans);
+}
+
+/* ── Stage ─────────────────────────────── */
+.stage {
+  container: stage / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 54vh;
+  min-height: 54svh;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--text);
+  isolation: isolate;
+}
+.stage-compact {
+  min-height: 32vh;
+  min-height: 32svh;
+}
+.stage-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.stage:has(.stage-photo)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    to top,
+    rgb(18 16 14 / 0.94),
+    rgb(18 16 14 / 0.6) 34%,
+    rgb(18 16 14 / 0.36) 62%,
+    rgb(18 16 14 / 0.3) 78%,
+    rgb(18 16 14 / 0.62)
+  );
+}
+/* No licensed photo: the name becomes a poster, printed in reverse of the page. */
+/* A photo we didn't choose may have a white sky behind the name. */
+.stage-any:has(.stage-photo)::after {
+  background: linear-gradient(to top, rgb(18 16 14 / 0.94), rgb(18 16 14 / 0.65) 34%);
+}
+html:not(.light) .stage-poster {
+  --ground: #f6f0e6;
+  --text: #12100e;
+  --soft: #5b534b;
+  --edge: #80766b;
+}
+.stage-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.625rem 0.5rem 1.25rem;
+}
+.room-wordmark {
+  font: 400 1.5rem/1 var(--tall);
+}
+.room-theme {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+.stage-foot {
+  padding: 0 1.25rem 0.25rem;
+}
+.stage {
+  --name-h: 32svh;
+}
+/* Room for descenders above the line that follows. */
+.stage-name-low span:last-child {
+  margin-bottom: calc(0.17em * var(--tall-by));
+}
+.stage-compact .stage-name-low {
+  padding-bottom: 0.1em;
+}
+.room .stage-name {
+  font-family: var(--tall);
+  font-weight: 400;
+  line-height: 0.86;
+  white-space: nowrap;
+}
+.stage-name span {
+  display: block;
+  font-size: min(var(--fit), calc(var(--name-h) * var(--share) / 0.86));
+  font-stretch: var(--stretch);
+  padding-top: calc((var(--tall-by) - 1) * 0.86em);
+  transform: scaleY(var(--tall-by));
+  transform-origin: bottom;
+}
+@container room (max-width: 859.98px) {
+  .stage-compact .stage-name {
+    font-size: min(var(--one), 20svh);
+    font-stretch: var(--one-stretch);
+  }
+  .stage-compact .stage-name span {
+    display: inline;
+    padding: 0;
+    font-size: inherit;
+    font-stretch: inherit;
+  }
+}
+.stage-region {
+  margin-top: 0.25rem;
+  font-size: 1.125rem;
+}
+.stage-line {
+  margin-top: 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+.stage-line span {
+  display: block;
+  font-weight: 400;
+}
+.stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+/* Its own dark plate, so it reads the same over any photo, in both themes. */
+.stage-credit {
+  position: relative; /* above the tall name, so the links can be clicked */
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
+  width: fit-content;
+  max-width: calc(100% + 1.25rem);
+  margin: 0.5rem 0 0 -0.625rem;
+  padding: 0 0.625rem;
+  background: rgb(18 16 14 / 0.8);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #f6f0e6;
+}
+.stage-credit a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── Crew ──────────────────────────────── */
+.crew {
+  display: flex;
+  gap: 0.375rem;
+}
+.crew li {
+  position: relative;
+  flex: 0 1 3.25rem;
+  min-width: 0;
+}
+.crew-tile {
+  display: grid;
+  place-items: center;
+  height: 3.75rem;
+  background: var(--raise);
+  font: 400 2.75rem/1 var(--tall);
+}
+.crew-more {
+  font-size: 1.75rem;
+}
+.crew-seat {
+  background: none;
+  border: 2px dashed var(--edge);
+}
+.crew-you {
+  background: var(--text);
+  color: var(--ground);
+}
+.crew-name {
+  display: block;
+  margin-top: 0.25rem;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  color: var(--soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crew-here {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  color: var(--soft);
+}
+
+/* ── Buttons and fields ────────────────── */
+.join {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem 1.25rem 1.5rem;
+}
+.join-row {
+  display: grid;
+  gap: 0.75rem;
+}
+.join label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-weight: 600;
+}
+.join input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 1rem;
+  border: 2px solid var(--edge);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: 500 1.125rem/1 var(--sans);
+}
+.join input::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.join .btn-main {
+  min-height: 56px;
+  width: 100%;
+  font-size: 1.1875rem;
+}
+.room-error {
+  font-weight: 600;
+}
+.join-row .room-error {
+  margin-top: 0.5rem;
+}
+
+/* ── Plan ──────────────────────────────── */
+.room-main {
+  container: plan / inline-size;
+}
+.plan {
+  padding: 0 1.25rem 4rem;
+}
+.plan-day {
+  padding-top: 1.5rem;
+  scroll-margin-top: 3.5rem;
+}
+.plan-day > header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.room .plan-day h2 {
+  font: 400 3rem/1 var(--tall);
+}
+.plan-date,
+.plan-empty {
+  color: var(--soft);
+}
+.plan-empty {
+  padding: 0.75rem 0;
+}
+.spot {
+  position: relative;
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--hair);
+}
+.plan-day > header + ol {
+  margin-top: 0.5rem;
+}
+.plan-day ol > :first-child {
+  border-top: 0;
+}
+.spot-time {
+  font: 400 2.5rem/0.9 var(--tall);
+  white-space: nowrap;
+}
+.spot-time small {
+  margin-left: 0.125rem;
+  font: 500 0.8125rem/1 var(--sans);
+  color: var(--soft);
+}
+.spot-time-none {
+  font: 500 0.9375rem/1.4 var(--sans);
+  color: var(--soft);
+}
+.room .spot h3 {
+  font: 600 1.1875rem/1.25 var(--sans);
+  overflow-wrap: anywhere;
+}
+.spot-place {
+  color: var(--soft);
+}
+.spot-skipped h3,
+.spot-skipped .spot-time {
+  color: var(--soft);
+}
+
+.spot-line {
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+  align-items: baseline;
+  padding: 0.75rem 0;
+}
+.spot-line .spot-time {
+  font-size: 2rem;
+}
+
+/* One initial per person; an outline means they're skipping. */
+.tally {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 1.75rem;
+  margin-top: 0.625rem;
+}
+.tally b {
+  display: grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.75rem;
+  background: var(--text);
+  color: var(--ground);
+  font: 400 1.375rem/1 var(--tall);
+}
+.tally b.tally-skip {
+  border: 2px solid var(--edge);
+  background: none;
+  color: var(--soft);
+}
+.tally span {
+  margin-left: 0.375rem;
+  font-weight: 500;
+}
+.spot-actions {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 6.5rem;
+  gap: 0.625rem;
+  margin-top: 1rem;
+}
+.spot .room-error {
+  grid-column: 1 / -1;
+  margin-top: 0.75rem;
+}
+
+/* The one big moment: your name fills the spot, then gets out of the way. */
+.im-in {
+  position: absolute;
+  inset: 0 -1.25rem;
+  z-index: 2;
+  display: grid;
+  align-items: center;
+  padding: 0 1.25rem;
+  overflow: hidden;
+  background: var(--action);
+  color: var(--on-action);
+  pointer-events: none;
+  container-type: size;
+  animation: im-in-panel 1050ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+.im-in span {
+  font: 400 min(var(--fit), 82cqb) / 0.96 var(--tall);
+  font-stretch: var(--stretch);
+  white-space: nowrap;
+  animation: im-in-name 1050ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+@keyframes im-in-panel {
+  0% {
+    clip-path: inset(100% 0 0 0);
+  }
+  24%,
+  70% {
+    clip-path: inset(0);
+  }
+  100% {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+@keyframes im-in-name {
+  0% {
+    transform: translateY(70%);
+  }
+  28%,
+  70% {
+    transform: none;
+  }
+  100% {
+    transform: translateY(-40%);
+  }
+}
+
+/* ── Day bar ───────────────────────────── */
+.daybar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 1.25rem;
+  background: var(--ground);
+  border-bottom: 1px solid var(--hair);
+}
+.daybar nav {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.daybar a {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 48px;
+  height: 52px;
+  font: 400 1.625rem/1 var(--tall);
+  color: var(--soft);
+}
+.daybar nav span {
+  align-self: center;
+  margin-right: 0.25rem;
+  color: var(--soft);
+}
+.daybar a[aria-current] {
+  color: var(--text);
+  box-shadow: inset 0 -4px var(--text);
+}
+.daybar a:focus-visible {
+  outline-offset: -4px;
+}
+.daybar p {
+  flex: none;
+  font-weight: 500;
+}
+.room-offline {
+  padding: 0.75rem 1.25rem;
+  background: var(--text);
+  color: var(--ground);
+  font-weight: 600;
+}
+.crew-wrap {
+  padding: 1rem 1.25rem;
+}
+.plan-done {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 4px solid var(--text);
+}
+.plan-done strong {
+  display: block;
+  font: 400 3rem/0.95 var(--tall);
+}
+
+/* ── Side column: sections with a rule between ── */
+.side {
+  padding: 1.75rem 1.25rem 3rem;
+}
+.side > section {
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--hair);
+}
+.side-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.side-title {
+  font: 400 clamp(2.5rem, 11cqi, 4rem) / 0.9 var(--tall);
+}
+
+/* ── Trip view: tabs beside the stage ──── */
+.trip-tabs {
+  position: sticky;
+  top: var(--bar, 0px);
+  z-index: 6;
+  padding: 0 1.25rem;
+  background: var(--ground);
+}
+.trip-tab {
+  margin: 0;
+  padding: 1.5rem 1.25rem 3rem;
+}
+.trip-form {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1.75rem 1.25rem 3rem;
+}
+.next-stop {
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--text);
+  color: var(--ground);
+}
+.spot-facts {
+  color: var(--soft);
+}
+.spot-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0 -0.875rem;
+}
+.spot-score {
+  display: contents;
+}
+.spot-lit {
+  background: var(--raise);
+  box-shadow: 0 0 0 1rem var(--raise);
+}
+.day-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.5rem 0 1rem;
+}
+.day-foot details {
+  flex-basis: 100%;
+}
+.day-foot summary {
+  min-height: 44px;
+  padding: 0.625rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.day-foot p {
+  max-width: 60ch;
+  color: var(--soft);
+}
+
+/* ── Notices ───────────────────────────── */
+.room-notice {
+  display: flex;
+  flex-direction: column;
+}
+.notice-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  max-width: 44rem;
+  padding: 1.25rem 1.25rem 3rem;
+}
+.room .notice-body h1 {
+  font: 400 clamp(4.5rem, 25cqi, 11rem) / 0.88 var(--tall);
+}
+/* Everyday dead ends. The invite screens keep the full poster. */
+.room .notice-plain h1 {
+  font-size: clamp(3rem, 14cqi, 5rem);
+}
+.notice-body p {
+  max-width: 34ch;
+  margin: 1.5rem 0;
+  font-size: 1.1875rem;
+}
+.loading-bar {
+  width: 88%;
+  height: 5rem;
+  background: var(--raise);
+}
+.loading-bar-short {
+  width: 55%;
+  height: 1.5rem;
+  margin-top: 0.75rem;
+}
+
+/* ── Wide: destination stays, plan scrolls ─ */
+@container room (min-width: 860px) {
+  .room-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+    --name-h: 58svh;
+  }
+  .stage-top {
+    padding: 1.25rem 1.5rem 0 2.5rem;
+  }
+  .stage-foot {
+    padding: 0 2.25rem 1rem;
+  }
+  .notice-body {
+    padding: 2.5rem 2.5rem 4rem;
+  }
+  .stage-line {
+    font-size: 1.375rem;
+  }
+  .room-main {
+    width: 100%;
+    max-width: 46rem;
+  }
+  .join {
+    padding: 2.5rem 3rem 2rem;
+    gap: 1.5rem;
+  }
+  .join-row {
+    grid-template-columns: 1fr auto;
+    align-items: start;
+  }
+  .join input,
+  .join .btn-main {
+    min-height: 56px;
+  }
+  .join .btn-main {
+    padding: 0 2rem;
+  }
+  .join-row > div + .btn-main {
+    margin-top: 1.875rem; /* clears the field's label */
+  }
+  .crew-wrap {
+    padding: 2.5rem 3rem 1.5rem;
+  }
+  .crew li {
+    flex-basis: 4rem;
+  }
+  .crew-tile {
+    height: 4.75rem;
+    font-size: 3.5rem;
+  }
+  .daybar,
+  .room-offline {
+    padding-inline: 3rem;
+  }
+  .plan {
+    padding: 0 3rem 6rem;
+  }
+  .side,
+  .trip-form {
+    padding: 2.5rem 3rem 5rem;
+  }
+  .trip-tabs {
+    padding: 0 3rem;
+  }
+  .trip-tab {
+    padding: 1.75rem 3rem 4rem;
+  }
+  .room .plan-day h2 {
+    font-size: 4rem;
+  }
+  .im-in {
+    inset-inline: -3rem;
+    padding-inline: 3rem;
+  }
+}
+
+/* Votes sit beside the spot only when the plan column itself is wide enough. */
+@container plan (min-width: 560px) {
+  .spot {
+    grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+    column-gap: 0.5rem;
+    padding: 1.5rem 0;
+  }
+  .spot-time {
+    font-size: 3.25rem;
+  }
+  .spot-actions {
+    grid-column: 3;
+    grid-template-columns: 7rem 5.5rem;
+    align-self: center;
+    margin-top: 0;
+  }
+}
+
+@container plan (min-width: 560px) {
+  .spot-tools {
+    grid-column: 2 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.room) {
+    scroll-behavior: smooth;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-in {
+    display: none;
+  }
+}

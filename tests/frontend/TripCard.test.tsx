@@ -12,11 +12,6 @@ vi.mock('../../client/src/store', () => ({
     })
 }))
 
-// Mock OptimizedImage
-vi.mock('../../client/src/components/ui/OptimizedImage', () => ({
-    OptimizedImage: ({ alt }: any) => <img alt={alt} />
-}))
-
 describe('TripCard Component', () => {
     const mockTrip = {
         id: 'trip-123',

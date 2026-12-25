@@ -32,6 +32,7 @@ export interface IBaseUser {
   failedLoginAttempts?: number;
   lockUntil?: Date;
   isGuest?: boolean;
+  isRoomGuest?: boolean;
   homeCity?: string;
   dietaryPreferences?: string[];
   cuisinePreferences?: string[];
@@ -63,6 +64,7 @@ const userSchema = new Schema<IUser>(
     failedLoginAttempts: { type: Number, default: 0 },
     lockUntil: { type: Date },
     isGuest: { type: Boolean, default: false },
+    isRoomGuest: { type: Boolean, default: false },
     homeCity: { type: String },
     dietaryPreferences: { type: [String], default: [] },
     cuisinePreferences: { type: [String], default: [] },
@@ -195,12 +197,21 @@ export interface ICollaborator {
   joinedAt: Date;
 }
 
+/** Who took a trip's photo and on what terms. Set by the server only. */
+export interface ImageCredit {
+  author: string;
+  license: string;
+  licenseUrl?: string;
+  sourceUrl: string;
+}
+
 export interface ITrip extends Document {
   userId: string;
   origin?: string;
   destination: string;
   imageUrl?: string;
   imageCaption?: string;
+  imageCredit?: ImageCredit;
   currency?: string;
   budget?: number;
   days: number;
@@ -251,6 +262,10 @@ export interface ITrip extends Document {
   transitEstimate?: number;
   shareId?: string;
   isPublic?: boolean;
+  inviteToken?: string;
+  inviteEnabled?: boolean;
+  inviteExpiresAt?: Date;
+  counted?: { shared?: boolean; voted?: boolean; guestVoted?: boolean };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -262,6 +277,12 @@ const tripSchema = new Schema<ITrip>(
     destination: { type: String, required: true },
     imageUrl: { type: String },
     imageCaption: { type: String },
+    imageCredit: {
+      type: new Schema<ImageCredit>(
+        { author: String, license: String, licenseUrl: String, sourceUrl: String },
+        { _id: false },
+      ),
+    },
     currency: { type: String, default: "INR" },
     budget: { type: Number, min: 0 },
     days: { type: Number, required: true, min: 1 },
@@ -328,6 +349,7 @@ const tripSchema = new Schema<ITrip>(
       {
         userId: { type: String, required: true, ref: "User" },
         role: { type: String, required: true, enum: ["editor", "viewer"], default: "editor" },
+        joinedVia: { type: String, enum: ["email", "invite"], default: "email" },
         joinedAt: { type: Date, default: Date.now },
       },
     ],
@@ -337,6 +359,16 @@ const tripSchema = new Schema<ITrip>(
     transitEstimate: { type: Number, min: 0 },
     shareId: { type: String, unique: true, sparse: true },
     isPublic: { type: Boolean, default: false },
+    inviteToken: { type: String, unique: true, sparse: true },
+    inviteEnabled: { type: Boolean, default: false },
+    inviteExpiresAt: { type: Date },
+    // Steps already in the daily totals (server/services/dailyCounts.ts), so a
+    // trip counts once. Never sent to the browser.
+    counted: {
+      type: { shared: Boolean, voted: Boolean, guestVoted: Boolean },
+      _id: false,
+      select: false,
+    },
     // Zod's insertTripSchema has validated and accepted these on every write
     // since they were added, but Mongoose (strict mode, the default) was
     // silently dropping both — trip.isDraft/syncStatus always read back as

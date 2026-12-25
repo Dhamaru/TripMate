@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useAuth } from "@/hooks/useAuth";
+import { Link } from "wouter";
+import { Empty, PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { useLocation } from "wouter";
+import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
 interface SessionItem {
@@ -15,8 +15,7 @@ interface SessionItem {
 }
 
 export default function Sessions() {
-  const { user } = useAuth() as { user: any };
-  const [, navigate] = useLocation();
+  const { toast } = useToast();
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -42,7 +41,14 @@ export default function Sessions() {
 
   async function revokeSession(id: string, isCurrent?: boolean) {
     const res = await apiRequest("POST", `/api/v1/auth/sessions/${id}/revoke`);
-    if (!res.ok) return;
+    if (!res.ok) {
+      toast({
+        title: "That device is still signed in",
+        description: "Try again in a moment.",
+        variant: "destructive",
+      });
+      return;
+    }
     if (isCurrent) {
       // Revoking the current session clears the auth cookie server-side —
       // reload so the app picks up the now-logged-out state and redirects
@@ -58,83 +64,61 @@ export default function Sessions() {
     loadSessions();
   }, []);
 
+  const until = (at: string) =>
+    new Date(at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+
   return (
-    <div className="min-h-screen bg-muted text-foreground">
-      <div className="py-8 px-4 max-w-3xl mx-auto space-y-4">
-        <button
-          type="button"
-          onClick={() => navigate("/app/profile")}
-          className="text-sm text-[var(--ink-blue-text)] hover:underline"
-          data-testid="link-back-profile"
-        >
-          ← Back to profile
-        </button>
-        <Card className="bg-muted border-border">
-          <CardHeader>
-            <h1 className="text-xl font-semibold text-foreground">Signed-in devices</h1>
-            <p className="text-sm text-muted-foreground">
-              Revoke any device you don't recognise; it will be signed out.
-            </p>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <div className="text-muted-foreground">Loading…</div>
-            ) : loadFailed ? (
-              <div className="text-muted-foreground">
-                Couldn't load your sessions.{" "}
-                <button
-                  onClick={loadSessions}
-                  className="text-[var(--ink-blue-text)] font-semibold hover:underline"
+    <div className="page">
+      <Link href="/app/profile" className="link" data-testid="link-back-profile">
+        Back to profile
+      </Link>
+      <div className="split mt-2">
+        <PageHead title="Signed-in devices" className="split-stay">
+          Don't recognise one? Sign it out, then change your password.
+        </PageHead>
+        {isLoading ? (
+          <Still label="Finding your devices" />
+        ) : loadFailed ? (
+          <Empty
+            title="That didn't load"
+            action={
+              <Button variant="outline" onClick={loadSessions}>
+                Try again
+              </Button>
+            }
+          >
+            Check your connection.
+          </Empty>
+        ) : sessions.length === 0 ? (
+          <Empty title="No devices">Nothing is signed in right now.</Empty>
+        ) : (
+          <ul className="rows">
+            {sessions.map((s) => (
+              <li
+                key={s.id}
+                className="flex flex-col items-start gap-4 py-5 sm:flex-row sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <h2 className="flex flex-wrap items-center gap-3">
+                    {s.device || "Web browser"}
+                    {s.isCurrent && <span className="tag tag-on font-sans">This device</span>}
+                  </h2>
+                  {s.expiresAt && <p className="mt-2">Signed in until {until(s.expiresAt)}</p>}
+                  <p className="small mt-1 break-words text-muted-foreground">
+                    {s.ip} {s.userAgent}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  onClick={() => revokeSession(s.id, s.isCurrent)}
+                  data-testid={`button-revoke-${s.id}`}
                 >
-                  Try again
-                </button>
-              </div>
-            ) : sessions.length === 0 ? (
-              <div className="text-muted-foreground">No active sessions.</div>
-            ) : (
-              <div className="space-y-3">
-                {sessions.map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-md border border-border"
-                  >
-                    <div className="text-sm min-w-0">
-                      <div className="font-medium flex items-center gap-2 flex-wrap">
-                        {s.device || "Web browser"}
-                        {s.isCurrent && (
-                          <span className="text-xs font-normal text-primary bg-primary/10 rounded-full px-2 py-0.5">
-                            This device
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-muted-foreground">
-                        {s.ip}
-                        {s.expiresAt &&
-                          ` · Signed in until ${new Date(s.expiresAt).toLocaleString(undefined, {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                            hour: "numeric",
-                            minute: "2-digit",
-                          })}`}
-                      </div>
-                      <div className="text-muted-foreground text-xs break-words">{s.userAgent}</div>
-                    </div>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      className="self-start sm:self-auto shrink-0"
-                      onClick={() => revokeSession(s.id, s.isCurrent)}
-                      data-testid={`button-revoke-${s.id}`}
-                    >
-                      Revoke
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                  Sign out
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );

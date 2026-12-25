@@ -29,20 +29,20 @@ describe('ProfilePage', () => {
   it('should display user information', async () => {
     server.use(
       http.get('*/api/v1/auth/user', () =>
-        HttpResponse.json({ firstName: 'Dhamaru', lastName: 'K', email: 'kasivasi2005@gmail.com' })
+        HttpResponse.json({ firstName: 'Dhamaru', lastName: 'K', email: 'traveler@example.com' })
       )
     )
 
     renderProfile()
     expect(await screen.findByDisplayValue('Dhamaru')).toBeInTheDocument()
     expect(screen.getByDisplayValue('K')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('kasivasi2005@gmail.com')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('traveler@example.com')).toBeInTheDocument()
   })
 
   it('should allow editing the first name field', async () => {
     server.use(
       http.get('*/api/v1/auth/user', () =>
-        HttpResponse.json({ firstName: 'Dhamaru', lastName: 'K', email: 'kasivasi2005@gmail.com' })
+        HttpResponse.json({ firstName: 'Dhamaru', lastName: 'K', email: 'traveler@example.com' })
       )
     )
 
