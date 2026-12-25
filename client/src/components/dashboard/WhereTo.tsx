@@ -37,19 +37,31 @@ export function PlaceForm({ label }: { label: string }) {
   );
 }
 
-/** Home before there's a trip: name a place, or tap one. */
+/** Home before there's a trip: name a place. */
 export function WhereTo() {
+  return (
+    <div>
+      <PlaceForm label="Name a place" />
+      <p>Plan the days, share one link, and let everyone vote.</p>
+    </div>
+  );
+}
+
+/** Places to start from, as a wall of photos. */
+export function PlaceWall() {
   const tiles = PLACES.map((name) => ({ name, photo: destinationPhoto(name)! }));
 
   return (
-    <div className="where-to">
-      <PlaceForm label="Name a place" />
-      <p>Plan the days, share one link, and let everyone vote.</p>
+    <section>
       <ul className="place-tiles" aria-label="Places to start with">
-        {tiles.map(({ name, photo }) => (
+        {tiles.map(({ name, photo }, i) => (
           <li key={name}>
             <Link href={planFor(name)} className="place-tile lit" data-testid={`tile-${name}`}>
-              <img src={photo.sm} alt="" style={{ objectPosition: photo.focus }} />
+              <img
+                src={i === 0 ? photo.lg : photo.sm}
+                alt=""
+                style={{ objectPosition: photo.focus }}
+              />
               <span>{name}</span>
             </Link>
           </li>
@@ -73,6 +85,6 @@ export function WhereTo() {
           </span>
         ))}
       </p>
-    </div>
+    </section>
   );
 }

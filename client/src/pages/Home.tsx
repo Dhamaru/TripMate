@@ -13,7 +13,7 @@ import {
   tripDates,
 } from "@/components/room/RoomParts";
 import { TripLine } from "@/components/dashboard/TripCard";
-import { PlaceForm, WhereTo } from "@/components/dashboard/WhereTo";
+import { PlaceForm, PlaceWall, WhereTo } from "@/components/dashboard/WhereTo";
 import { useCrew } from "@/hooks/useCrew";
 import { useToast } from "@/hooks/use-toast";
 import { getCurrencySymbol } from "@/lib/currency";
@@ -195,6 +195,7 @@ export default function Home() {
             )}
           </div>
         </div>
+        {!isLoading && !error && <PlaceWall />}
       </div>
     );
   }
