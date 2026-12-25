@@ -128,7 +128,7 @@ export const generatePackingList = asyncHandler(
         name: `${trip.destination} Packing List`,
         items,
       },
-      { upsert: true, new: true, runValidators: true },
+      { upsert: true, returnDocument: "after", runValidators: true },
     );
 
     logger.info(`[packing] Generated packing list via Orchestrator for trip ${tripId}`);
@@ -186,7 +186,7 @@ export const getPackingLists = asyncHandler(
     if (tripId) {
       // Check if user has access to this trip
       const trip = await TripModel.findOne({
-        _id: tripId,
+        _id: String(tripId),
         ...fullTripReadFilter(userId),
       });
       if (!trip) throw new ForbiddenError("Trip access denied");
@@ -230,7 +230,7 @@ export const updatePackingItem = asyncHandler(
     const updated = await PackingListModel.findOneAndUpdate(
       { _id: listId, "items._id": itemId },
       { $set: set },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     if (!updated) throw new NotFoundError("Item not found");
 
@@ -295,7 +295,7 @@ export const updatePackingList = asyncHandler(
     const updated = await PackingListModel.findOneAndUpdate(
       { _id: id, ...(base && !isNaN(base.getTime()) ? { updatedAt: base } : {}) },
       { $set: set },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     if (!updated) {
       throw new ConflictError(
@@ -383,7 +383,7 @@ export const togglePackingItem = asyncHandler(
         items: { $elemMatch: { _id: itemId, packed: item.packed ? true : { $ne: true } } },
       },
       { $set: { "items.$.packed": !item.packed } },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!updated) {
       throw new ConflictError("This item just changed. Reload the list and try again.");

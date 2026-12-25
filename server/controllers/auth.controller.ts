@@ -86,10 +86,16 @@ function signToken(userId: string, sessionId: string, extra: Record<string, unkn
  * signin/signup/reset path needs both, and previously only the stateless
  * JWT existed, which meant "log out this other device" was structurally
  * impossible (nothing tracked which tokens were live). */
-export async function issueSession(req: Request, userId: string, extra: Record<string, unknown> = {}) {
+export async function issueSession(
+  req: Request,
+  userId: string,
+  extra: Record<string, unknown> = {},
+) {
   const sessionId = nanoid();
   const token = signToken(userId, sessionId, extra);
-  const expiresAt = new Date(Date.now() + (extra.isRoomGuest ? ROOM_GUEST_MAX_AGE : COOKIE_MAX_AGE));
+  const expiresAt = new Date(
+    Date.now() + (extra.isRoomGuest ? ROOM_GUEST_MAX_AGE : COOKIE_MAX_AGE),
+  );
   await SessionModel.create({
     userId,
     sessionId,
@@ -215,7 +221,7 @@ export const signin = asyncHandler(async (req: Request, res: Response, next: Nex
     const updated = await UserModel.findOneAndUpdate(
       { _id: user._id },
       { $inc: { failedLoginAttempts: 1 } },
-      { new: true, projection: { failedLoginAttempts: 1 } },
+      { returnDocument: "after", projection: { failedLoginAttempts: 1 } },
     ).lean();
     if ((updated?.failedLoginAttempts ?? 0) >= config.ACCOUNT_LOCK_MAX_ATTEMPTS) {
       await UserModel.updateOne(
@@ -354,7 +360,7 @@ export const updateProfile = asyncHandler(
     const user = await UserModel.findByIdAndUpdate(
       req.user!._id,
       { $set: updates },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     res.json(user);
   },
@@ -405,7 +411,7 @@ export const uploadAvatar = asyncHandler(
     const user = await UserModel.findByIdAndUpdate(
       req.user!._id,
       { avatar: avatarUrl, profileImageUrl: avatarUrl },
-      { new: true },
+      { returnDocument: "after" },
     );
     res.json(user);
   },

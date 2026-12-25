@@ -119,7 +119,7 @@ export const getEntries = asyncHandler(async (req: Request, res: Response, next:
   if (tripId) {
     // Check trip access
     const trip = await TripModel.findOne({
-      _id: tripId,
+      _id: String(tripId),
       ...fullTripReadFilter(userId),
     });
     if (!trip) throw new ForbiddenError("Trip access denied");
@@ -310,7 +310,7 @@ export const updateEntry = asyncHandler(async (req: Request, res: Response, next
   if (req.body.dayIndex !== undefined) update.dayIndex = req.body.dayIndex;
 
   const updatedEntry = await JournalEntryModel.findByIdAndUpdate(entryId, update, {
-    new: true,
+    returnDocument: "after",
     runValidators: true,
   });
 

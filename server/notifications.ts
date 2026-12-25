@@ -35,7 +35,10 @@ export async function notifyUser(input: CreateNotificationInput) {
   const recipient = await UserModel.findById(input.userId)
     .select("mutedNotificationTypes isRoomGuest")
     .lean();
-  if ((recipient as any)?.isRoomGuest && !ALLOWED_INVITE_VIEWER_NOTIFICATION_TYPES.has(input.type)) {
+  if (
+    (recipient as any)?.isRoomGuest &&
+    !ALLOWED_INVITE_VIEWER_NOTIFICATION_TYPES.has(input.type)
+  ) {
     return null;
   }
   if (recipient?.mutedNotificationTypes?.includes(input.type)) {
@@ -63,7 +66,7 @@ export async function notifyUser(input: CreateNotificationInput) {
           expiresAt,
         },
       },
-      { new: true, sort: { createdAt: -1 } },
+      { returnDocument: "after", sort: { createdAt: -1 } },
     );
     if (existing) {
       socketService.pushNotification(input.userId, {

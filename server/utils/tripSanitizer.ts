@@ -41,7 +41,8 @@ export function shouldSanitizeTripForUser(
  * members, but not a friend who only joined by invite to vote. The query twin
  * of `shouldSanitizeTripForUser`; use it for budgets, journals and packing.
  */
-export function fullTripReadFilter(userId: unknown) {
+export function fullTripReadFilter(viewerId: unknown) {
+  const userId = String(viewerId);
   return {
     $or: [
       { userId },

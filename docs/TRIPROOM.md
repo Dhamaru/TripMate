@@ -125,7 +125,7 @@ This resets **DR-005** (written 12 July 2026). Its checkpoint of 12 November 202
 
 Agreed but not started. Each needs the owner's go-ahead.
 
-- [ ] Mongoose 9 on its own branch by 8 January 2027, to close the critical driver flaw.
+- [ ] Mongoose 9: built on `chore/mongoose-9`, PR open, waiting for the owner's yes to merge.
 - [ ] jsdom upgrade (tests only).
 - [ ] Sentry setup on Render: `docs/LAUNCH.md` section 6.
 - [ ] Live check of AI drafting, weather and currency. None of them has been tested on the live site.

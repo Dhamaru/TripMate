@@ -208,6 +208,7 @@ export interface ImageCredit {
 }
 
 export interface ITrip extends Document {
+  id: string;
   userId: string;
   origin?: string;
   destination: string;
@@ -497,6 +498,7 @@ export type InsertTrip = z.infer<typeof insertTripSchema>;
 export type Trip = ITrip;
 
 export interface IJournalEntry extends Document {
+  id: string;
   userId: string;
   tripId?: mongoose.Types.ObjectId;
   title: string;
@@ -985,8 +987,9 @@ export function onNotificationCreated(fn: NotificationHook) {
 notificationSchema.post("save", function (doc) {
   notificationHooks.forEach((fn) => fn(doc));
 });
-notificationSchema.post("insertMany", function (docs: INotification[]) {
-  for (const doc of docs) notificationHooks.forEach((fn) => fn(doc));
+notificationSchema.post("insertMany", function (docs: unknown) {
+  // Mongoose types this argument as the model; it is the saved documents.
+  for (const doc of docs as INotification[]) notificationHooks.forEach((fn) => fn(doc));
 });
 
 export const NotificationModel: Model<INotification> = mongoose.model<INotification>(

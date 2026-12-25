@@ -33,7 +33,7 @@ export const submitFeedback = asyncHandler(
         userFeedback: { score, comment },
         status: "viewed", // Marking as viewed if they gave feedback
       },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!suggestion) {
@@ -58,7 +58,7 @@ export const dismissSuggestion = asyncHandler(
     const suggestion = await TripSuggestion.findOneAndUpdate(
       { _id: suggestionId, userId },
       { status: "dismissed" },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!suggestion) {

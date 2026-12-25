@@ -96,6 +96,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Non-obvious facts (cont.)
 
+- **Mongoose 9 (2026-12-25, `chore/mongoose-9`)**: use `returnDocument: "after"`, not `new: true` (it logs a warning on every call). Update pipelines throw unless `updatePipeline: true`. `pre` hooks get no `next`. Filters are strictly typed, so wrap query-string values in `String()`. Models need their own `id: string` in the interface.
 - **`Object.entries(req.body)` / `Object.assign(doc, req.body)` into a Mongo `$set` or a Mongoose document is a recurring vulnerability pattern in this codebase** — found 4 times (updateExpense, updateActivity, createPackingList, updatePackingList) before all were fixed with an explicit field allowlist. Grep for `Object.entries(` / `Object.assign(` near a `.save()` or `$set` before adding a new mutation route.
 - **`validate.ts` now actually strips unknown body/query/param keys** (fixed 2026-09-01) — previously it ran `schema.parseAsync()` for its side effect of throwing on bad input but discarded the parsed result, so every Zod-validated route in the app accepted arbitrary extra keys through validation. If a controller ever seems to need a field the schema doesn't declare, add it to the schema — don't work around this middleware.
 

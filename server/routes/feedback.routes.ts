@@ -70,7 +70,7 @@ router.post(
       });
 
       // No email address in logs.
-      console.log(`[Feedback] New ${feedback.type} submitted (${feedback.id})`);
+      console.log(`[Feedback] New ${feedback.type} submitted (${feedback._id})`);
       res.status(201).json(feedback);
 
       // Fire-and-forget — don't make the submitter wait on email delivery.
@@ -161,7 +161,7 @@ router.patch("/:id/review", requireAdminSecret, async (req, res, next) => {
     const feedback = await FeedbackModel.findByIdAndUpdate(
       req.params.id,
       { agentReviewed: true, agentReviewedAt: new Date(), agentPlan: plan },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!feedback) throw new NotFoundError("Feedback not found");
 

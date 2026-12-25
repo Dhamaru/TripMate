@@ -86,7 +86,11 @@ export async function modifyItineraryHandler(
     // Phase 2A: shared RBAC helper (minRole editor). Supports injected model for tests.
     const access = await requireTripAccessAsync(userId, tripId, "editor", Model);
     if (!access) {
-      return { success: false, error: "Trip not found or access denied", durationMs: Date.now() - start };
+      return {
+        success: false,
+        error: "Trip not found or access denied",
+        durationMs: Date.now() - start,
+      };
     }
     const doc = access.trip as any;
     const accessFilter = { _id: tripId };
@@ -256,7 +260,7 @@ export async function modifyItineraryHandler(
     const written = await Model.findOneAndUpdate(
       { ...accessFilter, updatedAt: lastUpdatedAt },
       { $set: { itinerary } },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!written) {
       return {

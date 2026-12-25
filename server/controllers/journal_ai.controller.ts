@@ -108,7 +108,7 @@ export const contextualizeEntry = async (req: Request, res: Response, next: Next
         contextConfidence: parsed.confidence,
         contextReasoning: parsed.reasoning,
       },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
 
     logger.info(`[journal] Contextualized entry ${entry._id} → day ${parsed.dayIndex}`);
@@ -181,7 +181,7 @@ export const confirmEnhancement = async (req: Request, res: Response, next: Next
     const updated = await JournalEntryModel.findOneAndUpdate(
       { _id: req.params.id },
       { content: text },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     res.json({ success: true, data: updated });

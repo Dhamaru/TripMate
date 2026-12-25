@@ -20,6 +20,8 @@
 
 - `fix/guest-room-live-bugs`: guest room fixes, vote screen, reset link button and dropouts, PR open to `main`, waiting for the owner's yes to merge.
 
+- `chore/mongoose-9`: Mongoose 8.24 to 9.13, MongoDB driver 6.22 to 7.9. 616/616 tests, and checked against records written by the old version. PR open to `main`, waiting for the owner's yes. Check the live database's server version first (4.4 or newer).
+
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 
 ## Exact next command

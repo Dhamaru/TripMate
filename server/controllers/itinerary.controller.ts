@@ -39,10 +39,11 @@ export const addActivity = asyncHandler(async (req: Request, res: Response, next
 
   // Fast path: push atomically into the existing day (the common,
   // race-prone case — multiple collaborators adding to the same day).
-  let trip = await TripModel.findOneAndUpdate(
+  // any: reassigning Mongoose 9's document type here is too deep for TypeScript.
+  let trip: any = await TripModel.findOneAndUpdate(
     { ...editorAccessFilter(tripId, String(userId)), "itinerary.dayIndex": dayIndex },
     { $push: { "itinerary.$[day].activities": newActivity } },
-    { new: true, arrayFilters: [{ "day.dayIndex": dayIndex }] },
+    { returnDocument: "after", arrayFilters: [{ "day.dayIndex": dayIndex }] },
   );
 
   if (!trip) {
@@ -82,7 +83,7 @@ export const addActivity = asyncHandler(async (req: Request, res: Response, next
           "itinerary.dayIndex": { $ne: dayIndex },
         },
         { $push: { itinerary: { $each: days } } },
-        { new: true },
+        { returnDocument: "after" },
       );
     }
 
@@ -93,7 +94,7 @@ export const addActivity = asyncHandler(async (req: Request, res: Response, next
       trip = await TripModel.findOneAndUpdate(
         { ...editorAccessFilter(tripId, String(userId)), "itinerary.dayIndex": dayIndex },
         { $push: { "itinerary.$[day].activities": newActivity } },
-        { new: true, arrayFilters: [{ "day.dayIndex": dayIndex }] },
+        { returnDocument: "after", arrayFilters: [{ "day.dayIndex": dayIndex }] },
       );
     }
     if (!trip) throw new NotFoundError("Trip not found or access denied");
@@ -138,7 +139,7 @@ export const updateActivity = asyncHandler(
       },
       { $set: setFields },
       {
-        new: true,
+        returnDocument: "after",
         arrayFilters: [{ "day.dayIndex": dayIndex }, { "act.id": activityId }],
       },
     );
@@ -181,7 +182,7 @@ export const deleteActivity = asyncHandler(
     const trip = await TripModel.findOneAndUpdate(
       { ...editorAccessFilter(tripId, String(userId)), "itinerary.dayIndex": dayIndex },
       { $pull: { "itinerary.$[day].activities": { id: activityId } } },
-      { new: true, arrayFilters: [{ "day.dayIndex": dayIndex }] },
+      { returnDocument: "after", arrayFilters: [{ "day.dayIndex": dayIndex }] },
     );
     if (!trip) throw new NotFoundError("Trip not found or access denied");
 
@@ -239,7 +240,7 @@ export const trimItinerary = asyncHandler(
     const trip = await TripModel.findOneAndUpdate(
       editorAccessFilter(tripId, String(userId)),
       { $push: { itinerary: { $each: [], $slice: days } } },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!trip) throw new NotFoundError("Trip not found or access denied");
 
@@ -345,7 +346,7 @@ export const reorderItinerary = asyncHandler(
       const trip = await TripModel.findOneAndUpdate(
         { ...accessFilter, updatedAt: current.updatedAt },
         { itinerary: merged },
-        { new: true },
+        { returnDocument: "after" },
       );
 
       if (trip) {
@@ -454,7 +455,10 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
           [`${base}.userVotes`]: next.userVotes,
         },
       },
-      { new: true, arrayFilters: [{ "day.dayIndex": dayIndex }, { "act.id": activityId }] },
+      {
+        returnDocument: "after",
+        arrayFilters: [{ "day.dayIndex": dayIndex }, { "act.id": activityId }],
+      },
     );
 
     if (trip) {

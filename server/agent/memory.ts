@@ -109,7 +109,7 @@ export class AtlasMemoryService {
 
       await AtlasConversationModel.findOneAndUpdate({ tripId, userId }, update, {
         upsert: true,
-        new: true,
+        returnDocument: "after",
       }).exec();
     } catch (error) {
       console.error("[Atlas:Memory] Failed to add messages:", error);

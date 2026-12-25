@@ -81,7 +81,7 @@ export async function collaboratorToolHandler(
             },
           },
         },
-        { new: true },
+        { returnDocument: "after" },
       );
       socketService.broadcastMutation(access.trip._id, {
         type: "collaborators-updated",

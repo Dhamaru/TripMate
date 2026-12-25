@@ -389,7 +389,7 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
           }
         : {}),
     },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   );
   if (!trip) throw new ForbiddenError("Trip not found or insufficient permissions");
   if (placeChanged) {
@@ -491,7 +491,7 @@ export const shareTrip = asyncHandler(async (req: Request, res: Response, next: 
   const trip = await TripModel.findOneAndUpdate(
     { _id: req.params.id, userId },
     isPublic ? { $set: { isPublic } } : { $set: { isPublic }, $unset: { shareId: "" } },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   if (!trip) throw new NotFoundError("Trip not found");
@@ -676,7 +676,7 @@ async function fetchImageForTrip(
         $set: imageCredit ? photo : image,
         ...(imageCredit ? {} : { $unset: { imageCredit: "" } }),
       },
-      { new: true, timestamps: false },
+      { returnDocument: "after", timestamps: false },
     );
     if (updated) {
       socketService.broadcastMutation(tripId, { type: "trip-updated", data: updated });
@@ -765,7 +765,7 @@ export async function backfillActivityCoords(tripId: string, destination: string
     const updated = await TripModel.findByIdAndUpdate(
       tripId,
       { $set: { coordsBackfillAttempted: true } },
-      { new: true, timestamps: false },
+      { returnDocument: "after", timestamps: false },
     );
     if (updated) socketService.broadcastMutation(tripId, { type: "trip-refreshed", data: updated });
   } catch (err) {
@@ -929,7 +929,7 @@ export const createOrRotateInvite = asyncHandler(
             inviteExpiresAt: expiresAt,
           },
         },
-        { new: true },
+        { returnDocument: "after" },
       );
     } else {
       await TripModel.findOneAndUpdate(
@@ -939,7 +939,7 @@ export const createOrRotateInvite = asyncHandler(
       trip = await TripModel.findOneAndUpdate(
         { _id: req.params.id, userId },
         { $set: { inviteEnabled: true, inviteExpiresAt: expiresAt } },
-        { new: true },
+        { returnDocument: "after" },
       );
     }
 
@@ -962,7 +962,7 @@ export const disableInvite = asyncHandler(
     const trip = await TripModel.findOneAndUpdate(
       { _id: req.params.id, userId },
       { $set: { inviteEnabled: false }, $unset: { inviteToken: "", inviteExpiresAt: "" } },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!trip) throw new NotFoundError("Trip not found or access denied");
 
@@ -1152,7 +1152,7 @@ async function executeJoinByInvite(
         },
       },
     },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   if (!updatedTrip) {

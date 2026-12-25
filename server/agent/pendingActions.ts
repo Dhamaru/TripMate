@@ -73,9 +73,7 @@ export function gatedActionForCall(
 
 /** Minimum role required to re-confirm a stored pending action (null = not a gated action). */
 export function minRoleForPending(toolName: string, action: string): TripRole | null {
-  const rule = GATED_RULES.find(
-    (r) => r.toolName === toolName && r.action({ action }) === action,
-  );
+  const rule = GATED_RULES.find((r) => r.toolName === toolName && r.action({ action }) === action);
   return rule ? rule.minRole : null;
 }
 
@@ -173,9 +171,7 @@ export async function buildPendingSummary(
   }
 
   if (toolName === "manage_collaborator" && action === "remove") {
-    let name = args.collaboratorId
-      ? oneLine(String(args.collaboratorId))
-      : "this collaborator";
+    let name = args.collaboratorId ? oneLine(String(args.collaboratorId)) : "this collaborator";
     const collaborators = Array.isArray(trip?.collaborators) ? trip.collaborators : [];
     const collab = collaborators.find((c: any) => c?.userId === args.collaboratorId);
     if (collab?.userId) {
@@ -262,9 +258,8 @@ export async function loadVerifiedPending(
   if (pending.userId !== userId) return null;
   if (pending.status !== "pending") return null;
 
-  const expiresAt = pending.expiresAt instanceof Date
-    ? pending.expiresAt
-    : new Date(pending.expiresAt);
+  const expiresAt =
+    pending.expiresAt instanceof Date ? pending.expiresAt : new Date(pending.expiresAt);
   if (!expiresAt || Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
     await PendingAgentActionModel.updateOne(
       { _id: pending._id, status: "pending" },
@@ -296,7 +291,7 @@ export async function claimPendingAction(pending: any): Promise<boolean> {
       expiresAt: { $gt: new Date() },
     },
     { $set: { status: "used", usedAt: new Date() } },
-    { new: true },
+    { returnDocument: "after" },
   );
   return Boolean(claimed);
 }
@@ -315,7 +310,7 @@ export async function rejectPendingAction(
       expiresAt: { $gt: new Date() },
     },
     { $set: { status: "rejected" } },
-    { new: true },
+    { returnDocument: "after" },
   );
   return Boolean(updated);
 }

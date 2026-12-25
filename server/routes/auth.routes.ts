@@ -155,7 +155,7 @@ router.post("/google/disconnect", requireAuth, async (req, res, next) => {
     const user = await UserModel.findByIdAndUpdate(
       userId,
       { $unset: { googleId: 1 }, $set: { googleConnected: false } },
-      { new: true },
+      { returnDocument: "after" },
     );
     res.json(user);
   } catch (err) {
