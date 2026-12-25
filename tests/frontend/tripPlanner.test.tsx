@@ -272,6 +272,26 @@ describe("draft view", () => {
     await waitFor(() => expect(createTrip).toHaveBeenCalled());
     expect(createTrip.mock.calls[0][0].days).toBe(3);
   });
+
+  it.each([201, 500])("saves the ticked packing items with the trip (%i)", async (status) => {
+    const lists: any[] = [];
+    server.use(
+      http.post("*/api/v1/packing-lists", async ({ request }) => {
+        lists.push(await request.json());
+        return HttpResponse.json({}, { status });
+      }),
+    );
+    respond = (body) =>
+      HttpResponse.json({ ...planFrom(body, "Stop v1"), packingList: ["Hat", "Torch", "Shoes"] });
+    await drafted();
+    fireEvent.click(screen.getByTestId("checkbox-pack-1"));
+    fireEvent.click(screen.getByTestId("button-save-trip"));
+    await waitFor(() => expect(lists).toHaveLength(1));
+    expect(lists[0].tripId).toBe("t1");
+    expect(lists[0].items.map((i: any) => i.name)).toEqual(["Hat", "Shoes"]);
+    expect(createTrip).toHaveBeenCalledTimes(1); // a failed list doesn't undo or repeat the trip
+    expect(createTrip.mock.calls[0][0]).not.toHaveProperty("toPack");
+  });
 });
 
 describe("while drafting", () => {

@@ -78,7 +78,10 @@ Sentence case. No tracked capitals, no eyebrows above titles, no monospace, no m
 ## Layout
 
 - **Phone:** one column. Stage or title first, then the thing to do. The tab bar is flush with the bottom edge and owns its space, so nothing sits under it.
-- **Trip rooms** open with `ScrollHero`: photo and name first, then full-width content. The photo stays visible behind the plan and the name shrinks into the bar as you scroll. The plan's background is 84% solid in light and 80% in dark, as thin as 4.5:1 for small text allows. Each photo has a `veil`, set by measuring 4.5:1 for the text over it. The photo credit sits on its own dark plate and never fades. Inside the app (`inApp`) the app header scrolls away and the hero's bar replaces it. Once stuck, the bar takes the page's own colours, so it is light in the light theme.
+- **Trip rooms** open with `ScrollHero`. The name scrolls away under the bar and is never scaled; the bar then carries it in small. The bar goes solid as soon as the page moves, so the name is never seen behind a button.
+  - **Trip page and guest room (`reveal`):** the page opens on solid near-black with the name and no photo. On the first scroll the photo fades up behind the whole page and stays fixed. One veil runs from top to bottom with no bands or rules between the opening, the tabs and the plan: 80% solid in dark, 84% in light, as thin as 4.5:1 for small text allows over any photo. In light the near-black melts into cream. The tabs have no background until they stick, then a light blur. With no photo it stays plain; there is no poster here.
+  - **Invite page:** the photo, or the poster, is there from the start. Each of our own photos has a `veil`, set by measuring 4.5:1 for the text over it.
+  - The credit is under the name and again at the end of the page. Inside the app (`inApp`) the app header scrolls away and the hero's bar replaces it.
 - **Wide (860px of room):** two columns on the other screens. What it's about stays on the left, what you do scrolls on the right. Dense screens keep a narrow left column for the title, filters and totals.
 - **Atlas** is a button in the header, in the same place on every screen. It never floats over content.
 - **Toasts** rise from the bottom, above the tab bar and any fixed action. They never cover the header or a button.
@@ -107,7 +110,7 @@ One `default` button per screen: it is the red one. Everything else is `outline`
 
 ## Motion
 
-Under 250ms, ease-out, and only as an answer to a tap. The "I'm in" moment is the exception at 1050ms. The one scroll-linked change is `ScrollHero`, in transform and opacity only, and it never takes over scrolling. With reduced motion everything lands in its final state at once.
+Under 250ms, ease-out, and only as an answer to a tap. The "I'm in" moment is the exception at 1050ms. The photo coming up behind a trip is the other, at 700ms, in opacity and transform only, and nothing ever takes over scrolling. With reduced motion everything lands in its final state at once.
 
 ## Access
 

@@ -387,16 +387,33 @@ export default function TripPlanner() {
   }, [isAuthenticated, authLoading, toast]);
 
   const createTripMutation = useMutation({
-    mutationFn: async (tripData: any) => {
-      return await createTrip(tripData);
+    mutationFn: async ({ toPack = [], ...tripData }: any) => {
+      const trip: any = await createTrip(tripData);
+      // The trip is saved by now, so a failed list is only reported.
+      const packed =
+        !toPack.length ||
+        (await apiRequest("POST", "/api/v1/packing-lists", {
+          tripId: trip.id,
+          name: `${trip.destination || tripData.destination} Packing List`,
+          items: toPack.map((name: string) => ({ name, category: "From your plan" })),
+        }).then(
+          (res) => res.ok,
+          () => false,
+        ));
+      return { trip, packed };
     },
-    onSuccess: async (trip: any) => {
+    onSuccess: async ({ trip, packed }) => {
       invalidateTrips();
+      queryClient.invalidateQueries({ queryKey: ["/api/v1/packing-lists"] });
 
-      toast({
-        title: "Trip saved",
-        description: "Now invite your friends to vote on it.",
-      });
+      toast(
+        packed
+          ? { title: "Trip saved", description: "Now invite your friends to vote on it." }
+          : {
+              title: "Trip saved, without its packing list",
+              description: "Add what you picked on the Packing page.",
+            },
+      );
 
       const targetId = trip.id;
       if (targetId) {
@@ -906,6 +923,7 @@ export default function TripPlanner() {
           }))
         : [],
       costBreakdown: planData?.costBreakdown,
+      toPack: selectedPackingItems,
     });
   };
 
@@ -1098,6 +1116,12 @@ export default function TripPlanner() {
                   : `Drafting ${tripForm.days || "your"} ${Number(tripForm.days) === 1 ? "day" : "days"} in ${tripForm.destination}. This can take a minute.`
               }
             />
+          </div>
+        )}
+        {/* Straight inside the page column, so it can stay above the tab bar. */}
+        {planMode === "ai" && planning && (
+          <div className="save-bar">
+            <span>Cancelling keeps your details.</span>
             <Button
               variant="outline"
               onClick={() => cancelDraft.current()}
@@ -1528,7 +1552,8 @@ export default function TripPlanner() {
                   })}
                 </ul>
                 <p className="mt-1 text-muted-foreground">
-                  {selectedPackingItems.length} of {plan.packingList.length} picked
+                  {selectedPackingItems.length} of {plan.packingList.length} picked. They go on the
+                  trip's packing list when you save.
                 </p>
               </section>
             )}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Settings, X, CheckSquare, Square } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { apiRequest } from "@/lib/queryClient";
 import { useSocket } from "@/hooks/useSocket";
@@ -57,11 +58,13 @@ export function NotificationBell() {
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const { data } = useQuery<NotificationsPage>({
+  const { data, isError, isPending, refetch } = useQuery<NotificationsPage>({
     queryKey: keyFor(filter),
     queryFn: async () => {
       const qs = filter === "unread" ? "?read=unread" : "";
       const res = await apiRequest("GET", `/api/v1/notifications${qs}`);
+      // Cached as data, an error reads as "Nothing yet".
+      if (!res.ok) throw new Error(`notifications ${res.status}`);
       return res.json();
     },
     // Cheap query, and read-state drifts between tabs/devices otherwise.
@@ -182,6 +185,17 @@ export function NotificationBell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socketRef, queryClient, toast]);
 
+  // The list changes before the server answers; if it says no, show what's true.
+  const settle = async (request: Promise<Response>, key = "/api/v1/notifications") => {
+    const ok = await request.then(
+      (res) => res.ok,
+      () => false,
+    );
+    if (ok) return;
+    toast({ title: "That didn't save", description: "Try again in a moment." });
+    queryClient.invalidateQueries({ queryKey: [key] });
+  };
+
   const markRead = async (id: string) => {
     patchAll((prev) => {
       const list = prev?.notifications ?? [];
@@ -198,7 +212,7 @@ export function NotificationBell() {
       ...(prev as NotificationsPage),
       notifications: (prev?.notifications ?? []).filter((n) => n.id !== id),
     }));
-    await apiRequest("POST", `/api/v1/notifications/${id}/read`);
+    await settle(apiRequest("POST", `/api/v1/notifications/${id}/read`));
   };
 
   const markAllRead = async () => {
@@ -211,7 +225,7 @@ export function NotificationBell() {
       ...(prev as NotificationsPage),
       notifications: [],
     }));
-    await apiRequest("POST", "/api/v1/notifications/read-all");
+    await settle(apiRequest("POST", "/api/v1/notifications/read-all"));
   };
 
   // Notifications are never auto-cleared — these are the only paths that
@@ -231,7 +245,7 @@ export function NotificationBell() {
       next.delete(id);
       return next;
     });
-    await apiRequest("DELETE", `/api/v1/notifications/${id}`);
+    await settle(apiRequest("DELETE", `/api/v1/notifications/${id}`));
   };
 
   const deleteSelected = async () => {
@@ -248,7 +262,7 @@ export function NotificationBell() {
     });
     setSelected(new Set());
     setSelectMode(false);
-    await apiRequest("POST", "/api/v1/notifications/delete", { ids });
+    await settle(apiRequest("POST", "/api/v1/notifications/delete", { ids }));
   };
 
   const clearAll = async () => {
@@ -256,7 +270,7 @@ export function NotificationBell() {
     patchAll(() => ({ notifications: [], unreadCount: 0, hasMore: false }));
     setSelected(new Set());
     setSelectMode(false);
-    await apiRequest("POST", "/api/v1/notifications/delete", {});
+    await settle(apiRequest("POST", "/api/v1/notifications/delete", {}));
   };
 
   const toggleSelected = (id: string) => {
@@ -296,7 +310,10 @@ export function NotificationBell() {
       ...prev,
       mutedNotificationTypes: next,
     }));
-    await apiRequest("PUT", "/api/v1/auth/user", { mutedNotificationTypes: next });
+    await settle(
+      apiRequest("PUT", "/api/v1/auth/user", { mutedNotificationTypes: next }),
+      "/api/v1/auth/user",
+    );
   };
 
   // Clicking used to mark-read-and-immediately-navigate, so the message
@@ -395,7 +412,18 @@ export function NotificationBell() {
         )}
 
         <div className="rows flex-1 overflow-y-auto">
-          {notifications.length === 0 ? (
+          {isError && !data ? (
+            <div role="alert" className="px-5 py-10">
+              <p>Your notifications didn't load.</p>
+              <Button variant="outline" className="mt-3" onClick={() => refetch()}>
+                Try again
+              </Button>
+            </div>
+          ) : isPending ? (
+            <p role="status" className="px-5 py-10 text-muted-foreground">
+              Loading your notifications
+            </p>
+          ) : notifications.length === 0 ? (
             <p className="px-5 py-10 text-muted-foreground">
               {filter === "unread"
                 ? "Nothing new. You've read everything."

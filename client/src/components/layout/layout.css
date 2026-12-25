@@ -245,3 +245,25 @@
 body:has(.shell-bare) {
   --toast-clear: 0px;
 }
+
+/* A bar that stays above the tab bar: unsaved changes, or a draft in progress. */
+.save-bar {
+  position: sticky;
+  bottom: calc(var(--tabs) + 0.75rem);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding: 0.625rem 0.625rem 0.625rem 1rem;
+  border: 2px solid var(--text);
+  border-radius: 4px;
+  background: var(--ground);
+}
+@container page (min-width: 860px) {
+  .save-bar {
+    width: fit-content;
+    margin-left: auto;
+  }
+}

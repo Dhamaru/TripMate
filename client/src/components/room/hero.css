@@ -1,5 +1,7 @@
 /* The hero is a lit screen in both themes, like the stage. It has no box of
-   its own, so the bar can stay stuck for the whole page. */
+   its own, so the bar can stay stuck for the whole page.
+   `data-scrolled`: off the top. `data-named`: the name is under the bar.
+   `data-stuck`: the whole opening is. */
 .hero {
   --ground: #12100e;
   --text: #f6f0e6;
@@ -43,7 +45,7 @@ html:has(.hero) {
 }
 .hero-back img {
   width: 100%;
-  height: 112%; /* spare height for the drift, so its edge never shows */
+  height: 100%;
   object-fit: cover;
 }
 
@@ -62,11 +64,24 @@ html:has(.hero) {
 .hero-bar > :not(.hero-fill) {
   position: relative;
 }
+/* Solid as soon as the page moves, with a soft lower edge: the name goes away
+   under it and is never seen behind the buttons. */
 .hero-fill {
   position: absolute;
   inset: 0;
   background: var(--ground);
   opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.hero-fill::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 1rem;
+  background: linear-gradient(var(--ground), transparent);
+}
+[data-scrolled] .hero-fill {
+  opacity: 1;
 }
 .hero-lead {
   display: grid;
@@ -92,6 +107,16 @@ html:has(.hero) {
   font-stretch: var(--stretch);
   text-overflow: ellipsis;
   white-space: nowrap;
+  opacity: 0;
+}
+.hero-mini,
+.hero-mark {
+  transition: opacity 160ms ease-out;
+}
+[data-named] .hero-mini {
+  opacity: 1;
+}
+[data-named] .hero-mark {
   opacity: 0;
 }
 .hero-mini::before {
@@ -130,7 +155,6 @@ html:has(.hero) {
     var(--tall);
   font-stretch: var(--stretch);
   margin-left: -0.025em; /* the letter's own side space, so its edge lines up */
-  transform-origin: left bottom;
   overflow-wrap: anywhere;
 }
 .hero-open h1 span {
@@ -147,28 +171,134 @@ html:has(.hero) {
   margin-bottom: calc(0.14em * var(--rise));
 }
 
-/* Reduced motion: the bar is already the header, and nothing moves. */
-.hero-still .hero-fill,
-.hero-still .hero-mini {
-  opacity: 1;
+/* ── Photo on scroll ───────────────────── */
+/* The page opens on near-black. Behind it, in order: a backing that scrolls with
+   the page, the fixed photo, then one veil from the top of the page to the end.
+   While the photo is clear the two match, so the page looks solid. */
+.hero-reveal {
+  --lit: 18 16 14;
 }
-.hero-still [data-hero="mark"] {
+.hero-reveal .hero-back {
+  background: none;
+}
+.hero-reveal .hero-back img {
   opacity: 0;
+  transform: scale(1.06);
+  transition:
+    opacity 700ms ease-out,
+    transform 1100ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.room .hero-still h1 {
+.hero-reveal[data-scrolled] .hero-back img {
+  opacity: 1;
+  transform: none;
+}
+.hero-reveal .hero-open::before,
+.hero-reveal .hero-open::after {
+  content: "";
   position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
+  inset: -56px 0 0;
 }
-.hero-still .hero-open {
-  padding-top: 1rem;
+.hero-reveal .hero-open::before {
+  z-index: -1;
+  background: rgb(var(--lit) / 0.8);
+}
+.hero-reveal .hero-open::after {
+  z-index: -2;
+  background: rgb(var(--lit));
+}
+/* In light the page below is cream, so the near-black melts into it. The steps
+   ease in and out, so neither end of the fade shows as an edge. */
+html.light .hero-reveal {
+  --melt: 4.5rem;
+  --cream: color-mix(in srgb, var(--page) 84%, transparent);
+}
+html.light .hero-reveal .hero-open {
+  padding-bottom: calc(var(--melt) - 1rem);
+}
+html.light .hero-reveal .hero-open::before {
+  background: linear-gradient(
+    rgb(var(--lit) / 0.8) calc(100% - var(--melt)),
+    color-mix(in srgb, rgb(var(--lit) / 0.8) 90%, var(--cream)) calc(100% - var(--melt) * 0.8),
+    color-mix(in srgb, rgb(var(--lit) / 0.8) 50%, var(--cream)) calc(100% - var(--melt) * 0.5),
+    color-mix(in srgb, rgb(var(--lit) / 0.8) 10%, var(--cream)) calc(100% - var(--melt) * 0.2),
+    var(--cream)
+  );
+}
+html.light .hero-reveal .hero-open::after {
+  background: linear-gradient(
+    rgb(var(--lit)) calc(100% - var(--melt)),
+    color-mix(in srgb, rgb(var(--lit)) 90%, var(--page)) calc(100% - var(--melt) * 0.8),
+    color-mix(in srgb, rgb(var(--lit)) 50%, var(--page)) calc(100% - var(--melt) * 0.5),
+    color-mix(in srgb, rgb(var(--lit)) 10%, var(--page)) calc(100% - var(--melt) * 0.2),
+    var(--page)
+  );
+}
+/* The app's own header is part of the same near-black opening. */
+.shell:has(.hero-reveal) .shell-top {
+  border-color: transparent;
+}
+html.light .shell:has(.hero-reveal) .shell-top {
+  --ground: #12100e;
+  --text: #f6f0e6;
+  --soft: #cfc6ba;
+  --edge: #83796e;
+  --background: 30 13% 6%;
+  --foreground: 38 47% 93%;
+  color: var(--text);
+}
+.hero-reveal .hero-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 1.25rem;
+}
+.hero-reveal .stage-region {
+  margin-top: 0;
+}
+/* The veil is enough for the credit here, so it needs no plate of its own. */
+.hero-reveal .stage-credit,
+.page-credit .stage-credit {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+.page-credit {
+  padding: 0 var(--pad) 1rem;
+  color: var(--soft);
+}
+/* Once the opening is gone the bar wears the page's own colours, over a light blur. */
+.hero-reveal[data-stuck] .hero-bar {
+  --ground: var(--page);
+  --text: var(--page-text);
+  --soft: var(--page-soft);
+  --edge: var(--page-edge);
+}
+.hero-reveal[data-stuck] .hero-fill {
+  background: color-mix(in srgb, var(--ground) 90%, transparent);
+  backdrop-filter: blur(12px);
+}
+.hero[data-stuck] .hero-fill::after {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-fill,
+  .hero-mini,
+  .hero-mark {
+    transition: none;
+  }
+  /* The photo is simply there, at rest. */
+  .hero-reveal .hero-back img {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }
 
 /* ── What sits over the backdrop ───────── */
 .room-sheet {
+  /* Mixed from the text colour, so rules and empty bars show over any photo. */
+  --hair: color-mix(in srgb, var(--text) 18%, transparent);
   position: relative;
   display: flow-root; /* keeps the strip's negative margin from moving the sheet */
   min-height: 60vh;
@@ -336,19 +466,9 @@ html.light .room-sheet {
 html:has(.trip-page) {
   scroll-padding-top: 7rem;
 }
-/* Once it's the header, the bar wears the page's own colours. */
-.trip-page .hero:is([data-stuck], .hero-still) .hero-bar {
-  --ground: var(--page);
-  --text: var(--page-text);
-  --soft: var(--page-soft);
-  --edge: var(--page-edge);
-}
 /* Short enough that the first stop's vote buttons fit an 844px phone. */
 .trip-page .hero {
   --name-h: 9svh;
-}
-.trip-page .hero-poster .hero-open {
-  padding-bottom: 0.75rem;
 }
 .trip-page .brief-lead {
   font-size: 1.75rem;
@@ -366,7 +486,6 @@ html:has(.trip-page) {
   width: 100%;
   min-height: 46px;
   padding: 0 var(--pad);
-  border-bottom: 1px solid var(--hair);
   text-align: left;
 }
 .ready-row strong {
@@ -450,9 +569,19 @@ html:has(.trip-page) {
 .trip-page .trip-tabs {
   top: 56px;
   padding: 0 var(--pad);
+  border-color: transparent;
+  background: none;
 }
-.trip-page .room-sheet::before {
-  display: none; /* the tabs already end the bar cleanly */
+.trip-page .trip-tabs[data-stuck] {
+  background: color-mix(in srgb, var(--ground) 90%, transparent);
+  backdrop-filter: blur(12px);
+}
+/* On these pages nothing divides the opening, the tabs and the plan. */
+.room:has(> .hero-reveal) .room-sheet::before {
+  display: none;
+}
+.room:has(> .hero-reveal) .day-strip {
+  border-color: transparent;
 }
 .trip-page :is(.trip-tab, .trip-form) {
   padding-inline: var(--pad);
@@ -496,7 +625,9 @@ html:has(.trip-page) {
     height: 64px;
     padding-right: calc(var(--pad) - 0.75rem);
   }
-  .hero-open::before {
+  .hero-open::before,
+  .hero-reveal .hero-open::before,
+  .hero-reveal .hero-open::after {
     top: -64px;
   }
   .room-sheet .join {
@@ -555,6 +686,10 @@ html:has(.trip-page) {
     display: block;
     height: var(--prompt);
     padding-top: 2rem;
+  }
+  /* The note for someone who's out runs a line longer. */
+  .room-split:has(> [data-testid="out-note"]) {
+    --prompt: 14rem;
   }
   .room-split .brief-vote .btn {
     width: 100%;

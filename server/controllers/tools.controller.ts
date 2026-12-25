@@ -1,7 +1,7 @@
 import { TEST_EMAIL_RE } from "../utils/testAccounts";
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
-import { HAND_PICKED } from "@shared/handPicked";
+import { FUNERAL, HAND_PICKED_NAMES } from "@shared/handPicked";
 import { snapWikimediaThumb } from "@shared/wikimediaThumb";
 import { placePhoto } from "../services/tripPhoto";
 import { config } from "../config";
@@ -11,7 +11,7 @@ import { AiUtilitiesService } from "../AiUtilitiesService";
 import { TripModel, UserModel } from "@shared/schema";
 import { googleFetch, takeGoogleQuota } from "../services/billedQuota";
 import { whenClosed } from "../services/untilCancelled";
-import { COUNTRY_SOS } from "@shared/emergencyNumbers";
+import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 const startTime = Date.now();
 
@@ -87,7 +87,7 @@ const JUNK_DESTINATION_RE = /\b(test|spoof|sample|dummy|lorem|asdf|qwerty)\b/i;
 // Only images our own pipeline produced (Places via our proxy, Wikimedia);
 // a trip's imageUrl is user-editable and must not reach the public page.
 // Hand-picked places need no stored photo.
-const HAND_PICKED_RE = new RegExp(`(^|\\P{L})(${HAND_PICKED.join("|")})(?!\\p{L})`, "iu");
+const HAND_PICKED_RE = new RegExp(`(^|\\P{L})(${HAND_PICKED_NAMES.join("|")})(?!\\p{L})`, "iu");
 const OWN_IMAGE_RE = /^(\/api\/v1\/places\/photo\?|https:\/\/(upload|thumb)\.wikimedia\.org\/)/;
 // Destinations whose image failed to load; left off the showcase until the
 // next restart rather than showing a broken tile to every visitor.
@@ -190,7 +190,8 @@ async function buildTopDestinations() {
 
   destinationImageUrls.clear();
   const results = shown.slice(0, 10).map((r) => {
-    if (r.imageUrl) destinationImageUrls.set(r.destination.trim().toLowerCase(), r.imageUrl);
+    if (r.imageUrl && !FUNERAL.test(r.imageUrl))
+      destinationImageUrls.set(r.destination.trim().toLowerCase(), r.imageUrl);
     return {
       destination: displayName(r.destination),
       tripCount: r.tripCount,
@@ -234,7 +235,7 @@ async function fallbackImageUrl(destination: string): Promise<string | null> {
     .then((r) => r.json())
     .catch(() => null);
   const page: any = j?.query?.pages && Object.values(j.query.pages)[0];
-  if (page?.thumbnail?.source) return page.thumbnail.source;
+  if (page?.thumbnail?.source && !FUNERAL.test(page.thumbnail.source)) return page.thumbnail.source;
   // Disambiguation pages ("Manali", "Ise") have no image — ask Places.
   if (!config.GOOGLE_API_KEY) return null;
   const g = await googleFetch(
@@ -798,7 +799,12 @@ export const getWeather = asyncHandler(async (req: Request, res: Response, next:
   res.json(result);
 });
 
-const DEFAULT_SOS = { police: "112", medical: "112", fire: "112", common: "112" };
+const DEFAULT_SOS = {
+  police: ANYWHERE_SOS,
+  medical: ANYWHERE_SOS,
+  fire: ANYWHERE_SOS,
+  common: ANYWHERE_SOS,
+};
 
 async function detectCountryCode(location: string): Promise<string> {
   try {
