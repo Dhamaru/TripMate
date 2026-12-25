@@ -232,11 +232,7 @@ export default function TripRoomJoin() {
           <EverybodysIn
             joined={room.memberCount + (isIn ? 1 : 0)}
             groupSize={room.groupSize}
-            you={isIn ? "in" : isJoining ? "joining" : "out"}
-          />
-          <Crew
-            people={names.map((name) => ({ name }))}
-            you={isAuthenticated ? user?.firstName || "" : displayName}
+            youreIn={isIn}
           />
           <div className="join-row">
             {!isAuthenticated && (
@@ -268,6 +264,10 @@ export default function TripRoomJoin() {
               {isJoining ? "Joining" : "I'm in"}
             </button>
           </div>
+          <Crew
+            people={names.map((name) => ({ name }))}
+            you={isAuthenticated ? user?.firstName || "" : displayName}
+          />
         </form>
 
         <section className="plan plan-wide" aria-label="The plan so far">

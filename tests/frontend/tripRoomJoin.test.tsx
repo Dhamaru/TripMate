@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "@/store";
 import TripRoomJoin from "@/pages/TripRoomJoin";
-import { solidLetters } from "@/components/room/EverybodysIn";
+import { EverybodysIn } from "@/components/room/EverybodysIn";
 
 const navigate = vi.fn();
 const mockToken = "tok123";
@@ -175,20 +175,19 @@ describe("TripRoomJoin (/join/:inviteToken)", () => {
 });
 
 describe("Everybody's in", () => {
-  // 12 letters: Everybody's in
-  it.each([
-    [1, 4, 3],
-    [3, 4, 9],
-    [4, 4, 12],
-    [6, 4, 12],
-    [11, 12, 11],
-    [499, 500, 11],
-    // No group to count towards: a letter each, never the whole line.
-    [3, 1, 3],
-    [40, 1, 11],
-  ])("%i of %i fills %i letters", (joined, size, letters) =>
-    expect(solidLetters(joined, size)).toBe(letters),
-  );
+  it.each<[number, number, boolean, string]>([
+    [1, 3, false, "1 of 3 are in"],
+    [3, 3, false, "3 of 3 are in"], // full, but the visitor isn't one of them
+    [2, 3, true, "2 of 3 are in"],
+    [3, 3, true, "Everybody's in"],
+    [5, 3, false, "5 are in"],
+    [5, 3, true, "Everybody's in"],
+    [1, 1, false, "1 is in"], // no group size to count towards
+    [2, 1, true, "2 are in"],
+  ])("%i of %i, visitor in: %s, says %s", (joined, groupSize, youreIn, words) => {
+    render(<EverybodysIn {...{ joined, groupSize, youreIn }} />);
+    expect(screen.getByRole("status").textContent).toBe(words);
+  });
 
   const join = (memberCount: number, groupSize: number) => {
     let answer: (ok: boolean) => void = () => {};
@@ -215,27 +214,24 @@ describe("Everybody's in", () => {
     fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Ravi" } });
     fireEvent.click(screen.getByTestId("button-join-room"));
   };
-  const status = () => screen.getByTestId("everybodys-in").querySelector("[role=status]");
+  const status = () => screen.getByTestId("everybodys-in");
 
-  it("fills the visitor's dot on the tap, and says it only once they've joined", async () => {
+  it("says everybody's in only once the last one has joined", async () => {
     // Keep the page up after joining, to read what it says.
     useAuthStore.setState({ checkSession: () => new Promise(() => {}) } as any);
     const answer = join(3, 4);
     await screen.findByText("3 of 4 are in");
-    expect(screen.getByTestId("everybody-dot")).not.toHaveClass("is-in");
     await tap();
-    expect(screen.getByTestId("everybody-dot")).toHaveClass("is-in");
     expect(status()).toHaveTextContent("3 of 4 are in");
     answer(true);
     await waitFor(() => expect(status()).toHaveTextContent(/^Everybody's in$/));
   });
 
-  it("empties the dot again when joining fails", async () => {
+  it("still states the count when joining fails", async () => {
     const answer = join(3, 4);
     await tap();
     answer(false);
     await screen.findByRole("alert");
-    expect(screen.getByTestId("everybody-dot")).not.toHaveClass("is-in");
     expect(status()).toHaveTextContent("3 of 4 are in");
   });
 
