@@ -69,7 +69,7 @@ After:
 - [ ] `/share/TESTPARIS1` behaves as decided above.
 - [ ] Open the Windows and Android apps. Both load the live site, so they need
       no new build; check that the new version appears.
-- [ ] Remove `feat/trip-rooms-pivot` from the triggers in
+- [x] Remove `feat/trip-rooms-pivot` from the triggers in
       `.github/workflows/ci.yml`.
 - [ ] Watch the log for a day.
 
@@ -170,6 +170,11 @@ curl -H "x-admin-secret: $ADMIN_SECRET" "https://<site>/api/v1/counts/daily?days
   copying the link; we can't see whether it was sent. Any member's vote can be
   the first vote.
 - Counting starts at deploy. Earlier trips and votes aren't added.
+- The total never goes down: a friend who drops out or leaves doesn't undo it.
+- **Subtract the owner's own test.** The owner tried a Hyderabad trip with a
+  friend's link on 25 December 2026. If the trip belongs to their normal
+  account and the friend voted, it is in `groupTripsSoFar` and in the room
+  health query below: take one trip off each.
 
 ### Room health: size and 48-hour death
 
@@ -192,6 +197,7 @@ const rooms = db.trips
       "collaborators.userId": 1,
       "collaborators.joinedVia": 1,
       "collaborators.joinedAt": 1,
+      "collaborators.out": 1,
     },
   )
   .toArray()
@@ -199,19 +205,21 @@ const rooms = db.trips
     const people = t.collaborators || [];
     const invited = people.filter((c) => c.joinedVia === "invite");
     if (!invited.length) return { funnel: !!t.counted.guestVoted, empty: true };
-    const joins = invited.map((c) => +c.joinedAt);
+    // Only people who are going count. The room still starts at its first join.
+    const going = invited.filter((c) => !c.out);
+    const joins = going.map((c) => +c.joinedAt);
     // A nickname guest's session is refreshed when they come back.
     const visits = db.sessions
       .find(
-        { userId: { $in: invited.map((c) => c.userId).filter((id) => /^guest_/.test(id)) } },
+        { userId: { $in: going.map((c) => c.userId).filter((id) => /^guest_/.test(id)) } },
         { updatedAt: 1 },
       )
       .toArray()
       .map((s) => +s.updatedAt);
-    const start = Math.min(...joins);
+    const start = Math.min(...invited.map((c) => +c.joinedAt));
     return {
       funnel: !!t.counted.guestVoted,
-      size: 1 + people.length,
+      size: 1 + people.filter((c) => !c.out).length,
       old: Date.now() - start > HOURS_48,
       died: Math.max(+t.updatedAt, ...joins, ...visits) - start <= HOURS_48,
     };
@@ -238,9 +246,11 @@ How it counts:
 
 - **Full funnel:** a guest who joined by the link has voted. Test accounts'
   trips are left out, as above.
-- **Size:** the organiser plus everyone on the trip now, however they joined.
-- **Died within 48 hours:** no change to the trip, no join and no guest
-  returning later than 48 hours after the first guest joined.
+- **Size:** the organiser plus everyone who is going now, however they joined.
+  People marked out aren't counted. A room where everyone dropped out has size 1.
+- **Died within 48 hours:** no change to the trip, and no join or return by a
+  guest who is going, later than 48 hours after the first guest joined.
+  Dropping out and coming back don't count as a change.
 
 What it can't measure:
 

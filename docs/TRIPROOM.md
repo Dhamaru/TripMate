@@ -113,6 +113,23 @@ This resets **DR-005** (written 12 July 2026). Its checkpoint of 12 November 202
 
 **4. We count in our own database. This replaces the PostHog plan.** The app keeps daily totals of trips created, invites shared, guests joined and first votes, plus the number of distinct real trips where a guest who joined by the invite link has voted. The organiser's own vote, or one from someone added by email, isn't enough. That last number is the Trip Rooms metric. Why: these five numbers answer the question we have, and they need no cookie, consent prompt, extra script or outside company holding travellers' data. Cost: totals only, so no per-person paths, retention or replays, and test accounts are recognised by email address alone. Look again if we need to know why groups drop out, not just where. How to read them: `docs/LAUNCH.md`.
 
+**5. Group chat is parked until the month-four checkpoint (25 April 2027).** We build neither chat nor comments now. Why: friends already have a group chat, and the invite link is made to be dropped into it. Look again earlier only if real groups ask for it, and then try comments on a stop first, because that is the smaller step and stays about the plan.
+
+**6. People can drop out, and the numbers count only people who are going.** Anyone but the organiser can say "Can't make it" and come back with their votes, or leave for good. The organiser can mark someone out for them. What this does to **DR-005**:
+
+- **Room size gets stricter.** Someone who is out no longer counts, just as someone who left never did. An average can fall below 3 where it would have stayed above it. The threshold of 3 doesn't change: it was always about people who are really going.
+- **48-hour deaths get slightly stricter.** A visit by someone who is out isn't a sign of life, and neither is dropping out or coming back.
+- **The group trip count never falls.** A trip counts once, on its first vote by someone who joined by the link, whatever happens later. The 40-50 rooms and the 150-trip target aren't affected.
+
+## LATER
+
+Agreed but not started. Each needs the owner's go-ahead.
+
+- [ ] Mongoose 9 on its own branch by 8 January 2027, to close the critical driver flaw.
+- [ ] jsdom upgrade (tests only).
+- [ ] Sentry setup on Render: `docs/LAUNCH.md` section 6.
+- [ ] Live check of AI drafting, weather and currency. None of them has been tested on the live site.
+
 ## BROWSER TEST
 
 `tests/e2e/fixall-batch.spec.ts` runs against a local server with a throwaway database. Its header lists the settings. It creates and deletes trips, so never aim it at the live site without the owner's say-so.
@@ -120,4 +137,5 @@ This resets **DR-005** (written 12 July 2026). Its checkpoint of 12 November 202
 ## KNOWN LIMITS
 
 - A guest is a cookie on one device. Clearing cookies or switching device lets the same person join again as a new guest and vote a second time. Signing in with an account avoids it.
+- A guest who wants an account has to sign out first, which loses their place and leaves their vote behind under the nickname. Keeping both needs a server change that is waiting for a decision, so the guest room doesn't offer "Create account" or "Sign in" yet.
 - A removed guest can rejoin while the invite link is live. Removing someone offers to reset the link in the same step.
