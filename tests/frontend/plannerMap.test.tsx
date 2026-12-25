@@ -52,6 +52,22 @@ describe("planner map", () => {
     expect(show({ people: 50 }).textContent).toContain("+38");
   });
 
+  it("prints the place on the strip only; wide screens have it in big letters below", () => {
+    expect(show().querySelector(".map-place")!.textContent).toBe("Goa");
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    expect(show().querySelector(".map-place")).toBe(null);
+  });
+
+  it("keeps every stop on the paper, with room for the pin above the last one", () => {
+    for (const sheet of [106, 270])
+      for (let days = 1; days <= 14; days++)
+        for (const { x, y } of mapStops(days, sheet)) {
+          expect(x).toBeLessThanOrEqual(385);
+          expect(y).toBeGreaterThanOrEqual(35);
+          expect(y).toBeLessThanOrEqual(sheet - 30);
+        }
+  });
+
   it("joins the folded panels edge to edge", () => {
     for (const open of [0, 0.5, 1]) {
       for (const i of [0, 1, 2]) {

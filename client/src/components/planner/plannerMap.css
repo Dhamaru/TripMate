@@ -1,53 +1,124 @@
-/* The planner's poster: a folded map over the name. The map takes whatever the
-   name leaves, so the poster keeps its height and the form never moves. */
+/* A folded paper map. On phones it is a strip above the form, and nothing else
+   is, so the form starts high. On wide screens it lies over the place's photo.
+   Paper is paper in both themes. */
 .planner-map {
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
 }
 .planner-map svg {
+  --shade: 1;
+  --ink: #2a251f;
+  --red: #cf1d17;
   display: block;
   width: 100%;
   height: 100%;
-  --shade: 0.16;
+  overflow: visible;
+  filter: drop-shadow(0 6px 7px rgb(0 0 0 / 0.45));
 }
 .map-paper {
-  fill: color-mix(in srgb, var(--text) 10%, transparent);
-  stroke: var(--edge);
-  stroke-width: 1;
+  fill: #f3eada;
 }
-/* Over a photo the sheet is smoked glass, so the route reads on a pale sky. */
-.stage:has(.stage-photo) .map-paper {
-  fill: rgb(18 16 14 / 0.55);
+.map-woods {
+  fill: #d9dfc0;
+}
+.map-contour {
+  stroke: #a98a63;
+  stroke-width: 0.8;
+  opacity: 0.75;
+}
+.map-bank {
+  stroke: #6fa0aa;
+  stroke-width: 10;
+}
+.map-river {
+  stroke: #a9cdd2;
+  stroke-width: 8;
+}
+.map-stream {
+  stroke-width: 3;
+}
+.map-lane-edge {
+  stroke: #b8a88f;
+  stroke-width: 3.6;
+}
+.map-lane {
+  stroke: #fffaf0;
+  stroke-width: 2.2;
+}
+.map-neat {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.7;
+  opacity: 0.5;
 }
 .map-shade {
-  fill: var(--text);
   opacity: var(--shade);
 }
+.map-crease {
+  stroke: #12100e;
+  stroke-opacity: 0.13;
+  stroke-width: 0.9;
+}
+.map-halo,
 .map-route {
   fill: none;
-  stroke: var(--text);
-  stroke-width: 2.5;
-  stroke-linejoin: round;
+  stroke: #fffaf0;
+  stroke-width: 6;
+  stroke-linecap: round;
 }
-.map-stop,
+.map-route {
+  stroke: var(--red);
+  stroke-width: 3;
+}
+.map-guess {
+  stroke-dasharray: 0.1 7;
+}
+.map-stop {
+  fill: #fffaf0;
+  stroke: var(--red);
+  stroke-width: 2;
+}
 .map-start,
 .map-person {
-  fill: var(--text);
+  fill: var(--ink);
+}
+.map-pin {
+  fill: var(--red);
+}
+.map-pin-hole {
+  fill: #fffaf0;
+}
+.map-pin-shadow {
+  fill: #12100e;
+  opacity: 0.3;
 }
 .map-day {
-  fill: var(--ground);
-  font: 700 12px var(--sans);
+  fill: var(--ink);
+  font: 700 11px var(--sans);
   text-anchor: middle;
 }
-.map-label {
-  fill: var(--text);
-  font: 600 14px var(--sans);
+.map-day-pin {
+  fill: #fff;
+  font-size: 12px;
 }
-.map-more {
+.map-label,
+.map-place {
+  fill: var(--ink);
+  stroke: #f3eada;
+  stroke-width: 3;
+  paint-order: stroke;
+  font: 600 11px var(--sans);
+}
+.map-place {
+  font: 400 27px var(--tall);
   text-anchor: end;
 }
-.stage:has(.planner-map) {
+.room .stage:has(.planner-map) {
+  --ground: #12100e;
+  --text: #f6f0e6;
+  --soft: #cfc6ba;
+  --edge: #83796e;
   min-height: 0;
   --name-h: 18svh;
 }
@@ -58,17 +129,21 @@
 }
 @container room (max-width: 859.98px) {
   .stage-compact:has(.planner-map) {
-    height: 20rem;
+    height: 120px;
+    background: #2a2621;
   }
   .stage-compact:has(.planner-map) .stage-top {
-    padding: 0.75rem 1.25rem;
+    padding: 6px 1rem;
   }
-  .stage-compact:has(.planner-map) .stage-name {
-    font-size: min(var(--one), 6rem);
+  .stage:has(.planner-map) > :not(.stage-top) {
+    display: none;
+  }
+  .stage:has(.planner-map)::after {
+    content: none;
   }
 }
 @container room (min-width: 860px) {
   .shell .stage:has(.planner-map) .stage-top {
-    padding: 1.5rem 2.25rem;
+    padding: 2rem 2.25rem 1rem;
   }
 }
