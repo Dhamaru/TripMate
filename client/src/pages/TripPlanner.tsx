@@ -580,11 +580,13 @@ export default function TripPlanner() {
       anyway: !!ask.anyway,
     };
 
+    const send = (url: string) => apiRequest("POST", url, payload, undefined, signal);
+
     const trySafeParse = (obj: any) => safeParsePlan(obj);
 
     if (again) {
       // Only a real new draft may replace the one on screen: no quick stand-ins.
-      const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
+      const res = await send("/api/v1/trips/generate-itinerary");
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(`${res.status}: ${json?.error || ""}`);
       if (json?.error === "budget_too_low") return json;
@@ -596,7 +598,7 @@ export default function TripPlanner() {
     // True when a planner looked and found nowhere real, so asking again is no use.
     let nothingFound = false;
     try {
-      const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
+      const res = await send("/api/v1/trips/generate-itinerary");
       if (res.ok) {
         const json = await res.json().catch(() => null);
         const parsed = trySafeParse(json);
@@ -617,7 +619,7 @@ export default function TripPlanner() {
     }
 
     try {
-      const res2 = nothingFound ? null : await apiRequest("POST", "/api/tools/planTrip", payload);
+      const res2 = nothingFound ? null : await send("/api/tools/planTrip");
       if (res2?.ok) {
         let data2: any = null;
         try {
@@ -635,11 +637,15 @@ export default function TripPlanner() {
         { error: String(err) },
       );
     }
+    signal.throwIfAborted();
     const fetchItems = async (q: string) => {
       try {
         const r = await apiRequest(
           "GET",
           `/api/v1/places/search?query=${encodeURIComponent(q)}&pageSize=50`,
+          undefined,
+          undefined,
+          signal,
         );
         const j = await r.json().catch(() => ({}));
         const arr = Array.isArray(j) ? j : Array.isArray(j?.items) ? j.items : [];
@@ -757,8 +763,8 @@ export default function TripPlanner() {
 
   const planTripMutation = useMutation({
     mutationFn: (request: DraftRequest): Promise<any> => {
-      // Cancelling frees the page at once and stops anything not yet asked for. The
-      // server finishes what it started, so asking again soon gets that draft.
+      // Cancelling frees the page at once and drops the request, which stops the draft
+      // on the server too.
       const stop = new AbortController();
       cancelDraft.current = () => stop.abort();
       const cancelled = new Promise<never>((_, reject) =>

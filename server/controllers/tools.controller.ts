@@ -10,6 +10,7 @@ import mongoose from "mongoose";
 import { AiUtilitiesService } from "../AiUtilitiesService";
 import { TripModel, UserModel } from "@shared/schema";
 import { googleFetch, takeGoogleQuota } from "../services/billedQuota";
+import { whenClosed } from "../services/untilCancelled";
 import { COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 const startTime = Date.now();
@@ -858,8 +859,13 @@ export const getEmergencyContacts = asyncHandler(
 );
 
 export const planTrip = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const result = await aiUtils.planTrip(req.body);
-  res.json(result);
+  const closed = whenClosed(res);
+  try {
+    res.json(await aiUtils.planTrip(req.body, closed));
+  } catch (error) {
+    // Cancelled: nobody is waiting for an answer.
+    if (!closed.aborted) throw error;
+  }
 });
 
 export const reverseGeocode = asyncHandler(

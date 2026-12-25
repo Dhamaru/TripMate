@@ -288,9 +288,14 @@ describe("while drafting", () => {
       await delay(300);
       return HttpResponse.json(planFrom(body, "Late stop"));
     };
+    const fetched = vi.spyOn(globalThis, "fetch");
     start();
     await waitFor(() => expect(sent).toHaveLength(1));
+    const call = fetched.mock.calls.find(([url]) => String(url).endsWith("generate-itinerary"))!;
+    expect(call[1]!.signal!.aborted).toBe(false);
     fireEvent.click(screen.getByTestId("button-cancel-draft"));
+    expect(call[1]!.signal!.aborted).toBe(true); // which is what stops the server
+    fetched.mockRestore();
     await screen.findByTestId("button-create-trip");
     expect([value("input-destination"), value("input-duration"), value("input-budget")]).toEqual([
       "Vadodara",
