@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Still } from "@/components/page/PageParts";
 import { Room, SpotTime, Stage } from "@/components/room/RoomParts";
+import { PlannerMap } from "@/components/planner/PlannerMap";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -943,6 +944,8 @@ export default function TripPlanner() {
   const firstView = useRef(true);
   useEffect(() => {
     if (firstView.current) firstView.current = false;
+    // The map on the poster shows the wait, so start above the title.
+    else if (planning) window.scrollTo(0, 0);
     else
       (
         document.querySelector('[data-testid="budget-too-low"]') ?? titleRef.current
@@ -966,7 +969,21 @@ export default function TripPlanner() {
   return (
     <Room>
       {/* The poster sets whatever place you type. */}
-      <Stage destination={place || "Where next?"} compact top={null} heading="h2">
+      <Stage
+        destination={place || "Where next?"}
+        compact
+        heading="h2"
+        top={
+          <PlannerMap
+            place={place}
+            origin={planMode === "ai" ? origin : ""}
+            days={dayCount || 0}
+            people={planMode === "ai" ? Number(groupSize) : 0}
+            drafting={planning}
+            drafted={showDraft || (planMode === "import" && !!importPreview)}
+          />
+        }
+      >
         <p className="stage-line">
           {place ? "Your next trip" : "Pick a place and it goes up here."}
           {place && dayCount > 0 && (
