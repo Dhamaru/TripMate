@@ -10,7 +10,8 @@ import mongoose from "mongoose";
 import { AiUtilitiesService } from "../AiUtilitiesService";
 import { TripModel, UserModel } from "@shared/schema";
 import { googleFetch, takeGoogleQuota } from "../services/billedQuota";
-import { COUNTRY_SOS } from "@shared/emergencyNumbers";
+import { whenClosed } from "../services/untilCancelled";
+import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 const startTime = Date.now();
 
@@ -798,7 +799,12 @@ export const getWeather = asyncHandler(async (req: Request, res: Response, next:
   res.json(result);
 });
 
-const DEFAULT_SOS = { police: "112", medical: "112", fire: "112", common: "112" };
+const DEFAULT_SOS = {
+  police: ANYWHERE_SOS,
+  medical: ANYWHERE_SOS,
+  fire: ANYWHERE_SOS,
+  common: ANYWHERE_SOS,
+};
 
 async function detectCountryCode(location: string): Promise<string> {
   try {
@@ -859,8 +865,13 @@ export const getEmergencyContacts = asyncHandler(
 );
 
 export const planTrip = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const result = await aiUtils.planTrip(req.body);
-  res.json(result);
+  const closed = whenClosed(res);
+  try {
+    res.json(await aiUtils.planTrip(req.body, closed));
+  } catch (error) {
+    // Cancelled: nobody is waiting for an answer.
+    if (!closed.aborted) throw error;
+  }
 });
 
 export const reverseGeocode = asyncHandler(
