@@ -76,6 +76,29 @@ export function TripLine({ trip }: { trip: CardTrip }) {
   );
 }
 
+/** The biggest a place name can be, in cqi, and still fit the card on however many lines suit it. */
+export function posterSize(place: string) {
+  const words = place.split(/\s+/).filter(Boolean);
+  let best = 0;
+  for (let from = 0; from < words.length; from++) {
+    for (let to = from; to < words.length; to++) {
+      // Try every line length the words can make, breaking as the browser does.
+      const width = words.slice(from, to + 1).join(" ").length;
+      if (words.some((w) => w.length > width)) continue;
+      let lines = 1;
+      let used = 0;
+      for (const { length } of words) {
+        if (used && used + 1 + length > width) {
+          lines++;
+          used = length;
+        } else used += (used && 1) + length;
+      }
+      best = Math.max(best, Math.min(50 / lines, 300 / width));
+    }
+  }
+  return best;
+}
+
 /** A trip on Your trips: its photo, when it is, and the next thing to do. */
 export function TripCard({ trip }: { trip: CardTrip }) {
   const { user } = useAuthStore();
@@ -106,7 +129,10 @@ export function TripCard({ trip }: { trip: CardTrip }) {
 
   return (
     <article className="trip-card" aria-busy={deleting} data-testid={`trip-card-${id}`}>
-      <div className={`trip-photo${photo ? " lit" : ""}`}>
+      <div
+        className={`trip-photo lit${photo ? "" : " poster"}`}
+        style={photo ? undefined : { ["--name" as string]: `${posterSize(place)}cqi` }}
+      >
         {photo && (
           <img
             src={photo.sm}

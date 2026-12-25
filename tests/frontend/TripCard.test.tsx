@@ -4,7 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { server } from "../mocks/server";
 import { queryClient } from "@/lib/queryClient";
-import { TripCard, nextStep, type CardTrip } from "@/components/dashboard/TripCard";
+import { TripCard, nextStep, posterSize, type CardTrip } from "@/components/dashboard/TripCard";
 import { useAuthStore } from "@/store";
 import { Toaster } from "@/components/ui/toaster";
 
@@ -54,6 +54,17 @@ describe("trip card", () => {
     expect(screen.getByTestId("trip-next-step").getAttribute("href")).toBe(
       "/app/trips/t1?invite=1",
     );
+  });
+
+  it("fills the card with the place's name when there's no photo", () => {
+    show({ ...trip, destination: "Hampi, India" });
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByText(/^Photo: /)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Hampi" }).closest(".poster")).toBeTruthy();
+    expect(posterSize("Oia")).toBe(50);
+    expect(posterSize("Thiruvananthapuram") * 18).toBeCloseTo(300); // one long word: the full width
+    expect(posterSize("New York")).toBe(37.5); // bigger on one line than on two
+    expect(posterSize("Andaman and Nicobar Islands")).toBe(20); // two lines
   });
 
   it("only offers delete to the owner", () => {
