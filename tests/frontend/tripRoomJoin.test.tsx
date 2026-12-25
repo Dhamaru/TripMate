@@ -176,7 +176,7 @@ describe("TripRoomJoin (/join/:inviteToken)", () => {
 
 describe("Everybody's in", () => {
   it.each<[number, number, boolean, string]>([
-    [1, 3, false, "1 of 3 are in"],
+    [1, 3, false, "1 of 3 is in"],
     [3, 3, false, "3 of 3 are in"], // full, but the visitor isn't one of them
     [2, 3, true, "2 of 3 are in"],
     [3, 3, true, "Everybody's in"],

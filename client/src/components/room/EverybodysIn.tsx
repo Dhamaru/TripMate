@@ -13,7 +13,7 @@ export function EverybodysIn({ joined, groupSize, youreIn }: EverybodysInProps) 
     <h2 className="everybody" role="status" data-testid="everybodys-in">
       {youreIn && groupSize > 1 && joined >= groupSize
         ? "Everybody's in"
-        : `${joined}${known ? ` of ${groupSize}` : ""} ${joined === 1 && !known ? "is" : "are"} in`}
+        : `${joined}${known ? ` of ${groupSize}` : ""} ${joined === 1 ? "is" : "are"} in`}
     </h2>
   );
 }
