@@ -674,15 +674,14 @@ html:has(.trip-page) {
     grid-area: 1 / 1;
     padding-block: 1rem 4rem;
   }
-  /* Two stuck blocks sharing the side column, one under the other. */
+  /* The vote box scrolls away and the bar takes over its button. If both stuck,
+     the end of the page would push one over the other. */
   .room-split .brief-vote,
   .room-split .brief {
-    position: sticky;
     grid-area: 1 / 2;
     align-self: start;
   }
   .room-split .brief-vote {
-    top: 64px;
     display: block;
     height: var(--prompt);
     padding-top: 2rem;
@@ -696,7 +695,8 @@ html:has(.trip-page) {
     margin-top: 1rem;
   }
   .room-split .brief {
-    top: calc(64px + var(--prompt));
+    position: sticky;
+    top: 64px;
     margin-top: var(--prompt);
     gap: 1.75rem;
     padding-block: 0.5rem 2rem;
@@ -726,11 +726,8 @@ html:has(.trip-page) {
   .trip-page .trip-tabs {
     top: 64px;
   }
-  .trip-page .room-split .brief-vote {
-    top: 116px;
-  }
   .trip-page .room-split .brief {
-    top: calc(116px + var(--prompt));
+    top: 116px;
   }
 }
 @container room (max-width: 599.98px) {
