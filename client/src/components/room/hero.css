@@ -15,6 +15,12 @@
 .hero-compact {
   --name-h: 14svh;
 }
+/* On a short phone the invite's name field and button still fit under it. */
+@media (max-height: 700px) {
+  .room:has(.join) > .hero {
+    --name-h: 21svh;
+  }
+}
 html:not(.light) .hero-poster {
   --ground: #f6f0e6;
   --text: #12100e;
@@ -634,8 +640,14 @@ html:has(.trip-page) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: end;
-    gap: 3rem;
+    gap: 1.5rem 3rem;
     padding-block: 1.5rem;
+  }
+  .room-sheet .join .crew {
+    grid-area: 2 / 1;
+  }
+  .room-sheet .join-row {
+    grid-column: 2;
   }
   .room-sheet .join .crew li {
     flex: none;
