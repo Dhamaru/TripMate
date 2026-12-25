@@ -85,8 +85,12 @@ describe("planner map", () => {
     expect(gsapLoaded).not.toHaveBeenCalled();
   });
 
-  it("still opens when GSAP can't be fetched", async () => {
+  it("hides the route until it's drawn, and still opens when GSAP can't be fetched", async () => {
     const c = show({ drafting: true });
+    const offset = () => c.querySelector("[data-route]")!.getAttribute("stroke-dashoffset");
+    expect(offset()).toBe("1");
     await vi.waitFor(() => expect(secondPanel(c)).toBe(flat));
+    expect(offset()).toBe("0");
+    expect((c.querySelector("[data-stop]") as SVGElement).style.opacity).toBe("1");
   });
 });

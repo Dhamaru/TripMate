@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import "./plannerMap.css";
 
 const PANELS = [0, 1, 2, 3];
@@ -67,7 +67,7 @@ export function PlannerMap({ place, origin, days, people, drafting, drafted }: P
   const filled = [place, origin, days > 0, people > 0].filter(Boolean).length;
   const open = drafting || drafted ? 1 : filled * 0.15;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = svg.current;
     if (!root) return;
     const apply = () => {
@@ -76,18 +76,25 @@ export function PlannerMap({ place, origin, days, people, drafting, drafted }: P
         .forEach((p, i) => p.setAttribute("transform", panelTransform(i, fold.current.open)));
       root.style.setProperty("--shade", String(0.16 * (1 - fold.current.open)));
     };
+    const line = root.querySelector("[data-route]");
+    const marks = [...root.querySelectorAll<SVGElement>("[data-stop]")];
+    const showRoute = (shown: boolean) => {
+      line?.setAttribute("stroke-dashoffset", shown ? "0" : "1");
+      marks.forEach((m) => (m.style.opacity = shown ? "1" : "0"));
+    };
     const jump = () => {
       fold.current.open = open;
       apply();
+      showRoute(true);
     };
     if (calm()) return jump();
+    // Hidden before GSAP arrives, so the whole route doesn't flash up first.
+    if (drafting) showRoute(false);
     let gone = false;
-    let stop = () => {};
+    let stop = () => showRoute(true);
     import("gsap")
       .then(({ gsap }) => {
         if (gone) return;
-        const line = root.querySelector("[data-route]");
-        const marks = root.querySelectorAll("[data-stop]");
         const t = gsap.timeline();
         t.to(fold.current, {
           open,
@@ -102,8 +109,6 @@ export function PlannerMap({ place, origin, days, people, drafting, drafted }: P
           });
           const at = alongRoute(points).slice(-marks.length);
           const seconds = marks.length * 0.5;
-          gsap.set(marks, { opacity: 0 });
-          line?.setAttribute("stroke-dashoffset", "1");
           t.addLabel("draw");
           if (line)
             t.to(
@@ -117,11 +122,10 @@ export function PlannerMap({ place, origin, days, people, drafting, drafted }: P
         }
         stop = () => {
           t.kill();
-          gsap.set(marks, { opacity: 1 });
-          line?.setAttribute("stroke-dashoffset", "0");
+          showRoute(true);
         };
       })
-      .catch(jump);
+      .catch(() => !gone && jump());
     return () => {
       gone = true;
       stop();
