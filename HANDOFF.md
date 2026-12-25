@@ -27,4 +27,4 @@
 ## Blocked on / decisions
 
 - Atlas summary + iteration cap are unit-tested only; a live check spends AI credit.
-- Owner decisions: backup secrets, staging service, share ID `TESTPARIS1`, `SENTRY_DSN` (`docs/LAUNCH.md` section 6), Mongoose 9 and jsdom 29. An uptime monitor needs an owner account; set Render's health check path to `/api/v1/health`.
+- Owner decisions: month-one date and kill rule for the Decision Record, backup secrets, staging service, share ID `TESTPARIS1`, `SENTRY_DSN` (`docs/LAUNCH.md` section 6), Mongoose 9 (after the merge, own branch) and jsdom 29. An uptime monitor needs an owner account; set Render's health check path to `/api/v1/health`.

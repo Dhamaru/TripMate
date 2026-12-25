@@ -142,8 +142,8 @@ const CLAUSES: Clause[] = [
     body: (
       <p>
         We keep daily totals of trips created, invites shared, guests joined and trips that got a
-        first vote, and of trips with both a guest and a vote. They are only numbers, kept in our
-        own database, with nothing about you or your trip in them. The trip itself carries a mark so
+        first vote, and of trips where a guest voted. They are only numbers, kept in our own
+        database, with nothing about you or your trip in them. The trip itself carries a mark so
         it's counted once, and that goes when the trip is deleted. We don't use an analytics
         service.
       </p>

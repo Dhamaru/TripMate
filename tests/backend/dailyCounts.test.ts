@@ -95,6 +95,48 @@ describe("Daily counts", () => {
     expect((await TripModel.findById(trip))!.updatedAt).not.toEqual(before);
   });
 
+  it("needs a vote from someone who joined by the link, not the organiser or people added by email", async () => {
+    const owner = await signUp("asha@realmail.in");
+    const trip = await newTrip(owner);
+    const token = await invite(owner, trip);
+    const added = await signUp("dev@realmail.in");
+    const add = await request(app)
+      .post(`/api/v1/trips/${trip}/collaborators`)
+      .set(owner.auth)
+      .send({ email: "dev@realmail.in", role: "viewer" });
+    expect(add.status).toBeLessThan(300);
+    // Opening the link too doesn't turn someone added by email into a guest.
+    await request(app).post(`/api/v1/trips/invite/${token}/join`).set(added.auth).send({});
+    const rohan = await join(token);
+
+    expect((await vote(owner.auth, trip)).status).toBe(200);
+    await settle();
+    expect((await vote(added.auth, trip)).status).toBe(200);
+    let body = await read();
+    expect(body.days[0]).toMatchObject({ guestsJoined: 1, firstVotes: 1, groupTrips: 0 });
+
+    // The guest wasn't the first to vote, and still makes it a group trip.
+    expect((await vote(rohan, trip)).status).toBe(200);
+    await settle();
+    await vote(rohan, trip, "a2");
+    body = await read();
+    expect(body.days[0]).toMatchObject({ firstVotes: 1, groupTrips: 1 });
+    expect(body.groupTripsSoFar).toBe(1);
+  });
+
+  it("counts a friend with an account who joined by the link, but not a vote taken back", async () => {
+    const owner = await signUp("asha@realmail.in");
+    const trip = await newTrip(owner);
+    const token = await invite(owner, trip);
+    const friend = await signUp("meera@realmail.in");
+    await request(app).post(`/api/v1/trips/invite/${token}/join`).set(friend.auth).send({});
+    await vote(owner.auth, trip);
+    await vote(friend.auth, trip, "a1", 0);
+    expect((await read()).groupTripsSoFar).toBe(0);
+    await vote(friend.auth, trip);
+    expect((await read()).groupTripsSoFar).toBe(1);
+  });
+
   it("leaves out test accounts, and trips of people without an account", async () => {
     const test = await signUp("someone@example.com");
     const t1 = await newTrip(test);
@@ -126,7 +168,9 @@ describe("Daily counts", () => {
       expect(_id).toMatch(/^\d{4}-\d\d-\d\d$/);
       expect(Object.values(counts).every((v) => typeof v === "number")).toBe(true);
     }
-    expect((await TripModel.findById(trip).select("+counted").lean())!.counted?.both).toBe(true);
+    expect((await TripModel.findById(trip).select("+counted").lean())!.counted?.guestVoted).toBe(
+      true,
+    );
     for (const who of [owner.auth, guest]) {
       const seen = await request(app)
         .get(`/api/v1/trips/${trip}`)

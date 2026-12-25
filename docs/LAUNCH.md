@@ -78,9 +78,12 @@ After:
 
 - [ ] `/api/v1/health` answers 200 and the log has no index error.
 - [ ] Sign in, open an existing trip, and check its itinerary, budget and photo.
-- [ ] Create an invite, join from another browser, vote, then delete the
-      test trip and accounts.
-- [ ] Read the daily counts (section 5). The test trip must not appear.
+- [ ] Sign up a **test account** (an `@example.com` address) and create the
+      smoke test trip with it. Never use a real account's trip: its guest and
+      vote would count towards the target. Create an invite, join from another
+      browser and vote.
+- [ ] Read the daily counts (section 5). They must not have gone up for it.
+- [ ] Delete the test trip, the test account and any account used to join.
 - [ ] `/share/TESTPARIS1` behaves as decided above.
 - [ ] Open the Windows and Android apps. Both load the live site, so they need
       no new build; check that the new version appears.
@@ -98,37 +101,60 @@ If the problem is small, fix it on the new version instead. Otherwise:
 
 1. Take a backup (**Database Backup**, Run workflow).
 2. In `mongosh`, on the live database and with the owner's approval, set
-   invited people aside. They lose access until step 6; votes are kept.
+   invited people aside. They lose access until step 6; votes are kept. It
+   prints how many are left to remove.
 
    ```js
+   // Save each invited person once. Running this again adds, never overwrites.
    db.trips.aggregate([
      { $match: { "collaborators.joinedVia": "invite" } },
-     { $project: { collaborators: 1 } },
-     { $out: "rollback_invited" },
+     { $unwind: "$collaborators" },
+     { $match: { "collaborators.joinedVia": "invite", "collaborators.role": "viewer" } },
+     {
+       $project: {
+         _id: { trip: "$_id", user: "$collaborators.userId" },
+         person: "$collaborators",
+       },
+     },
+     { $merge: { into: "rollback_invited", whenMatched: "keepExisting" } },
    ]);
-   db.trips.updateMany({}, { $pull: { collaborators: { joinedVia: "invite", role: "viewer" } } });
+   // Remove only people who are saved.
+   db.rollback_invited.find().forEach((s) => {
+     db.trips.updateOne(
+       { _id: s._id.trip },
+       { $pull: { collaborators: { userId: s._id.user, joinedVia: "invite", role: "viewer" } } },
+     );
+   });
+   print(
+     "left:",
+     db.trips.countDocuments({
+       collaborators: { $elemMatch: { joinedVia: "invite", role: "viewer" } },
+     }),
+   );
    ```
 
 3. In Render, roll back to the deploy noted before the merge.
-4. Run only the `updateMany` again, for anyone who joined in between.
+4. As soon as the old version is live, run the whole block from step 2 again.
+   It saves and removes anyone who joined in between; until then those few
+   people could see the budget. It must print `left: 0`. Nobody new can join
+   on the old version, so once is enough.
 5. Revert the merge on `main`, so the next deploy doesn't bring it back.
    Check `/api/v1/health` and open a trip.
-6. When Trip Rooms is live again, put invited people back:
+6. When Trip Rooms is live again, put everyone from steps 2 and 4 back. People
+   who have deleted their account since stay out.
 
    ```js
-   db.rollback_invited
-     .find()
-     .forEach((t) =>
-       t.collaborators
-         .filter((c) => c.joinedVia === "invite" && c.role === "viewer")
-         .forEach((c) =>
-           db.trips.updateOne(
-             { _id: t._id, "collaborators.userId": { $ne: c.userId } },
-             { $push: { collaborators: c } },
-           ),
-         ),
+   db.rollback_invited.find().forEach((s) => {
+     if (!db.users.countDocuments({ _id: s._id.user })) return;
+     db.trips.updateOne(
+       { _id: s._id.trip, "collaborators.userId": { $ne: s._id.user } },
+       { $push: { collaborators: s.person } },
      );
+   });
    ```
+
+   Open a trip that had guests and check they are there. Then remove the saved
+   list, so a later rollback starts clean: `db.rollback_invited.drop()`.
 
 What to expect on the old version:
 
@@ -141,8 +167,10 @@ What to expect on the old version:
 ## 5. Reading the daily counts
 
 Four daily totals in our own database: **trips created, invites shared, guests
-joined, first votes**. A fifth, **groupTrips**, counts distinct trips that got
-at least one guest and one vote. That is the success metric.
+joined, first votes**. A fifth, **groupTrips**, counts distinct trips where
+someone who joined by the invite link, with or without an account, has voted.
+That is the success metric. Votes by the organiser, or by people the organiser
+added by email, don't make a group trip.
 
 ```sh
 curl -H "x-admin-secret: $ADMIN_SECRET" "https://<site>/api/v1/counts/daily?days=30"
@@ -157,7 +185,8 @@ curl -H "x-admin-secret: $ADMIN_SECRET" "https://<site>/api/v1/counts/daily?days
   A tester who joins by nickname can't be told apart, so test on a trip owned
   by a test account.
 - Shares and first votes count once per trip. A share is the organiser
-  copying the link; we can't see whether it was sent. Any member's vote counts.
+  copying the link; we can't see whether it was sent. Any member's vote can be
+  the first vote.
 - Counting starts at deploy. Earlier trips and votes aren't added.
 
 ## 6. Error reporting

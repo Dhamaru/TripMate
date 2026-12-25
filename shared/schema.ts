@@ -265,7 +265,7 @@ export interface ITrip extends Document {
   inviteToken?: string;
   inviteEnabled?: boolean;
   inviteExpiresAt?: Date;
-  counted?: { shared?: boolean; joined?: boolean; voted?: boolean; both?: boolean };
+  counted?: { shared?: boolean; voted?: boolean; guestVoted?: boolean };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -365,7 +365,7 @@ const tripSchema = new Schema<ITrip>(
     // Steps already in the daily totals (server/services/dailyCounts.ts), so a
     // trip counts once. Never sent to the browser.
     counted: {
-      type: { shared: Boolean, joined: Boolean, voted: Boolean, both: Boolean },
+      type: { shared: Boolean, voted: Boolean, guestVoted: Boolean },
       _id: false,
       select: false,
     },

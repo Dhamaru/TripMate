@@ -99,11 +99,15 @@ After those screens, in this order:
 
 **2. The success metric is unchanged: Trip Rooms.** We judge the product by groups that get from invite to votes: trip created, invite shared, guest joined, first vote. Solo use is welcome but doesn't count as success, and work on Trip Rooms goes first. How they are measured is in decision 4.
 
+- **Target:** 150 real Trip Rooms trips by month six.
+- **Kill checkpoint:** month four.
+- **Not set yet, owner to decide:** the date month one starts, and the rule at the checkpoint (what number, and what happens below it). No earlier Decision Record was found in this repo to take them from.
+
 **3. Offline maps are parked.** Downloading and exporting are hidden (`CAN_DOWNLOAD` in `OfflineMaps.tsx`). Maps people already saved still open and can be deleted. In-app turn-by-turn is replaced by a Google Maps link. Why: phones already do both better, and neither helps a group decide. Look again if travellers ask for offline maps, or if a map provider that allows bulk downloads is chosen.
 
 25 December 2026.
 
-**4. We count in our own database. This replaces the PostHog plan.** The app keeps daily totals of trips created, invites shared, guests joined and first votes, plus the number of distinct real trips with at least one guest and one vote. That last number is the Trip Rooms metric. Why: these five numbers answer the question we have, and they need no cookie, consent prompt, extra script or outside company holding travellers' data. Cost: totals only, so no per-person paths, retention or replays, and test accounts are recognised by email address alone. Look again if we need to know why groups drop out, not just where. How to read them: `docs/LAUNCH.md`.
+**4. We count in our own database. This replaces the PostHog plan.** The app keeps daily totals of trips created, invites shared, guests joined and first votes, plus the number of distinct real trips where a guest who joined by the invite link has voted. The organiser's own vote, or one from someone added by email, isn't enough. That last number is the Trip Rooms metric. Why: these five numbers answer the question we have, and they need no cookie, consent prompt, extra script or outside company holding travellers' data. Cost: totals only, so no per-person paths, retention or replays, and test accounts are recognised by email address alone. Look again if we need to know why groups drop out, not just where. How to read them: `docs/LAUNCH.md`.
 
 ## BROWSER TEST
 

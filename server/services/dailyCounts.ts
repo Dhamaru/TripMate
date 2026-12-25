@@ -11,7 +11,8 @@ const COUNTS = [
   "invitesShared",
   "guestsJoined",
   "firstVotes",
-  // Trips that reached at least one guest and one vote, on the day they did.
+  // Trips where someone who joined by the invite link has voted, on the day of
+  // their first such vote.
   // Each trip counts once, so adding up the days gives distinct trips.
   "groupTrips",
 ] as const;
@@ -45,7 +46,7 @@ const isRealOwner = async (id: string) =>
   Boolean(await UserModel.exists({ _id: id, isGuest: { $ne: true } }));
 
 /** Marks a step on the trip; false when it was already marked. */
-async function firstTime(tripId: string, step: "shared" | "joined" | "voted") {
+async function firstTime(tripId: string, step: "shared" | "voted" | "guestVoted") {
   const res = await TripModel.updateOne(
     { _id: tripId, [`counted.${step}`]: { $ne: true } },
     { $set: { [`counted.${step}`]: true } },
@@ -56,26 +57,27 @@ async function firstTime(tripId: string, step: "shared" | "joined" | "voted") {
 }
 
 async function count(event: "created" | "shared" | "joined" | "voted", tripId: string, by: string) {
-  // Most votes aren't a trip's first: stop before looking anyone up.
-  if (event === "voted" && (await TripModel.exists({ _id: tripId, "counted.voted": true }))) return;
-  const trip = await TripModel.findById(tripId).select("userId").lean();
+  // Most votes change nothing here: stop before looking anyone up.
+  if (
+    event === "voted" &&
+    (await TripModel.exists({ _id: tripId, "counted.voted": true, "counted.guestVoted": true }))
+  )
+    return;
+  const trip = await TripModel.findById(tripId).select("userId collaborators").lean();
   if (!trip || !(await isRealOwner(String(trip.userId))) || (await isTestAccount(by))) return;
 
-  if (event === "created") return void (await add("tripsCreated"));
-  if (event === "shared") {
+  if (event === "created") await add("tripsCreated");
+  else if (event === "joined") await add("guestsJoined");
+  else if (event === "shared") {
     if (await firstTime(tripId, "shared")) await add("invitesShared");
-    return;
+  } else {
+    if (await firstTime(tripId, "voted")) await add("firstVotes");
+    // The organiser, and people they added by email, don't make it a group trip.
+    const byInvite = trip.collaborators?.some(
+      (c: any) => String(c.userId) === by && c.joinedVia === "invite",
+    );
+    if (byInvite && (await firstTime(tripId, "guestVoted"))) await add("groupTrips");
   }
-  const first = await firstTime(tripId, event);
-  if (event === "joined") await add("guestsJoined");
-  else if (first) await add("firstVotes");
-
-  const both = await TripModel.updateOne(
-    { _id: tripId, "counted.joined": true, "counted.voted": true, "counted.both": { $ne: true } },
-    { $set: { "counted.both": true } },
-    { timestamps: false },
-  );
-  if (both.modifiedCount === 1) await add("groupTrips");
 }
 
 /** Never throws and never holds up the request it's called from. */
