@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "@/store";
 import TripRoomJoin from "@/pages/TripRoomJoin";
+import { solidLetters } from "@/components/room/EverybodysIn";
 
 const navigate = vi.fn();
 const mockToken = "tok123";
@@ -72,7 +73,7 @@ describe("TripRoomJoin (/join/:inviteToken)", () => {
     );
     renderJoin(fetchMock);
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/app/trips/t9", { replace: true }));
-    expect(screen.queryByText("Join and vote")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("button-join-room")).not.toBeInTheDocument();
     expect(screen.queryByText("You")).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     useAuthStore.setState({ isAuthenticated: false, user: null });
@@ -170,5 +171,76 @@ describe("TripRoomJoin (/join/:inviteToken)", () => {
     expect(await screen.findByTestId("invite-preview")).toBeInTheDocument();
     expect(screen.getByText("Goa")).toBeInTheDocument();
     expect(screen.getByText("Baga Beach")).toBeInTheDocument();
+  });
+});
+
+describe("Everybody's in", () => {
+  // 12 letters: Everybody's in
+  it.each([
+    [1, 4, 3],
+    [3, 4, 9],
+    [4, 4, 12],
+    [6, 4, 12],
+    [11, 12, 11],
+    [499, 500, 11],
+    // No group to count towards: a letter each, never the whole line.
+    [3, 1, 3],
+    [40, 1, 11],
+  ])("%i of %i fills %i letters", (joined, size, letters) =>
+    expect(solidLetters(joined, size)).toBe(letters),
+  );
+
+  const join = (memberCount: number, groupSize: number) => {
+    let answer: (ok: boolean) => void = () => {};
+    const memberNames = Array(memberCount).fill("Asha");
+    renderJoin(
+      vi.fn(async (_url: any, init: any) =>
+        init?.method === "POST"
+          ? new Promise((done) => {
+              answer = (ok) =>
+                done(
+                  ok
+                    ? new Response(JSON.stringify({ tripId: "t9" }))
+                    : new Response(JSON.stringify({ error: "x" }), { status: 500 }),
+                );
+            })
+          : new Response(
+              JSON.stringify({ destination: "Goa", days: 2, memberCount, memberNames, groupSize }),
+            ),
+      ),
+    );
+    return (ok: boolean) => answer(ok);
+  };
+  const tap = async () => {
+    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Ravi" } });
+    fireEvent.click(screen.getByTestId("button-join-room"));
+  };
+  const status = () => screen.getByTestId("everybodys-in").querySelector("[role=status]");
+
+  it("fills the visitor's dot on the tap, and says it only once they've joined", async () => {
+    // Keep the page up after joining, to read what it says.
+    useAuthStore.setState({ checkSession: () => new Promise(() => {}) } as any);
+    const answer = join(3, 4);
+    await screen.findByText("3 of 4 are in");
+    expect(screen.getByTestId("everybody-dot")).not.toHaveClass("is-in");
+    await tap();
+    expect(screen.getByTestId("everybody-dot")).toHaveClass("is-in");
+    expect(status()).toHaveTextContent("3 of 4 are in");
+    answer(true);
+    await waitFor(() => expect(status()).toHaveTextContent(/^Everybody's in$/));
+  });
+
+  it("empties the dot again when joining fails", async () => {
+    const answer = join(3, 4);
+    await tap();
+    answer(false);
+    await screen.findByRole("alert");
+    expect(screen.getByTestId("everybody-dot")).not.toHaveClass("is-in");
+    expect(status()).toHaveTextContent("3 of 4 are in");
+  });
+
+  it("makes no claim without a group size", async () => {
+    join(2, 1);
+    await screen.findByText("2 are in");
   });
 });

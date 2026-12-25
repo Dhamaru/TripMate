@@ -8,6 +8,7 @@ import { rememberHost } from "@/lib/roomHost";
 import { useTripPhoto } from "@/lib/tripPhoto";
 import type { ImageCredit } from "@/types/api.types";
 import { tally } from "@/lib/votes";
+import { EverybodysIn } from "@/components/room/EverybodysIn";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
   Crew,
@@ -77,6 +78,7 @@ export default function TripRoomJoin() {
   const [displayName, setDisplayName] = useState("");
   const [joinError, setJoinError] = useState("");
   const [isJoining, setIsJoining] = useState(false);
+  const [isIn, setIsIn] = useState(false);
   const joinRequestId = useMemo(
     () =>
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -138,6 +140,7 @@ export default function TripRoomJoin() {
         `/api/v1/trips/invite/${encodeURIComponent(inviteToken || "")}/join`,
         isAuthenticated ? {} : { displayName: cleanName, joinRequestId },
       );
+      setIsIn(true);
       rememberHost(res.tripId, host);
       await checkSession();
       navigate(`/app/trips/${res.tripId}`);
@@ -226,6 +229,11 @@ export default function TripRoomJoin() {
           data-testid="invite-join-form"
           noValidate
         >
+          <EverybodysIn
+            joined={room.memberCount + (isIn ? 1 : 0)}
+            groupSize={room.groupSize}
+            you={isIn ? "in" : isJoining ? "joining" : "out"}
+          />
           <Crew
             people={names.map((name) => ({ name }))}
             you={isAuthenticated ? user?.firstName || "" : displayName}
@@ -257,7 +265,7 @@ export default function TripRoomJoin() {
               className="btn btn-main"
               data-testid="button-join-room"
             >
-              {isJoining ? "Joining" : "Join and vote"}
+              {isJoining ? "Joining" : "I'm in"}
             </button>
           </div>
         </form>
