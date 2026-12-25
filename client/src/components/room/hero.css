@@ -297,6 +297,8 @@ html.light .shell:has(.hero-reveal) .shell-top {
 
 /* ── What sits over the backdrop ───────── */
 .room-sheet {
+  /* Mixed from the text colour, so rules and empty bars show over any photo. */
+  --hair: color-mix(in srgb, var(--text) 18%, transparent);
   position: relative;
   display: flow-root; /* keeps the strip's negative margin from moving the sheet */
   min-height: 60vh;
@@ -684,6 +686,10 @@ html:has(.trip-page) {
     display: block;
     height: var(--prompt);
     padding-top: 2rem;
+  }
+  /* The note for someone who's out runs a line longer. */
+  .room-split:has(> [data-testid="out-note"]) {
+    --prompt: 14rem;
   }
   .room-split .brief-vote .btn {
     width: 100%;
