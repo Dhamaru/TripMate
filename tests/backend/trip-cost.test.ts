@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { server } from "../mocks/server";
 import { AiUtilitiesService } from "../../server/AiUtilitiesService";
 import { MultiAgentOrchestrator } from "../../server/services/MultiAgentOrchestrator";
+import { DraftingAgent } from "../../server/services/agents/DraftingAgent";
 import { getCostInputs } from "../../server/services/transitEstimate";
 import { CITY_PRICES } from "@shared/cityRates";
 import {
@@ -69,7 +70,9 @@ describe("trip cost", () => {
     expect(Object.keys(CITY_PRICES).length).toBeGreaterThanOrEqual(30);
     for (const city of [...Object.keys(CITY_PRICES), "somewhere else"]) {
       const { room, food, transport } = ratesFor(city);
-      for (const [low, mid, high] of [room, food, transport]) {
+      expect(room[0], city).toBeGreaterThan(0);
+      expect(room[1], city).toBeGreaterThanOrEqual(room[0]);
+      for (const [low, mid, high] of [room.slice(1), food, transport]) {
         expect(low, city).toBeGreaterThan(0);
         expect(mid, city).toBeGreaterThanOrEqual(low);
         expect(high, city).toBeGreaterThanOrEqual(mid);
@@ -113,6 +116,32 @@ describe("trip cost", () => {
     expect(checkBudget({ ...base, budget: 1 }).maxDays).toBe(0);
   });
 
+  it("builds the lowest total on the cheapest room we found, and plans at it", () => {
+    const { lowestTotal } = checkBudget({ ...base, budget: 1 });
+    const food = 7 * ratesFor("Vadodara").food[0];
+    const transport = 7 * ratesFor("Vadodara").transport[0];
+    const parts = 6 * 1020 + food + transport;
+    expect(lowestTotal).toBe(parts + Math.round(parts * 0.1));
+    const plan = applyCosts(draft(7), { ...base, budget: lowestTotal }) as any;
+    expect(plan.cost.perRoomNight).toBe(1020);
+    expect(plan.costBreakdown.total).toBe(lowestTotal);
+  });
+
+  it("knows when the lowest total is only approximate", () => {
+    expect(ratesFor("Vadodara").cheapestFound).toBe(true);
+    for (const place of ["Rishikesh", "Hampi"]) {
+      const r = ratesFor(place);
+      expect(r.cheapestFound, place).toBe(false);
+      expect(r.room[0], place).toBe(r.room[1]); // the budget price, not a made-up one
+    }
+  });
+
+  it("keeps paid stops when the trip is over budget even without them", () => {
+    const plan = applyCosts(draft(7, 400), { ...base, budget: 6000 }) as any;
+    expect(plan.cost).toMatchObject({ fits: false, budget: 6000 });
+    expect(plan.costBreakdown.activities).toBe(2800);
+  });
+
   it("suggests a budget its own plan stays inside", () => {
     const plan = applyCosts(draft(7), base) as any;
     expect(plan.cost.budgetSuggested).toBe(true);
@@ -135,7 +164,7 @@ describe("trip cost", () => {
       };
       const plan = applyCosts(draft(4, 80), c) as any;
       expect(plan.cost.gettingThereBy).toBe("flight");
-      expect(plan.cost.perRoomNight).toBe(ratesFor(destination).room[1]);
+      expect(plan.cost.perRoomNight).toBe(ratesFor(destination).room[2]);
       expect(plan.cost.swaps).toEqual([]);
     },
   );
@@ -287,6 +316,40 @@ describe("planners", () => {
     expect(plan.maxDays).toBeGreaterThan(0);
     expect(drafts).toBe(0);
   });
+
+  it("drafts anyway when they ask, once, without touching their budget", async () => {
+    const s = service();
+    // A checker that would reject anything over a budget it was given.
+    const checks: string[] = [];
+    s.openai = {
+      chat: {
+        completions: {
+          create: async ({ messages }: any) => {
+            const text = messages[0].content;
+            checks.push(text);
+            const valid = text.includes("No budget to check");
+            return {
+              choices: [{ message: { content: JSON.stringify({ valid, reasons: ["over"] }) } }],
+            };
+          },
+        },
+      },
+    };
+    vi.spyOn(DraftingAgent.prototype, "generateDraft").mockImplementation(
+      async (_g, _c, limits) => {
+        drafts++;
+        expect(limits.limits.perRoomNight).toBe(1020);
+        return { rawDraft: draft(7, 50), source: "test" };
+      },
+    );
+    const plan = await s.planTrip({ ...ask, budget: 6000, anyway: true });
+    expect(plan.planner).toBe("main");
+    expect(plan.cost).toMatchObject({ budget: 6000, budgetSuggested: false, fits: false });
+    expect(plan.costBreakdown.total).toBeGreaterThan(6000);
+    expect([drafts, checks.length]).toEqual([1, 1]);
+    // Asking again without it still says the budget can't work.
+    expect((await s.planTrip({ ...ask, budget: 6000 })).error).toBe("budget_too_low");
+  }, 20000);
 
   it("never reuses a plan cached before this, and 'fresh' skips the cache", async () => {
     (AiUtilitiesService as any).cache.set("planTrip:x:Vadodara:7:1:20000:INR:mixed:road:fresh", {

@@ -1,5 +1,6 @@
 import { config } from "./config";
 import { googleFetch } from "./services/billedQuota";
+import { stoppableFetch, throwIfCancelled, untilCancelled } from "./services/untilCancelled";
 import OpenAI from "openai";
 import { z } from "zod";
 import { MultiAgentOrchestrator } from "./services/MultiAgentOrchestrator";
@@ -72,7 +73,11 @@ export class AiUtilitiesService {
   // same hacks/quiet-places AI calls.
   private static cache = new Map<string, CacheEntry<any>>();
   private ttlMs = 5 * 60 * 1000;
-  private static inflight = new Map<string, Promise<any>>();
+  /** Drafts being made. The same request twice shares one, which stops when nobody wants it. */
+  private static inflight = new Map<
+    string,
+    { task: Promise<any>; waiting: number; stop: AbortController }
+  >();
   private get cache() {
     return AiUtilitiesService.cache;
   }
@@ -91,6 +96,7 @@ export class AiUtilitiesService {
           // quota/credit errors must fail fast instead of multiplying billed calls.
           maxRetries: 0,
           timeout: 60_000,
+          fetch: stoppableFetch as any,
         })
       : null;
   }
@@ -105,7 +111,7 @@ export class AiUtilitiesService {
     const fullPrompt = systemPrompt ? `${systemPrompt}\n\n${prompt}` : prompt;
 
     try {
-      const response = await fetch(
+      const response = await stoppableFetch(
         `https://generativelanguage.googleapis.com/v1/models/gemini-3.5-flash-lite:generateContent?key=${geminiKey}`,
         {
           method: "POST",
@@ -178,6 +184,7 @@ export class AiUtilitiesService {
   private async locateStops(plan: any): Promise<any> {
     for (const activity of plan.itinerary.flatMap((day: any) => day.activities || [])) {
       if (activity.lat !== undefined && activity.lon !== undefined) continue;
+      throwIfCancelled();
       const coords = await this.resolveCoordinates(
         activity.placeName || activity.title,
         plan.destination,
@@ -1023,22 +1030,28 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     };
   }
 
-  async planTrip(input: {
-    origin?: string;
-    destination: string;
-    days: number;
-    persons: number;
-    budget?: number;
-    currency?: string;
-    typeOfTrip: string;
-    travelMedium: string;
-    existingItinerary?: any[];
-    preferences?: string;
-    cuisinePreferences?: string[];
-    dietaryPreferences?: string[];
-    /** Skip the cached plan and draft a new one. */
-    fresh?: boolean;
-  }): Promise<
+  /** `signal` aborts when this caller stops waiting for the plan. */
+  async planTrip(
+    input: {
+      origin?: string;
+      destination: string;
+      days: number;
+      persons: number;
+      budget?: number;
+      currency?: string;
+      typeOfTrip: string;
+      travelMedium: string;
+      existingItinerary?: any[];
+      preferences?: string;
+      cuisinePreferences?: string[];
+      dietaryPreferences?: string[];
+      /** Skip the cached plan and draft a new one. */
+      fresh?: boolean;
+      /** Draft it even though the budget can't cover the lowest total. */
+      anyway?: boolean;
+    },
+    signal?: AbortSignal,
+  ): Promise<
     | {
         destination: string;
         days: number;
@@ -1114,14 +1127,14 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     // v3: plans cached before costs were calculated in code, or with invented
     // places, must not come back. Notes and food preferences shape the plan, so
     // they are part of the key too.
-    const key = `planTrip:v3:${origin ?? "x"}:${destination}:${days}:${persons}:${budget ?? "x"}:${currency}:${typeOfTrip}:${travelMedium}:${existingItinerary ? "opt" : "fresh"}:${JSON.stringify([preferences || "", cuisinePreferences || [], dietaryPreferences || []])}`;
+    const key = `planTrip:v3:${origin ?? "x"}:${destination}:${days}:${persons}:${budget ?? "x"}:${currency}:${typeOfTrip}:${travelMedium}:${existingItinerary ? "opt" : "fresh"}:${JSON.stringify([preferences || "", cuisinePreferences || [], dietaryPreferences || [], input.anyway === true])}`;
     const cached = input.fresh ? null : this.getCached<any>(key);
     if (cached) return cached;
-    if (this.inflight.has(key)) {
-      return await this.inflight.get(key)!;
-    }
+    const shared = this.inflight.get(key);
+    if (shared) return await this.waitFor(key, shared, signal);
 
-    const task = (async () => {
+    const stop = new AbortController();
+    const task = untilCancelled(stop.signal, async () => {
       // Every planner below is costed by the same calculation (shared/tripCost.ts).
       const costInputs = await getCostInputs({
         origin,
@@ -1136,7 +1149,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
         return null;
       });
       const check = costInputs && checkBudget(costInputs);
-      if (check && !check.fits) {
+      if (check && !check.fits && input.anyway !== true) {
         // Said before drafting, so no draft is made that could never fit.
         return { error: "budget_too_low", currency, ...check };
       }
@@ -1278,7 +1291,9 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
             goal: `Plan a ${days}-day, ${typeOfTrip} trip to ${destination} for ${persons} person(s). It is CRITICAL that you generate EXACTLY ${days} days of itineraries.`,
             constraints: {
               origin,
-              budget: check?.budget ?? budget,
+              // "Draft anyway": no draft can meet this budget, so asking for it would only
+              // get every draft sent back. The limits still hold it to the cheapest choices.
+              budget: check && !check.fits ? undefined : (check?.budget ?? budget),
               limits: check?.limits,
               days,
               persons,
@@ -1293,7 +1308,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
             },
             costInputs,
             maxIterations: 3,
-            signal: reasoningAbort.signal,
+            signal: AbortSignal.any([reasoningAbort.signal, stop.signal]),
           }),
           new Promise((_, reject) =>
             setTimeout(() => {
@@ -1339,6 +1354,9 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
           // If grounding fails, we intentionally swallow the error and use the pristine AI plan.
         }
 
+        // A cancel makes the lookups above fail; don't cache what's left.
+        throwIfCancelled();
+
         // Runs no matter what happened above (grounding succeeded, timed
         // out, or threw) — see finalizeAttractionDedup's own comment.
         finalPlan = dropStandIns(this.finalizeAttractionDedup(finalPlan));
@@ -1360,6 +1378,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
 
         return this.setCached(key, applyCosts({ ...finalPlan, planner: "main" }, costInputs));
       } catch (genError: any) {
+        throwIfCancelled(); // not a failure, and nobody wants a fallback
         console.error(
           `[AiUtilities] planTrip failed for ${destination}, using fallback:`,
           genError.message,
@@ -1381,6 +1400,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
           }),
           costInputs,
         );
+        throwIfCancelled();
         // Same empty-day guard as the primary path above (line ~1591) --
         // there's no further fallback beneath the fallback, so an empty day
         // here still has to be returned to the waiting user, but it must
@@ -1392,13 +1412,36 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
           fallback.itinerary.some((day: any) => !day.activities?.length);
         return fallbackHasEmptyDay ? fallback : this.setCached(key, fallback);
       }
-    })();
+    });
 
-    this.inflight.set(key, task);
+    const draft = { task, waiting: 0, stop };
+    this.inflight.set(key, draft);
     try {
-      return await task;
+      return await this.waitFor(key, draft, signal);
     } finally {
-      this.inflight.delete(key);
+      if (this.inflight.get(key) === draft) this.inflight.delete(key);
+    }
+  }
+
+  /** Wait for a draft. When the last one waiting leaves, it stops. */
+  private async waitFor(
+    key: string,
+    draft: { task: Promise<any>; waiting: number; stop: AbortController },
+    signal?: AbortSignal,
+  ): Promise<any> {
+    draft.waiting++;
+    const leave = () => {
+      if (--draft.waiting > 0) return;
+      // Asking again must start a new draft, not join the one being stopped.
+      if (this.inflight.get(key) === draft) this.inflight.delete(key);
+      draft.stop.abort();
+    };
+    if (signal?.aborted) leave();
+    signal?.addEventListener("abort", leave, { once: true });
+    try {
+      return await draft.task;
+    } finally {
+      signal?.removeEventListener("abort", leave);
     }
   }
 
@@ -1706,7 +1749,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 15000);
 
-        const response = await fetch(
+        const response = await stoppableFetch(
           // gemini-2.0-flash was retired (API: "no longer available"); use the same model as the rest of this file.
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
           {

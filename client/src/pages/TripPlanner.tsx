@@ -33,6 +33,7 @@ import {
   applyCosts,
   checkBudget,
   isListedCity,
+  ratesFor,
   roundBudget,
   suggestedBudget,
   type BudgetCheck,
@@ -107,6 +108,8 @@ interface Ask {
   budget?: number;
   currency: string;
   styles: string[];
+  /** They want a draft even though the budget won't cover it. */
+  anyway?: boolean;
 }
 
 interface DraftRequest {
@@ -120,7 +123,7 @@ interface Draft {
   ask: Ask;
 }
 
-const costInputsQuery = (t: Omit<Ask, "budget" | "styles">) => ({
+const costInputsQuery = (t: Omit<Ask, "budget" | "styles" | "anyway">) => ({
   queryKey: ["cost-inputs", t.destination, t.origin, t.days, t.people, t.currency],
   queryFn: () =>
     apiRequestJson<CostInputs | null>(
@@ -560,7 +563,7 @@ export default function TripPlanner() {
       );
     const costs: CostInputs | null = inputs && { ...inputs, budget: ask.budget };
     const check = costs && checkBudget(costs);
-    if (check && !check.fits) return { error: "budget_too_low", ...check };
+    if (check && !check.fits && !ask.anyway) return { error: "budget_too_low", ...check };
 
     const payload = {
       origin,
@@ -575,13 +578,16 @@ export default function TripPlanner() {
       cuisinePreferences: tripForm.cuisinePreferences,
       dietaryPreferences: tripForm.dietaryPreferences,
       fresh: !!again,
+      anyway: !!ask.anyway,
     };
+
+    const send = (url: string) => apiRequest("POST", url, payload, undefined, signal);
 
     const trySafeParse = (obj: any) => safeParsePlan(obj);
 
     if (again) {
       // Only a real new draft may replace the one on screen: no quick stand-ins.
-      const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
+      const res = await send("/api/v1/trips/generate-itinerary");
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(`${res.status}: ${json?.error || ""}`);
       if (json?.error === "budget_too_low") return json;
@@ -593,7 +599,7 @@ export default function TripPlanner() {
     // True when a planner looked and found nowhere real, so asking again is no use.
     let nothingFound = false;
     try {
-      const res = await apiRequest("POST", "/api/v1/trips/generate-itinerary", payload);
+      const res = await send("/api/v1/trips/generate-itinerary");
       if (res.ok) {
         const json = await res.json().catch(() => null);
         const parsed = trySafeParse(json);
@@ -614,7 +620,7 @@ export default function TripPlanner() {
     }
 
     try {
-      const res2 = nothingFound ? null : await apiRequest("POST", "/api/tools/planTrip", payload);
+      const res2 = nothingFound ? null : await send("/api/tools/planTrip");
       if (res2?.ok) {
         let data2: any = null;
         try {
@@ -632,11 +638,15 @@ export default function TripPlanner() {
         { error: String(err) },
       );
     }
+    signal.throwIfAborted();
     const fetchItems = async (q: string) => {
       try {
         const r = await apiRequest(
           "GET",
           `/api/v1/places/search?query=${encodeURIComponent(q)}&pageSize=50`,
+          undefined,
+          undefined,
+          signal,
         );
         const j = await r.json().catch(() => ({}));
         const arr = Array.isArray(j) ? j : Array.isArray(j?.items) ? j.items : [];
@@ -754,8 +764,8 @@ export default function TripPlanner() {
 
   const planTripMutation = useMutation({
     mutationFn: (request: DraftRequest): Promise<any> => {
-      // Cancelling frees the page at once and stops anything not yet asked for. The
-      // server finishes what it started, so asking again soon gets that draft.
+      // Cancelling frees the page at once and drops the request, which stops the draft
+      // on the server too.
       const stop = new AbortController();
       cancelDraft.current = () => stop.abort();
       const cancelled = new Promise<never>((_, reject) =>
@@ -844,6 +854,11 @@ export default function TripPlanner() {
     typeIn("budget", String(amount));
     setTooLow(null);
     planTripMutation.mutate({ ask: { ...tooLow!.ask, budget: amount } });
+  };
+
+  const draftAnyway = () => {
+    setTooLow(null);
+    planTripMutation.mutate({ ask: { ...tooLow!.ask, anyway: true } });
   };
 
   const savePlan = () => {
@@ -1099,6 +1114,7 @@ export default function TripPlanner() {
             ask={tooLow.ask}
             onDays={draftWithDays}
             onBudget={draftWithBudget}
+            onAnyway={draftAnyway}
           />
         )}
 
@@ -1231,9 +1247,9 @@ export default function TripPlanner() {
                     typed.budget
                       ? undefined
                       : suggested
-                        ? "Suggested for a mid-range trip. Change it to what you want to spend."
+                        ? "Our estimate for a mid-range trip. Change it to what you want to spend."
                         : settledKey === tripKey && costInputs === null
-                          ? `We don't have checked prices for ${trip.destination} yet, so we can't suggest one.`
+                          ? `There's no cost estimate for ${trip.destination} yet. We only have prices for trips within India.`
                           : pricesFailed
                             ? "We couldn't look up prices just now, so we can't suggest one."
                             : "Leave it blank and we'll suggest one."
@@ -1580,14 +1596,17 @@ function TooLow({
   ask,
   onDays,
   onBudget,
+  onAnyway,
 }: {
   check: BudgetCheck;
   ask: Ask;
   onDays: (days: number) => void;
   onBudget: (amount: number) => void;
+  onAnyway: () => void;
 }) {
   const money = (n: number) => formatMoney(n, ask.currency);
   const enough = roundBudget(check.lowestTotal);
+  const { cheapestFound } = ratesFor(ask.destination);
   const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
   return (
     <div
@@ -1596,13 +1615,19 @@ function TooLow({
       data-testid="budget-too-low"
     >
       <h2>
-        {money(check.budget)} won't cover {days(ask.days)} in {ask.destination}
+        {money(check.budget)} probably won't cover {days(ask.days)} in {ask.destination}
       </h2>
       <p className="mt-2">
-        The lowest realistic total{ask.people > 1 ? ` for ${ask.people} people` : ""} is{" "}
-        <strong>{money(check.lowestTotal)}</strong>, with budget rooms, simple food and a 10%
-        buffer.
+        {cheapestFound ? "Our lowest estimate" : "Our lowest estimate, only approximate here,"}
+        {ask.people > 1 ? ` for ${ask.people} people` : ""} is{" "}
+        <strong>
+          {cheapestFound ? "" : "about "}
+          {money(check.lowestTotal)}
+        </strong>
+        , with {cheapestFound ? "the cheapest room we found" : "a typical budget room"}, simple food
+        and a 10% buffer.
       </p>
+      <PricesChecked destination={ask.destination} />
       <div className="mt-4 grid gap-3 sm:flex sm:flex-wrap">
         {check.maxDays > 0 && (
           <Button onClick={() => onDays(check.maxDays)} data-testid="button-fewer-days">
@@ -1616,8 +1641,30 @@ function TooLow({
         >
           Raise the budget to {money(enough)}
         </Button>
+        <Button variant="ghost" onClick={onAnyway} data-testid="button-draft-anyway">
+          Draft anyway
+        </Button>
       </div>
+      <p className="mt-3 text-muted-foreground">
+        "Draft anyway" keeps your {money(check.budget)} and will likely go over it.
+      </p>
     </div>
+  );
+}
+
+/** Which prices an estimate uses, and when they were checked. */
+function PricesChecked({ destination }: { destination: string }) {
+  const r = ratesFor(destination);
+  const on = (date: string) =>
+    new Date(date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  return (
+    <p className="mt-3 text-muted-foreground" data-testid="prices-checked">
+      {r.listed
+        ? `Room prices in ${destination} checked on ${on(r.checked)}. ${
+            r.foodListed ? "Food and local transport" : "Typical Indian food and transport"
+          } prices from ${on(r.foodChecked)}.`
+        : `We haven't checked prices in ${destination} yet, so this uses typical prices for Indian cities: rooms from ${on(r.checked)}, food and transport from ${on(r.foodChecked)}.`}
+    </p>
   );
 }
 
@@ -1629,6 +1676,8 @@ function CostSummary({ plan, ask }: { plan: any; ask: Ask }) {
   const who = `${people}, ${ask.days} ${ask.days === 1 ? "day" : "days"}`;
 
   if (!cost || !parts) {
+    // Null means we have no prices there; anything else, that we couldn't look them up.
+    const noPrices = queryClient.getQueryData(costInputsQuery(ask).queryKey) === null;
     return (
       <div data-testid="cost-summary">
         <dl className="facts">
@@ -1638,8 +1687,9 @@ function CostSummary({ plan, ask }: { plan: any; ask: Ask }) {
           </div>
         </dl>
         <p className="mt-2">
-          We don't have checked prices for {ask.destination} right now, so there's no cost total
-          here.
+          {noPrices
+            ? `There's no cost estimate for ${ask.destination} yet. We only have prices for trips within India.`
+            : `We couldn't look up prices for ${ask.destination} just now, so there's no cost estimate here.`}
         </p>
       </div>
     );
@@ -1679,9 +1729,9 @@ function CostSummary({ plan, ask }: { plan: any; ask: Ask }) {
     <div data-testid="cost-summary">
       {!cost.fits && (
         <p role="alert" className="mb-4 border-y-4 border-foreground py-3 font-semibold">
-          This is {money(parts.total - cost.budget)} over{" "}
-          {cost.budgetSuggested ? "the suggested" : "your"} budget, even with the cheapest choices.
-          Plan fewer days or raise the budget.
+          Likely over budget: we estimate {money(parts.total - cost.budget)} more than{" "}
+          {cost.budgetSuggested ? "the suggested" : "your"} {money(cost.budget)}, even with the
+          cheapest choices. Plan fewer days or raise the budget.
         </p>
       )}
       <dl className="facts">
@@ -1695,17 +1745,10 @@ function CostSummary({ plan, ask }: { plan: any; ask: Ask }) {
       {cost.swaps.length > 0 && (
         <p className="mt-3">To keep the cost down: {cost.swaps.join(", ")}.</p>
       )}
-      <p className="mt-3 text-muted-foreground">
-        {cost.listed
-          ? `Estimated from ${ask.destination} prices checked in ${monthOf(cost.checked)}.`
-          : `We haven't checked prices in ${ask.destination} yet, so this uses typical prices for Indian cities, checked in ${monthOf(cost.checked)}.`}
-      </p>
+      <PricesChecked destination={ask.destination} />
     </div>
   );
 }
-
-const monthOf = (date: string) =>
-  new Date(date).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 
 interface GroupSizeSelectProps {
   id: string;

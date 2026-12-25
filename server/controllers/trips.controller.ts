@@ -31,6 +31,7 @@ import { googleFetch, type QuotaUser } from "../services/billedQuota";
 import { googlePhoto, wikipediaPhoto } from "../services/tripPhoto";
 import { handPicked } from "@shared/handPicked";
 import { countTripEvent } from "../services/dailyCounts";
+import { whenClosed } from "../services/untilCancelled";
 import { config } from "../config";
 import { insertTripSchema } from "@shared/schema";
 import { nanoid } from "nanoid";
@@ -530,6 +531,7 @@ export const shareTrip = asyncHandler(async (req: Request, res: Response, next: 
 
 export const generateItinerary = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
+    const closed = whenClosed(res);
     try {
       const aiService = new AiUtilitiesService();
       const {
@@ -545,11 +547,12 @@ export const generateItinerary = asyncHandler(
         cuisinePreferences,
         dietaryPreferences,
         fresh,
+        anyway,
       } = req.body;
 
       console.log(`[TripsController] Generating itinerary for ${destination} (${days} days)`);
 
-      const plan = await aiService.planTrip({
+      const request = {
         // Live-reported: "travel and logistics not mapped" -- origin was
         // destructured above and then never forwarded here, so the AI never
         // knew where the traveler was starting from and had no basis to
@@ -571,10 +574,13 @@ export const generateItinerary = asyncHandler(
         dietaryPreferences: Array.isArray(dietaryPreferences) ? dietaryPreferences : undefined,
         // "Try another draft": don't hand back the draft they just turned down.
         fresh: fresh === true,
-      });
+        anyway: anyway === true,
+      };
+      const plan = await aiService.planTrip(request, closed);
 
       res.json(plan);
     } catch (error) {
+      if (closed.aborted) return; // cancelled, so nobody is waiting for an answer
       console.error("[TripsController] generateItinerary Error:", error);
       next(error);
     }

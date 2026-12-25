@@ -142,6 +142,52 @@ describe("trip planner form", () => {
     await screen.findByText("Stop v1 1");
     expect(sent[0]).toMatchObject({ days: check.maxDays, budget: 6000 });
   });
+
+  it("drafts anyway at their number, and says it's likely over", async () => {
+    open();
+    type("input-destination", "Rishikesh");
+    type("input-duration", "7");
+    type("input-budget", "6000");
+    submit();
+    const box = await screen.findByTestId("budget-too-low");
+    // No cheapest room price for Rishikesh, so the lowest total isn't exact.
+    expect(box.textContent).toContain("approximate");
+    expect(screen.getByTestId("prices-checked").textContent).toContain("25 December 2026");
+    fireEvent.click(screen.getByTestId("button-draft-anyway"));
+    await screen.findByText("Stop v1 1");
+    expect(sent[0]).toMatchObject({ days: 7, budget: 6000, anyway: true });
+    const cost = screen.getByTestId("cost-summary").textContent;
+    expect(cost).toContain("Likely over budget");
+    expect(cost).toContain("₹6,000");
+    fireEvent.click(screen.getByTestId("button-another-draft"));
+    await screen.findByText("Stop v2 1");
+    expect(sent[1]).toMatchObject({ budget: 6000, anyway: true });
+  });
+
+  it.each([
+    [
+      "has no prices for the place",
+      () => HttpResponse.json(null),
+      "no cost estimate for Osaka yet",
+    ],
+    [
+      "couldn't look them up",
+      () => HttpResponse.json({}, { status: 503 }),
+      "couldn't look up prices for Osaka",
+    ],
+  ])("says so when it %s", async (_name, reply, says) => {
+    server.use(http.get("*/api/v1/trips/cost-inputs", reply));
+    respond = (body) => {
+      const plan: any = planFrom(body, "Stop v1");
+      return HttpResponse.json({ ...plan, cost: undefined, costBreakdown: undefined });
+    };
+    open();
+    type("input-destination", "Osaka");
+    type("input-duration", "2");
+    submit();
+    await screen.findByText("Stop v1 1");
+    expect(screen.getByTestId("cost-summary").textContent).toContain(says);
+  });
 });
 
 describe("draft view", () => {
@@ -242,9 +288,14 @@ describe("while drafting", () => {
       await delay(300);
       return HttpResponse.json(planFrom(body, "Late stop"));
     };
+    const fetched = vi.spyOn(globalThis, "fetch");
     start();
     await waitFor(() => expect(sent).toHaveLength(1));
+    const call = fetched.mock.calls.find(([url]) => String(url).endsWith("generate-itinerary"))!;
+    expect(call[1]!.signal!.aborted).toBe(false);
     fireEvent.click(screen.getByTestId("button-cancel-draft"));
+    expect(call[1]!.signal!.aborted).toBe(true); // which is what stops the server
+    fetched.mockRestore();
     await screen.findByTestId("button-create-trip");
     expect([value("input-destination"), value("input-duration"), value("input-budget")]).toEqual([
       "Vadodara",
