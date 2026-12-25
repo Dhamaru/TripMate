@@ -80,13 +80,8 @@ export function EmergencyServices({
       // which on an emergency page reads as "there's no hospital here".
       if (!res.ok) throw new Error(`emergency lookup failed: ${res.status}`);
       const json = await res.json();
-      if (Array.isArray(json)) {
-        return {
-          services: json,
-          countryCode: "Unknown",
-          sosNumbers: { police: "100", medical: "108", fire: "101", common: "112" },
-        };
-      }
+      // No country, so no local numbers: the 112 defaults below stay.
+      if (Array.isArray(json)) return { services: json };
       return json;
     },
     staleTime: 30_000,

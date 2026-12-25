@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Reorder } from "framer-motion";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { Field, PageHead, Still } from "@/components/page/PageParts";
+import { Empty, Field, PageHead, Still } from "@/components/page/PageParts";
 import { SortablePackingItem } from "@/components/SortablePackingItem";
 import {
   AlertDialog,
@@ -150,9 +150,18 @@ export default function PackingChecklist() {
     queryKey: ["/api/v1/packing-lists/templates"],
   });
 
-  const { data: packingLists, isLoading } = useQuery<PackingList[]>({
+  const {
+    data: packingLists,
+    isError: listsFailed,
+    refetch: loadLists,
+  } = useQuery<PackingList[]>({
     queryKey: ["/api/v1/packing-lists"],
   });
+
+  // Until the lists arrive we don't know what's packed. A failed request used to
+  // count as "no lists yet": the starter list showed as if it were theirs, and
+  // saving it made a second one.
+  const isLoading = !packingLists;
 
   // Atlas can add/toggle/remove packing items via chat from any page — this
   // page previously had no way to hear about that live (the only
@@ -897,6 +906,28 @@ export default function PackingChecklist() {
   const saving = createListMutation.isPending || updateListMutation.isPending;
   const setAll = (packed: boolean) => updateLocalItems(items.map((i) => ({ ...i, packed })));
 
+  if (!packingLists) {
+    return (
+      <div className="page">
+        <PageHead title="Packing" />
+        {listsFailed ? (
+          <Empty
+            title="Your packing list didn't load"
+            action={
+              <Button onClick={() => loadLists()} data-testid="button-retry-packing">
+                Try again
+              </Button>
+            }
+          >
+            What you've saved is safe. Check your connection and try again.
+          </Empty>
+        ) : (
+          <Still label="Opening your list" />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="packing">
       <div className="split">
@@ -907,6 +938,11 @@ export default function PackingChecklist() {
               {packedCount}
               <span>of {items.length} packed</span>
             </p>
+            {!currentList && !documentsList && !dirty && (
+              <p className="mt-2 text-muted-foreground">
+                A list to start from. Tick or change anything, then save it.
+              </p>
+            )}
             <div className="meter mt-3">
               <span
                 style={{ width: `${items.length ? (packedCount / items.length) * 100 : 0}%` }}
@@ -1024,9 +1060,7 @@ export default function PackingChecklist() {
             ))}
           </div>
 
-          {isLoading ? (
-            <Still label="Opening your list" />
-          ) : filteredItems.length === 0 ? (
+          {filteredItems.length === 0 ? (
             <p className="py-8 text-muted-foreground">
               {searchTerm
                 ? `Nothing called “${searchTerm}”.`
