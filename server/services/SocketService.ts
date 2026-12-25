@@ -1,6 +1,6 @@
 import { Server as SocketIOServer, Socket } from "socket.io";
 import { Server as HTTPServer } from "http";
-import { log } from "../vite";
+import { log } from "../utils/log";
 import jwt from "jsonwebtoken";
 import { config } from "../config";
 import { isValidObjectId } from "mongoose";

@@ -170,8 +170,12 @@ export function WeatherWidget({ location, coords = null }: WeatherWidgetProps) {
   const span = Math.max(...forecast.map((d) => d.high)) - low || 1;
   const facts = [
     // windSpeed is m/s; wind_kph is already converted.
-    ["Wind", `${current.wind_kph ?? Math.round(current.windSpeed * 3.6)} km/h`],
-    ["Humidity", `${current.humidity}%`],
+    [
+      "Wind",
+      current.windSpeed != null &&
+        `${current.wind_kph ?? Math.round(current.windSpeed * 3.6)} km/h`,
+    ],
+    ["Humidity", current.humidity != null && `${current.humidity}%`],
     ["UV index", current.uv_index],
     ["Visibility", current.visibility != null && `${current.visibility} km`],
     ["Sunrise", current.sunrise],
