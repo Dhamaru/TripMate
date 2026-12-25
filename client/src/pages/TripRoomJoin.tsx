@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, Link, useLocation } from "wouter";
 import { useAuthStore } from "@/store";
-import { apiRequestJson, inviteQuery } from "@/lib/queryClient";
+import { apiRequestJson, inviteQuery, queryClient } from "@/lib/queryClient";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { rememberHost } from "@/lib/roomHost";
+import { tally } from "@/lib/votes";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
   Crew,
@@ -13,11 +14,14 @@ import {
   Score,
   SpotTime,
   dayDate,
+  placeLine,
   sortByTime,
   tripDates,
 } from "@/components/room/RoomParts";
 
 interface InvitePreview {
+  /** Only sent to someone who has already joined. */
+  tripId?: string;
   destination: string;
   days: number;
   startDate?: string;
@@ -36,6 +40,7 @@ interface InvitePreview {
       placeName?: string;
       time?: string;
       votes?: number;
+      vibeSignals?: string[];
     }>;
   }>;
 }
@@ -102,10 +107,13 @@ export default function TripRoomJoin() {
     enabled: expired && isAuthenticated,
     retry: false,
   });
-  const backTo = back?.tripId;
+  const host = room?.memberNames?.[0];
+  const backTo = back?.tripId ?? room?.tripId;
   useEffect(() => {
-    if (backTo) navigate(`/app/trips/${backTo}`, { replace: true });
-  }, [backTo, navigate]);
+    if (!backTo) return;
+    rememberHost(backTo, host);
+    navigate(`/app/trips/${backTo}`, { replace: true });
+  }, [backTo, host, navigate]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,9 +131,11 @@ export default function TripRoomJoin() {
         `/api/v1/trips/invite/${encodeURIComponent(inviteToken || "")}/join`,
         isAuthenticated ? {} : { displayName: cleanName, joinRequestId },
       );
-      rememberHost(res.tripId, room?.memberNames?.[0]);
+      rememberHost(res.tripId, host);
       await checkSession();
       navigate(`/app/trips/${res.tripId}`);
+      // The preview still says they haven't joined; ask again if they come back.
+      queryClient.removeQueries({ queryKey: inviteQuery(inviteToken || "").queryKey });
     } catch (err: any) {
       setJoinError(err?.message || "Couldn't join this room. Try again.");
     } finally {
@@ -144,7 +154,7 @@ export default function TripRoomJoin() {
     </Link>
   );
 
-  if (!room) {
+  if (!room || backTo) {
     const status = (error as any)?.status as number | undefined;
     if (!isOnline || (error && !status)) {
       return (
@@ -184,7 +194,6 @@ export default function TripRoomJoin() {
   }
 
   const names = room.memberNames ?? [];
-  const host = names[0] && names[0] !== "Guest" ? names[0] : "";
   const days = (room.itinerary ?? []).filter((d) => d.activities?.length);
 
   const problem = (joinError || !isOnline) && (
@@ -197,7 +206,7 @@ export default function TripRoomJoin() {
     <div className="room" data-testid="invite-preview">
       <ScrollHero destination={room.destination} action={<JoinLink form={form} />}>
         <p className="stage-line">
-          {host ? `${host} wants you on this trip.` : "You're invited."}
+          {host && host !== "Guest" ? `${host} wants you on this trip.` : "You're invited."}
           <span>{tripDates(room.days, room.startDate, room.endDate)}</span>
         </p>
       </ScrollHero>
@@ -262,15 +271,14 @@ export default function TripRoomJoin() {
                 </header>
                 <ol>
                   {sortByTime(d.activities).map((a, k) => {
-                    const votes = a.votes ?? 0;
                     return (
                       <li className="spot" key={a.id ?? k}>
                         <SpotTime time={a.time} />
                         <div>
                           <h3>{a.title || a.placeName}</h3>
-                          {a.title && a.placeName && <p className="spot-place">{a.placeName}</p>}
+                          {placeLine(a) && <p className="spot-place">{placeLine(a)}</p>}
                         </div>
-                        <Score net={votes} voted={votes !== 0} />
+                        <Score {...tally(a, 0)} />
                       </li>
                     );
                   })}

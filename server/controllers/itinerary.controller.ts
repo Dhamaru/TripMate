@@ -5,12 +5,14 @@ import { NotFoundError, BadRequestError, ConflictError } from "../errors";
 import { nanoid } from "nanoid";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants } from "../notifications";
+import { countedVotes, voteKeyOf } from "../services/removeVotes";
 import { countTripEvent } from "../services/dailyCounts";
 import { ACTIVITY_FIELD_NAMES } from "../schemas/itinerary.schemas";
 import {
   shouldSanitizeTripForUser,
   sanitizeTripForGuest,
   attachMyVoteToTrip,
+  isOut,
 } from "../utils/tripSanitizer";
 
 // Was a hand-maintained {time, title, location, notes, latitude,
@@ -399,6 +401,7 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await TripModel.findOne(accessFilter, {
       itinerary: { $elemMatch: { dayIndex } },
+      collaborators: 1,
       updatedAt: 1,
     });
     if (!current)
@@ -407,6 +410,8 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
     const activity = current.itinerary?.[0]?.activities.find((a: any) => a.id === activityId);
     if (!activity)
       throw new NotFoundError("Trip not found, day/activity not found, or access denied");
+    if (isOut(current, userId))
+      throw new ConflictError("You're marked as out. Tap I'm back to vote.");
 
     // `userId` is a raw email for Google-signup accounts (User._id = email).
     // A `.` in a Mongo update path means nesting, so the old
@@ -417,7 +422,7 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
     // whole `userVotes` object in JS, and $set it wholesale (no dynamic path
     // segment). Legacy malformed (nested) entries are dropped on the way
     // through; `votes` is recomputed from the map so it self-heals.
-    const voteKey = Buffer.from(userId).toString("base64url");
+    const voteKey = voteKeyOf(userId);
     const userVotes: Record<string, 1 | -1> = {};
     for (const [k, v] of Object.entries(activity.userVotes || {})) {
       if (v === 1 || v === -1) userVotes[k] = v;
@@ -437,18 +442,16 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
     if (desired === 0) delete userVotes[voteKey];
     else userVotes[voteKey] = desired;
 
-    const upCount = Object.values(userVotes).filter((v) => v === 1).length;
-    const downCount = Object.values(userVotes).filter((v) => v === -1).length;
-    const vibeSignals = [...Array(upCount).fill("High Vibe"), ...Array(downCount).fill("Low Vibe")];
+    const next = countedVotes(userVotes, current.collaborators);
 
     const base = "itinerary.$[day].activities.$[act]";
     const trip = await TripModel.findOneAndUpdate(
       { ...accessFilter, updatedAt: current.updatedAt },
       {
         $set: {
-          [`${base}.votes`]: upCount - downCount,
-          [`${base}.vibeSignals`]: vibeSignals,
-          [`${base}.userVotes`]: userVotes,
+          [`${base}.votes`]: next.votes,
+          [`${base}.vibeSignals`]: next.vibeSignals,
+          [`${base}.userVotes`]: next.userVotes,
         },
       },
       { new: true, arrayFilters: [{ "day.dayIndex": dayIndex }, { "act.id": activityId }] },

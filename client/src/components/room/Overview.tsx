@@ -4,7 +4,9 @@ export interface Spot {
   id: string;
   title: string;
   day: number | string;
+  /** Ranks the spot: everyone in, minus everyone skipping. */
   score: number;
+  going?: string;
 }
 
 /** The three best-scoring spots. Nothing with a zero or worse counts as a pick. */
@@ -51,7 +53,15 @@ export function VotePrompt({ total, left, onJump, statusRef }: VotePromptProps) 
 }
 
 /** What's winning, and who's in. */
-export function TripBrief({ top, children }: { top: Spot[]; children: ReactNode }) {
+export function TripBrief({
+  top,
+  onPick,
+  children,
+}: {
+  top: Spot[];
+  onPick: (id: string) => void;
+  children: ReactNode;
+}) {
   return (
     <div className="brief">
       {top.length > 0 && (
@@ -60,12 +70,20 @@ export function TripBrief({ top, children }: { top: Spot[]; children: ReactNode 
           <ol className="top-picks">
             {top.map((s) => (
               <li key={s.id}>
-                <a href={`#spot-${s.id}`}>
+                <a
+                  href={`#spot-${s.id}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onPick(s.id);
+                  }}
+                >
                   <span>
                     <strong>{s.title}</strong>
                     <span>Day {s.day}</span>
                   </span>
-                  <b>+{s.score}</b>
+                  <span className="score-in">
+                    <b>{s.going}</b> in
+                  </span>
                 </a>
               </li>
             ))}
@@ -82,11 +100,14 @@ export function TripBrief({ top, children }: { top: Spot[]; children: ReactNode 
 
 interface DayStripProps {
   days: Array<{ index: number; label: number | string; count: number }>;
+  /** The day of a marked spot; it wins over the scroll position. */
+  litDay?: number;
 }
 
 /** Jumps to a day, and marks the `.plan-day[data-day]` you're reading. */
-export function DayStrip({ days }: DayStripProps) {
-  const [current, setCurrent] = useState(days[0]?.index);
+export function DayStrip({ days, litDay }: DayStripProps) {
+  const [seenDay, setCurrent] = useState(days[0]?.index);
+  const current = litDay ?? seenDay;
   const dayCount = days.length;
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;

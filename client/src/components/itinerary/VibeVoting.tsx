@@ -20,6 +20,8 @@ interface Props {
   initialVotes?: number;
   initialMyVote?: number;
   signals?: string[];
+  /** They can't make it, so they don't vote. */
+  out?: boolean;
   /** The saved spot, so the rest of the page can count it. */
   onVoted?: (activity: any) => void;
   /** More buttons for the same row. */
@@ -35,6 +37,7 @@ export function VibeVoting({
   initialVotes = 0,
   initialMyVote,
   signals,
+  out,
   onVoted,
   children,
 }: Props) {
@@ -75,21 +78,19 @@ export function VibeVoting({
 
   const me = useAuthStore((state) => state.user?.firstName);
   const cheer = me ? `${me}'s in` : "You're in";
-  const { net, voted, words } = tally(
-    { votes: initialVotes, vibeSignals: signals, myVote: initialMyVote },
-    mine,
-  );
+  const votes = tally({ votes: initialVotes, vibeSignals: signals, myVote: initialMyVote }, mine);
 
   return (
     <>
       <div data-testid={`vote-count-${activityId}`} className="spot-score">
-        <Score net={net} voted={voted} detail={words && <span className="sr-only">{words}</span>} />
+        <Score {...votes} />
       </div>
       <div className="spot-actions no-print" role="group" aria-label={`Vote on ${title}`}>
         <button
           type="button"
           className="btn"
           onClick={() => void handleVote(1)}
+          disabled={out}
           aria-pressed={mine === 1}
           data-testid={`vote-in-${activityId}`}
         >
@@ -99,6 +100,7 @@ export function VibeVoting({
           type="button"
           className="btn"
           onClick={() => void handleVote(-1)}
+          disabled={out}
           aria-pressed={mine === -1}
           data-testid={`vote-skip-${activityId}`}
         >

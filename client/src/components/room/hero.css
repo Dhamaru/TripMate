@@ -46,19 +46,6 @@ html:has(.hero) {
   height: 112%; /* spare height for the drift, so its edge never shows */
   object-fit: cover;
 }
-/* Even, so the name is as readable at the top of the screen as at the bottom. */
-.hero-back::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: rgb(18 16 14 / var(--veil));
-}
-.hero-back span {
-  position: absolute;
-  inset: 0;
-  background: rgb(18 16 14 / 0.6);
-  opacity: 0;
-}
 
 /* ── Bar ───────────────────────────────── */
 .hero-bar {
@@ -123,7 +110,10 @@ html:has(.hero) {
   position: absolute;
   inset: -56px 0 0;
   z-index: -1;
-  background: linear-gradient(to top, rgb(18 16 14 / 0.75), transparent 45%);
+  /* An even veil, so the name is as readable at the top as at the bottom. It
+     scrolls away with the name: the plan below sits on the photo itself. */
+  background:
+    linear-gradient(to top, rgb(18 16 14 / 0.75), transparent 45%), rgb(18 16 14 / var(--veil));
 }
 .hero-poster .hero-open {
   padding-bottom: 1.25rem;
@@ -152,11 +142,14 @@ html:has(.hero) {
 .hero-open .stage-line {
   margin-top: 0;
 }
+/* Room for a g, j, p, q or y above the line that follows. */
+.room .hero-low h1 {
+  margin-bottom: calc(0.14em * var(--rise));
+}
 
 /* Reduced motion: the bar is already the header, and nothing moves. */
 .hero-still .hero-fill,
-.hero-still .hero-mini,
-.hero-still .hero-back span {
+.hero-still .hero-mini {
   opacity: 1;
 }
 .hero-still [data-hero="mark"] {
@@ -180,7 +173,8 @@ html:has(.hero) {
   display: flow-root; /* keeps the strip's negative margin from moving the sheet */
   min-height: 60vh;
   overflow: clip;
-  background: color-mix(in srgb, var(--ground) 90%, transparent);
+  /* As thin as small text allows: 4.5:1 even over a pure white or black photo. */
+  background: color-mix(in srgb, var(--ground) 80%, transparent);
 }
 /* Rows fade out just under the bar instead of being cut by it. The strip waits
    above the sheet, clipped, and slides into view as the sheet meets the bar. */
@@ -196,7 +190,7 @@ html:has(.hero) {
   pointer-events: none;
 }
 html.light .room-sheet {
-  background: color-mix(in srgb, var(--ground) 95%, transparent);
+  background: color-mix(in srgb, var(--ground) 84%, transparent);
 }
 .room-sheet .join {
   gap: 0.75rem;
@@ -220,6 +214,8 @@ html.light .room-sheet {
 
 /* ── Score ─────────────────────────────── */
 .score {
+  font-size: 0.875rem;
+  color: var(--soft);
   display: grid;
   justify-items: end;
   align-content: start;
@@ -229,11 +225,13 @@ html.light .room-sheet {
 .score b {
   font: 400 2.5rem/0.9 var(--tall);
 }
-.score small {
-  font-size: 0.8125rem;
-  color: var(--soft);
+.score-in {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
 }
-.score-none b {
+.score-none .score-in {
   color: var(--soft);
 }
 
@@ -293,6 +291,10 @@ html.light .room-sheet {
 .top-picks span span {
   font-size: 0.9375rem;
   color: var(--soft);
+}
+.top-picks .score-in {
+  font-size: 1.0625rem;
+  color: var(--text);
 }
 .top-picks b {
   font: 400 2rem/1 var(--tall);

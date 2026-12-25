@@ -10,4 +10,9 @@ export const addCollaboratorSchema = z.object({
   }),
 });
 
+export const setOutSchema = z.object({
+  params: z.object({ id: z.string().min(1), collaboratorId: z.string().min(1) }),
+  body: z.object({ out: z.boolean() }),
+});
+
 export type AddCollaborator = z.infer<typeof addCollaboratorSchema>;

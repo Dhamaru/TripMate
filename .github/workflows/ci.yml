@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main, feat/trip-rooms-pivot ]
+    branches: [ main ]
   pull_request:
     branches: [ main ]
 

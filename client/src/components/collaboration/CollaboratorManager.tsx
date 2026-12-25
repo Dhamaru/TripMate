@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAuthStore } from "@/store";
+import { useAuthStore, useTripStore } from "@/store";
 import { useLocation } from "wouter";
 import { apiRequestJson } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -54,6 +54,7 @@ export function CollaboratorManager({
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"editor" | "viewer">("viewer");
   const [isOpen, setIsOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
 
   const isOwner = user?.id === ownerId || (user as any)?._id === ownerId;
@@ -129,12 +130,30 @@ export function CollaboratorManager({
     },
   });
 
+  const outMutation = useMutation({
+    mutationFn: ({ id, out }: { id: string; out: boolean }) =>
+      apiRequestJson("PUT", `/api/v1/trips/${tripId}/collaborators/${id}/out`, { out }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["trips", tripId, "collaborators"] });
+      // The live update skips whoever made the change, so ask for the new counts.
+      void useTripStore.getState().fetchTrip(tripId);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "That didn't save",
+        description: error.message || "Try again in a moment.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const inviteMutation = useMutation({
     mutationFn: (rotate: boolean) =>
       apiRequestJson<{ inviteToken: string }>("POST", `/api/v1/trips/${tripId}/invite`, { rotate }),
     onSuccess: async (data, rotate) => {
       const url = `${window.location.origin}/join/${data.inviteToken}`;
       await navigator.clipboard?.writeText(url).catch(() => {});
+      setResetting(false);
       toast({
         title: rotate ? "Invite link reset" : "Invite link copied",
         description: rotate
@@ -245,6 +264,37 @@ export function CollaboratorManager({
                 </a>
               )}
             </div>
+            {linkIsLive && !resetting && (
+              <Button
+                variant="ghost"
+                className="justify-self-start"
+                onClick={() => setResetting(true)}
+                data-testid="button-reset-invite"
+              >
+                Reset invite link
+              </Button>
+            )}
+            {resetting && (
+              <div className="border-y-4 border-foreground py-4" data-testid="reset-invite">
+                <h3>Reset the invite link?</h3>
+                <p className="mb-3 mt-1">
+                  The old link stops working right away, so friends who haven't joined need the new
+                  one. Everyone already on the trip stays, with their votes.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={inviteMutation.isPending}
+                    onClick={() => inviteMutation.mutate(true)}
+                  >
+                    {inviteMutation.isPending ? "Resetting" : "Reset link"}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setResetting(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -291,21 +341,36 @@ export function CollaboratorManager({
               {collaborators.map((col: any) => {
                 const colId = getCollaboratorUserId(col);
                 return (
-                  <li key={colId} className="flex items-center gap-3 py-2">
+                  <li key={colId} className="flex flex-wrap items-center gap-x-3 py-2">
                     <span className="face" aria-hidden="true">
                       {(col.userId?.firstName?.charAt(0) || "G").toUpperCase()}
                     </span>
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-1 basis-44">
                       <span className="block truncate font-semibold">
                         {[col.userId?.firstName, col.userId?.lastName].filter(Boolean).join(" ") ||
                           "Guest"}
                         {colId === String(user?.id || "") && " (you)"}
                       </span>
                       <span className="block truncate text-muted-foreground">
-                        {col.role === "editor" ? "Can edit the plan" : "Can vote"}
+                        {col.out
+                          ? "Out, votes don't count"
+                          : col.role === "editor"
+                            ? "Can edit the plan"
+                            : "Can vote"}
                         {isOwner && col.userId?.email && `, ${col.userId.email}`}
                       </span>
                     </span>
+                    {isOwner && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Mark ${col.userId?.firstName || "Guest"} ${col.out ? "as going" : "out"}`}
+                        onClick={() => outMutation.mutate({ id: colId, out: !col.out })}
+                        disabled={outMutation.isPending}
+                      >
+                        {col.out ? "Mark going" : "Mark out"}
+                      </Button>
+                    )}
                     {(isOwner || colId === myId) && (
                       <Button
                         variant="ghost"

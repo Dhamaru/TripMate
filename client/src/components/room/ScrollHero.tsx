@@ -43,8 +43,8 @@ interface ScrollHeroProps {
 }
 
 /**
- * The photo and name open the page. As you scroll, the photo dims into a
- * backdrop and the name shrinks into the bar. The page carries the name up to
+ * The photo and name open the page. As you scroll, the photo stays behind
+ * the plan and the name shrinks into the bar. The page carries the name up to
  * the bar by itself, so the name only has to scale on the way.
  */
 export function ScrollHero({
@@ -130,7 +130,6 @@ export function ScrollHero({
           run("mini", { opacity: [0, 0, 1] }, swap),
           run("mark", { opacity: [1, 0, 0] }, [0, 0.6, 1]),
           run("fill", { opacity: [0, 0, 1] }, [0, 0.6, 1]),
-          run("dim", { opacity: [0, 1] }),
           run("photo", { transform: ["translateY(0%)", "translateY(-10%)"] }),
           scroll((p: number) => el.toggleAttribute("data-stuck", p >= 1), {
             offset: ["0px 0px", `${travel}px 0px`] as any,
@@ -160,7 +159,7 @@ export function ScrollHero({
   return (
     <div
       ref={root}
-      className={`hero${photo ? "" : " hero-poster"}${compact ? " hero-compact" : ""}${still ? " hero-still" : ""}`}
+      className={`hero${photo ? "" : " hero-poster"}${compact ? " hero-compact" : ""}${still ? " hero-still" : ""}${/[gjpqy]/.test(place || "") ? " hero-low" : ""}`}
       style={
         {
           "--one": `${size}cqi`,
@@ -181,7 +180,6 @@ export function ScrollHero({
             style={{ objectPosition: photo.focus }}
             onError={image?.onError}
           />
-          <span data-hero="dim" />
         </div>
       )}
       <div className="hero-bar" data-hero="bar">

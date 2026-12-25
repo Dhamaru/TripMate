@@ -26,10 +26,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Empty, Still } from "@/components/page/PageParts";
 import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
+import { MyStatus, OutNote } from "@/components/room/MyStatus";
 import { Crew, sortByTime, tripDates } from "@/components/room/RoomParts";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
-import { asVote } from "@/lib/votes";
+import { asVote, isOut, tally } from "@/lib/votes";
 import { useCrew } from "@/hooks/useCrew";
+import { useSpotFocus } from "@/hooks/useSpotFocus";
 import { ArrowLeft, MoreHorizontal } from "lucide-react";
 import { parseTimeToMinutes } from "@/lib/time";
 import {
@@ -140,6 +142,19 @@ export default function TripDetail() {
   const [shareLoading, setShareLoading] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [statusGone, status] = useScrolledPast();
+  const spotFocus = useSpotFocus(
+    (Array.isArray(trip?.itinerary) ? trip.itinerary : []).flatMap((d, i) =>
+      ((d.activities || []) as any[])
+        .filter((a) => a.id)
+        .map((a) => ({
+          id: String(a.id),
+          title: a.title || a.placeName,
+          day: d.day || i + 1,
+          dayIndex: i,
+          voted: asVote(a.myVote) !== 0,
+        })),
+    ),
+  );
   const { toast, dismiss } = useToast();
   const activeToastId = useRef<string | null>(null);
   const queryClient = useQueryClient();
@@ -157,49 +172,52 @@ export default function TripDetail() {
     const socket = socketRef.current;
     if (!socket || !id) return;
 
-    socket.on("trip-mutation", (mutation: { type: string; data?: any; actorId?: string }) => {
-      if (mutation.type === "trip-deleted") {
-        toast({ title: "Trip deleted", description: "The owner deleted this trip." });
-        navigateRef.current("/app/trips");
-        return;
-      }
-      // Invalidate relevant queries based on mutation type
-      if (
-        mutation.type === "itinerary-updated" ||
-        mutation.type === "expenses-updated" ||
-        mutation.type === "trip-updated" ||
-        mutation.type === "trip-refreshed"
-      ) {
-        fetchTrip(id);
-      } else if (mutation.type === "packing-updated" || mutation.type === "packing-deleted") {
-        queryClient.invalidateQueries({ queryKey: ["/api/v1/packing-lists"] });
-      } else if (mutation.type === "journal-updated" || mutation.type === "journal-deleted") {
-        queryClient.invalidateQueries({ queryKey: ["/api/v1/journal"] });
-      } else if (mutation.type === "collaborators-updated") {
-        fetchTrip(id);
-        // CollaboratorManager keeps its own separate React Query cache
-        // (["trips", id, "collaborators"]) rather than reading trip.collaborators
-        // off this Zustand store — fetchTrip alone never touched it, so a
-        // collaborator added from another tab/device/session left an
-        // already-open "Manage Trip Team" dialog stuck showing stale data.
-        queryClient.invalidateQueries({ queryKey: ["trips", id, "collaborators"] });
-      }
+    socket.on(
+      "trip-mutation",
+      (mutation: { type: string; data?: any; actorId?: string; silent?: boolean }) => {
+        if (mutation.type === "trip-deleted") {
+          toast({ title: "Trip deleted", description: "The owner deleted this trip." });
+          navigateRef.current("/app/trips");
+          return;
+        }
+        // Invalidate relevant queries based on mutation type
+        if (
+          mutation.type === "itinerary-updated" ||
+          mutation.type === "expenses-updated" ||
+          mutation.type === "trip-updated" ||
+          mutation.type === "trip-refreshed"
+        ) {
+          fetchTrip(id);
+        } else if (mutation.type === "packing-updated" || mutation.type === "packing-deleted") {
+          queryClient.invalidateQueries({ queryKey: ["/api/v1/packing-lists"] });
+        } else if (mutation.type === "journal-updated" || mutation.type === "journal-deleted") {
+          queryClient.invalidateQueries({ queryKey: ["/api/v1/journal"] });
+        } else if (mutation.type === "collaborators-updated") {
+          fetchTrip(id);
+          // CollaboratorManager keeps its own separate React Query cache
+          // (["trips", id, "collaborators"]) rather than reading trip.collaborators
+          // off this Zustand store — fetchTrip alone never touched it, so a
+          // collaborator added from another tab/device/session left an
+          // already-open "Manage Trip Team" dialog stuck showing stale data.
+          queryClient.invalidateQueries({ queryKey: ["trips", id, "collaborators"] });
+        }
 
-      // Server-side background fills (coords, travel estimate): nobody to credit.
-      if (mutation.type === "trip-refreshed") return;
-      // Invited viewers see counts change in place; a toast per vote would cover the room.
-      if ((useTripStore.getState().currentTrip as any)?.myRole === "viewer") return;
+        // Server-side background fills (coords, travel estimate): nobody to credit.
+        if (mutation.type === "trip-refreshed") return;
+        // Someone dropped out or left: who's in shows it, and the organiser is notified.
+        if (mutation.silent) return;
+        // Invited viewers see counts change in place; a toast per vote would cover the room.
+        if ((useTripStore.getState().currentTrip as any)?.myRole === "viewer") return;
 
-      // Atlas changes reach the actor's own tab too; don't call that "a collaborator".
-      const me = useAuthStore.getState().user?.id;
-      const mine = !!mutation.actorId && mutation.actorId === String(me ?? "");
-      toast({
-        title: "Live Update",
-        description: mine
-          ? `Atlas updated the ${mutation.type.split("-")[0]}.`
-          : `A collaborator updated the ${mutation.type.split("-")[0]}.`,
-      });
-    });
+        // Atlas changes reach the actor's own tab too; don't call that "a collaborator".
+        const me = useAuthStore.getState().user?.id;
+        const mine = !!mutation.actorId && mutation.actorId === String(me ?? "");
+        toast({
+          live: true,
+          title: `${mine ? "Atlas" : "A friend"} updated the ${mutation.type.split("-")[0]}`,
+        });
+      },
+    );
 
     socket.on("atlas-thinking", ({ isThinking }: { isThinking: boolean }) => {
       setIsAtlasThinking(isThinking);
@@ -1247,7 +1265,8 @@ export default function TripDetail() {
   const spots = plan.flatMap((d) => d.spots);
   const unvoted = spots.filter((a) => a.id && asVote(a.myVote) === 0);
   const solo = isOwner && !trip.collaborators?.length;
-  const left = activeMainTab === "itinerary" && !isEditing && !solo ? unvoted.length : 0;
+  const out = isOut(trip, currentUserId);
+  const left = activeMainTab === "itinerary" && !isEditing && !solo && !out ? unvoted.length : 0;
   const top = topThree(
     plan.flatMap((d) =>
       d.spots.map((a) => ({
@@ -1255,14 +1274,10 @@ export default function TripDetail() {
         title: a.title || a.placeName,
         day: d.label,
         score: a.votes ?? 0,
+        going: `${tally(a, asVote(a.myVote)).going}`,
       })),
     ),
   );
-  const jump = () => {
-    const row = document.getElementById(`spot-${unvoted[0]?.id}`);
-    row?.scrollIntoView({ block: "center" });
-    row?.querySelector("button")?.focus({ preventScroll: true });
-  };
 
   return (
     <div className="room trip-page">
@@ -1293,7 +1308,7 @@ export default function TripDetail() {
                 <button
                   type="button"
                   className="btn btn-main btn-sm"
-                  onClick={jump}
+                  onClick={spotFocus.next}
                   data-testid="vote-jump-bar"
                 >
                   {left} to vote
@@ -1587,11 +1602,12 @@ export default function TripDetail() {
               )}
 
               <TabsContent value="itinerary" className={solo ? "trip-solo" : "room-split"}>
-                {!solo && (
+                {out && <OutNote tripId={String(trip.id)} />}
+                {!solo && !out && (
                   <VotePrompt
                     total={spots.length}
                     left={unvoted.length}
-                    onJump={jump}
+                    onJump={spotFocus.next}
                     statusRef={status}
                   />
                 )}
@@ -1607,7 +1623,10 @@ export default function TripDetail() {
                     </div>
                   )}
                   {spots.length > 0 && (
-                    <DayStrip days={plan.map((d) => ({ ...d, count: d.spots.length }))} />
+                    <DayStrip
+                      days={plan.map((d) => ({ ...d, count: d.spots.length }))}
+                      litDay={spotFocus.litDay}
+                    />
                   )}
                   <section className="plan" aria-label="The plan">
                     <ItineraryManager
@@ -1615,16 +1634,22 @@ export default function TripDetail() {
                       onViewOnMap={handleViewOnMap}
                       highlightActivityId={highlightActivityId}
                       highlightNonce={highlightNonce}
+                      litId={spotFocus.lit}
+                      onVoted={spotFocus.settle}
                       onViewInPlaces={handleViewInPlaces}
                       solo={solo}
                     />
                   </section>
                 </div>
                 {!solo && (
-                  <TripBrief top={top}>
+                  <TripBrief top={top} onPick={spotFocus.show}>
                     <Crew people={people} />
+                    {!isOwner && <MyStatus tripId={String(trip.id)} out={out} />}
                   </TripBrief>
                 )}
+                <p className="sr-only" aria-live="polite" data-testid="spot-announce">
+                  {spotFocus.announce}
+                </p>
               </TabsContent>
 
               <TabsContent value="map" className="trip-tab">

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { countVotes } from "@/lib/votes";
 import { topThree } from "@/components/room/Overview";
-import { sortByTime, tripDates } from "@/components/room/RoomParts";
+import { crewNames, placeLine, sortByTime, tripDates } from "@/components/room/RoomParts";
 import { destinationPhoto } from "@/lib/destinationPhoto";
 import { useAuthStore } from "@/store";
 
@@ -70,6 +70,18 @@ describe("guest room", () => {
     useAuthStore.setState({ user: { id: "u1", firstName: "Priya", isRoomGuest: true } as any });
   });
 
+  it("says they're a guest, by nickname, and never asks for an account to vote", () => {
+    renderRoom();
+    expect(screen.getByTestId("guest-note")).toHaveTextContent("You're here as a guest: Priya");
+    expect(screen.getByTestId("vote-in-early")).toBeEnabled();
+  });
+
+  it("doesn't call a friend with an account a guest", () => {
+    useAuthStore.setState({ user: { id: "u1", firstName: "Priya" } as any });
+    renderRoom();
+    expect(screen.queryByTestId("guest-note")).not.toBeInTheDocument();
+  });
+
   it("names the crew, including a host who is only known from presence", async () => {
     renderRoom();
     expect(await screen.findByText("Kabir")).toBeInTheDocument();
@@ -84,12 +96,12 @@ describe("guest room", () => {
     delete trip.organiserName;
   });
 
-  it("shows one vote number per spot, and the plan before top picks and who's in", () => {
+  it("shows who's in and who's skipping per spot, and the plan before top picks and who's in", () => {
     renderRoom();
     const row = screen.getByTestId("ticket-early");
     const seen = row.cloneNode(true) as HTMLElement;
     seen.querySelectorAll(".sr-only, .spot-time").forEach((el) => el.remove());
-    expect(seen.textContent!.match(/\d+/g)).toEqual(["1"]);
+    expect(seen.textContent!.match(/\d+/g)).toEqual(["2", "1"]);
 
     const order = ["vote-progress", "ticket-early", "top-picks", "who-is-in"].map((id) =>
       screen.getByTestId(id),
@@ -105,7 +117,7 @@ describe("guest room", () => {
     expect(titles).toEqual(["Walk", "Dinner"]);
 
     fireEvent.click(screen.getByTestId("vote-in-early"));
-    expect(screen.getByTestId("vote-count-early")).toHaveTextContent("3 in, 1 skipping");
+    expect(screen.getByTestId("vote-count-early")).toHaveTextContent("3 in1 skipping");
     expect(screen.getByTestId("vote-in-early")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("vote-progress")).toHaveTextContent("1 of 2 voted");
     await waitFor(() => expect(votes).toEqual([{ dayIndex: 0, activityId: "early", vote: 1 }]));
@@ -117,7 +129,7 @@ describe("guest room", () => {
     fireEvent.click(screen.getByTestId("vote-in-early"));
     expect(await screen.findByRole("alert")).toHaveTextContent("didn't save");
     expect(screen.getByTestId("vote-in-early")).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByTestId("vote-count-early")).toHaveTextContent("2 in, 1 skipping");
+    expect(screen.getByTestId("vote-count-early")).toHaveTextContent("2 in1 skipping");
   });
 
   it("ends on the last tap when someone changes their mind quickly", async () => {
@@ -125,7 +137,7 @@ describe("guest room", () => {
     fireEvent.click(screen.getByTestId("vote-in-early"));
     fireEvent.click(screen.getByTestId("vote-skip-early"));
     await waitFor(() => expect(votes.at(-1)?.vote).toBe(-1));
-    expect(screen.getByTestId("vote-count-early")).toHaveTextContent("2 in, 2 skipping");
+    expect(screen.getByTestId("vote-count-early")).toHaveTextContent("2 in2 skipping");
   });
 });
 
@@ -152,12 +164,52 @@ describe("guest room overview", () => {
     expect(screen.getByTestId("vote-progress")).toHaveTextContent("All voted");
   });
 
-  it("shows the net score on the row and in the top picks", () => {
+  it("marks the next spot until you vote or move on, and says which it is", () => {
+    Element.prototype.scrollIntoView = vi.fn();
     renderRoom();
-    expect(screen.getByTestId("ticket-early")).toHaveTextContent("+1");
+    const early = screen.getByTestId("ticket-early");
+    const late = screen.getByTestId("ticket-late");
+    fireEvent.click(screen.getByTestId("vote-jump"));
+    expect(early).toHaveClass("spot-lit");
+    expect(screen.getByTestId("spot-announce")).toHaveTextContent("Day 1, Walk. Not voted yet");
+    // Moving on without voting goes forward, then back round.
+    fireEvent.click(screen.getByTestId("vote-jump"));
+    expect(early).not.toHaveClass("spot-lit");
+    expect(late).toHaveClass("spot-lit");
+    fireEvent.click(screen.getByTestId("vote-in-late"));
+    expect(late).not.toHaveClass("spot-lit");
+    fireEvent.click(screen.getByTestId("vote-jump"));
+    expect(early).toHaveClass("spot-lit");
+  });
+
+  it("marks a top pick the same way", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    renderRoom();
+    fireEvent.click(screen.getByRole("link", { name: /Walk/ }));
+    expect(screen.getByTestId("ticket-early")).toHaveClass("spot-lit");
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+  });
+
+  it("doesn't repeat a spot's name as its place", () => {
+    expect(placeLine({ title: "Mecca Masjid", placeName: " mecca masjid" })).toBe("");
+    expect(placeLine({ title: "Dinner", placeName: "Anjuna" })).toBe("Anjuna");
+    expect(placeLine({ placeName: "Anjuna" })).toBe("");
+  });
+
+  it("tells two people with the same nickname apart", () => {
+    expect(crewNames([{ name: "Sai" }, { name: "Dhruv" }, { name: "sai" }])).toEqual([
+      "Sai",
+      "Dhruv",
+      "sai 2",
+    ]);
+  });
+
+  it("shows how many are in on the row and in the top picks", () => {
+    renderRoom();
+    expect(screen.getByTestId("ticket-early")).toHaveTextContent("2 in1 skipping");
     fireEvent.click(screen.getByTestId("vote-in-early"));
-    expect(screen.getByTestId("ticket-early")).toHaveTextContent("+2");
-    expect(screen.getByTestId("top-picks")).toHaveTextContent("WalkDay 1+2");
+    expect(screen.getByTestId("ticket-early")).toHaveTextContent("3 in1 skipping");
+    expect(screen.getByTestId("top-picks")).toHaveTextContent("WalkDay 13 in");
     expect(screen.getByTestId("top-picks")).not.toHaveTextContent("Dinner");
   });
 
