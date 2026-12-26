@@ -105,7 +105,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
-- 2026-12-26: Terms and Privacy hold the owner's text, on PR 31. Hold it: [CITY] in the terms and the listed mismatches with the code are open.
+- 2026-12-26: Terms and Privacy hold the owner's text, on PR 31. Matched to the code and naming who runs it; hold until the owner says merge.
 - 2026-12-26: sign-up, Google, guest entry and nickname join need two ticks, 18 or over and agreement (`ConsentBoxes`, `server/utils/consent.ts`, kept as `agreedAt`). Existing accounts signing in by email aren't asked. Google carries the ticks in its state cookie.
 - 2026-12-26 (Home): with a trip, Home opens on it: `Glance` (place facts, packing, maps, journal, invite link), then plan, budget, other trips, and a small New trip form. `usePlaceFacts` + `shared/localPhrases.ts` feed it and the planner's wait. The name on `.stage` now leaves room for the lines under it in low windows; it used to slide under the top bar.
 - 2026-12-26 (planner wait): /generate-itinerary with `stages: true` streams one JSON line per real step, then the plan (server/services/draftStages.ts, client/src/lib/draftStream.ts); logs `[draft] <stage> at Ns`. No redraft starts after 45 s. Still slow: planTrip looks up stops one at a time, and fetches real place names only after drafting. Not yet run against the real AI.

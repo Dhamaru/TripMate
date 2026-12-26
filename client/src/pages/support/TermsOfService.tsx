@@ -1,6 +1,6 @@
-import { LegalPage, type Clause } from "@/components/page/PublicPage";
+import { LegalPage, RunBy, type Clause } from "@/components/page/PublicPage";
 
-// The owner's text. [CITY] is still to be filled in; don't publish before it is.
+// The owner's text.
 const CLAUSES: Clause[] = [
   {
     title: "What TripMate is",
@@ -31,7 +31,8 @@ const CLAUSES: Clause[] = [
         <p>
           Keep your password to yourself. You are responsible for what happens under your account.
           Anyone with an invite or share link can see what that link shows, so send it only to
-          people you trust. You can reset or turn off a link.
+          people you trust. You can reset an invite link, which stops the old one working. You can
+          turn off a public share link.
         </p>
       </>
     ),
@@ -151,8 +152,8 @@ const CLAUSES: Clause[] = [
     body: (
       <>
         <p>
-          Indian law applies. Courts in [CITY], India have jurisdiction, subject to any rights you
-          have as a consumer.
+          Indian law applies. Courts in Vijayawada, India have jurisdiction, subject to any rights
+          you have as a consumer.
         </p>
       </>
     ),
@@ -161,6 +162,7 @@ const CLAUSES: Clause[] = [
     title: "Contact",
     body: (
       <>
+        <RunBy />
         <p>Use the contact page for questions or complaints.</p>
       </>
     ),

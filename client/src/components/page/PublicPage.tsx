@@ -47,6 +47,18 @@ export interface Clause {
   body: ReactNode;
 }
 
+/** Who runs TripMate and where to complain. The same words on both legal pages. */
+export const RunBy = () => (
+  <p>
+    TripMate is run by K Sai Dhamarunath and B Kumar Sai Naidu as individuals. Grievance officer: K
+    Sai Dhamarunath,{" "}
+    <a className="link" href="mailto:kasivasi2005@gmail.com">
+      kasivasi2005@gmail.com
+    </a>
+    . Email your complaint and we'll acknowledge it within 24 hours.
+  </p>
+);
+
 /** Numbered clauses at a reading width, with the title standing beside them. */
 export function LegalPage({
   title,

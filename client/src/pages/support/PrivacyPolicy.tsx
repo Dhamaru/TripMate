@@ -1,4 +1,4 @@
-import { LegalPage, type Clause } from "@/components/page/PublicPage";
+import { LegalPage, RunBy, type Clause } from "@/components/page/PublicPage";
 
 // The owner's text. Changing what is stored or sent means changing this;
 // privacyPolicy.test.tsx catches a new service.
@@ -22,11 +22,18 @@ const CLAUSES: Clause[] = [
             lists, votes, and journal entries with their photos.
           </li>
           <li>
+            <strong>Your map pins:</strong> the place, name, note and colour of each pin you save.
+          </li>
+          <li>
             <strong>Joining a trip room without an account:</strong> the nickname you pick and your
             votes.
           </li>
           <li>
             <strong>Messages:</strong> your chats with Atlas, and any feedback you send.
+          </li>
+          <li>
+            <strong>Crowd reports:</strong> if you report how busy a place is, we keep the location,
+            the level and the time, but not who sent it. Anyone using the map can see it.
           </li>
         </ul>
       </>
@@ -39,6 +46,16 @@ const CLAUSES: Clause[] = [
         <p>
           For each sign-in we keep your IP address and browser type, so you can see and end your own
           sessions. A cookie keeps you signed in. We don't use advertising or tracking cookies.
+        </p>
+        <p>We keep the date and time you confirmed you are 18 or older and agreed to our terms.</p>
+        <p>
+          Atlas can keep a short memory of how you travel, to suit its plans to you: your pace,
+          travel style, how much budget matters, food needs, favourite kinds of places, and how many
+          trips you have planned.
+        </p>
+        <p>
+          Your browser keeps copies of trips you open for up to a week, so they work offline. They
+          are cleared when you sign out.
         </p>
         <p>
           We ask your browser before using your location. It is used to find places, weather and
@@ -58,8 +75,8 @@ const CLAUSES: Clause[] = [
           </li>
           <li>
             <strong>Friends who join by invite link to vote</strong> see the place, dates, plan,
-            votes and who's in. They don't see the budget, expenses, notes, journal, packing lists
-            or anyone's email address.
+            votes and who's in, with members' first and last names and profile photos. They don't
+            see the budget, expenses, notes, journal, packing lists or anyone's email address.
           </li>
           <li>
             <strong>Anyone holding an invite link</strong> sees the place, dates, plan, votes and
@@ -89,12 +106,17 @@ const CLAUSES: Clause[] = [
             <strong>Gemini</strong> writes Atlas's replies and plans. It gets what you typed and
             what the answer needs: your trip, including its budget, expenses and notes, your name,
             home city, food needs, interests and recent trips. It can also fill in for the weather
-            and translation services. We don't send it your email address, password or photos.
+            and translation services. If you ask Atlas to polish a journal entry or write a recap,
+            it gets the journal text. A trip recap includes what other members wrote. If you type an
+            email address to Atlas, for example to add someone to a trip, Gemini gets it too.
+            Otherwise we don't send it your email address, and we never send your password or
+            photos.
           </li>
           <li>
             <strong>Google Places</strong> gets the places you search for, your location when you
-            look for something nearby, and your destination when we need a photo of it. Your browser
-            may load those photos from Google.
+            look for something nearby, and your destination when we need a photo of it. Our server
+            fetches those photos from Google and passes them on, so your browser doesn't contact
+            Google for them.
           </li>
           <li>
             <strong>Google Translate</strong> gets the phrases you translate.
@@ -168,7 +190,12 @@ const CLAUSES: Clause[] = [
           We keep your account and trips until you delete them. Deleting your account from your
           profile removes your trips, journal, packing lists, chats, votes and sessions straight
           away. Encrypted backups can hold a copy for up to 30 days more. Files attached to feedback
-          are deleted after 180 days.
+          are deleted after 180 days, and crowd reports after 7 days.
+        </p>
+        <p>
+          Two small records are not removed with your account and delete themselves instead: when an
+          AI plan fails, we keep your user ID, the destination and the reason for 60 days, and we
+          keep daily counts of the Google lookups made for you for 2 days.
         </p>
         <p>
           If you try the app as a guest, we delete the guest and their trips after 30 days once
@@ -207,6 +234,7 @@ const CLAUSES: Clause[] = [
     title: "Questions and complaints",
     body: (
       <>
+        <RunBy />
         <p>
           We don't sell your data. Use the contact page to ask about it or to complain. If we don't
           resolve a complaint, you may take it to the Data Protection Board of India, as Indian law

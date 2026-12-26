@@ -10,5 +10,9 @@ it.each([
   const { container } = render(<Page />);
   expect(container.querySelectorAll(".legal section")).toHaveLength(clauses);
   expect(container.textContent).toContain("Last updated December 2026");
+  expect(container.textContent).toContain(
+    "TripMate is run by K Sai Dhamarunath and B Kumar Sai Naidu as individuals. Grievance officer: K Sai Dhamarunath, kasivasi2005@gmail.com. Email your complaint and we'll acknowledge it within 24 hours.",
+  );
+  expect(container.textContent).not.toContain("[CITY]");
   expect(container.textContent).not.toMatch(/\*\*|\]\(|^#/m);
 });
