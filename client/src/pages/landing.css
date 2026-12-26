@@ -33,21 +33,58 @@
   color: var(--text);
   isolation: isolate;
 }
-.lead-photo {
+.lead-photos {
   position: absolute;
   inset: 0;
   z-index: -2;
+  overflow: hidden;
+}
+/* The new photo fades in over the old one, which stays whole underneath, so the
+   opening never dips to dark between them. */
+.lead-photo {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: opacity 1200ms ease-out;
+  opacity: 0;
+}
+.lead-photo[data-last] {
+  z-index: 1;
+  opacity: 1;
+}
+.lead-photo[data-on] {
+  z-index: 2;
+  opacity: 1;
+  transition: opacity 1000ms ease-in-out;
+}
+.lead-zoom {
+  animation: lead-zoom 9s linear both;
+  animation-play-state: paused;
+}
+.lead-photos[data-running] .lead-zoom,
+.lead-zoom[data-last] {
+  animation-play-state: running;
+}
+@keyframes lead-zoom {
+  to {
+    transform: scale(1.05);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lead-zoom {
+    animation: none;
+  }
+  .lead-photo[data-on] {
+    transition: none;
+  }
 }
 /* Sunrise: the photo comes up out of the near-black behind it, once it has
    loaded. The headline and button sit on top and never wait for it. */
-.lead-dark {
+.lead-photo.lead-dark {
   opacity: 0;
 }
-.lead:has(.lead-photo)::after {
+.lead::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -59,6 +96,52 @@
     rgb(18 16 14 / 0.5) 78%,
     rgb(18 16 14 / 0.76) 90%
   );
+}
+.lead-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+}
+.lead-captions {
+  display: grid;
+}
+.lead-captions > div {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.75rem;
+  visibility: hidden;
+}
+.lead-captions > [data-on] {
+  visibility: visible;
+}
+.lead-captions .stage-credit {
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.lead-dots {
+  display: flex;
+  margin-left: -0.75rem;
+}
+.lead-dots button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+.lead-dots button:not(.lead-pause)::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+}
+.lead-dots [aria-current]::before {
+  background: var(--text);
 }
 .lead-body {
   width: 100%;

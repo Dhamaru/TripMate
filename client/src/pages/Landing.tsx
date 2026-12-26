@@ -2,6 +2,7 @@ import { LogoFull, TripMateLogo } from "@/components/TripMateLogo";
 import { CloudSun, Coins, Languages, Link2, Luggage, NotebookPen, Phone } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
+import { LeadControls, LeadPhotos, useLeadPhotos } from "@/components/landing/LeadPhotos";
 import { PlaceWall } from "@/components/dashboard/WhereTo";
 import { Field } from "@/components/page/PageParts";
 import { PlaceSearchDropdown, usePlaceSearchKeys } from "@/components/PlaceSearchDropdown";
@@ -98,7 +99,7 @@ function HoldToClear({ onDone }: { onDone: () => void }) {
   return (
     <div className="chaos" ref={section} data-lit={lit}>
       <div className="chaos-photo" aria-hidden="true">
-        <img src={photo.lg} alt="" style={{ objectPosition: photo.focus }} />
+        <img loading="lazy" src={photo.lg} alt="" style={{ objectPosition: photo.focus }} />
       </div>
       <ul className="crowd-chat" aria-label="Example group chat">
         {CHAT.map(([who, text], n) => (
@@ -177,7 +178,12 @@ function DemoVote({ focus }: { focus: boolean }) {
   return (
     <div className="demo">
       <div className="demo-photo lit">
-        <img src={photo.sm} alt={photo.alt} style={{ objectPosition: photo.focus }} />
+        <img
+          loading="lazy"
+          src={photo.sm}
+          alt={photo.alt}
+          style={{ objectPosition: photo.focus }}
+        />
         <PhotoCredit photo={photo} />
       </div>
       <div className="demo-body">
@@ -253,20 +259,13 @@ function DemoVote({ focus }: { focus: boolean }) {
 
 const signUpFor = (place: string) => `/signup?destination=${encodeURIComponent(place)}`;
 
-// The opening lightens once per page load, not each time you come back to it.
-let risen = false;
-
 /** Name a place and it takes over the headline, and the photo when we have one. */
 function Lead() {
   const [, navigate] = useLocation();
   const [destination, setDestination] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [open, setOpen] = useState(false);
-  const [dark, setDark] = useState(!risen);
-  const rise = () => {
-    risen = true;
-    setDark(false);
-  };
+  const [typing, setTyping] = useState(false);
   // Free geocoder, not the signed-in place search: this page is public.
   useEffect(() => {
     const q = destination.trim();
@@ -322,23 +321,12 @@ function Lead() {
   };
 
   const typed = destination.trim();
-  const photo = destinationPhoto(typed || "Jaipur");
+  const slides = useLeadPhotos(typed, typing || Boolean(typed));
   const { size, stretch } = fitLine(typed || ASK);
 
   return (
     <section className="lead lit">
-      {photo && (
-        <img
-          className={`lead-photo${dark ? " lead-dark" : ""}`}
-          onLoad={rise}
-          onError={rise}
-          src={photo.sm}
-          srcSet={`${photo.sm} 1100w, ${photo.lg} 1600w`}
-          sizes="100vw"
-          alt={photo.alt}
-          style={{ objectPosition: photo.focus }}
-        />
-      )}
+      <LeadPhotos slides={slides} />
       <div className="lead-body">
         <LogoFull className="lead-logo" />
         <h1
@@ -364,7 +352,11 @@ function Lead() {
                   setOpen(true);
                 }}
                 onKeyDown={keys.onKeyDown}
-                onBlur={() => setTimeout(() => setOpen(false), 150)}
+                onFocus={() => setTyping(true)}
+                onBlur={() => {
+                  setTyping(false);
+                  setTimeout(() => setOpen(false), 150);
+                }}
                 data-testid="input-destination"
               />
               <PlaceSearchDropdown
@@ -381,7 +373,7 @@ function Lead() {
             Plan a trip
           </button>
         </form>
-        {photo && <PhotoCredit photo={photo} />}
+        <LeadControls slides={slides} />
       </div>
     </section>
   );
