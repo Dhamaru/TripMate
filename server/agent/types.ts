@@ -125,6 +125,13 @@ export interface Mutation {
   payload?: Record<string, any>;
 }
 
+export interface PendingConfirmation {
+  id: string;
+  toolName: string;
+  summary: string;
+  expiresAt?: Date;
+}
+
 export interface AgentResponse {
   message: string;
   toolsUsed: string[];
@@ -143,5 +150,6 @@ export interface AgentResponse {
   feasibilityScore?: number;
   mutations?: Mutation[];
   tokensUsed?: number;
-  pendingConfirmation?: { id: string; toolName: string; summary: string; expiresAt?: Date };
+  /** One per change waiting for the person: a single question can ask for several. */
+  pendingConfirmations?: PendingConfirmation[];
 }

@@ -1,7 +1,13 @@
 // Atlas Agent — Core Agent Loop (Gemini)
 
 import OpenAI from "openai";
-import type { AgentInput, AgentResponse, AgentStructuredData, Mutation } from "./types";
+import type {
+  AgentInput,
+  AgentResponse,
+  AgentStructuredData,
+  Mutation,
+  PendingConfirmation,
+} from "./types";
 import type { Message } from "./types";
 import { AtlasMemoryService } from "./memory";
 import { prepareHistory } from "./historyContext";
@@ -160,9 +166,18 @@ export async function runAgentLoop(
   let totalTokens = 0;
   let finalText = "";
   let currentFeasibilityScore: number | undefined = undefined;
-  let pendingConfirmation:
-    | { id: string; toolName: string; summary: string; expiresAt?: Date }
-    | undefined = undefined;
+  const pendingConfirmations: PendingConfirmation[] = [];
+  const waitFor = (toolName: string, d: any) => {
+    // Asked twice for the same change: one pair of buttons is enough.
+    if (pendingConfirmations.some((p) => p.summary === d.summary)) return;
+    pendingConfirmations.push({
+      id: d.pendingActionId,
+      toolName,
+      summary: d.summary,
+      expiresAt: d.expiresAt,
+    });
+  };
+  const ran = new Set<string>();
   const mutations: Mutation[] = [];
   const groundingSignals = { mentions: 0, verified: 0 };
   let lastIteration = 0;
@@ -433,6 +448,7 @@ export async function runAgentLoop(
 
           if (toolResult.success) {
             successfulToolCalls++;
+            ran.add(toolName);
             const data = toolResult.data as any;
             if (data?.feasibilityScore !== undefined) {
               currentFeasibilityScore = data.feasibilityScore;
@@ -446,13 +462,7 @@ export async function runAgentLoop(
           } else if ((toolResult.data as any)?.requiresConfirmation) {
             // Surfaced to the client so it can render a real
             // confirm/reject buttons — see server/agent/pendingActions.ts.
-            const d = toolResult.data as any;
-            pendingConfirmation = {
-              id: d.pendingActionId,
-              toolName,
-              summary: d.summary,
-              expiresAt: d.expiresAt,
-            };
+            waitFor(toolName, toolResult.data);
           } else if (toolResult.error?.includes("infeasible")) {
             // FEASIBILITY FAILURE: Provide a strong system hint for self-correction
             const corrections = (toolResult.data as any)?.corrections || [];
@@ -515,6 +525,7 @@ export async function runAgentLoop(
           toolsUsed,
           confidence: { score: 0.4, level: "low" },
           tokensUsed: totalTokens,
+          pendingConfirmations,
         };
       }
     } catch (fallbackErr: any) {
@@ -528,6 +539,7 @@ export async function runAgentLoop(
       toolsUsed,
       confidence: { score: 0.2, level: "low" },
       tokensUsed: totalTokens,
+      pendingConfirmations,
     };
   }
 
@@ -580,13 +592,7 @@ export async function runAgentLoop(
       // The gated recovery call created a DB pending action instead of
       // executing; surface it so the user gets the confirm/reject buttons
       // rather than an orphaned pending row that silently expires.
-      const d = toolResult.data as any;
-      pendingConfirmation = {
-        id: d.pendingActionId,
-        toolName: "modify_itinerary",
-        summary: d.summary,
-        expiresAt: d.expiresAt,
-      };
+      waitFor("modify_itinerary", toolResult.data);
     } else {
       console.error("[Atlas:Recovery] Fallback execution failed:", toolResult.error);
     }
@@ -601,13 +607,17 @@ export async function runAgentLoop(
 
   return {
     message: finalText,
-    toolsUsed,
+    // The chat labels these "updated" or "saved", which isn't true of a change
+    // still waiting for a click.
+    toolsUsed: toolsUsed.filter(
+      (t) => ran.has(t) || !pendingConfirmations.some((p) => p.toolName === t),
+    ),
     structuredData: Object.keys(structuredData).length > 0 ? structuredData : undefined,
     confidence: formalConfidence,
     feasibilityScore: currentFeasibilityScore,
     mutations: mutations.length > 0 ? mutations : undefined,
     tokensUsed: totalTokens,
-    pendingConfirmation,
+    pendingConfirmations,
   };
 }
 

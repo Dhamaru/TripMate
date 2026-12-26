@@ -45,14 +45,15 @@ const GATED_RULES: GatedActionRule[] = [
   {
     toolName: "manage_expense",
     minRole: "editor",
-    matches: (args) => args.action === "remove",
-    action: () => "remove",
+    matches: (args) => args.action === "update" || args.action === "remove",
+    action: (args) => String(args.action),
   },
   {
     toolName: "modify_itinerary",
     minRole: "editor",
-    matches: (args) => args.action === "remove_activity",
-    action: () => "remove_activity",
+    // Only add_activity leaves everything already on the trip as it was.
+    matches: (args) => args.action !== "add_activity",
+    action: (args) => String(args.action),
   },
   {
     toolName: "finalize_trip_plan",
@@ -73,9 +74,7 @@ export function gatedActionForCall(
 
 /** Minimum role required to re-confirm a stored pending action (null = not a gated action). */
 export function minRoleForPending(toolName: string, action: string): TripRole | null {
-  const rule = GATED_RULES.find(
-    (r) => r.toolName === toolName && r.action({ action }) === action,
-  );
+  const rule = GATED_RULES.find((r) => r.toolName === toolName && r.action({ action }) === action);
   return rule ? rule.minRole : null;
 }
 
@@ -129,6 +128,39 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   CAD: "C$",
 };
 
+const short = (value: unknown, max = 80) => {
+  const text = oneLine(
+    value && typeof value === "object" ? JSON.stringify(value) : String(value ?? ""),
+  );
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+};
+const money = (amount: unknown, currency: unknown) =>
+  `${CURRENCY_SYMBOLS[String(currency).toUpperCase()] ?? `${currency || ""} `}${amount}`.trim();
+
+/** "time from 9:00 AM to 10:00 AM", or "cost to 500" where nothing was set. */
+const change = (label: string, from: unknown, to: unknown) =>
+  short(from)
+    ? `${label} from ${short(from)} to ${short(to) || "nothing"}`
+    : `${label} to ${short(to)}`;
+
+const HIDDEN_FIELDS = ["id", "lat", "lon", "latitude", "longitude"];
+
+/** Everything about a stop the person can see that this edit would change. */
+function activityChanges(before: any, after: Record<string, unknown>): string {
+  const changed = Object.keys(after).filter(
+    (k) => !HIDDEN_FIELDS.includes(k) && short(before?.[k], 500) !== short(after[k], 500),
+  );
+  return (
+    changed
+      .map((k) => change(k === "title" ? "name" : k.replace(/_/g, " "), before?.[k], after[k]))
+      .join(", ") || "its place on the map"
+  );
+}
+
+const stopNames = (activities: any[]) =>
+  activities.map((a) => short([a?.time, a?.title].filter(Boolean).join(" "))).join("; ") ||
+  "nothing";
+
 /** Human-readable, server-generated summary from validated args + DB trip data.
  * Never uses model prose. Trip access was already verified before this runs. */
 export async function buildPendingSummary(
@@ -141,6 +173,24 @@ export async function buildPendingSummary(
     typeof trip?.destination === "string" && trip.destination.trim()
       ? oneLine(trip.destination)
       : "this trip";
+
+  if (toolName === "manage_expense" && action === "update") {
+    const e = (trip?.expenses || []).find((x: any) => x?.id === args.expenseId);
+    const was = money(e?.amount, e?.currency);
+    const now = money(args.amount ?? e?.amount, args.currency ?? e?.currency);
+    const changes = [
+      was !== now && change("amount", was, now),
+      args.category !== undefined &&
+        args.category !== e?.category &&
+        change("category", e?.category, args.category),
+      args.description !== undefined &&
+        args.description !== e?.description &&
+        change("description", e?.description, args.description),
+    ].filter(Boolean);
+    return oneLine(
+      `Change expense ${was} ${short(e?.description || e?.category)} on ${destination}: ${changes.join(", ") || "nothing"}?`,
+    );
+  }
 
   if (toolName === "manage_expense" && action === "remove") {
     const expenses = Array.isArray(trip?.expenses) ? trip.expenses : [];
@@ -173,9 +223,7 @@ export async function buildPendingSummary(
   }
 
   if (toolName === "manage_collaborator" && action === "remove") {
-    let name = args.collaboratorId
-      ? oneLine(String(args.collaboratorId))
-      : "this collaborator";
+    let name = args.collaboratorId ? oneLine(String(args.collaboratorId)) : "this collaborator";
     const collaborators = Array.isArray(trip?.collaborators) ? trip.collaborators : [];
     const collab = collaborators.find((c: any) => c?.userId === args.collaboratorId);
     if (collab?.userId) {
@@ -208,6 +256,23 @@ export async function buildPendingSummary(
         : "this activity";
     return oneLine(
       `Remove "${title}" from Day ${Number.isInteger(dayIndex) ? dayIndex + 1 : "?"} of ${destination}?`,
+    );
+  }
+
+  if (toolName === "modify_itinerary" && action === "swap_activities") {
+    const dayIndex = Number(args.dayIndex);
+    const activity = (trip?.itinerary?.[dayIndex]?.activities || []).find(
+      (a: any) => a?.id === args.activityId || a?.title === args.activityId,
+    );
+    return oneLine(
+      `Change "${short(activity?.title)}" on Day ${dayIndex + 1} of ${destination}: ${activityChanges(activity, args.activity as Record<string, unknown>)}?`,
+    );
+  }
+
+  if (toolName === "modify_itinerary" && action === "replace_day") {
+    const dayIndex = Number(args.dayIndex);
+    return oneLine(
+      `Replace all of Day ${dayIndex + 1} of ${destination}? Now: ${stopNames(trip?.itinerary?.[dayIndex]?.activities || [])}. After: ${stopNames(args.activities as any[])}.`,
     );
   }
 
@@ -262,9 +327,8 @@ export async function loadVerifiedPending(
   if (pending.userId !== userId) return null;
   if (pending.status !== "pending") return null;
 
-  const expiresAt = pending.expiresAt instanceof Date
-    ? pending.expiresAt
-    : new Date(pending.expiresAt);
+  const expiresAt =
+    pending.expiresAt instanceof Date ? pending.expiresAt : new Date(pending.expiresAt);
   if (!expiresAt || Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
     await PendingAgentActionModel.updateOne(
       { _id: pending._id, status: "pending" },

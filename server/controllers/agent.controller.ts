@@ -233,7 +233,7 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
         feasibilityScore: result.feasibilityScore,
         mutations: result.mutations,
         structuredData: result.structuredData,
-        pendingConfirmation: result.pendingConfirmation,
+        pendingConfirmations: result.pendingConfirmations,
       })}\n\n`,
     );
 

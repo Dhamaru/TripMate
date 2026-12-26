@@ -14,7 +14,7 @@ interface StreamDonePayload {
   conversationId: string;
   toolsUsed: string[];
   structuredData?: unknown;
-  pendingConfirmation?: PendingConfirmation;
+  pendingConfirmations?: PendingConfirmation[];
 }
 
 interface SSEMessage {
@@ -24,7 +24,7 @@ interface SSEMessage {
   conversationId?: string;
   toolsUsed?: string[];
   structuredData?: unknown;
-  pendingConfirmation?: PendingConfirmation;
+  pendingConfirmations?: PendingConfirmation[];
   error?: string;
 }
 
@@ -88,7 +88,7 @@ function streamAgentChat(
         conversationId: parsed.conversationId ?? "",
         toolsUsed: parsed.toolsUsed ?? [],
         structuredData: parsed.structuredData,
-        pendingConfirmation: parsed.pendingConfirmation,
+        pendingConfirmations: parsed.pendingConfirmations,
       });
       es.close();
     }
@@ -177,8 +177,10 @@ async function resolvePendingAction(
         m.id === messageId
           ? {
               ...m,
-              pendingConfirmation:
-                endpoint === "reject-action" || result?.success ? undefined : m.pendingConfirmation,
+              pendingConfirmations:
+                endpoint === "reject-action" || result?.success
+                  ? m.pendingConfirmations?.filter((p) => p.id !== pendingActionId)
+                  : m.pendingConfirmations,
               content: m.content + note,
             }
           : m,
@@ -193,8 +195,10 @@ async function resolvePendingAction(
           ? {
               ...m,
               // A 404/410 means the pending is invalid, expired, or already used.
-              pendingConfirmation:
-                e?.status === 404 || e?.status === 410 ? undefined : m.pendingConfirmation,
+              pendingConfirmations:
+                e?.status === 404 || e?.status === 410
+                  ? m.pendingConfirmations?.filter((p) => p.id !== pendingActionId)
+                  : m.pendingConfirmations,
               content: m.content + `\n\n⚠️ ${msg}`,
             }
           : m,
@@ -321,7 +325,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           "I'm here to help, but I couldn't form a response. Please try again.",
         toolsUsed: result.toolsUsed,
         timestamp: new Date().toISOString(),
-        pendingConfirmation: result.pendingConfirmation,
+        pendingConfirmations: result.pendingConfirmations,
       };
       set((state) => ({
         messages: [...state.messages, assistantMsg],
@@ -412,7 +416,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
                     ...m,
                     isStreaming: false,
                     toolsUsed: meta.toolsUsed,
-                    pendingConfirmation: meta.pendingConfirmation,
+                    pendingConfirmations: meta.pendingConfirmations,
                   }
                 : m,
             ),

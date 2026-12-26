@@ -240,7 +240,7 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
     function: {
       name: "modify_itinerary",
       description:
-        "Surgically modify an existing itinerary: replace a day, add/remove/swap an activity.",
+        "Surgically modify an existing itinerary: replace a day, add/remove/swap an activity. Everything except add_activity needs user confirmation first.",
       parameters: {
         type: "object",
         properties: {
@@ -369,20 +369,21 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "manage_expense",
-      description: "Add or remove a trip expense. Removal is destructive.",
+      description:
+        "Add, update or remove a trip expense. To change one, use update, never remove and add. Update and remove need user confirmation first.",
       parameters: {
         type: "object",
         properties: {
           tripId: { type: "string" },
-          action: { type: "string", enum: ["add", "remove"] },
-          amount: { type: "number", description: "For add" },
-          currency: { type: "string", description: "For add" },
+          action: { type: "string", enum: ["add", "update", "remove"] },
+          amount: { type: "number", description: "For add, or the new amount for update" },
+          currency: { type: "string", description: "For add, or the new currency for update" },
           category: {
             type: "string",
             enum: ["Accommodation", "Food", "Transport", "Activities", "Shopping", "Other"],
           },
-          description: { type: "string", description: "For add" },
-          expenseId: { type: "string", description: "For remove" },
+          description: { type: "string", description: "For add, or the new text for update" },
+          expenseId: { type: "string", description: "For update and remove" },
         },
         required: ["tripId", "action"],
       },

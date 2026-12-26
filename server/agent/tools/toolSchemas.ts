@@ -139,7 +139,7 @@ export const createJournalEntryArgsSchema = noUnknownKeys({
 
 export const manageExpenseArgsSchema = noUnknownKeys({
   tripId: safeIdSchema.optional(),
-  action: z.enum(["add", "remove"]),
+  action: z.enum(["add", "update", "remove"]),
   amount: z.number().finite().positive().max(1_000_000_000).optional(),
   currency: z.string().trim().min(3).max(10).optional(),
   category: z.string().trim().max(100).optional(),
