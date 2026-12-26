@@ -1,48 +1,98 @@
 import { isFood, plannedSpending } from "@shared/planned";
+import { normalizeCurrency } from "@shared/currency";
 import { splitByCurrency } from "@/lib/expenseTotals";
 import type { Trip } from "@/types/api.types";
 
 const num = (v: unknown) => Math.max(0, Number(v) || 0);
 
+const isStay = (a: any) => /^(hotel|stay|accommodation)$/i.test(a.type || "");
+const priceOf = (a: any) => num(a.cost) + num(a.entryFee);
+
 /**
  * What's planned and paid, and what a trip's total still leaves out. `left` is
  * null while hotel or food has no figure: the rest of the budget isn't spare.
+ * `rates` turns expenses in another currency into the trip's.
  */
-export function tripMoney(trip: Trip, today = new Date()) {
+export function tripMoney(trip: Trip, rates: Record<string, number> = {}, today = new Date()) {
+  const currency = normalizeCurrency(trip.currency);
   const budget = Number(trip.totalBudget || trip.budget || 0);
-  const expenses = (trip.expenses ?? []) as any[];
-  const { inTripCurrency: paid, other } = splitByCurrency(expenses, trip.currency);
-  const stops = (Array.isArray(trip.itinerary) ? trip.itinerary : []).flatMap(
-    (d) => (d.activities ?? []) as any[],
-  );
-  const stopCost = stops.reduce((sum, a) => sum + num(a.cost) + num(a.entryFee), 0);
+  const expenses = ((trip.expenses ?? []) as any[]).map((e) => {
+    const from = normalizeCurrency(e.currency, currency);
+    return from !== currency && rates[from]
+      ? { ...e, amount: Number(e.amount) * rates[from], currency }
+      : { ...e, currency: from };
+  });
+  const { inTripCurrency: paid, other } = splitByCurrency(expenses, currency);
+  const paidFor = (category: string) =>
+    splitByCurrency(
+      expenses.filter((e) => e.category === category),
+      currency,
+    ).inTripCurrency;
+
+  // People's own figures for the whole trip and everyone on it. 0 is an answer.
+  const costs = ((trip as any).costBreakdown ?? {}) as Record<string, unknown>;
+  const figure = (v: unknown) => (typeof v === "number" && v >= 0 ? v : undefined);
+  const own = { hotel: figure(costs.ownHotel), food: figure(costs.ownFood) };
+
+  // A figure of your own stands in for what the stops say about the same thing.
+  const covered = (a: any) =>
+    (own.food !== undefined && isFood(a)) || (own.hotel !== undefined && isStay(a));
+  const itinerary = (Array.isArray(trip.itinerary) ? trip.itinerary : []).map((d) => ({
+    ...d,
+    activities: ((d.activities ?? []) as any[]).filter((a) => !covered(a)),
+  }));
+  const stops = itinerary.flatMap((d) => d.activities);
+  const stopCost = stops.reduce((sum, a) => sum + priceOf(a), 0);
   const transit = num((trip as any).transitEstimate);
   // Trips drafted with calculated costs also count the stay, food and so on.
-  const planned = plannedSpending(trip as any, expenses);
-  const total = planned ? planned.total : paid + stopCost + transit;
+  const planned = plannedSpending(
+    {
+      ...(trip as any),
+      currency,
+      itinerary,
+      costBreakdown: {
+        ...costs,
+        accommodation: own.hotel ?? costs.accommodation,
+        food: own.food ?? costs.food,
+      },
+    },
+    expenses,
+  );
+  const byCategory: Record<string, number> = planned
+    ? planned.byCategory
+    : {
+        Accommodation: Math.max(own.hotel ?? 0, paidFor("Accommodation")),
+        Food: Math.max(own.food ?? 0, paidFor("Food")),
+        Transport: paidFor("Transport"),
+        Activities: paidFor("Activities") + stopCost,
+        Shopping: paidFor("Shopping"),
+        Other: paidFor("Other"),
+      };
+  const total = planned
+    ? planned.total
+    : Object.values(byCategory).reduce((a, b) => a + b, 0) + transit;
 
   const missing: Array<"hotel" | "food"> = [];
   const end = trip.endDate ? new Date(trip.endDate) : null;
   // Once it's over, what was paid is the whole of it.
   const over = trip.status === "completed" || (!!end && end.getTime() + 86_400_000 < +today);
   if (!planned && !over) {
-    const booked = stops.some(
-      (a) => /^(hotel|stay|accommodation)$/i.test(a.type || "") && num(a.cost),
-    );
-    if (Number(trip.days) > 1 && !booked && !expenses.some((e) => e.category === "Accommodation"))
-      missing.push("hotel");
+    const booked = stops.some((a) => isStay(a) && priceOf(a)) || paidFor("Accommodation") > 0;
+    if (Number(trip.days) > 1 && own.hotel === undefined && !booked) missing.push("hotel");
     // One priced lunch isn't the food for a whole trip.
     const meals = stops.filter((a) => isFood(a) && num(a.cost)).length;
-    if (meals < Number(trip.days || 1)) missing.push("food");
+    if (own.food === undefined && meals < Number(trip.days || 1)) missing.push("food");
   }
   const rest = budget - total;
   return {
     budget,
     paid,
     other,
-    stopCost,
+    own,
+    byCategory,
     transit,
-    planned,
+    buffer: planned?.buffer ?? 0,
+    planned: Boolean(planned),
     total,
     missing,
     left: missing.length && rest >= 0 ? null : rest,

@@ -2,8 +2,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { PlaceFacts } from "@/components/trip/PlaceFacts";
 import { usePlaceFacts } from "@/hooks/usePlaceFacts";
+import { useTripFx } from "@/hooks/useTripFx";
 import { useToast } from "@/hooks/use-toast";
-import { getCurrencySymbol } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { apiRequestJson } from "@/lib/queryClient";
 import { notIncluded, tripMoney } from "@/lib/tripMoney";
 import type { PackingList } from "@shared/schema";
@@ -19,9 +20,9 @@ export function Glance({ trip }: { trip: Trip }) {
     .flatMap((l) => l.items ?? []);
   const packed = items.filter((i) => i.packed).length;
 
-  const { budget, total, left, missing } = tripMoney(trip);
-  const money = (n: number) =>
-    `${getCurrencySymbol(trip.currency)}${Math.abs(Math.round(n)).toLocaleString("en-IN")}`;
+  const fx = useTripFx(trip.destination, trip.currency);
+  const { budget, total, left, missing } = tripMoney(trip, fx.rates);
+  const money = (n: number) => formatMoney(Math.round(n), fx.own);
 
   return (
     <section className="glance" data-testid="glance">
@@ -34,6 +35,7 @@ export function Glance({ trip }: { trip: Trip }) {
               <Link href={`/app/trips/${id}?tab=budget`}>
                 {left === null ? money(budget) : `${money(left)} ${left < 0 ? "over" : "left"}`}
               </Link>
+              {fx.also(1) && <small>{fx.also(left === null ? budget : Math.abs(left))}</small>}
               <small>
                 {money(total)} planned or paid
                 {left === null ? `. ${notIncluded(missing)}` : ` of ${money(budget)}`}

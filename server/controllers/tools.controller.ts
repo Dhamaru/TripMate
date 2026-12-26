@@ -650,6 +650,29 @@ export const getProactiveInsights = asyncHandler(
 );
 const CURRENCY_CODE_RE = /^[A-Z]{3}$/;
 
+/** One unit of `from` in `to`. The European Central Bank leaves out dirhams and
+ * many others; Frankfurter has those from other central banks. */
+async function exchangeRate(from: string, to: string) {
+  const get = (url: string) =>
+    fetch(url, {
+      headers: { "User-Agent": "TripMate/2.0.0" },
+      signal: AbortSignal.timeout(8000),
+    });
+  const ecb = await get(`https://api.frankfurter.app/latest?from=${from}&to=${to}`);
+  const data = ecb.ok ? await ecb.json() : null;
+  if (data?.rates?.[to]) {
+    return {
+      rate: Number(data.rates[to]),
+      date: String(data.date ?? ""),
+      source: "European Central Bank via Frankfurter API",
+    };
+  }
+  const wide = await get(`https://api.frankfurter.dev/v2/rates?base=${from}&quotes=${to}`);
+  const [row] = wide.ok ? await wide.json() : [];
+  if (!row?.rate) throw new Error("Currency service failed");
+  return { rate: Number(row.rate), date: String(row.date ?? ""), source: "Frankfurter API" };
+}
+
 export const latestCurrency = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
     const from = String(req.query.from || req.query.base || "USD").toUpperCase();
@@ -669,16 +692,13 @@ export const latestCurrency = asyncHandler(
     }
 
     if (to) {
-      const url = `https://api.frankfurter.app/latest?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
-      const response = await fetch(url, { headers: { "User-Agent": "TripMate/2.0.0" } });
-      if (!response.ok) throw new Error("Currency service failed");
-      const data = await response.json();
-      const rate = (data.rates as Record<string, number>)?.[to] ?? 0;
+      const { rate, date, source } = await exchangeRate(from, to);
       return res.status(200).json({
         rate,
+        date,
         convertedAmount: Math.round(amount * rate * 100) / 100,
         currencyName: to,
-        disclaimer: "Rates from European Central Bank via Frankfurter API",
+        disclaimer: `Rates from ${source}`,
       });
     }
 
