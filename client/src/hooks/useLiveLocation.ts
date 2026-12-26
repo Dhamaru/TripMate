@@ -1,49 +1,45 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 export interface LiveCoords {
   lat: number;
   lon: number;
+  /** Metres either way. */
+  accuracy?: number;
+  /** Metres a second, when the device knows. */
+  speed?: number | null;
 }
 
 /**
- * Continuous GPS position via watchPosition, active only while `enabled` is
- * true. Unlike useUserLocation (one-shot, cached, shared app-wide), this is
- * per-consumer and starts a real permission-gated watch — only mount it on
- * pages where live tracking is the point (Trip Map, Emergency Services), and
- * pass enabled=false (or unmount) everywhere else so it isn't draining
- * battery in the background.
+ * Where you are, followed while `enabled` is true and at no other time: turning it
+ * off or leaving the page stops the GPS. `error` is the browser's own, for
+ * geolocationMessage.ts to put in words; it clears when a position comes in.
  */
 export function useLiveLocation(enabled: boolean): {
   coords: LiveCoords | null;
-  error: string | null;
+  error: Pick<GeolocationPositionError, "code"> | null;
 } {
   const [coords, setCoords] = useState<LiveCoords | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const watchIdRef = useRef<number | null>(null);
+  const [error, setError] = useState<Pick<GeolocationPositionError, "code"> | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
+    setError(null);
     if (!navigator.geolocation) {
-      setError("Geolocation not supported in this browser.");
+      setError({ code: 2 });
       return;
     }
-
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      (pos) => {
+    const id = navigator.geolocation.watchPosition(
+      ({ coords: c }) => {
         setError(null);
-        setCoords({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+        setCoords({ lat: c.latitude, lon: c.longitude, accuracy: c.accuracy, speed: c.speed });
       },
-      (err) => {
-        setError(
-          err.code === err.PERMISSION_DENIED ? "Location access denied." : "Location unavailable.",
-        );
-      },
+      setError,
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
     );
-
     return () => {
-      if (watchIdRef.current != null) navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
+      navigator.geolocation.clearWatch(id);
+      // Next time starts afresh, not from wherever you were last.
+      setCoords(null);
     };
   }, [enabled]);
 

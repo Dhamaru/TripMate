@@ -580,6 +580,7 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
 }
 .leaflet-popup-content .btn {
   margin: 0.5rem 0.5rem 0 0;
+  color: var(--text);
 }
 .leaflet-container a.leaflet-popup-close-button {
   width: 44px !important;

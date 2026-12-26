@@ -4,7 +4,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useAuthStore } from "@/store/authStore";
 
 /**
- * Maps of the area around a trip's stops, kept on the device by the person who
+ * Maps of the area around a trip's stops, or a place someone looked up, kept on the device by the person who
  * asks for them. OpenFreeMap allows this within these limits, for each download
  * a person starts: https://openfreemap.org/tos/ (read 26 December 2026).
  */
@@ -34,9 +34,14 @@ export interface SavedMap {
   bytes: number;
   savedAt: number;
   stops: SavedStop[];
+  /** Around a place from Tools > Maps, not a trip: `tripId` is then areaId(). */
+  area?: boolean;
   /** The 50 MB ran out before the edges had their street detail. */
   trimmed?: boolean;
 }
+/** The same place found twice is one map. */
+export const areaId = (p: { lat: number; lon: number }) =>
+  `place_${p.lat.toFixed(3)}_${p.lon.toFixed(3)}`;
 export type TileId = [z: number, x: number, y: number];
 
 export function savedStops(itinerary: unknown): SavedStop[] {
@@ -222,7 +227,12 @@ interface SavedMapsStore {
   /** One at a time, so the limit on parallel requests holds. */
   busy: { tripId: string; done: number; total: number; bytes: number } | null;
   /** Resolves to true once saved, false if cancelled; rejects if it failed. */
-  download: (trip: { id: string; name: string; stops: SavedStop[] }) => Promise<boolean>;
+  download: (what: {
+    id: string;
+    name: string;
+    stops: SavedStop[];
+    area?: boolean;
+  }) => Promise<boolean>;
   cancel: () => void;
   remove: (tripId: string) => Promise<void>;
 }
@@ -238,7 +248,7 @@ export const useSavedMaps = create<SavedMapsStore>((set, get) => {
   return {
     maps: readList(),
     busy: null,
-    download: async ({ id, name, stops }) => {
+    download: async ({ id, name, stops, area }) => {
       const userId = useAuthStore.getState().user?.id;
       if (running || !userId || !stops.length) return false;
       if (!("caches" in window)) throw new Error("This browser can't keep maps.");
@@ -257,7 +267,7 @@ export const useSavedMaps = create<SavedMapsStore>((set, get) => {
         // Asks the browser not to clear it when space runs low. It may say no.
         void navigator.storage?.persist?.().catch(() => {});
         const old = readList().find((m) => m.tripId === id);
-        const map = { tripId: id, userId, name, cache, savedAt: Date.now(), stops, ...got };
+        const map = { tripId: id, userId, name, cache, savedAt: Date.now(), stops, area, ...got };
         write([map, ...readList().filter((m) => m.tripId !== id)]);
         if (old) await caches.delete(old.cache);
         return true;
@@ -289,6 +299,7 @@ export const useSavedMaps = create<SavedMapsStore>((set, get) => {
 export async function refreshMap(map: SavedMap): Promise<boolean> {
   const { download } = useSavedMaps.getState();
   let { name, stops } = map;
+  if (map.area) return download({ id: map.tripId, name, stops, area: true });
   const res = await apiRequest("GET", `/api/v1/trips/${map.tripId}`).catch(() => null);
   if (res?.ok) {
     const trip = await res.json();

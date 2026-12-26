@@ -12,6 +12,8 @@ import {
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { pieceUrl, ZOOM, type SavedMap } from "@/lib/savedMaps";
+import { dropPin } from "@/lib/offlineTiles";
+import "../maps.css";
 import "./savedMaps.css";
 
 setWorkerUrl(workerUrl);
@@ -64,12 +66,13 @@ export default function SavedMapView({ map: saved }: { map: SavedMap }) {
       saved.stops.forEach((s) => {
         const pin = document.createElement("button");
         pin.type = "button";
-        pin.className = "map-pin";
-        pin.textContent = String(s.day);
-        const what = `Day ${s.day}${s.time ? `, ${s.time}` : ""}: ${s.name}`;
+        pin.className = saved.area ? "map-pin-area" : "map-pin";
+        if (saved.area) pin.innerHTML = dropPin("place");
+        else pin.textContent = String(s.day);
+        const what = saved.area ? s.name : `Day ${s.day}${s.time ? `, ${s.time}` : ""}: ${s.name}`;
         pin.setAttribute("aria-label", what);
         // setText, never HTML: the names were typed by people.
-        new Marker({ element: pin, anchor: "bottom-left" })
+        new Marker({ element: pin, anchor: saved.area ? "bottom" : "bottom-left" })
           .setLngLat([s.lon, s.lat])
           .setPopup(new Popup({ offset: 12, closeButton: false }).setText(what))
           .addTo(view!);

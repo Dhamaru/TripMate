@@ -24,6 +24,7 @@ import {
 // silently never written. Now derived from the schema's own field list
 // so the two structurally cannot drift apart again.
 const UPDATABLE_ACTIVITY_FIELDS = ACTIVITY_FIELD_NAMES;
+const OLD_PLACE_FIELDS = ["latitude", "longitude", "lng", "coords"];
 
 const editorAccessFilter = (tripId: string, userId: string) => ({
   _id: tripId,
@@ -117,35 +118,85 @@ export const addActivity = asyncHandler(async (req: Request, res: Response, next
   res.status(201).json(trip);
 });
 
+/** Takes a stop out of one day and puts it in another, whole: votes, price and place go with it. */
+async function moveActivity(
+  tripId: string,
+  userId: string,
+  activityId: string,
+  from: number,
+  to: number,
+  changes: Record<string, unknown>,
+) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await TripModel.findOne(editorAccessFilter(tripId, userId), {
+      itinerary: 1,
+      days: 1,
+      updatedAt: 1,
+    });
+    if (!current) throw new NotFoundError("Trip not found or access denied");
+    const days: any[] = (current.toObject().itinerary as any[]) || [];
+    if (to >= Math.max(current.days ?? 0, days.length))
+      throw new BadRequestError("That day is outside this trip's dates.");
+    while (days.length <= to) days.push({ dayIndex: days.length, activities: [] });
+    const stop = days[from]?.activities?.find((a: any) => a?.id === activityId);
+    if (!stop) throw new NotFoundError("That stop isn't on this day any more.");
+    days[from].activities = days[from].activities.filter((a: any) => a !== stop);
+    days[to].activities = [...(days[to].activities || []), { ...stop, ...changes }];
+    const trip = await TripModel.findOneAndUpdate(
+      { ...editorAccessFilter(tripId, userId), updatedAt: current.updatedAt },
+      { $set: { itinerary: days } },
+      { returnDocument: "after" },
+    );
+    if (trip) return trip;
+    // Someone else wrote in between: look again.
+  }
+  throw new ConflictError("The plan changed while you were moving that. Please try again.");
+}
+
 export const updateActivity = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
-    const { dayIndex, data } = req.body;
+    const { dayIndex, data, toDayIndex } = req.body;
     const { id: tripId, activityId } = req.params;
     const userId = req.user!._id;
+    const moving = toDayIndex !== undefined && toDayIndex !== dayIndex;
 
-    const setFields = Object.fromEntries(
-      Object.entries(data)
-        .filter(([key]) => (UPDATABLE_ACTIVITY_FIELDS as readonly string[]).includes(key))
-        .map(([key, value]) => [`itinerary.$[day].activities.$[act].${key}`, value]),
+    const changes = Object.fromEntries(
+      Object.entries(data).filter(([key]) =>
+        (UPDATABLE_ACTIVITY_FIELDS as readonly string[]).includes(key),
+      ),
     );
-    if (Object.keys(setFields).length === 0) {
+    // Older stops keep their place under other names, which would bring the old pin back.
+    if ("lat" in changes) for (const k of OLD_PLACE_FIELDS) changes[k] = undefined;
+    const at = (key: string) => `itinerary.$[day].activities.$[act].${key}`;
+    const setFields = Object.fromEntries(
+      Object.entries(changes).flatMap(([k, v]) => (v === undefined ? [] : [[at(k), v]])),
+    );
+    const unsetFields = Object.fromEntries(
+      Object.entries(changes).flatMap(([k, v]) => (v === undefined ? [[at(k), 1]] : [])),
+    );
+    if (Object.keys(setFields).length === 0 && !moving) {
       throw new BadRequestError("No valid fields to update");
     }
 
-    const trip = await TripModel.findOneAndUpdate(
-      {
-        ...editorAccessFilter(tripId, String(userId)),
-        itinerary: { $elemMatch: { dayIndex, "activities.id": activityId } },
-      },
-      { $set: setFields },
-      {
-        returnDocument: "after",
-        arrayFilters: [{ "day.dayIndex": dayIndex }, { "act.id": activityId }],
-      },
-    );
+    const trip = moving
+      ? await moveActivity(tripId, String(userId), activityId, dayIndex, toDayIndex, changes)
+      : await TripModel.findOneAndUpdate(
+          {
+            ...editorAccessFilter(tripId, String(userId)),
+            itinerary: { $elemMatch: { dayIndex, "activities.id": activityId } },
+          },
+          {
+            $set: setFields,
+            ...(Object.keys(unsetFields).length ? { $unset: unsetFields } : {}),
+          },
+          {
+            returnDocument: "after",
+            arrayFilters: [{ "day.dayIndex": dayIndex }, { "act.id": activityId }],
+          },
+        );
     if (!trip) throw new NotFoundError("Trip not found, day/activity not found, or access denied");
 
-    const day = trip.itinerary?.find((d) => d.dayIndex === dayIndex);
+    const day = trip.itinerary?.find((d) => d.dayIndex === (moving ? toDayIndex : dayIndex));
     const activity = day?.activities.find((a: any) => a.id === activityId);
 
     socketService.broadcastMutation(

@@ -121,6 +121,7 @@ const itineraryActionSchema = z.enum([
   "add_activity",
   "remove_activity",
   "swap_activities",
+  "move_activity",
 ]);
 const activitySchema = z.record(z.string(), z.unknown()).refine((v) => {
   // prevent operator keys inside nested activity objects
@@ -137,6 +138,7 @@ export const modifyItineraryArgsSchema = noUnknownKeys({
   tripId: safeIdSchema.optional(),
   action: itineraryActionSchema,
   dayIndex: z.number().int().min(0).max(365),
+  toDayIndex: z.number().int().min(0).max(365).optional(),
   activityId: z.string().trim().min(1).max(200).optional(),
   activity: activitySchema.optional(),
   activities: activitiesSchema.optional(),
