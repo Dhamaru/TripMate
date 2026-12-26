@@ -42,7 +42,7 @@
   "plugins": {
     "updater": {
       "windows": { "installMode": "passive" },
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERCOUEwQzc0RUFDOEQwNDUKUldSRjBNanFkQXlhMjhIbzdlM0hITkxEdURCOE90WDB6OFBHZUVrS0FBVDBXNnJWeUttdGRLaHYK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY1NDE1NUJCRDc4QjIxN0IKUldSN0lZdlh1MVZCWmNEVzllNGlRdDZuVVVDNlBNb3NiNkFhRVozN29oTDBwUVhENWxoRDdBa3QK",
       "endpoints": ["https://tripmate-ylt6.onrender.com/download/latest.json"]
     }
   }

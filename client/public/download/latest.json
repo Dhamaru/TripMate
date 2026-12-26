@@ -1,11 +1,11 @@
 {
-  "version": "1.0.2",
-  "notes": "Fixes: packing-list checkbox styling, Day 1 itinerary now accounts for travel time, offline maps tiles, and real OS notification permission support.",
-  "pub_date": "2026-09-20T18:21:28.104Z",
+  "version": "1.1.0",
+  "notes": "New TripMate icon.\nThe Windows app installs new versions by itself when you open it.\nClearer notification icon on Android.",
+  "pub_date": "2026-12-26T13:17:06.806Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSRjBNanFkQXlhMjJBeUxZWEM0WUxGVXZsOWJuY2xWdkFLU1M0N2lWd3dKZ0lleE5LTDJma0o4c2RxMmxFZ0VpUisrK2F2UXNkdzdCOXAxcCsramFQNCtra0ZiZDJWTVF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzg5OTI4NDU0CWZpbGU6VHJpcE1hdGVfMS4wLjJfeDY0LXNldHVwLmV4ZQpjQ3lveTh4clphS2JDa0VFWG43OUFKclVCeGhzUTVmaTN4dVQycVVVb3I5ZEJXWVhkeGtPcEFZK21PWDR5WEJlSE4xNnk2UWVDMkMyRjY0S1ZrUFhCQT09Cg==",
-      "url": "https://tripmate-ylt6.onrender.com/download/TripMate_1.0.2_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSN0lZdlh1MVZCWlc3TEFWUnJEQmF2L0RtcDF2WGptbVorWGdBengwYlJ4U3pCaExFVytTZ3ltSzA3MnhEdzl4SlpJaW95eGRNWlpiUGdHeHNXb0VCTXcrcUtRa0FJWlFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjkxMDI2CWZpbGU6VHJpcE1hdGVfMS4xLjBfeDY0LXNldHVwLmV4ZQp2eWZGdFZqa0JQYXhRRzY1MVM2bXZTdkFtR2JRZWhySTlsWFMwd3lUNEQyUGl0VHdrZVdkYzJVaXROOUZjajV4NWxCL01IaUdRZ3l0UTV6Y2dpQlNDZz09Cg==",
+      "url": "https://tripmate-ylt6.onrender.com/download/TripMate_1.1.0_x64-setup.exe"
     }
   },
   "android": {
