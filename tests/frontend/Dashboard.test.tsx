@@ -43,9 +43,17 @@ describe("Home (Dashboard) Page", () => {
     history.replaceState(null, "", "/app/home");
     show();
     expect(screen.getByRole("heading", { name: "Where to?" })).toBeInTheDocument();
-    expect(screen.getByTestId("tile-Munnar")).toHaveAttribute(
+    const tiles = screen.getByRole("list", { name: "Places to start with" });
+    expect([...tiles.querySelectorAll("span")].map((t) => t.textContent)).toEqual([
+      "Goa",
+      "Jaipur",
+      "Bali",
+      "Tokyo",
+      "Paris",
+    ]);
+    expect(screen.getByTestId("city-London")).toHaveAttribute(
       "href",
-      "/app/planner?destination=Munnar",
+      "/app/planner?destination=London",
     );
     expect(screen.queryByText("Keep a journal")).toBeNull();
     fireEvent.change(screen.getByTestId("home-destination"), { target: { value: " Hampi " } });
@@ -63,7 +71,7 @@ describe("Home (Dashboard) Page", () => {
     } as unknown as ReturnType<typeof useTripStore>);
     show();
     expect(screen.getByRole("link", { name: "Open trip" })).toBeInTheDocument();
-    expect(screen.queryByTestId("tile-Munnar")).toBeNull();
+    expect(screen.queryByTestId("tile-Goa")).toBeNull();
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
       "Goa",
       "At a glance",

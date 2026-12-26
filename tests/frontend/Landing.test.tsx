@@ -45,6 +45,12 @@ describe("Landing", () => {
     );
   });
 
+  it("takes a tapped place to sign up", async () => {
+    await show();
+    expect(screen.getByTestId("tile-Paris")).toHaveAttribute("href", "/signup?destination=Paris");
+    expect(screen.getByTestId("city-Dubai")).toHaveAttribute("href", "/signup?destination=Dubai");
+  });
+
   it("takes the place you name to sign up", async () => {
     await show();
     fireEvent.change(screen.getByTestId("input-destination"), { target: { value: "Goa" } });

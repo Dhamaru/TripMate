@@ -31,6 +31,20 @@ import vijayawadaLg from "@/assets/destinations/vijayawada-lg.webp";
 import vijayawadaSm from "@/assets/destinations/vijayawada-sm.webp";
 import visakhapatnamLg from "@/assets/destinations/visakhapatnam-lg.webp";
 import visakhapatnamSm from "@/assets/destinations/visakhapatnam-sm.webp";
+import parisLg from "@/assets/destinations/paris-lg.webp";
+import parisSm from "@/assets/destinations/paris-sm.webp";
+import tokyoLg from "@/assets/destinations/tokyo-lg.webp";
+import tokyoSm from "@/assets/destinations/tokyo-sm.webp";
+import baliLg from "@/assets/destinations/bali-lg.webp";
+import baliSm from "@/assets/destinations/bali-sm.webp";
+import dubaiLg from "@/assets/destinations/dubai-lg.webp";
+import dubaiSm from "@/assets/destinations/dubai-sm.webp";
+import singaporeLg from "@/assets/destinations/singapore-lg.webp";
+import singaporeSm from "@/assets/destinations/singapore-sm.webp";
+import bangkokLg from "@/assets/destinations/bangkok-lg.webp";
+import bangkokSm from "@/assets/destinations/bangkok-sm.webp";
+import londonLg from "@/assets/destinations/london-lg.webp";
+import londonSm from "@/assets/destinations/london-sm.webp";
 
 export interface DestinationPhoto {
   lg: string;
@@ -230,6 +244,86 @@ const PHOTOS: Record<(typeof HAND_PICKED)[number], DestinationPhoto> = {
     license: "CC BY-SA 4.0",
     licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
     sourceUrl: "https://commons.wikimedia.org/wiki/File:Aerial_view_of_Rushikonda_beach.jpg",
+  },
+  paris: {
+    lg: parisLg,
+    sm: parisSm,
+    alt: "The Eiffel Tower above the rooftops of Paris",
+    focus: "50% 40%",
+    veil: 0.55,
+    author: "falconp4",
+    license: "CC0",
+    licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+    sourceUrl:
+      "https://commons.wikimedia.org/wiki/File:Paris_skyline_quality_image_Tour_Eiffel.jpg",
+  },
+  tokyo: {
+    lg: tokyoLg,
+    sm: tokyoSm,
+    alt: "Tokyo Tower among the towers of Minato in low sun",
+    focus: "42% 50%",
+    veil: 0.56,
+    author: "David Kernan",
+    license: "CC BY 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by/4.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Minato_City,_Tokyo,_Japan.jpg",
+  },
+  bali: {
+    lg: baliLg,
+    sm: baliSm,
+    alt: "Flooded rice terraces at Jatiluwih",
+    focus: "40% 45%",
+    veil: 0.61,
+    author: "Globe-trotter",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+    sourceUrl:
+      "https://commons.wikimedia.org/wiki/File:Rice_terraces_in_Jatiluwih,_Tabanan_Regency,_Bali,_Indonesia.jpg",
+  },
+  dubai: {
+    lg: dubaiLg,
+    sm: dubaiSm,
+    alt: "Dubai's skyline at sunset across the water",
+    focus: "28% 55%",
+    veil: 0.57,
+    author: "Lehtm25",
+    license: "Public domain",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Dubai_skyline_in_the_evening.jpg",
+  },
+  singapore: {
+    lg: singaporeLg,
+    sm: singaporeSm,
+    alt: "The Merlion in front of Singapore's skyline",
+    focus: "60% 55%",
+    veil: 0.57,
+    author: "ペウゲオト",
+    license: "CC BY-SA 3.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
+    sourceUrl:
+      "https://commons.wikimedia.org/wiki/File:Merlion_statue,_Merlion_Park,_Singapore_-_20110723.jpg",
+  },
+  bangkok: {
+    lg: bangkokLg,
+    sm: bangkokSm,
+    alt: "Wat Arun across the Chao Phraya",
+    focus: "53% 45%",
+    veil: 0.58,
+    author: "Rolf Heinrich, Köln",
+    license: "CC BY 3.0",
+    licenseUrl: "https://creativecommons.org/licenses/by/3.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Wat_Arun_03-2012-01.JPG",
+  },
+  london: {
+    lg: londonLg,
+    sm: londonSm,
+    alt: "Tower Bridge under a broken sky",
+    focus: "45% 45%",
+    veil: 0.58,
+    author: "Diego Delso",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+    sourceUrl:
+      "https://commons.wikimedia.org/wiki/File:Puente_de_la_Torre,_Londres,_Inglaterra,_2014-08-11,_DD_092.JPG",
   },
 };
 

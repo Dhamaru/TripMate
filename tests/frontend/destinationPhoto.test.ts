@@ -4,9 +4,9 @@ import { destinationPhoto } from "@/lib/destinationPhoto";
 
 describe("hand-picked photos", () => {
   it.each(HAND_PICKED)("%s has a credited photo", (place) => {
-    expect(destinationPhoto(`${place}, India`)).toMatchObject({
+    expect(destinationPhoto(place)).toMatchObject({
       author: expect.stringMatching(/\S/),
-      license: expect.stringMatching(/^CC BY/),
+      license: expect.stringMatching(/^(CC BY|CC0|Public domain)/),
       sourceUrl: expect.stringContaining("https://commons.wikimedia.org/wiki/File:"),
     });
   });
@@ -26,6 +26,8 @@ describe("hand-picked photos", () => {
     ["Bezawada", "Vijayawada"],
     ["Vizag", "Visakhapatnam"],
     ["Vishakapatnam", "Visakhapatnam"],
+    ["Paris, France", "Paris"],
+    ["Bali, Indonesia", "Bali"],
     ["Agra and Jaipur", "Agra"],
     ["Jaipur, Agra, Delhi", "Jaipur"],
   ])("%s gets the photo of %s", (name, place) => {
@@ -47,7 +49,15 @@ describe("hand-picked photos", () => {
   });
 
   it("leaves other places alone", () => {
-    for (const place of ["Uttarkashi", "Goalpara", "Hyderabad, Sindh, Pakistan", "Agrakhal"])
+    for (const place of [
+      "Uttarkashi",
+      "Goalpara",
+      "Hyderabad, Sindh, Pakistan",
+      "Agrakhal",
+      "Paris, Texas",
+      "London, Ontario, Canada",
+      "Bali, Rajasthan",
+    ])
       expect(destinationPhoto(place)).toBeNull();
   });
 });
