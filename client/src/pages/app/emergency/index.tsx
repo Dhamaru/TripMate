@@ -71,14 +71,10 @@ export default function EmergencyPage() {
   }
 
   async function geocodeQuery(q: string) {
-    if (!q) return null;
-    try {
-      const res = await fetch(`/api/v1/geocode?q=${encodeURIComponent(q)}`);
-      const json = await res.json().catch(() => null);
-      return parseGeocodeResponse(json);
-    } catch {
-      return null;
-    }
+    // Throws when the lookup itself failed: that isn't the place's fault.
+    const res = await fetch(`/api/v1/geocode?q=${encodeURIComponent(q)}`);
+    if (!res.ok) throw new Error(`geocode ${res.status}`);
+    return parseGeocodeResponse(await res.json());
   }
 
   async function locateMe() {
@@ -239,7 +235,7 @@ export default function EmergencyPage() {
       setSearchLocation(parsed.displayName ?? query);
       setMessage("");
     } catch {
-      setMessage("We couldn't find that place. Check the spelling.");
+      setMessage("We couldn't look that up. Check your connection and try again.");
     } finally {
       setLoading(false);
     }

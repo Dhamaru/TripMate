@@ -66,6 +66,15 @@ describe("CurrencyConverter", () => {
     );
     type("input-budget", "1000");
     expect(screen.getByTestId("budget-result")).toHaveTextContent("₹82,000");
-    expect(screen.getByTestId("conversion-result")).toHaveTextContent("last rate we saved");
+    expect(screen.getByTestId("conversion-result")).toHaveTextContent("last rate we saved.");
+  });
+
+  it("says which day a saved rate is from, without guessing why today's is missing", async () => {
+    const timestamp = new Date(2026, 11, 20).getTime();
+    localStorage.setItem("currency_rate_USD_INR", JSON.stringify({ rate: 82, timestamp }));
+    open(() => HttpResponse.json({ error: "down" }, { status: 500 }));
+    const result = await screen.findByTestId("conversion-result");
+    expect(result).toHaveTextContent("the last rate we saved, on 20 December 2026.");
+    expect(result).not.toHaveTextContent(/offline/i);
   });
 });
