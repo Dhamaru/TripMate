@@ -15,13 +15,11 @@ import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import {
-  desktopNotificationsEnabled,
-  disablePushNotifications,
-  enablePushNotifications,
-  getCurrentPushSubscription,
   isDesktopApp,
   isPushSupported,
-  setDesktopNotifications,
+  notificationsOn,
+  turnOffNotifications,
+  turnOnNotifications,
 } from "@/lib/push";
 import { apiRequest, apiRequestJson, getCsrfToken } from "@/lib/queryClient";
 import type { User } from "@shared/schema";
@@ -97,62 +95,18 @@ export default function Profile() {
   const pushSupported = useMemo(() => isPushSupported(), []);
   const desktopApp = useMemo(() => isDesktopApp(), []);
   useEffect(() => {
-    if (desktopApp) setPushEnabled(desktopNotificationsEnabled());
-    if (!pushSupported) return;
-    getCurrentPushSubscription()
-      .then((sub) => setPushEnabled(!!sub))
-      .catch(() => {});
-  }, [pushSupported]);
+    void notificationsOn().then(setPushEnabled);
+  }, []);
   const togglePush = async (checked: boolean) => {
     setPushBusy(true);
     try {
-      if (desktopApp) {
-        if ((await setDesktopNotifications(checked)) === "denied") {
-          toast({
-            title: "Notifications are blocked",
-            description:
-              "Windows blocked notifications for TripMate. Allow them in Settings > System > Notifications, then try again.",
-            variant: "destructive",
-          });
-          return;
-        }
-        setPushEnabled(checked);
-        toast({ title: checked ? "Notifications on" : "Notifications off" });
-        return;
-      }
-      if (checked) {
-        const result = await enablePushNotifications();
-        if (result.ok) {
-          setPushEnabled(true);
-          toast({ title: "Notifications on" });
-        } else {
-          const reasons: Record<typeof result.reason, string> = {
-            denied: "Notification permission was denied. Allow it in your browser's site settings.",
-            "prompt-dismissed":
-              "The notification prompt was dismissed. Allow notifications in your browser's site settings, then try again.",
-            "not-configured": "Push notifications aren't set up on the server yet.",
-            "not-supported": "Your browser doesn't support push notifications.",
-            "no-service-worker":
-              "The app's background worker isn't running. Reload the page (Ctrl+Shift+R) and try again.",
-            "push-service":
-              'Your browser\'s push service refused the request. In Brave, enable "Use Google services for push messaging"; otherwise try Chrome, Edge or Firefox.',
-            "private-window":
-              "Push notifications don't work in private/incognito windows. Open TripMate in a normal window and try again.",
-            server: "We couldn't save your device. Please try again in a moment.",
-          };
-          const reason = reasons[result.reason];
-          if (result.detail) console.warn("[push] enable failed:", result.reason, result.detail);
-          toast({
-            title: "Notifications are still off",
-            description: reason,
-            variant: "destructive",
-          });
-        }
-      } else {
-        await disablePushNotifications();
-        setPushEnabled(false);
-        toast({ title: "Notifications off" });
-      }
+      const problem = checked ? await turnOnNotifications() : await turnOffNotifications();
+      if (!problem) setPushEnabled(checked);
+      toast(
+        problem
+          ? { title: "Notifications are still off", description: problem, variant: "destructive" }
+          : { title: checked ? "Notifications on" : "Notifications off" },
+      );
     } catch {
       toast({
         title: "That didn't change",

@@ -241,6 +241,7 @@ export interface ITrip extends Document {
   startDate?: Date;
   endDate?: Date;
   remindersSent?: string[];
+  timeZone?: { place: string; name: string };
   itinerary?: IItineraryDay[];
   // Guard so the background coordinate-backfill (AI-generated activities
   // have no lat/lon until geocoded — see backfillActivityCoords in
@@ -337,6 +338,9 @@ const tripSchema = new Schema<ITrip>(
     // Milestones the daily reminder job has already sent for this trip
     // ("T-7" / "T-3" / "T-1" / "start") — so a re-run never double-sends.
     remindersSent: { type: [String], default: [] },
+    // The destination's time zone and the destination it was looked up for
+    // (server/services/tripClock.ts). Never sent to the browser.
+    timeZone: { type: { place: String, name: String }, _id: false, select: false },
     itinerary: { type: Schema.Types.Mixed },
     coordsBackfillAttempted: { type: Boolean, default: false },
     coordsBackfillActivityCount: { type: Number, default: 0 },
@@ -940,6 +944,7 @@ export interface INotification extends Document {
   actorName?: string; // display name of whoever caused the event
   groupKey?: string; // `${type}:${tripId}` — collapses a burst into one row
   count?: number; // how many events this row represents (>=1)
+  pushHeld?: boolean; // night at the destination: the phone hears in the morning
   read: boolean;
   readAt?: Date;
   expiresAt?: Date; // TTL — auto-purged, see index below
@@ -958,6 +963,7 @@ const notificationSchema = new Schema<INotification>(
     actorName: { type: String },
     groupKey: { type: String },
     count: { type: Number, default: 1 },
+    pushHeld: { type: Boolean, index: { sparse: true } },
     read: { type: Boolean, default: false, index: true },
     readAt: { type: Date },
     expiresAt: { type: Date },

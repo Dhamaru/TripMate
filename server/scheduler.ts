@@ -21,15 +21,15 @@ import { deleteUserData } from "./services/deleteUserData";
 import { keptGuestIds } from "./services/guestKeeping";
 import { normalizeCurrency } from "@shared/currency";
 import { notifyTripParticipants } from "./notifications";
+import { sendHeldPushes } from "./push";
+import { firstSpot, isDaytime, localClock, tripZone } from "./services/tripClock";
 import { weatherHandler } from "./agent/tools/handlers/weatherHandler";
 
-function daysUntil(date: Date): number {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(date);
-  target.setHours(0, 0, 0, 0);
-  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
-}
+const DAY_MS = 86_400_000;
+
+/** Days from today at the destination until a trip's own date. */
+const daysUntil = (date: Date, today: number) =>
+  Math.floor(new Date(date).getTime() / DAY_MS) - today / DAY_MS;
 
 // Real numbers, not a generic "check your list" — how many of a trip's
 // packing items are actually checked off right now.
@@ -45,9 +45,11 @@ async function packingProgressLine(tripId: string): Promise<string | null> {
 // Best-effort — weatherHandler already has its own cache/error handling
 // (server/agent/tools/handlers/weatherHandler.ts), a failure here just
 // means the reminder ships without the weather line, never blocks it.
-async function weatherLine(destination: string): Promise<string | null> {
+async function weatherLine(trip: TripDoc): Promise<string | null> {
   try {
-    const result = await weatherHandler({ location: destination });
+    // A name can mean another town (Goa comes back as Genoa), so ask by place.
+    const location = firstSpot(trip) ?? trip.destination;
+    const result = await weatherHandler({ location });
     if (!result.success || !result.data) return null;
     const d = result.data as {
       conditionsSummary?: string;
@@ -56,7 +58,7 @@ async function weatherLine(destination: string): Promise<string | null> {
     };
     if (d.avgLowTemp == null || d.avgHighTemp == null) return null;
     const conditions = (d.conditionsSummary || "mixed conditions").toLowerCase();
-    return `Expect ${conditions}, around ${d.avgLowTemp}-${d.avgHighTemp}°C — pack accordingly.`;
+    return `Expect ${conditions}, around ${d.avgLowTemp}-${d.avgHighTemp}°C.`;
   } catch {
     return null;
   }
@@ -78,6 +80,8 @@ interface Milestone {
   days: number; // daysUntil(startDate) this fires at
   title: string;
   message: (trip: TripDoc) => Promise<string> | string;
+  /** For friends who joined to vote, when the usual words name something they can't open. */
+  forFriends?: (trip: TripDoc) => string;
 }
 
 const MILESTONES: Milestone[] = [
@@ -96,19 +100,21 @@ const MILESTONES: Milestone[] = [
       const packing = await packingProgressLine(String(t._id));
       return `Your trip to ${t.destination} is in 3 days.${packing ? " " + packing : " Check your packing list and bookings."}`;
     },
+    forFriends: (t) => `Your trip to ${t.destination} is in 3 days.`,
   },
   {
     key: "T-1",
     days: 1,
     title: "Your trip is tomorrow",
     message: async (t) => {
-      const weather = await weatherLine(t.destination);
+      const weather = await weatherLine(t);
       return (
         `You leave for ${t.destination} tomorrow. Have a great trip! We're glad to be part of this journey with you.` +
         (weather ? ` ${weather}` : "") +
         ` One last thing — the Emergency page has local numbers for ${t.destination}, worth a quick look before you go.`
       );
     },
+    forFriends: (t) => `You leave for ${t.destination} tomorrow. Have a great trip!`,
   },
   {
     key: "start",
@@ -139,23 +145,21 @@ function totalSpent(trip: TripDoc): number {
     .reduce((sum, e) => sum + (e.amount || 0), 0);
 }
 
-export async function runReminderSweep(): Promise<void> {
-  const now = new Date();
-  const todayMidnight = new Date(now);
-  todayMidnight.setHours(0, 0, 0, 0);
-  const horizon = new Date(todayMidnight);
-  horizon.setDate(horizon.getDate() + 8);
+/** Which friends get it: null is not for them, undefined is the same words. */
+type ForFriends = { message?: string; link?: string } | null;
+
+export async function runReminderSweep(now = new Date()): Promise<void> {
+  const horizon = new Date(now.getTime() + 9 * DAY_MS);
   // Trips that started well in the past are done mattering here — bounds
   // the query without needing to know each trip's own length up front.
   // 60 days comfortably covers any realistic trip plus a few days' buffer
   // past checkout for the "welcome back" notice below.
-  const lookback = new Date(todayMidnight);
-  lookback.setDate(lookback.getDate() - 60);
+  const lookback = new Date(now.getTime() - 60 * DAY_MS);
 
   const trips = await TripModel.find({
     status: { $ne: "completed" },
     startDate: { $ne: null, $gte: lookback, $lte: horizon },
-  });
+  }).select("+timeZone");
 
   let sent = 0;
   const fire = async (
@@ -164,34 +168,52 @@ export async function runReminderSweep(): Promise<void> {
     title: string,
     message: string,
     link?: string,
+    forFriends: ForFriends = {},
   ) => {
     if (trip.remindersSent?.includes(key)) return;
     // Claim the reminder first, atomically: the sweep now runs hourly and on
     // boot, and two overlapping runs must not both notify.
-    const claimed = await TripModel.updateOne(
+    const claimed = await TripModel.findOneAndUpdate(
       { _id: trip._id, remindersSent: { $ne: key } },
       { $addToSet: { remindersSent: key } },
-      { timestamps: false },
+      { timestamps: false, returnDocument: "after" },
     );
-    if (claimed.modifiedCount === 0) return;
-    await notifyTripParticipants(trip, "", {
-      type: "trip-reminder",
-      title,
-      message,
-      link: link ?? `/app/trips/${String(trip._id)}`,
-      tripId: String(trip._id),
-    });
+    if (!claimed) return;
+    // Who's on the trip now: someone may have left since the list was read.
+    await notifyTripParticipants(
+      claimed,
+      "",
+      {
+        type: "trip-reminder",
+        title,
+        message,
+        link: link ?? `/app/trips/${String(trip._id)}`,
+        tripId: String(trip._id),
+      },
+      { forFriends },
+    );
     sent++;
   };
 
   for (const trip of trips) {
     if (!trip.startDate) continue;
-    const d = daysUntil(trip.startDate);
+    const zone = await tripZone(trip as any);
+    if (!isDaytime(zone, now)) continue;
+    const d = daysUntil(trip.startDate, localClock(zone, now).day);
 
     // ── Pre-trip / start milestones ──────────────────────────────────
     const milestone = MILESTONES.find((m) => m.days === d);
     if (milestone) {
-      await fire(trip, milestone.key, milestone.title, await milestone.message(trip));
+      if (trip.remindersSent?.includes(milestone.key)) continue;
+      const friends = milestone.forFriends?.(trip);
+      await fire(
+        trip,
+        milestone.key,
+        milestone.title,
+        await milestone.message(trip),
+        undefined,
+        friends ? { message: friends } : {},
+      );
       continue;
     }
 
@@ -222,6 +244,7 @@ export async function runReminderSweep(): Promise<void> {
             "Capture this trip while it's fresh",
             "You haven't logged a journal entry for this trip yet — even a few lines now beat trying to remember it all later.",
             `/app/journal`,
+            null,
           );
         }
       }
@@ -239,6 +262,7 @@ export async function runReminderSweep(): Promise<void> {
             "A quick budget check-in",
             `You're ${Math.round(spendRatio * 100)}% through your budget with ${trip.days - dayOfTrip - 1} day(s) left — worth a glance at the Budget tab.`,
             `/app/trips/${String(trip._id)}?tab=budget`,
+            null,
           );
         }
       }
@@ -259,6 +283,10 @@ export async function runReminderSweep(): Promise<void> {
         "Welcome back!",
         `Hope ${trip.destination} was everything you hoped for. We'd love to hear how it went — takes a minute, and helps us make the next one even better.`,
         `/app/feedback?tripId=${String(trip._id)}&type=trip-experience&destination=${encodeURIComponent(trip.destination)}`,
+        {
+          message: `Hope ${trip.destination} was everything you hoped for.`,
+          link: `/app/trips/${String(trip._id)}`,
+        },
       );
     }
   }
@@ -307,19 +335,17 @@ export async function purgeOldGuests(): Promise<number> {
 }
 
 export function startScheduler(): void {
+  // Both wait for daytime at each trip's destination themselves.
   const sweep = () => {
-    // Daytime in India only (08:30-21:30 IST): a boot at 3am mustn't send
-    // reminders and pushes then.
-    const h = new Date().getUTCHours();
-    if (h < 3 || h >= 16) return;
     runReminderSweep().catch((e) => console.error("[scheduler] reminder sweep failed:", e));
+    sendHeldPushes().catch((e) => console.error("[scheduler] held notifications failed:", e));
   };
   // Milestones match an exact day, and on Render's free tier the server
   // sleeps when idle: a once-a-day 09:00 run was skipped whenever the
   // instance was asleep at that minute. Hourly plus once shortly after boot
   // covers any time the server is awake that day; reminders are claimed
   // atomically, so repeats are no-ops. (.github/workflows/wake.yml wakes it
-  // each morning.)
+  // every six hours, so every time zone gets a daytime run.)
   cron.schedule("15 * * * *", sweep);
   cron.schedule("45 3 * * *", () =>
     purgeOldGuests().catch((e) => console.error("[scheduler] guest purge failed:", e)),

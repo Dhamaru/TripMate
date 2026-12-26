@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { AuthUser } from "../types/api.types";
 import { ApiRequestError, apiRequestJson, queryClient } from "../lib/queryClient";
 import { setLogsSuppressed } from "../lib/logger";
+import { notificationsOn, turnOffNotifications } from "../lib/push";
 
 interface AuthStore {
   user: AuthUser | null;
@@ -54,6 +55,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   },
   signOut: async () => {
     try {
+      // Or the next person on this device would get this person's notifications.
+      if (await notificationsOn()) await turnOffNotifications().catch(() => {});
       await apiRequestJson("POST", "/api/v1/auth/signout");
     } finally {
       clearUserCaches();

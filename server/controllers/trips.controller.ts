@@ -13,7 +13,7 @@ import {
 } from "@shared/schema";
 import { issueSession, setAuthCookie } from "./auth.controller";
 import { AiUtilitiesService } from "../AiUtilitiesService";
-import { notifyTripParticipants } from "../notifications";
+import { notifyTripParticipants, tellGroupAboutMember } from "../notifications";
 import {
   fullTripReadFilter,
   shouldSanitizeTripForUser,
@@ -1175,9 +1175,10 @@ async function executeJoinByInvite(
     countTripEvent("joined", String(trip._id), joinUserId);
     socketService.broadcastMutation(
       String(trip._id),
-      { type: "collaborators-updated", data: updatedTrip },
+      { type: "collaborators-updated", data: updatedTrip, silent: true },
       joinUserId,
     );
+    void tellGroupAboutMember(updatedTrip, joinUserId, "joined");
   }
 
   return { status: 200, body: { tripId: String(trip._id), user: userPayload }, cookieToken };

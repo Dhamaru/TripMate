@@ -9,6 +9,7 @@ import { rememberHost } from "@/lib/roomHost";
 import { useTripPhoto } from "@/lib/tripPhoto";
 import type { ImageCredit } from "@/types/api.types";
 import { tally } from "@/lib/votes";
+import { askAboutNotifications } from "@/lib/push";
 import { EverybodysIn } from "@/components/room/EverybodysIn";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
@@ -147,6 +148,7 @@ export default function TripRoomJoin() {
       );
       setIsIn(true);
       rememberHost(res.tripId, host);
+      askAboutNotifications();
       await checkSession();
       navigate(`/app/trips/${res.tripId}`);
       // The preview still says they haven't joined; ask again if they come back.

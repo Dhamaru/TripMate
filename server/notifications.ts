@@ -1,4 +1,5 @@
 import { NotificationModel, UserModel } from "@shared/schema";
+import { FRIEND_NOTIFICATION_TYPES } from "@shared/constants";
 import { socketService } from "./services/SocketService";
 
 interface CreateNotificationInput {
@@ -17,13 +18,8 @@ interface CreateNotificationInput {
 const NOTIF_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
 const GROUP_WINDOW_MS = 30 * 60 * 1000; // 30 min
 
-/** Notification types allowed for room guests and invite-joined viewers. */
-const ALLOWED_INVITE_VIEWER_NOTIFICATION_TYPES = new Set([
-  "itinerary-updated",
-  "collaborator-invite",
-  "collaborator-removed",
-  "vote-updated",
-]);
+/** About the group, so not for someone who said they can't make it. */
+const GROUP_NEWS = new Set(["trip-reminder", "vote-updated", "member-status"]);
 
 /** Writes the notification to the DB (source of truth, survives reloads/
  * other devices) and pushes it live over the socket. Skips both if the
@@ -35,10 +31,7 @@ export async function notifyUser(input: CreateNotificationInput) {
   const recipient = await UserModel.findById(input.userId)
     .select("mutedNotificationTypes isRoomGuest")
     .lean();
-  if (
-    (recipient as any)?.isRoomGuest &&
-    !ALLOWED_INVITE_VIEWER_NOTIFICATION_TYPES.has(input.type)
-  ) {
+  if ((recipient as any)?.isRoomGuest && !FRIEND_NOTIFICATION_TYPES.includes(input.type)) {
     return null;
   }
   if (recipient?.mutedNotificationTypes?.includes(input.type)) {
@@ -98,30 +91,112 @@ export async function notifyUser(input: CreateNotificationInput) {
 
 interface TripParticipants {
   userId: string; // owner
-  collaborators?: { userId: string; role?: string; joinedVia?: string }[];
+  collaborators?: { userId: string; role?: string; joinedVia?: string; out?: boolean }[];
 }
 
-/** Notifies every participant on a trip (owner + collaborators) except the
- * person who caused the event. Invite-joined viewers only receive allowlisted
- * room notification types (never expenses, journal, or packing details). */
+type TripNews = Omit<CreateNotificationInput, "userId">;
+
+/**
+ * Notifies everyone on a trip (owner + collaborators) except the person who
+ * caused the event. Friends who joined by invite to vote only get the kinds in
+ * FRIEND_NOTIFICATION_TYPES, in the words of `forFriends` when it's given;
+ * null means it isn't for them at all.
+ */
 export async function notifyTripParticipants(
   trip: TripParticipants,
   actorUserId: string,
-  notif: Omit<CreateNotificationInput, "userId">,
+  notif: TripNews,
+  { forFriends, alsoSkip }: { forFriends?: Partial<TripNews> | null; alsoSkip?: string } = {},
 ) {
-  const allowForInviteViewers = ALLOWED_INVITE_VIEWER_NOTIFICATION_TYPES.has(notif.type);
-  const eligibleCollaborators = (trip.collaborators ?? []).filter((c) => {
-    if (c.joinedVia === "invite" && (c.role || "viewer") === "viewer") {
-      return allowForInviteViewers;
-    }
-    return true;
-  });
+  const people = (trip.collaborators ?? []).filter((c) => !(c.out && GROUP_NEWS.has(notif.type)));
+  const friends = new Set(
+    people
+      .filter((c) => c.joinedVia === "invite" && (c.role || "viewer") === "viewer")
+      .map((c) => String(c.userId)),
+  );
+  if (forFriends !== undefined) {
+    // A nickname guest is a friend whatever their role says.
+    const guests = await UserModel.find({
+      _id: { $in: people.map((c) => String(c.userId)) },
+      isRoomGuest: true,
+    }).distinct("_id");
+    guests.forEach((id) => friends.add(String(id)));
+  }
+  const everyone = new Set([String(trip.userId), ...people.map((c) => String(c.userId))]);
+  everyone.delete(String(actorUserId));
+  if (alsoSkip) everyone.delete(alsoSkip);
 
-  const participantIds = new Set<string>([
-    String(trip.userId),
-    ...eligibleCollaborators.map((c) => String(c.userId)),
-  ]);
-  participantIds.delete(String(actorUserId));
+  await Promise.all(
+    [...everyone].map((userId) => {
+      if (!friends.has(userId)) return notifyUser({ ...notif, userId });
+      if (forFriends === null || !FRIEND_NOTIFICATION_TYPES.includes(notif.type)) return null;
+      return notifyUser({ ...notif, ...forFriends, userId });
+    }),
+  );
+}
 
-  await Promise.all(Array.from(participantIds).map((userId) => notifyUser({ ...notif, userId })));
+const nameOf = async (userId: string) =>
+  (await UserModel.findById(userId).select("firstName").lean())?.firstName || "A friend";
+
+const MEMBER_NEWS = {
+  joined: ["joined the trip", "joined your trip to"],
+  out: ["can't make it", "can't make it to"],
+  back: ["is back in", "is back in for"],
+  left: ["left the trip", "left your trip to"],
+};
+
+/** Tells the group who joined, dropped out, came back or left. Never the person it's about. */
+export async function tellGroupAboutMember(
+  trip: any,
+  personId: string,
+  what: keyof typeof MEMBER_NEWS,
+  actorId = personId,
+) {
+  try {
+    const name = await nameOf(personId);
+    const tripId = String(trip._id);
+    await notifyTripParticipants(
+      trip,
+      actorId,
+      {
+        type: "member-status",
+        title: `${name} ${MEMBER_NEWS[what][0]}`,
+        message: `${name} ${MEMBER_NEWS[what][1]} ${trip.destination}.`,
+        link: `/app/trips/${tripId}`,
+        tripId,
+        actorName: name,
+        // Going back and forth keeps one unread note per person.
+        groupKey: `${what === "joined" ? "member-joined" : "member-status"}:${tripId}:${personId}`,
+      },
+      { alsoSkip: personId },
+    );
+  } catch (e: any) {
+    console.error("[Notifications] group not told about a member:", e?.message);
+  }
+}
+
+// ponytail: in memory, so a restart can let one extra note through.
+const votedLately = new Map<string, number>();
+
+/** Tells the group someone is voting: once a visit, not once a stop. */
+export async function tellGroupAboutVote(trip: any, voterId: string) {
+  const tripId = String(trip._id);
+  const key = `${tripId}:${voterId}`;
+  const now = Date.now();
+  if (now - (votedLately.get(key) ?? 0) < GROUP_WINDOW_MS) return;
+  for (const [k, at] of votedLately) if (now - at >= GROUP_WINDOW_MS) votedLately.delete(k);
+  votedLately.set(key, now);
+  try {
+    const name = await nameOf(voterId);
+    await notifyTripParticipants(trip, voterId, {
+      type: "vote-updated",
+      title: `${name} voted`,
+      message: `${name} voted on the plan for ${trip.destination}.`,
+      link: `/app/trips/${tripId}`,
+      tripId,
+      actorName: name,
+    });
+  } catch (e: any) {
+    console.error("[Notifications] group not told about a vote:", e?.message);
+  }
 }

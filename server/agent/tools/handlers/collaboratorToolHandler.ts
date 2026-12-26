@@ -5,7 +5,7 @@ import type { ToolResult } from "../../types";
 import { TripModel, UserModel } from "@shared/schema";
 import { socketService } from "../../../services/SocketService";
 import { removeVotes } from "../../../services/removeVotes";
-import { notifyUser } from "../../../notifications";
+import { notifyUser, tellGroupAboutMember } from "../../../notifications";
 import { sendCollaboratorInviteEmail } from "../../../email";
 import { requireTripAccessAsync } from "../rbac";
 
@@ -88,6 +88,7 @@ export async function collaboratorToolHandler(
         data: updated,
         actorId: userId,
       });
+      if (updated) void tellGroupAboutMember(updated, userToAddId, "joined", userId);
       setImmediate(async () => {
         try {
           const inviter = await UserModel.findById(userId);
