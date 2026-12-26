@@ -105,6 +105,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
+- 2026-12-26: logo B on share cards (`og/*-v3.jpg`, `trip-v4.jpg`) and the desktop icon. `Opening.tsx` plays the logo once per tab on landing and once after sign-in, 1.3 s, over a page that's already loading. New desktop and Android builds are needed before those apps show the new icon.
 - **2026-12-25**: guest sign-up (see open issues). Gotcha: work out the page to return to before calling `signUp`, because `PublicRoute` redirects as soon as the user changes.
 - **2026-12-25**: guest room live bugs, vote screen and dropouts (see open issues). Gotcha: Playwright's `animations: "disabled"` jumps scroll-driven animations to their end, which makes the big destination name vanish from screenshots.
 - **2026-12-24**: Trip Rooms branch: landing, security, design, traveller, reliability and launch passes. Gotcha: `prettier --write` on a folder reformats unrelated files; pass only the files you changed.
