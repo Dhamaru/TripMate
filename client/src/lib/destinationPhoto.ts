@@ -15,6 +15,22 @@ import pondicherryLg from "@/assets/destinations/pondicherry-lg.webp";
 import pondicherrySm from "@/assets/destinations/pondicherry-sm.webp";
 import varanasiLg from "@/assets/destinations/varanasi-lg.webp";
 import varanasiSm from "@/assets/destinations/varanasi-sm.webp";
+import mumbaiLg from "@/assets/destinations/mumbai-lg.webp";
+import mumbaiSm from "@/assets/destinations/mumbai-sm.webp";
+import delhiLg from "@/assets/destinations/delhi-lg.webp";
+import delhiSm from "@/assets/destinations/delhi-sm.webp";
+import bengaluruLg from "@/assets/destinations/bengaluru-lg.webp";
+import bengaluruSm from "@/assets/destinations/bengaluru-sm.webp";
+import chennaiLg from "@/assets/destinations/chennai-lg.webp";
+import chennaiSm from "@/assets/destinations/chennai-sm.webp";
+import agraLg from "@/assets/destinations/agra-lg.webp";
+import agraSm from "@/assets/destinations/agra-sm.webp";
+import udaipurLg from "@/assets/destinations/udaipur-lg.webp";
+import udaipurSm from "@/assets/destinations/udaipur-sm.webp";
+import vijayawadaLg from "@/assets/destinations/vijayawada-lg.webp";
+import vijayawadaSm from "@/assets/destinations/vijayawada-sm.webp";
+import visakhapatnamLg from "@/assets/destinations/visakhapatnam-lg.webp";
+import visakhapatnamSm from "@/assets/destinations/visakhapatnam-sm.webp";
 
 export interface DestinationPhoto {
   lg: string;
@@ -124,6 +140,96 @@ const PHOTOS: Record<(typeof HAND_PICKED)[number], DestinationPhoto> = {
     license: "CC BY-SA 3.0",
     licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
     sourceUrl: "https://commons.wikimedia.org/wiki/File:Charminar,_Hyderabad,_Telangana.jpg",
+  },
+  mumbai: {
+    lg: mumbaiLg,
+    sm: mumbaiSm,
+    alt: "Gulls around the Gateway of India at sunrise",
+    focus: "35% 45%",
+    veil: 0.57,
+    author: "Kush Jain",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Gateway_of_India_morning_shot.jpg",
+  },
+  delhi: {
+    lg: delhiLg,
+    sm: delhiSm,
+    alt: "Humayun's Tomb reflected in its pool",
+    focus: "50% 40%",
+    veil: 0.53,
+    author: "Shagil Kannur",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Humayun's_tomb_by_Shagil_Kannur_4.jpg",
+  },
+  bengaluru: {
+    lg: bengaluruLg,
+    sm: bengaluruSm,
+    alt: "The Vidhana Soudha lit up at night",
+    focus: "72% 40%",
+    veil: 0.53,
+    author: "Sai23ganesh",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Vidhana_Soudha_in_night_4.jpg",
+  },
+  chennai: {
+    lg: chennaiLg,
+    sm: chennaiSm,
+    alt: "Kapaleeshwarar Temple across its tank in Mylapore",
+    focus: "54% 45%",
+    veil: 0.61,
+    author: "N. Vivekananthamoorthy",
+    license: "CC BY 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by/4.0",
+    sourceUrl:
+      "https://commons.wikimedia.org/wiki/File:Kapaleeshwarar_Temple,_Mylapore,_Chennai,_India.jpg",
+  },
+  agra: {
+    lg: agraLg,
+    sm: agraSm,
+    alt: "The Taj Mahal and its reflection in the long pool",
+    focus: "50% 40%",
+    veil: 0.6,
+    author: "Nelson C Simon",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Reflection_of_the_Taj_Mahal.jpg",
+  },
+  udaipur: {
+    lg: udaipurLg,
+    sm: udaipurSm,
+    alt: "The Taj Lake Palace on Lake Pichola",
+    focus: "65% 45%",
+    veil: 0.61,
+    author: "Vyacheslav Argenberg",
+    license: "CC BY 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by/4.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Udaipur,_India,_Taj_Lake_Palace.jpg",
+  },
+  vijayawada: {
+    lg: vijayawadaLg,
+    sm: vijayawadaSm,
+    alt: "Boats on the Krishna below Prakasam Barrage and Indrakeeladri hill",
+    focus: "40% 50%",
+    veil: 0.54,
+    author: "iMahesh",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+    sourceUrl:
+      "https://commons.wikimedia.org/wiki/File:Indrakeeladri_and_Prakasam_Barrage_from_Tadepalli_(02).jpg",
+  },
+  visakhapatnam: {
+    lg: visakhapatnamLg,
+    sm: visakhapatnamSm,
+    alt: "Waves on Rushikonda beach from above",
+    focus: "45% 50%",
+    veil: 0.59,
+    author: "iMahesh",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Aerial_view_of_Rushikonda_beach.jpg",
   },
 };
 

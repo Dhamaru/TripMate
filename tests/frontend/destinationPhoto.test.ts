@@ -19,6 +19,15 @@ describe("hand-picked photos", () => {
     ["Hydrabad", "Hyderabad"],
     ["Hyderbad, Telangana", "Hyderabad"],
     ["Haidarabad", "Hyderabad"],
+    ["Bombay", "Mumbai"],
+    ["New Delhi, India", "Delhi"],
+    ["Bangalore, Karnataka", "Bengaluru"],
+    ["Madras", "Chennai"],
+    ["Bezawada", "Vijayawada"],
+    ["Vizag", "Visakhapatnam"],
+    ["Vishakapatnam", "Visakhapatnam"],
+    ["Agra and Jaipur", "Agra"],
+    ["Jaipur, Agra, Delhi", "Jaipur"],
   ])("%s gets the photo of %s", (name, place) => {
     expect(destinationPhoto(name)).toBe(destinationPhoto(place));
     expect(destinationPhoto(name)).not.toBeNull();
@@ -38,7 +47,7 @@ describe("hand-picked photos", () => {
   });
 
   it("leaves other places alone", () => {
-    for (const place of ["Uttarkashi", "Goalpara", "Hyderabad, Sindh, Pakistan"])
+    for (const place of ["Uttarkashi", "Goalpara", "Hyderabad, Sindh, Pakistan", "Agrakhal"])
       expect(destinationPhoto(place)).toBeNull();
   });
 });
