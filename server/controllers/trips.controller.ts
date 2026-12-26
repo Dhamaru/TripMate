@@ -28,10 +28,11 @@ import {
   refreshTransitEstimate,
 } from "../services/transitEstimate";
 import { googleFetch, type QuotaUser } from "../services/billedQuota";
-import { googlePhoto, wikipediaPhoto } from "../services/tripPhoto";
+import { findPhoto } from "../services/tripPhoto";
 import { handPicked } from "@shared/handPicked";
 import { countTripEvent } from "../services/dailyCounts";
 import { whenClosed } from "../services/untilCancelled";
+import { hearStages, stageStream } from "../services/draftStages";
 import { config } from "../config";
 import { insertTripSchema } from "@shared/schema";
 import { nanoid } from "nanoid";
@@ -532,6 +533,7 @@ export const shareTrip = asyncHandler(async (req: Request, res: Response, next: 
 export const generateItinerary = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
     const closed = whenClosed(res);
+    const stream = req.body?.stages === true ? stageStream(res) : null;
     try {
       const aiService = new AiUtilitiesService();
       const {
@@ -576,12 +578,17 @@ export const generateItinerary = asyncHandler(
         fresh: fresh === true,
         anyway: anyway === true,
       };
-      const plan = await aiService.planTrip(request, closed);
-
-      res.json(plan);
+      if (stream) {
+        stream.tell("costs");
+        stream.finish(await hearStages(stream.tell, () => aiService.planTrip(request, closed)));
+      } else {
+        res.json(await aiService.planTrip(request, closed));
+      }
     } catch (error) {
       if (closed.aborted) return; // cancelled, so nobody is waiting for an answer
       console.error("[TripsController] generateItinerary Error:", error);
+      // Too late for an error status once stages have gone out: the missing plan says it.
+      if (res.headersSent) return void res.end();
       next(error);
     }
   },
@@ -667,9 +674,7 @@ async function fetchImageForTrip(
 ) {
   try {
     if (!tripId || handPicked(destination)) return;
-    const photo =
-      (skipWikipedia ? null : await wikipediaPhoto(destination).catch(() => null)) ??
-      (await googlePhoto(destination, skipCount, user));
+    const photo = await findPhoto(destination, user, { skip: skipCount, skipWikipedia });
     if (!photo) return;
     const { imageCredit, ...image } = photo;
     // The destination may have changed while we looked.

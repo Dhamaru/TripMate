@@ -23,7 +23,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
-import { SpotTime, placeLine } from "@/components/room/RoomParts";
+import { DayName, SpotTime, placeLine } from "@/components/room/RoomParts";
 import { apiRequest } from "@/lib/queryClient";
 import { ActivityFormDialog } from "./ActivityFormDialog";
 import { useMutation } from "@tanstack/react-query";
@@ -673,7 +673,7 @@ export function ItineraryManager({
         return (
           <section key={dayIdx} className="plan-day" id={`day-${n}`} data-day={dayIdx}>
             <header>
-              <h2>Day {n}</h2>
+              <DayName n={n} day={day} />
               <p className="plan-date">{getDayLabel(dayIdx, day)}</p>
             </header>
             {day.activities.length === 0 && (
@@ -750,12 +750,6 @@ export function ItineraryManager({
                   }
                   tripId={String(trip.id)}
                 />
-              )}
-              {day.reasoning && (
-                <details>
-                  <summary>Why Atlas planned day {n} this way</summary>
-                  <p>{day.reasoning}</p>
-                </details>
               )}
             </div>
           </section>

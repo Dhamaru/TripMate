@@ -202,6 +202,30 @@ export function dayDate(start: string | Date | undefined, index: number): string
   return day(s, { weekday: "long", day: "numeric", month: "long" });
 }
 
+/** "Day 2", with what the day is about when the plan says so. */
+export function DayName({
+  n,
+  day,
+}: {
+  n: number | string;
+  day?: { reasoning?: string; theme?: string };
+}) {
+  const about = (day?.theme || day?.reasoning || "").trim();
+  // "Exploring Day 2" is what the planner writes when it has nothing to say.
+  const title = /^exploring day \d+$/i.test(about) ? "" : about;
+  return (
+    <h2>
+      Day {n}
+      {title && (
+        <>
+          <span className="sr-only">: </span>
+          <span className="plan-title">{title}</span>
+        </>
+      )}
+    </h2>
+  );
+}
+
 export function sortByTime<T extends { time?: string }>(activities: T[] = []): T[] {
   const at = (a: T) => (a.time ? parseTimeToMinutes(a.time) : Infinity);
   return [...activities].sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)));

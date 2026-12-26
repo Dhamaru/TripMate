@@ -19,24 +19,19 @@ export class ResearchAgent {
     console.log(`[ResearchAgent] Initiating context gathering for: ${destination}`);
 
     try {
-      // 1. Fetch Location Coordinates (Geocoding - Using FREE Nominatim/OSM)
-      const geoResult = await this.geocodeDestination(destination);
-
-      const contextFetchPromises = [];
-
-      // 2. Fetch Ambient Context (Weather)
-      if (this.weatherService && geoResult && geoResult.lat !== 0) {
-        contextFetchPromises.push(
-          this.weatherService.getWeatherForLocation(geoResult.lat, geoResult.lon).catch(() => null), // Graceful degradation
-        );
-      } else {
-        contextFetchPromises.push(Promise.resolve(null));
-      }
-
-      // 3. Fetch Top Points of Interest (Grounding Anchors)
-      contextFetchPromises.push(this.fetchLocalAnchors(destination, travelStyle));
-
-      const [weatherContext, localAnchors] = await Promise.all(contextFetchPromises);
+      // The weather needs the coordinates; the sights don't, so they don't wait for them.
+      const whereAndWeather = async () => {
+        const geo = await this.geocodeDestination(destination);
+        const weather =
+          this.weatherService && geo.lat !== 0
+            ? await this.weatherService.getWeatherForLocation(geo.lat, geo.lon).catch(() => null)
+            : null;
+        return { geo, weather };
+      };
+      const [{ geo: geoResult, weather: weatherContext }, localAnchors] = await Promise.all([
+        whereAndWeather(),
+        this.fetchLocalAnchors(destination, travelStyle),
+      ]);
 
       const latency = Date.now() - startTime;
       console.log(`[ResearchAgent] Context gathered in ${latency}ms for ${destination}`);
@@ -59,6 +54,7 @@ export class ResearchAgent {
       const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(dest)}&limit=1`;
       const response = await fetch(url, {
         headers: { "User-Agent": config.USER_AGENT },
+        signal: AbortSignal.timeout(8_000),
       });
       if (!response.ok) throw new Error("Geocoding failed");
       const data = await response.json();

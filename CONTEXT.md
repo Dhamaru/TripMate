@@ -105,6 +105,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
+- 2026-12-26 (planner wait): /generate-itinerary with `stages: true` streams one JSON line per real step, then the plan (server/services/draftStages.ts, client/src/lib/draftStream.ts); logs `[draft] <stage> at Ns`. No redraft starts after 45 s. Still slow: planTrip looks up stops one at a time, and fetches real place names only after drafting. Not yet run against the real AI.
 - **2026-12-25**: guest sign-up (see open issues). Gotcha: work out the page to return to before calling `signUp`, because `PublicRoute` redirects as soon as the user changes.
 - **2026-12-25**: guest room live bugs, vote screen and dropouts (see open issues). Gotcha: Playwright's `animations: "disabled"` jumps scroll-driven animations to their end, which makes the big destination name vanish from screenshots.
 - **2026-12-24**: Trip Rooms branch: landing, security, design, traveller, reliability and launch passes. Gotcha: `prettier --write` on a folder reformats unrelated files; pass only the files you changed.
