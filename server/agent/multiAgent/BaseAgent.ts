@@ -120,13 +120,15 @@ export abstract class BaseAgent<T = any> {
         toolCallCount += message.tool_calls.length;
         const toolExecutionPromises = message.tool_calls.map(async (toolCall) => {
           const toolName = toolCall.function.name;
-          // Pass context to executeTool
-          const toolResult = await executeTool(
-            toolName,
-            toolCall.function.arguments,
-            { userId: input.userId, tripId: input.tripId },
-            { openai: this.openai, aiService: (this as any).orchestrator?.deps?.aiService },
-          );
+          // The model can name any tool. Only the ones this helper was given may run.
+          const toolResult = availableTools.some((t) => t.function.name === toolName)
+            ? await executeTool(
+                toolName,
+                toolCall.function.arguments,
+                { userId: input.userId, tripId: input.tripId },
+                { openai: this.openai, aiService: (this as any).orchestrator?.deps?.aiService },
+              )
+            : { success: false, error: `Tool ${toolName} is not available to ${this.agentName}` };
           return {
             role: "tool" as const,
             tool_call_id: toolCall.id,
