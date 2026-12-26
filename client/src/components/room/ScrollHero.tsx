@@ -89,16 +89,19 @@ export function ScrollHero({
         } as CSSProperties
       }
     >
-      {photo && (
+      {/* Without a photo the words still need something dark behind them. */}
+      {!poster && (
         <div className="hero-back">
-          <img
-            src={photo.sm}
-            srcSet={`${photo.sm} 1100w, ${photo.lg} 1600w`}
-            sizes="100vw"
-            alt={photo.alt}
-            style={{ objectPosition: photo.focus }}
-            onError={image?.onError}
-          />
+          {photo && (
+            <img
+              src={photo.sm}
+              srcSet={`${photo.sm} 1100w, ${photo.lg} 1600w`}
+              sizes="100vw"
+              alt={photo.alt}
+              style={{ objectPosition: photo.focus }}
+              onError={image?.onError}
+            />
+          )}
         </div>
       )}
       <div className="hero-bar">
