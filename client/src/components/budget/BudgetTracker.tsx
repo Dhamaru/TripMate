@@ -7,7 +7,7 @@ import type { Trip } from "@/types/api.types";
 import { type IExpense } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/page/PageParts";
-import { formatMoney, getCurrencySymbol } from "@/lib/currency";
+import { getCurrencySymbol } from "@/lib/currency";
 import { normalizeCurrency } from "@shared/currency";
 import { Input } from "@/components/ui/input";
 import {
@@ -53,7 +53,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
 
   const fx = useTripFx(trip.destination, trip.currency);
   // Expenses in the trip's other currency count at today's rate; the rest are listed.
-  const spending = tripMoney(trip, fx.rates);
+  const spending = tripMoney(trip, fx.rates, fx.abroad);
   const { budget, transit, byCategory, missing, left } = spending;
   const manualSpent = spending.paid;
   const totalSpent = spending.total;
@@ -76,9 +76,13 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
         ? "Spent and estimated:"
         : "Spent:";
 
-  // One bar per category; planned stops count under Activities.
+  // One bar per category. Stay and food keep their row when there's no figure for them.
+  const unpriced: Record<string, boolean> = {
+    Accommodation: missing.includes("hotel"),
+    Food: missing.includes("food"),
+  };
   const chartData = CATEGORIES.map((name) => ({ name, value: byCategory[name] })).filter(
-    (d) => d.value > 0,
+    (d) => d.value > 0 || unpriced[d.name],
   );
   if (transit > 0) chartData.push({ name: "Getting there and back", value: transit });
   if (spending.buffer) chartData.push({ name: "10% buffer", value: spending.buffer });
@@ -211,24 +215,23 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
     }
   };
 
-  const money = (n: number) => formatMoney(Math.round(n), fx.own);
-  const both = (n: number) => [money(n), fx.also(n)].filter(Boolean).join(", ");
   const over = budget > 0 && remaining < 0;
-  const biggest = Math.max(...chartData.map((d) => d.value), 1);
+  const share = (n: number) => (totalSpent > 0 ? (n / totalSpent) * 100 : 0);
+  const percent = (n: number) => (n > 0 && share(n) < 1 ? "under 1%" : `${Math.round(share(n))}%`);
 
   return (
     <div className="grid gap-10">
       <section aria-label="Budget so far">
         <h2 className="h-tall">
           {budget === 0
-            ? `${money(totalSpent)} so far`
+            ? `${fx.main(totalSpent)} so far`
             : left === null
-              ? `${money(budget)} budget`
-              : `${money(remaining)} ${over ? "over budget" : "left"}`}
+              ? `${fx.main(budget)} budget`
+              : `${fx.main(remaining)} ${over ? "over budget" : "left"}`}
         </h2>
-        {fx.also(1) && (
+        {fx.rate > 0 && (
           <p className="text-lg" data-testid="budget-both">
-            {fx.also(budget === 0 ? totalSpent : left === null ? budget : Math.abs(remaining))}
+            {fx.beside(budget === 0 ? totalSpent : left === null ? budget : remaining)}
           </p>
         )}
         {budget > 0 && left !== null && (
@@ -237,11 +240,11 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
           </div>
         )}
         <p>
-          {spentLabel} {both(totalSpent)}
+          {spentLabel} {fx.both(totalSpent)}
           {left === null
             ? "."
             : budget > 0
-              ? ` of ${money(budget)}.`
+              ? ` of ${fx.both(budget)}.`
               : ". Set a budget to see what's left."}
         </p>
         {missing.length > 0 && (
@@ -255,6 +258,11 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             spending.own.food !== undefined) && (
             <OwnFigures trip={trip} own={spending.own} symbol={getCurrencySymbol(fx.own)} />
           )}
+        {spending.people > 1 && (
+          <p className="mt-2 text-muted-foreground" data-testid="counted-for">
+            Tickets and meals are counted for {spending.people} people.
+          </p>
+        )}
         {fx.line && (
           <p className="mt-2 text-muted-foreground" data-testid="budget-rate">
             {fx.line}
@@ -282,7 +290,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             data-testid="transit-estimate"
           >
             <p>
-              Includes about {money(transit)} to get from {trip.origin} to {trip.destination} and
+              Includes about {fx.both(transit)} to get from {trip.origin} to {trip.destination} and
               back, a rough estimate.
             </p>
             {canEdit && (
@@ -311,16 +319,44 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       {chartData.length > 0 && (
         <section>
           <h3>Where it goes</h3>
+          {totalSpent > 0 && (
+            <p className="mt-1 text-muted-foreground">
+              Each bar is a share of the {fx.both(totalSpent)}
+              {missing.length > 0 && " counted so far"}.
+            </p>
+          )}
           <dl className="mt-3 grid gap-4">
             {chartData.map((d) => (
-              <div key={d.name}>
+              <div key={d.name} data-testid={`spend-${d.name}`}>
                 <div className="flex items-baseline justify-between gap-4">
                   <dt>{d.name}</dt>
-                  <dd className="num text-2xl">{money(d.value)}</dd>
+                  <dd className="text-right">
+                    {d.value > 0 ? (
+                      <>
+                        <span className="num text-2xl">{fx.main(d.value)}</span>
+                        <small className="block text-muted-foreground">
+                          {[fx.beside(d.value), percent(d.value)].filter(Boolean).join(", ")}
+                        </small>
+                      </>
+                    ) : (
+                      <span className="font-semibold">Not included</span>
+                    )}
+                  </dd>
                 </div>
-                <div className="meter mt-1.5" aria-hidden="true">
-                  <span style={{ width: `${(d.value / biggest) * 100}%` }} />
-                </div>
+                {d.value > 0 && (
+                  <div className="meter mt-1.5" aria-hidden="true">
+                    <span style={{ width: `${Math.min(share(d.value), 100)}%` }} />
+                  </div>
+                )}
+                {unpriced[d.name] && (
+                  <dd className="mt-1 text-muted-foreground">
+                    {d.value > 0
+                      ? "Not all of it: some days have no priced meal."
+                      : d.name === "Food"
+                        ? "We don't have meal prices for this trip."
+                        : "We don't have room prices for this trip."}
+                  </dd>
+                )}
               </div>
             ))}
           </dl>
@@ -339,7 +375,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
           </ul>
           {forecast?.estimatedFinalCost != null && (
             <p className="mt-2 text-muted-foreground">
-              Atlas expects the trip to end up around {money(forecast.estimatedFinalCost)}.
+              Atlas expects the trip to end up around {fx.both(forecast.estimatedFinalCost)}.
             </p>
           )}
         </section>
@@ -398,14 +434,14 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                 </div>
                 <span className="text-right">
                   <span className="num text-3xl">
-                    {formatMoney(
-                      Number(expense.amount),
-                      normalizeCurrency(expense.currency, fx.own),
-                    )}
+                    {fx.main(Number(expense.amount), normalizeCurrency(expense.currency, fx.own))}
                   </span>
                   {fx.rate > 0 && (
                     <small className="block text-muted-foreground">
-                      {fx.also(Number(expense.amount), normalizeCurrency(expense.currency, fx.own))}
+                      {fx.beside(
+                        Number(expense.amount),
+                        normalizeCurrency(expense.currency, fx.own),
+                      )}
                     </small>
                   )}
                 </span>
