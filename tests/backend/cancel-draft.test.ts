@@ -123,6 +123,32 @@ describe("cancelling a draft", () => {
     20000,
   );
 
+  it("tells the browser each step as it starts, then the plan", async () => {
+    const app = express().use(express.json()).post("/", generateItinerary);
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    const { port } = server.address() as AddressInfo;
+    const answer = await new Promise<string>((resolve, reject) => {
+      const req = http.request({ port, method: "POST" }, (res) => {
+        let text = "";
+        res.on("data", (d) => (text += d));
+        res.on("end", () => resolve(text));
+      });
+      req.on("error", reject);
+      req.setHeader("Content-Type", "application/json");
+      req.end(JSON.stringify({ ...ask, stages: true }));
+    });
+    server.close();
+    const lines = answer
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(lines.pop().plan.planner).toBe("main");
+    const stages = lines.map((l) => l.stage);
+    expect(stages.slice(0, 4)).toEqual(["costs", "research", "draft", "check"]);
+    expect(stages.at(-1)).toBe("places");
+  }, 20000);
+
   it("keeps going while someone else is waiting for the same draft", async () => {
     const [a, b] = [new AbortController(), new AbortController()];
     const first = plan(a.signal);

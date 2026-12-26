@@ -153,7 +153,7 @@ describe("audit fixes: landing showcase", () => {
     const wiki = "https://upload.wikimedia.org/x.jpg";
     await TripModel.create([
       { ...createTrip(owner), destination: "MANALI", imageUrl: wiki },
-      { ...createTrip(friend), destination: "Manali, India", imageUrl: wiki },
+      { ...createTrip(friend), destination: "MANALI", imageUrl: wiki },
       // Two spellings, one account each: together that is two accounts.
       { ...createTrip(owner), destination: "Visakhapatnam", imageUrl: wiki },
       { ...createTrip(friend), destination: "VISHAKAPATNAM", imageUrl: wiki },

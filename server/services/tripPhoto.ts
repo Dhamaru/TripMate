@@ -102,6 +102,21 @@ const SEARCH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const PLACE_PHOTO = "/api/v1/places/photo?placeId=";
 export const placePhotoUrl = (placeId: string) => `${PLACE_PHOTO}${encodeURIComponent(placeId)}`;
 
+/** Places we have just chosen for someone signed in, whose trip may not be saved yet. */
+const chosen = new Set<string>();
+
+/** The best photo we can credit for a destination, or null for the plain poster. */
+export async function findPhoto(
+  destination: string,
+  user?: QuotaUser,
+  { skip = 0, skipWikipedia = false } = {},
+): Promise<TripPhoto | null> {
+  return (
+    (skipWikipedia ? null : await wikipediaPhoto(destination).catch(() => null)) ??
+    (await googlePhoto(destination, skip, user))
+  );
+}
+
 /** A landmark with a usable photo. Only its place ID is kept: Google's photo
  * references expire, and its terms allow storing nothing else. */
 export async function googlePhoto(
@@ -137,8 +152,11 @@ export async function googlePhoto(
         isBanner(p.photos?.[0]?.width, p.photos?.[0]?.height),
     );
     const place = usable[skip % usable.length];
-    if (place)
+    if (place) {
+      if (chosen.size >= 300) chosen.delete(chosen.values().next().value!);
+      chosen.add(place.place_id);
       return { imageUrl: placePhotoUrl(place.place_id), imageCaption: place.name || destination };
+    }
   }
   return null;
 }
@@ -159,7 +177,8 @@ export async function placePhoto(placeId: string, user?: QuotaUser): Promise<Pla
   if (hit && Date.now() - hit.at < PHOTO_TTL_MS) return hit.photo;
   // The route is open to signed-out visitors of a shared trip. Only places we
   // chose for a trip may be looked up, so nobody can spend on others.
-  if (!(await TripModel.exists({ imageUrl: placePhotoUrl(placeId) }))) return null;
+  const justChosen = !!user && chosen.has(placeId);
+  if (!justChosen && !(await TripModel.exists({ imageUrl: placePhotoUrl(placeId) }))) return null;
 
   const photo = load(placeId, user).catch((err) => {
     console.warn("[tripPhoto] place photo failed:", (err as Error).message);
