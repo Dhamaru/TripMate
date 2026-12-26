@@ -51,13 +51,16 @@ they were doing.
 ## 4. Build a signed release
 
 The updater only accepts builds signed with the key whose public half is in
-`tauri.conf.json > plugins.updater.pubkey`. Private key + password are in
-`desktop/.updater-secret` (gitignored). **Lose them and no installed copy
-can ever auto-update again.**
+`tauri.conf.json > plugins.updater.pubkey`. The private key is
+`~/.tauri/tripmate-updater-2.key` on the owner's computer and its password is in their
+password manager. **Lose either and no installed copy can ever auto-update again.** That
+happened to the first key, so apps up to 1.0.2 can't install 1.1.0 by themselves: people run
+the new installer once. `signer generate` needs `-p`; it ignores the password variable and
+makes a key without one.
 
 ```powershell
-$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content "$env:USERPROFILE\.tauri\tripmate-updater.key" -Raw
-$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "<from desktop/.updater-secret>"
+$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content "$env:USERPROFILE\.tauri\tripmate-updater-2.key" -Raw
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "<from the owner's password manager>"
 npm run tauri build
 ```
 
@@ -89,7 +92,7 @@ Into `client/public/download/`, then commit + push (Render redeploys):
 ```
 
 Installed apps poll `…/download/latest.json` on launch; if its `version` is
-newer than theirs, it installs itself. Versions up to 1.0.2 still ask first, once.
+newer than theirs, it installs itself. Versions up to 1.0.2 ask first, then refuse it because their key was lost.
 
 `npm run build` runs `scripts/check-downloads.mjs`, which fails when these files disagree.
 
