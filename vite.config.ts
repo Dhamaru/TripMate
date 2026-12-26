@@ -1,7 +1,52 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
-import { VitePWA } from "vite-plugin-pwa";
+import { VitePWA, type ManifestOptions } from "vite-plugin-pwa";
+
+// The only manifest; the plugin adds its <link> to index.html. The Microsoft Store
+// package is made from it: docs/MICROSOFT_STORE.md.
+export const manifest = {
+  name: "TripMate",
+  short_name: "TripMate",
+  description: "Plan a trip with your friends: one link, everyone votes.",
+  id: "/",
+  start_url: "/",
+  scope: "/",
+  display: "standalone",
+  orientation: "portrait-primary",
+  theme_color: "#12100e",
+  background_color: "#12100e",
+  icons: [
+    { src: "pwa-192x192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+    { src: "pwa-512x512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+    {
+      src: "pwa-maskable-512x512.png",
+      sizes: "512x512",
+      type: "image/png",
+      purpose: "maskable",
+    },
+  ],
+  dir: "ltr",
+  categories: ["travel", "productivity"],
+  // Right click on the taskbar icon in Windows, long press on Android.
+  shortcuts: [
+    { name: "Plan a trip", url: "/app/planner" },
+    { name: "Your trips", url: "/app/trips" },
+    { name: "Saved maps", url: "/app/maps/downloaded" },
+  ],
+  screenshots: [
+    ["wide-home", "1366x768", "wide", "Your next trip at a glance"],
+    ["wide-trip", "1366x768", "wide", "The plan, day by day"],
+    ["phone-home", "780x1688", "narrow", "Your next trip at a glance"],
+    ["phone-trip", "780x1688", "narrow", "The plan, day by day"],
+  ].map(([file, sizes, form_factor, label]) => ({
+    src: `screenshots/${file}.png`,
+    sizes,
+    type: "image/png",
+    form_factor: form_factor as "wide" | "narrow",
+    label,
+  })),
+} satisfies Partial<ManifestOptions>;
 
 export default defineConfig({
   plugins: [
@@ -25,29 +70,7 @@ export default defineConfig({
         globPatterns: ["**/*.{js,mjs,css,html}"],
       },
       includeAssets: ["apple-touch-icon.png", "robots.txt"],
-      // The only manifest; the plugin adds its <link> to index.html.
-      manifest: {
-        name: "TripMate",
-        short_name: "TripMate",
-        description: "Plan a trip with your friends: one link, everyone votes.",
-        id: "/",
-        start_url: "/",
-        scope: "/",
-        display: "standalone",
-        orientation: "portrait-primary",
-        theme_color: "#12100e",
-        background_color: "#12100e",
-        icons: [
-          { src: "pwa-192x192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-          { src: "pwa-512x512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-          {
-            src: "pwa-maskable-512x512.png",
-            sizes: "512x512",
-            type: "image/png",
-            purpose: "maskable",
-          },
-        ],
-      },
+      manifest,
       workbox: {
         navigateFallbackDenylist: [/^\/api\//, /^\/download(\/|$)/],
         runtimeCaching: [
