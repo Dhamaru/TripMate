@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Empty, PageHead, Still } from "@/components/page/PageParts";
 import {
   Crew,
+  DayName,
   Room,
   SpotTime,
   Stage,
@@ -237,7 +238,7 @@ export default function Home() {
 
         <section>
           <div className="side-head">
-            <h2>Day {day?.day ?? dayIndex + 1}</h2>
+            <DayName n={day?.day ?? dayIndex + 1} day={day} />
             <p className="plan-date">{dayDate(trip.startDate, dayIndex)}</p>
           </div>
           {spots.length === 0 ? (

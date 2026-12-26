@@ -4,6 +4,21 @@ import { CriticAgent } from "./agents/CriticAgent";
 import { FormattingAgent } from "./agents/FormattingAgent";
 import { FeasibilityModeler } from "./FeasibilityModeler";
 import { applyCosts, type CostInputs } from "@shared/tripCost";
+import { tellStage } from "./draftStages";
+
+/** Past this, the draft we have goes out as it is. Another round could run into the
+ * caller's 90 s limit, which throws every draft away for a simpler plan. */
+export const REDRAFT_UNTIL_MS = 45_000;
+
+interface LoopParams {
+  goal: string;
+  constraints: Record<string, any>;
+  /** Prices for this trip. Each draft is costed with them before it's checked. */
+  costInputs?: CostInputs | null;
+  maxIterations?: number;
+  /** Aborted by the caller's timeout so the loop stops spending AI calls nobody will use. */
+  signal?: AbortSignal;
+}
 
 export class MultiAgentOrchestrator {
   private researchAgent: ResearchAgent;
@@ -35,15 +50,23 @@ export class MultiAgentOrchestrator {
   /**
    * Executes the full robust agentic loop.
    */
-  async executeReasoningLoop(params: {
-    goal: string;
-    constraints: Record<string, any>;
-    /** Prices for this trip. Each draft is costed with them before it's checked. */
-    costInputs?: CostInputs | null;
-    maxIterations?: number;
-    /** Aborted by the caller's timeout so the loop stops spending AI calls nobody will use. */
-    signal?: AbortSignal;
-  }): Promise<any> {
+  async executeReasoningLoop(params: LoopParams): Promise<any> {
+    // Whatever stops the loop, the caller goes on to a simpler plan.
+    const gaveUp = () => tellStage("backup");
+    params.signal?.addEventListener("abort", gaveUp, { once: true });
+    try {
+      const plan = await this.reason(params);
+      if (!params.signal?.aborted) tellStage("places"); // what the caller does next
+      return plan;
+    } catch (err) {
+      if (!params.signal?.aborted) gaveUp();
+      throw err;
+    } finally {
+      params.signal?.removeEventListener("abort", gaveUp);
+    }
+  }
+
+  private async reason(params: LoopParams): Promise<any> {
     const maxLoops = params.maxIterations || 3;
     let currentIteration = 1;
     let bestDraft = null;
@@ -72,6 +95,7 @@ export class MultiAgentOrchestrator {
     const originalTravelStyle = params.constraints.travelStyle;
 
     // Phase 1: Research (Parallel Grounding)
+    tellStage("research");
     const context = await this.researchAgent.gatherContext(
       params.constraints.destination,
       params.constraints.days,
@@ -101,6 +125,7 @@ export class MultiAgentOrchestrator {
       }
 
       // 2a. Drafting
+      tellStage(currentIteration === 1 ? "draft" : "redraft");
       const draftResult = await this.draftingAgent.generateDraft(
         params.goal,
         context,
@@ -117,6 +142,7 @@ export class MultiAgentOrchestrator {
       telemetry.modelsUsed.add(draftResult.source);
 
       // 2b. Critique & Feasibility
+      tellStage("check");
       const critiqueResult = await this.criticAgent.critiqueDraft(
         { rawDraft: costed },
         params.constraints,
@@ -144,6 +170,11 @@ export class MultiAgentOrchestrator {
         console.warn(
           `[Orchestrator] Failed natively even with degradation. Pushing remaining draft to Structural Firewall.`,
         );
+        break;
+      }
+
+      if (Date.now() - telemetry.startTime > REDRAFT_UNTIL_MS) {
+        executionLogs.push("No time for another round; kept this draft.");
         break;
       }
 

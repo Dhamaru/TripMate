@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { DraftStage } from "@shared/draftStages";
 import "./plannerMap.css";
 
 const PANELS = [0, 1, 2, 3];
@@ -30,16 +31,6 @@ export function mapStops(days: number, sheet = STRIP_H) {
     x: Math.round(n === 1 ? 250 : 64 + (i * 306) / (n - 1)),
     y: Math.round(middle + swing * Math.sin(i * 1.4 + 0.5)),
   }));
-}
-
-/** How far along the route each point is, from 0 to 1. */
-export function alongRoute(points: Point[]): number[] {
-  let sum = 0;
-  const at = points.map((p, i) => {
-    if (i) sum += Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y);
-    return sum;
-  });
-  return at.map((d) => (sum ? d / sum : 0));
 }
 
 type Point = { x: number; y: number };
@@ -89,18 +80,21 @@ interface PlannerMapProps {
   origin?: string;
   days: number;
   people: number;
-  /** Being drafted: the sheet opens and the route is drawn, once. */
+  /** Being drafted: the sheet opens, with a dashed route until there's a plan. */
   drafting: boolean;
+  /** The server's last word. The days are printed once it says they're written. */
+  stage?: DraftStage | null;
   /** There's a plan to look at, so the sheet stays open. */
   drafted: boolean;
 }
 
 /**
  * A folded map that fills in with the trip details. A sketch: it says nothing
- * the form doesn't, so screen readers skip it. GSAP is only fetched here, and
+ * the page doesn't, so screen readers skip it. GSAP is only fetched here, and
  * only for people who haven't asked for less motion; without it the map jumps.
  */
-export function PlannerMap({ place, origin, days, people, drafting, drafted }: PlannerMapProps) {
+export function PlannerMap(props: PlannerMapProps) {
+  const { place, origin, days, people, drafting, drafted, stage } = props;
   const id = useId().replace(/:/g, "");
   const svg = useRef<SVGSVGElement>(null);
   const fold = useRef({ open: 0 });
@@ -118,7 +112,9 @@ export function PlannerMap({ place, origin, days, people, drafting, drafted }: P
   const stops = mapStops(days, high);
   const dots = Math.min(MAX_DOTS, Math.max(0, Math.floor(people) || 0));
   const filled = [place, origin, days > 0, people > 0].filter(Boolean).length;
-  const open = drafting || drafted ? 1 : filled * 0.15;
+  const opening = drafting || drafted;
+  const open = opening ? 1 : filled * 0.15;
+  const written = !drafting || ["check", "redraft", "places"].includes(stage ?? "");
 
   useLayoutEffect(() => {
     const root = svg.current;
@@ -130,59 +126,30 @@ export function PlannerMap({ place, origin, days, people, drafting, drafted }: P
       // Flat paper still shows its folds, faintly.
       root.style.setProperty("--shade", String(1 - 0.45 * fold.current.open));
     };
-    const line = root.querySelector("[data-route]");
-    const marks = [...root.querySelectorAll<SVGElement>("[data-stop]")];
-    const showRoute = (shown: boolean) => {
-      line?.setAttribute("stroke-dashoffset", shown ? "0" : "1");
-      marks.forEach((m) => (m.style.opacity = shown ? "1" : "0"));
-    };
     const jump = () => {
       fold.current.open = open;
       apply();
-      showRoute(true);
     };
     if (calm()) return jump();
-    // Hidden before GSAP arrives, so the whole route doesn't flash up first.
-    if (drafting) showRoute(false);
     let gone = false;
-    let stop = () => showRoute(true);
+    let stop = () => {};
     import("gsap")
       .then(({ gsap }) => {
         if (gone) return;
-        const t = gsap.timeline();
-        t.to(fold.current, {
+        const t = gsap.to(fold.current, {
           open,
-          duration: drafting ? 1.4 : 0.6,
+          duration: opening ? 1.4 : 0.6,
           ease: "power2.inOut",
           onUpdate: apply,
         });
-        if (drafting) {
-          const at = alongRoute(JSON.parse(line?.getAttribute("data-route") || "[]")).slice(
-            -marks.length,
-          );
-          const seconds = marks.length * 0.5;
-          t.addLabel("draw");
-          if (line)
-            t.to(
-              line,
-              { attr: { "stroke-dashoffset": 0 }, duration: seconds, ease: "none" },
-              "draw",
-            );
-          marks.forEach((m, i) =>
-            t.to(m, { opacity: 1, duration: 0.2 }, `draw+=${(at[i] ?? 0) * seconds}`),
-          );
-        }
-        stop = () => {
-          t.kill();
-          showRoute(true);
-        };
+        stop = () => t.kill();
       })
       .catch(() => !gone && jump());
     return () => {
       gone = true;
       stop();
     };
-  }, [open, drafting, wide]);
+  }, [open, opening, wide]);
 
   // A day just added pops in; days already there stay put.
   useEffect(() => {
@@ -209,7 +176,11 @@ export function PlannerMap({ place, origin, days, people, drafting, drafted }: P
   const end = stops[stops.length - 1] ?? guess[3];
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
   return (
-    <div className="planner-map" aria-hidden="true" data-testid="planner-map">
+    <div
+      className={`planner-map${drafting ? " planner-map-wait" : ""}${opening ? " planner-map-open" : ""}`}
+      aria-hidden="true"
+      data-testid="planner-map"
+    >
       <svg ref={svg} viewBox={`-3 -3 406 ${high + DIP + 8}`}>
         <defs>
           <clipPath id={`${id}clip`}>
@@ -247,13 +218,14 @@ export function PlannerMap({ place, origin, days, people, drafting, drafted }: P
             {route.length > 1 && (
               <>
                 <path className="map-halo" d={road(route)} />
+                {drafting && <path className="map-route map-guess" d={road(route)} />}
                 <path
-                  data-route={JSON.stringify(route)}
-                  className="map-route"
+                  data-route
+                  className="map-route map-drawn"
                   d={road(route)}
                   pathLength={1}
                   strokeDasharray={1}
-                  strokeDashoffset={0}
+                  strokeDashoffset={drafting ? 1 : 0}
                 />
               </>
             )}
@@ -266,7 +238,7 @@ export function PlannerMap({ place, origin, days, people, drafting, drafted }: P
               </g>
             )}
             {stops.map((s, i) => (
-              <g key={s.day} data-stop>
+              <g key={s.day} data-stop className={written ? undefined : "map-unwritten"}>
                 {i === stops.length - 1 ? (
                   <Pin at={s} day={s.day} />
                 ) : (
@@ -280,6 +252,12 @@ export function PlannerMap({ place, origin, days, people, drafting, drafted }: P
               </g>
             ))}
             {stops.length === 0 && <Pin at={end} />}
+            {drafting && (
+              <path
+                className="map-cloud"
+                d="M-150 60c0-26 34-34 48-16 14-24 58-20 62 8 26-4 40 26 14 34h-110c-22 0-30-26-14-26z"
+              />
+            )}
             {place && !wide && (
               <text className="map-place" x={389} y={high - 9}>
                 {cut(place.split(",")[0], 28)}

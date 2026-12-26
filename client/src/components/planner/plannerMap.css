@@ -74,6 +74,46 @@
 .map-guess {
   stroke-dasharray: 0.1 7;
 }
+/* The route is drawn when the plan is really there, in the time a hand would take. */
+.map-drawn {
+  transition: stroke-dashoffset 0.9s ease-out;
+}
+.map-unwritten {
+  opacity: 0.4;
+}
+[data-stop] {
+  transition: opacity 0.4s;
+}
+/* Waiting: the dashes walk along the way and a cloud passes. They mean "still
+   going", not how far along it is. */
+.map-cloud {
+  fill: #12100e;
+  opacity: 0.09;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .planner-map-wait .map-guess {
+    animation: map-walk 1.1s linear infinite;
+  }
+  .map-cloud {
+    animation: map-drift 16s linear infinite;
+  }
+}
+@keyframes map-walk {
+  to {
+    stroke-dashoffset: -7.1;
+  }
+}
+@keyframes map-drift {
+  to {
+    transform: translateX(560px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-drawn,
+  [data-stop] {
+    transition: none;
+  }
+}
 .sheet-stop {
   fill: #fffaf0;
   stroke: var(--red);
@@ -140,6 +180,19 @@
   }
   .stage:has(.planner-map)::after {
     content: none;
+  }
+  /* Once it's being drafted, the photo of the place is behind the map here too. */
+  .stage-compact:has(.planner-map-open):has(.stage-photo) {
+    height: 46svh;
+  }
+  .stage:has(.planner-map-open):has(.stage-photo) > :not(.stage-top) {
+    display: block;
+  }
+  .stage:has(.planner-map-open):has(.stage-photo)::after {
+    content: "";
+  }
+  .stage:has(.planner-map-open):has(.stage-photo) .stage-top {
+    flex: 0 0 116px;
   }
 }
 @container room (min-width: 860px) {

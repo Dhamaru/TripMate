@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
-import { PlannerMap, alongRoute, mapStops, panelTransform } from "@/components/planner/PlannerMap";
+import { PlannerMap, mapStops, panelTransform } from "@/components/planner/PlannerMap";
 
 const gsapLoaded = vi.fn();
 vi.mock("gsap", () => {
@@ -83,17 +83,6 @@ describe("planner map", () => {
     }
   });
 
-  it("knows how far along the line each stop is", () => {
-    expect(
-      alongRoute([
-        { x: 0, y: 0 },
-        { x: 3, y: 4 },
-        { x: 3, y: 19 },
-      ]),
-    ).toEqual([0, 0.25, 1]);
-    expect(alongRoute([{ x: 1, y: 1 }])).toEqual([0]);
-  });
-
   it("opens at once, without fetching GSAP, for people who want less motion", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     const c = show({ drafting: true });
@@ -101,12 +90,22 @@ describe("planner map", () => {
     expect(gsapLoaded).not.toHaveBeenCalled();
   });
 
-  it("hides the route until it's drawn, and still opens when GSAP can't be fetched", async () => {
+  it("still opens when GSAP can't be fetched", async () => {
     const c = show({ drafting: true });
-    const offset = () => c.querySelector("[data-route]")!.getAttribute("stroke-dashoffset");
-    expect(offset()).toBe("1");
     await vi.waitFor(() => expect(secondPanel(c)).toBe(flat));
-    expect(offset()).toBe("0");
-    expect((c.querySelector("[data-stop]") as SVGElement).style.opacity).toBe("1");
+  });
+
+  it("prints the days when the server says they're written, and the route with the plan", () => {
+    const look = (props: object) => {
+      const c = show(props);
+      return {
+        faint: c.querySelectorAll(".map-unwritten").length,
+        drawn: c.querySelector("[data-route]")!.getAttribute("stroke-dashoffset") === "0",
+      };
+    };
+    expect(look({ drafting: true, stage: null })).toEqual({ faint: 3, drawn: false });
+    expect(look({ drafting: true, stage: "draft" })).toEqual({ faint: 3, drawn: false });
+    expect(look({ drafting: true, stage: "places" })).toEqual({ faint: 0, drawn: false });
+    expect(look({ drafted: true })).toEqual({ faint: 0, drawn: true });
   });
 });
