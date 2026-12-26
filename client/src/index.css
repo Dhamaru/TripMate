@@ -572,10 +572,10 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
   font-size: 0.9375rem;
   color: var(--soft);
 }
-.leaflet-popup-content :is(strong, span, small) {
+:is(.leaflet-popup-content, .map-sheet) :is(strong, span, small) {
   display: block;
 }
-.leaflet-popup-content span {
+:is(.leaflet-popup-content, .map-sheet) span {
   color: var(--soft);
 }
 .leaflet-popup-content .btn {

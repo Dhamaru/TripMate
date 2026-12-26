@@ -20,6 +20,7 @@ import {
   saveBlobToDevice,
 } from "@/lib/offlineTiles";
 import { directionsUrl } from "@/lib/directions";
+import { ConfirmRemove } from "@/components/maps/ConfirmRemove";
 import { LiveDirections } from "@/components/maps/LiveDirections";
 import { PlaceBox } from "@/components/maps/PlaceBox";
 import { useFollowMe } from "@/hooks/useFollowMe";
@@ -31,6 +32,8 @@ import {
   pinPlace,
   popupDirections,
   popupLine,
+  popupRemove,
+  popupsInSheet,
   reducedMotion,
   setDark,
   setTiles,
@@ -125,9 +128,10 @@ export function OfflineMaps() {
   // "topo" (OpenTopoMap, offline-downloadable) vs "street" (Esri, online
   // only -- see STREET_TILE_URL's comment above). Forced back to "topo"
   // whenever an offline region is entered, below.
-  const [mapStyle, setMapStyle] = useState<MapStyle>("topo");
+  const [mapStyle, setMapStyle] = useState<MapStyle>("street");
   const mapStyleMountedRef = useRef(false);
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
+  const [removingPin, setRemovingPin] = useState<CustomPin | null>(null);
   const [pendingPinCenter, setPendingPinCenter] = useState<{ lat: number; lng: number } | null>(
     null,
   );
@@ -192,6 +196,7 @@ export function OfflineMaps() {
     map.setMinZoom(2);
     map.setView([20, 0], 2);
     setOfflineModeRegion(null);
+    setMapStyle("street");
   }
 
   // Custom Pins State — backed by the server (userId-scoped) so pins sync
@@ -465,12 +470,7 @@ export function OfflineMaps() {
         popupEl.appendChild(document.createElement("br"));
         popupEl.appendChild(document.createTextNode(pin.note));
       }
-      popupEl.appendChild(document.createElement("br"));
-      const deleteBtn = document.createElement("button");
-      deleteBtn.textContent = "Delete";
-      deleteBtn.className = "btn btn-sm";
-      deleteBtn.addEventListener("click", () => handleDeletePin(pin.id));
-      popupEl.appendChild(deleteBtn);
+      popupEl.append(popupRemove("Remove pin", () => setRemovingPin(pin)));
 
       pinMarkersRef.current.push(
         L.marker([pin.lat, pin.lng], { icon: markerIcon("pin"), title: pin.name })
@@ -505,6 +505,7 @@ export function OfflineMaps() {
     }).setView([20, 0], 2);
 
     map.attributionControl.setPrefix(false);
+    popupsInSheet(map);
     makeTileLayer(map);
 
     mapInstanceRef.current = map;
@@ -584,11 +585,7 @@ export function OfflineMaps() {
       place,
       CLEAR_OF_BUTTONS,
       () => [], // the form has the buttons
-      (at) => {
-        setSelectedPlace(at);
-        // Already on the way there: go to where the pin is now.
-        if (liveRef.current.to) liveRef.current.start(at);
-      },
+      setSelectedPlace, // where the pin was dragged to
     );
     goTo(map, [place.lat, place.lon], place.rough ? 17 : 14, markerRef.current);
   };
@@ -605,11 +602,6 @@ export function OfflineMaps() {
   // Pop-ups are built once and outlive a render.
   const liveRef = useRef(live);
   liveRef.current = live;
-  useEffect(() => {
-    // The next turn is at the top of the panel, which may be scrolled away.
-    if (live.to) window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
-  }, [live.to]);
-
   const startDirections = () => {
     const typed = navDestInput.trim();
     if (selectedPlace && typed === selectedPlace.name) return live.start(selectedPlace);
@@ -926,6 +918,16 @@ export function OfflineMaps() {
     ["sights", "Sights"],
   ] as const;
 
+  const styleButton = !offlineModeRegion && (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => setMapStyle(mapStyle === "street" ? "topo" : "street")}
+    >
+      {mapStyle === "street" ? "Terrain" : "Streets"}
+    </Button>
+  );
+
   return (
     <div className="maps">
       <div className="maps-view" data-testid="offline-map-display">
@@ -938,24 +940,10 @@ export function OfflineMaps() {
         {mapReady && tilesNotice}
         {activeTab === "saved" && mapReady && <span className="maps-cross" aria-hidden="true" />}
         <div className="maps-tools">
-          {live.to ? (
-            <Button size="sm" variant="outline" onClick={follow.centre}>
-              Centre on me
-            </Button>
-          ) : (
-            <Button size="sm" variant="outline" aria-pressed={follow.on} onClick={follow.toggle}>
-              {follow.on ? "Stop following" : "Find me"}
-            </Button>
-          )}
-          {!offlineModeRegion && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setMapStyle(mapStyle === "street" ? "topo" : "street")}
-            >
-              {mapStyle === "street" ? "Terrain" : "Streets"}
-            </Button>
-          )}
+          <Button size="sm" variant="outline" aria-pressed={follow.on} onClick={follow.toggle}>
+            {follow.on ? "Stop following" : "Find me"}
+          </Button>
+          {styleButton}
           <Button size="sm" variant="outline" onClick={() => setDarkMode(!darkMode)}>
             {darkMode ? "Light map" : "Dark map"}
           </Button>
@@ -963,7 +951,18 @@ export function OfflineMaps() {
       </div>
 
       <div className="maps-panel">
-        <LiveDirections live={live} />
+        <LiveDirections live={live} mapRef={mapInstanceRef}>
+          <Button size="sm" variant="outline" onClick={follow.centre}>
+            Centre on me
+          </Button>
+          {styleButton}
+        </LiveDirections>
+        <ConfirmRemove
+          name={removingPin?.name}
+          from="your saved pins"
+          onKeep={() => setRemovingPin(null)}
+          onRemove={() => removingPin && void handleDeletePin(removingPin.id)}
+        />
         <PageHead title="Maps" />
         {offlineModeRegion && (
           <div className="maps-offline">

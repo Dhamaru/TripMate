@@ -152,8 +152,8 @@ const CLAUSES: Clause[] = [
             name, account or IP address, and we don't store it.
           </li>
           <li>
-            <strong>Maps:</strong> your browser loads map pictures from OpenTopoMap, or Esri if you
-            pick Streets. If you download a map for offline use, it comes from OpenFreeMap. They see
+            <strong>Maps:</strong> your browser loads map pictures from Esri, or OpenTopoMap if you
+            pick Terrain. If you download a map for offline use, it comes from OpenFreeMap. They see
             your IP address and the area on the map.
           </li>
           <li>

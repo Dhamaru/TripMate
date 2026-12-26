@@ -5,6 +5,7 @@ import "@/components/maps.css";
 import { DARK_TILE_FILTER, dropPin } from "@/lib/offlineTiles";
 import { directionsUrl } from "@/lib/directions";
 import { popupLine, reducedMotion } from "@/lib/mapPopup";
+import { clearOfSheet, onPhone, openSheet } from "@/lib/mapSheet";
 
 export { popupLine, reducedMotion };
 
@@ -68,6 +69,38 @@ export const markerIcon = (kind: "place" | "pin" | "me") =>
     iconAnchor: kind === "me" ? [12, 12] : [16, 40],
     popupAnchor: kind === "me" ? [0, -10] : [0, -38],
   });
+
+/** On a phone, this map's pop-ups open in the panel at the bottom instead. */
+export function popupsInSheet(map: L.Map) {
+  let close: (() => void) | null = null;
+  map.on("popupopen", ({ popup }) => {
+    // Directions fill the screen, with no room for details.
+    if (!onPhone() || map.getContainer().closest(".map-nav")) return;
+    const words = popup.getElement()?.querySelector(".leaflet-popup-content");
+    const home = words?.parentElement;
+    if (!words || !home) return;
+    // The very element Leaflet keeps up to date, so new words show here too.
+    close = openSheet(words, () => {
+      close = null;
+      home.append(words);
+      popup.remove();
+    });
+    const at = popup.getLatLng();
+    const move = at && clearOfSheet(map.getContainer(), map.latLngToContainerPoint(at));
+    if (move) map.panBy([move.x, move.y], { animate: move.animate });
+  });
+  map.on("popupclose unload", () => close?.());
+}
+
+/** Remove, on a line of its own. Asking first is up to `onClick`. */
+export function popupRemove(label: string, onClick: () => void) {
+  const el = document.createElement("div");
+  el.className = "map-apart";
+  const button = popupButton(label, onClick);
+  button.classList.add("btn-ghost");
+  el.append(button);
+  return el;
+}
 
 export function popupButton(label: string, onClick: () => void) {
   const el = document.createElement("button");

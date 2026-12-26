@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NamePromptDialog } from "@/components/ui/NamePromptDialog";
 import { Slider } from "@/components/ui/slider";
+import { ConfirmRemove } from "@/components/maps/ConfirmRemove";
 import { LiveDirections } from "@/components/maps/LiveDirections";
 import { PlaceBox } from "@/components/maps/PlaceBox";
 import { useFollowMe } from "@/hooks/useFollowMe";
@@ -22,6 +23,8 @@ import {
   popupButton,
   popupDirections,
   popupLine,
+  popupRemove,
+  popupsInSheet,
   reducedMotion,
   setDark,
   setTiles,
@@ -43,6 +46,7 @@ import {
   type MapStop,
   type Pin,
 } from "@/lib/mapStops";
+import { onPhone } from "@/lib/mapSheet";
 import { DayButtons, DayStops } from "@/components/maps/DayPins";
 
 // The line joins one day's stops, so it needs no colour of its own.
@@ -141,21 +145,15 @@ export function TripMap({
   const heatLayerRef = useRef<any>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const { watchTiles, notice: tilesNotice } = useMapTilesNotice();
-  const [mapStyle, setMapStyle] = useState<MapStyle>("topo");
+  const [mapStyle, setMapStyle] = useState<MapStyle>("street");
   const follow = useFollowMe(mapInstanceRef);
   const live = useLiveDirections(mapInstanceRef, follow);
   // Pop-ups are built once and outlive a render.
   const liveRef = useRef(live);
   liveRef.current = live;
-  const directTo = (place: Destination) => {
-    liveRef.current.start(place);
-    frameRef.current?.scrollIntoView?.({
-      block: "start",
-      behavior: reducedMotion() ? "auto" : "smooth",
-    });
-  };
-  const going = !!live.to;
-  useEffect(() => void mapInstanceRef.current?.invalidateSize({ animate: false }), [going]);
+  const directTo = (place: Destination) => liveRef.current.start(place);
+  /** The stop you're being asked about. */
+  const [removing, setRemoving] = useState<MapStop | null>(null);
   const [find, setFind] = useState("");
   // Asked for only once you go to search, not for opening the map.
   const [searching, setSearching] = useState(false);
@@ -413,13 +411,7 @@ export function TripMap({
         item.append(popupDirections({ lat, lon }, () => directTo({ lat, lon, name })));
       if (onViewInItinerary && id)
         item.append(popupButton("See in plan", () => onViewRef.current?.(id)));
-      if (onDeleteActivity)
-        item.append(
-          popupButton("Remove", () => {
-            if (window.confirm(`Remove "${name}" from the plan?`))
-              onDeleteRef.current?.(stop.dayIndex, stop.actIndex);
-          }),
-        );
+      if (onDeleteActivity) item.append(popupRemove("Remove from plan", () => setRemoving(stop)));
       all.append(item);
     }
     return all;
@@ -540,6 +532,7 @@ export function TripMap({
       // map.on('click', async (e) => { ... });
 
       mapInstanceRef.current = map;
+      popupsInSheet(map);
       // Which pins would cover each other depends on the zoom.
       map.on("zoomend", () => drawRef.current());
     } else if (viewedCoordsRef.current !== `${coords.lat},${coords.lon}`) {
@@ -646,22 +639,15 @@ export function TripMap({
     const map = mapInstanceRef.current;
     if (!map) return;
     searchMarkerRef.current?.remove();
-    const marker = pinPlace(
-      map,
-      place,
-      CLEAR_OF_BUTTONS,
-      (at) => [
-        popupDirections(at, () => directTo(at)),
-        !!onAddActivity &&
-          popupButton("Add to trip", () => {
-            const address = [at.name, at.address].filter(Boolean).join(", ");
-            setPendingAddSpot({ ...at, address, marker });
-            setAddSpotDialogOpen(true);
-          }),
-      ],
-      // Already on the way there: go to where the pin is now.
-      (at) => liveRef.current.to?.name === at.name && liveRef.current.start(at),
-    );
+    const marker = pinPlace(map, place, CLEAR_OF_BUTTONS, (at) => [
+      popupDirections(at, () => directTo(at)),
+      !!onAddActivity &&
+        popupButton("Add to trip", () => {
+          const address = [at.name, at.address].filter(Boolean).join(", ");
+          setPendingAddSpot({ ...at, address, marker });
+          setAddSpotDialogOpen(true);
+        }),
+    ]);
     searchMarkerRef.current = marker;
     goTo(map, [place.lat, place.lon], place.rough ? 17 : 15, marker);
   };
@@ -705,6 +691,27 @@ export function TripMap({
       </Empty>
     );
 
+  const styleButton = (
+    <button
+      type="button"
+      className="btn btn-sm"
+      onClick={() => {
+        const next = mapStyle === "street" ? "topo" : "street";
+        setMapStyle(next);
+        if (mapInstanceRef.current)
+          tileLayerRef.current = setTiles(
+            mapInstanceRef.current,
+            next,
+            watchTiles,
+            tileLayerRef.current,
+          );
+      }}
+      data-testid="map-style"
+    >
+      {mapStyle === "street" ? "Terrain" : "Streets"}
+    </button>
+  );
+
   return (
     <section aria-label="Trip map">
       <form
@@ -742,8 +749,7 @@ export function TripMap({
 
       <div
         ref={frameRef}
-        // Shorter while directions run, so the next turn is on screen under it.
-        className={`map-frame relative isolate mt-4 overflow-hidden rounded border-2 border-input ${going ? "h-[40svh] min-h-[240px]" : "h-[58svh] min-h-[320px]"}`}
+        className="map-frame relative isolate mt-4 h-[58svh] min-h-[320px] overflow-hidden rounded border-2 border-input"
       >
         <div ref={mapContainerRef} className="relative z-0 h-full w-full" />
         {!coords && (
@@ -757,35 +763,32 @@ export function TripMap({
             <button
               type="button"
               className="btn btn-sm"
-              aria-pressed={live.to ? undefined : follow.on}
-              onClick={live.to ? follow.centre : follow.toggle}
+              aria-pressed={follow.on}
+              onClick={follow.toggle}
               data-testid="map-find-me"
             >
-              {live.to ? "Centre on me" : follow.on ? "Stop following" : "Find me"}
+              {follow.on ? "Stop following" : "Find me"}
             </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                const next = mapStyle === "street" ? "topo" : "street";
-                setMapStyle(next);
-                if (mapInstanceRef.current)
-                  tileLayerRef.current = setTiles(
-                    mapInstanceRef.current,
-                    next,
-                    watchTiles,
-                    tileLayerRef.current,
-                  );
-              }}
-              data-testid="map-style"
-            >
-              {mapStyle === "street" ? "Terrain" : "Streets"}
-            </button>
+            {styleButton}
           </div>
         )}
       </div>
 
-      <LiveDirections live={live} />
+      <LiveDirections live={live} mapRef={mapInstanceRef}>
+        <button type="button" className="btn btn-sm" onClick={follow.centre}>
+          Centre on me
+        </button>
+        {styleButton}
+      </LiveDirections>
+      <ConfirmRemove
+        name={removing?.name}
+        from={`day ${(removing?.dayIndex ?? 0) + 1} of the plan`}
+        onKeep={() => setRemoving(null)}
+        onRemove={() => {
+          if (removing) onDeleteRef.current?.(removing.dayIndex, removing.actIndex);
+          stopPopupRef.current?.remove();
+        }}
+      />
 
       <DayStops
         days={days}
@@ -794,7 +797,8 @@ export function TripMap({
         onPick={(stop) => {
           frameRef.current?.scrollIntoView?.({
             block: "nearest",
-            behavior: reducedMotion() ? "auto" : "smooth",
+            // The panel is placed from where the map is, so it has to be there already.
+            behavior: reducedMotion() || onPhone() ? "instant" : "smooth",
           });
           goToStop(stop);
         }}

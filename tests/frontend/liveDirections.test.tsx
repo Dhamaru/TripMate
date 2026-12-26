@@ -110,11 +110,30 @@ it("asks for a new route once you've really left it, and not too often", async (
 
 it("Stop lets go of the GPS and clears the route", async () => {
   const { container } = await setOff();
-  expect(container.querySelector("path.map-route")).toBeTruthy();
+  // The page's own map is what fills the screen, and it goes back afterwards.
+  expect(container.querySelector(".leaflet-container")).toBeNull();
+  expect(screen.getByRole("dialog").querySelector("path.map-route")).toBeTruthy();
   fireEvent.click(screen.getByTestId("live-stop"));
   expect(gps.clearWatch).toHaveBeenCalledWith(7);
-  expect(container.querySelector("path.map-route")).toBeNull();
+  expect(container.querySelector(".leaflet-container")).toBeTruthy();
+  expect(document.querySelector("path.map-route")).toBeNull();
   expect(screen.queryByTestId("live-directions")).toBeNull();
+  expect(document.body.style.overflow).toBe("");
+});
+
+it("keeps the screen on until you arrive", async () => {
+  const release = vi.fn(async () => {});
+  const request = vi.fn(async () => ({ released: false, release }));
+  Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
+  try {
+    await setOff();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+    await at(15.51, 73.81);
+    expect(release).toHaveBeenCalledTimes(1);
+  } finally {
+    Reflect.deleteProperty(navigator, "wakeLock");
+  }
 });
 
 it("says so when no road goes there, and still offers Google Maps", async () => {

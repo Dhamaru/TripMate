@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import L from "leaflet";
 import type { useFollowMe } from "@/hooks/useFollowMe";
+import { useKeepAwake } from "@/hooks/useKeepAwake";
 import { reducedMotion } from "@/lib/leafletMap";
 import { isOffRoute, progress, type LiveRoute, type Progress } from "@/lib/liveRoute";
 import { apiRequest } from "@/lib/queryClient";
@@ -39,6 +40,7 @@ export function useLiveDirections(
   const trip = useRef({ done: 0, offTicks: 0, nextAsk: 0, zoomed: false, arrived: false });
   const request = useRef<AbortController | null>(null);
   const { on, coords } = follow;
+  useKeepAwake(!!to && !now?.arrived);
 
   const clear = () => {
     clearTimeout(timer.current);
@@ -120,7 +122,7 @@ export function useLiveDirections(
     ]).addTo(map);
     if (first)
       map.fitBounds(L.latLngBounds(got.line), {
-        paddingTopLeft: [48, 100],
+        paddingTopLeft: [60, 72],
         paddingBottomRight: [48, 32],
         maxZoom: 16,
         animate: !reducedMotion(),
