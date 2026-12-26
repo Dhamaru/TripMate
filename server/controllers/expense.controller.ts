@@ -36,7 +36,7 @@ export const addExpense = asyncHandler(async (req: Request, res: Response, next:
   const trip = await TripModel.findOneAndUpdate(
     editorAccessFilter(tripId, String(userId)),
     { $push: { expenses: newExpense } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!trip) throw new NotFoundError("Trip not found or access denied");
 
@@ -75,7 +75,7 @@ export const updateExpense = asyncHandler(
     const trip = await TripModel.findOneAndUpdate(
       { ...editorAccessFilter(tripId, String(userId)), "expenses.id": expenseId },
       { $set: setFields },
-      { new: true, arrayFilters: [{ "elem.id": expenseId }] },
+      { returnDocument: "after", arrayFilters: [{ "elem.id": expenseId }] },
     );
     if (!trip) throw new NotFoundError("Trip not found, expense not found, or access denied");
 
@@ -105,7 +105,7 @@ export const deleteExpense = asyncHandler(
     const trip = await TripModel.findOneAndUpdate(
       { ...editorAccessFilter(tripId, String(userId)), "expenses.id": expenseId },
       { $pull: { expenses: { id: expenseId } } },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!trip) throw new NotFoundError("Trip not found, expense not found, or access denied");
 

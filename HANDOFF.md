@@ -28,6 +28,8 @@
 
 - Offline maps are built on `feat/offline-maps` (OpenFreeMap with MapLibre; open PR, not merged). Limits from its terms (https://openfreemap.org/tos/, read 26 December 2026): 3,000 tiles and 50 MB per download, 4 requests at a time, each started by a person. Not tried on a real phone in airplane mode yet.
 
+- `chore/mongoose-9`: Mongoose 8.24 to 9.13, MongoDB driver 6.22 to 7.9. 616/616 tests, and checked against records written by the old version. PR open to `main`, waiting for the owner's yes. Check the live database's server version first (4.4 or newer).
+
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 
 ## Exact next command

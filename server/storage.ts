@@ -108,7 +108,7 @@ export class DatabaseStorage implements IStorage {
         }),
         ...(userData.googleId !== undefined && { googleId: userData.googleId }),
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
     ).exec();
     return user!;
   }
@@ -139,7 +139,9 @@ export class DatabaseStorage implements IStorage {
       return (await UserModel.findById(id).exec()) || undefined;
     }
 
-    const user = await UserModel.findByIdAndUpdate(id, updateOps, { new: true }).exec();
+    const user = await UserModel.findByIdAndUpdate(id, updateOps, {
+      returnDocument: "after",
+    }).exec();
     return user || undefined;
   }
 
@@ -209,8 +211,9 @@ export class DatabaseStorage implements IStorage {
     updates: Partial<InsertTrip>,
   ): Promise<Trip | undefined> {
     return (
-      (await TripModel.findOneAndUpdate({ _id: id, userId }, updates, { new: true }).exec()) ||
-      undefined
+      (await TripModel.findOneAndUpdate({ _id: id, userId }, updates, {
+        returnDocument: "after",
+      }).exec()) || undefined
     );
   }
 
@@ -291,7 +294,7 @@ export class DatabaseStorage implements IStorage {
   ): Promise<JournalEntry | undefined> {
     return (
       (await JournalEntryModel.findOneAndUpdate({ _id: id, userId }, updates, {
-        new: true,
+        returnDocument: "after",
       }).exec()) || undefined
     );
   }
@@ -318,7 +321,7 @@ export class DatabaseStorage implements IStorage {
   ): Promise<PackingList | undefined> {
     return (
       (await PackingListModel.findOneAndUpdate({ _id: id, userId }, updates, {
-        new: true,
+        returnDocument: "after",
       }).exec()) || undefined
     );
   }

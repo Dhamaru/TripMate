@@ -56,7 +56,7 @@ export const addCollaborator = asyncHandler(
           },
         },
       },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!updatedTrip) throw new BadRequestError("User is already a collaborator");
 

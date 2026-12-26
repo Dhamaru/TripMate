@@ -360,7 +360,7 @@ export async function claimPendingAction(pending: any): Promise<boolean> {
       expiresAt: { $gt: new Date() },
     },
     { $set: { status: "used", usedAt: new Date() } },
-    { new: true },
+    { returnDocument: "after" },
   );
   return Boolean(claimed);
 }
@@ -379,7 +379,7 @@ export async function rejectPendingAction(
       expiresAt: { $gt: new Date() },
     },
     { $set: { status: "rejected" } },
-    { new: true },
+    { returnDocument: "after" },
   );
   return Boolean(updated);
 }

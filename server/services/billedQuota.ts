@@ -34,7 +34,7 @@ export async function bump(scope: string, by = 1): Promise<number> {
   const doc = await UsageCounterModel.findOneAndUpdate(
     { _id: `${scope}:${day}` },
     { $inc: { count: by }, $setOnInsert: { expiresAt: new Date(Date.now() + 2 * 86400000) } },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: "after" },
   ).lean();
   return doc?.count ?? Infinity;
 }

@@ -239,7 +239,7 @@ export async function refreshTransitEstimate(tripId: string): Promise<void> {
       },
       { $set: { transitEstimate: amount } },
       // Background fill, not a trip edit: leave updatedAt alone.
-      { new: true, timestamps: false },
+      { returnDocument: "after", timestamps: false },
     );
     if (updated) socketService.broadcastMutation(tripId, { type: "trip-refreshed", data: updated });
     lastFailure.delete(tripId);

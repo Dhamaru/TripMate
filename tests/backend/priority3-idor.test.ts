@@ -324,7 +324,7 @@ describe("Priority 3 IDOR fixes", () => {
       expect(PushSubscriptionModel.findOneAndUpdate).toHaveBeenCalledWith(
         { endpoint: "https://fcm.googleapis.com/fcm/send/abc123", userId: "user1" },
         { $set: { keys: { p256dh: "p", auth: "a" } } },
-        { new: true },
+        { returnDocument: "after" },
       );
       expect(PushSubscriptionModel.create).toHaveBeenCalledWith({
         userId: "user1",

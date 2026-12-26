@@ -85,7 +85,7 @@
     "lucide-react": "^0.453.0",
     "maplibre-gl": "^6.23.1",
     "memorystore": "^1.6.7",
-    "mongoose": "^8.18.0",
+    "mongoose": "^9.13.6",
     "multer": "^2.0.2",
     "nanoid": "^5.1.6",
     "node-cache": "^5.1.2",
@@ -172,9 +172,6 @@
     "bufferutil": "^4.0.8"
   },
   "overrides": {
-    "tar": "^7.5.10",
-    "mongoose": {
-      "mongodb": "^6.22.0"
-    }
+    "tar": "^7.5.10"
   }
 }

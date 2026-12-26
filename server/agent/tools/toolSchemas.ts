@@ -11,7 +11,12 @@ function assertNoMongoOperators(value: unknown, path = "args"): void {
   }
   if (typeof value === "object") {
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (mongoOperatorKey.test(k) || k === "__proto__" || k === "constructor" || k === "prototype") {
+      if (
+        mongoOperatorKey.test(k) ||
+        k === "__proto__" ||
+        k === "constructor" ||
+        k === "prototype"
+      ) {
         throw new Error(`Invalid field "${k}" in ${path}`);
       }
       assertNoMongoOperators(v, `${path}.${k}`);
@@ -19,7 +24,12 @@ function assertNoMongoOperators(value: unknown, path = "args"): void {
   }
 }
 
-export const safeIdSchema = z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/, "Invalid id");
+export const safeIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(128)
+  .regex(/^[A-Za-z0-9_-]+$/, "Invalid id");
 const safeString = z.string().trim().min(1).max(500);
 const safeOptionalString = z.string().trim().max(2000).optional();
 const safeEmail = z.string().trim().email().max(320);
@@ -34,8 +44,18 @@ export const weatherArgsSchema = noUnknownKeys({
 
 export const currencyArgsSchema = noUnknownKeys({
   amount: z.number().finite().positive().max(1_000_000_000),
-  from: z.string().trim().min(3).max(10).regex(/^[A-Za-z]+$/),
-  to: z.string().trim().min(3).max(10).regex(/^[A-Za-z]+$/),
+  from: z
+    .string()
+    .trim()
+    .min(3)
+    .max(10)
+    .regex(/^[A-Za-z]+$/),
+  to: z
+    .string()
+    .trim()
+    .min(3)
+    .max(10)
+    .regex(/^[A-Za-z]+$/),
 });
 
 export const translateArgsSchema = noUnknownKeys({
@@ -96,10 +116,20 @@ export const finalizeTripPlanArgsSchema = noUnknownKeys({
   itinerary: z.array(z.record(z.string(), z.unknown())).min(1).max(60),
 });
 
-const itineraryActionSchema = z.enum(["replace_day", "add_activity", "remove_activity", "swap_activities"]);
+const itineraryActionSchema = z.enum([
+  "replace_day",
+  "add_activity",
+  "remove_activity",
+  "swap_activities",
+]);
 const activitySchema = z.record(z.string(), z.unknown()).refine((v) => {
   // prevent operator keys inside nested activity objects
-  try { assertNoMongoOperators(v, "activity"); return true; } catch { return false; }
+  try {
+    assertNoMongoOperators(v, "activity");
+    return true;
+  } catch {
+    return false;
+  }
 }, "Invalid activity payload");
 const activitiesSchema = z.array(activitySchema).max(100);
 

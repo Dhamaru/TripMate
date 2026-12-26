@@ -117,9 +117,7 @@ function makeTrip(overrides: Record<string, unknown> = {}) {
     itinerary: [
       { dayIndex: 0, day: 1, activities: [{ id: "a1", title: "Beach Walk", time: "09:00 AM" }] },
     ],
-    expenses: [
-      { id: "e1", amount: 500, currency: "INR", description: "Dinner", category: "food" },
-    ],
+    expenses: [{ id: "e1", amount: 500, currency: "INR", description: "Dinner", category: "food" }],
     markModified: vi.fn(),
     save: vi.fn(),
     ...overrides,
@@ -142,7 +140,7 @@ const deps: any = {
   },
 };
 
-const context = (userId: string) => ({ userId, tripId: "trip1", requestId: "req1" } as any);
+const context = (userId: string) => ({ userId, tripId: "trip1", requestId: "req1" }) as any;
 
 function rows(): any[] {
   return Array.from(pendingRows.values());
@@ -237,7 +235,7 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
     expect(TripModel.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: "trip1", "expenses.id": "e1" },
       { $pull: { expenses: { id: "e1" } } },
-      { new: true },
+      { returnDocument: "after" },
     );
     expect(pendingRows.get(pendingActionId).status).toBe("used");
     expect(pendingRows.get(pendingActionId).usedAt).toBeInstanceOf(Date);
@@ -440,7 +438,10 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
       "owner1",
     );
     // Simulate DB tampering of the stored args or hash.
-    pendingRows.get(pendingActionId).args = { ...pendingRows.get(pendingActionId).args, expenseId: "e2" };
+    pendingRows.get(pendingActionId).args = {
+      ...pendingRows.get(pendingActionId).args,
+      expenseId: "e2",
+    };
     const tampered = await request(app)
       .post("/api/v1/agent/confirm-action")
       .set("x-test-user", "owner1")
@@ -453,7 +454,13 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
   it("j) non-gated tools (expense add, packing remove_item) execute without confirmation", async () => {
     const add = await executeTool(
       "manage_expense",
-      JSON.stringify({ tripId: "trip1", action: "add", amount: 100, currency: "INR", category: "food" }),
+      JSON.stringify({
+        tripId: "trip1",
+        action: "add",
+        amount: 100,
+        currency: "INR",
+        category: "food",
+      }),
       context("editor1"),
       deps,
     );
@@ -484,9 +491,7 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
       { tripId: "trip1", action: "add", email: "friend@example.com", role: "viewer" },
       "owner1",
     );
-    expect((collab.res.data as any).summary).toBe(
-      "Add friend@example.com as a viewer on Goa?",
-    );
+    expect((collab.res.data as any).summary).toBe("Add friend@example.com as a viewer on Goa?");
 
     const removeCollab = await createPendingViaExecutor(
       "manage_collaborator",
@@ -500,9 +505,7 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
       { tripId: "trip1", action: "remove_activity", dayIndex: 0, activityId: "a1" },
       "editor1",
     );
-    expect((removeActivity.res.data as any).summary).toBe(
-      'Remove "Beach Walk" from Day 1 of Goa?',
-    );
+    expect((removeActivity.res.data as any).summary).toBe('Remove "Beach Walk" from Day 1 of Goa?');
 
     const finalize = await createPendingViaExecutor(
       "finalize_trip_plan",

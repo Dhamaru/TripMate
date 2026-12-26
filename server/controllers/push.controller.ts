@@ -38,7 +38,7 @@ export const subscribe = asyncHandler(async (req: Request, res: Response, next: 
   const updated = await PushSubscriptionModel.findOneAndUpdate(
     { endpoint, userId },
     { $set: { keys: { p256dh: keys.p256dh, auth: keys.auth } } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!updated) {
     try {
@@ -54,7 +54,7 @@ export const subscribe = asyncHandler(async (req: Request, res: Response, next: 
         const raced = await PushSubscriptionModel.findOneAndUpdate(
           { endpoint, userId },
           { $set: { keys: { p256dh: keys.p256dh, auth: keys.auth } } },
-          { new: true },
+          { returnDocument: "after" },
         );
         if (!raced) throw new BadRequestError("Could not save push subscription");
       } else {

@@ -42,7 +42,7 @@ export const markNotificationRead = asyncHandler(
     const notification = await NotificationModel.findOneAndUpdate(
       { _id: id, userId },
       { read: true, readAt: new Date() },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!notification) return res.status(404).json({ error: "Notification not found" });
     socketService.pushNotificationRead(userId, id);

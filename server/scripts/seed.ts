@@ -167,7 +167,7 @@ async function seed() {
         },
       ],
     },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: "after" },
   );
   console.log(`✅ Tokyo Trip: ${tokyoTrip._id}`);
 
@@ -230,7 +230,7 @@ async function seed() {
         },
       ],
     },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: "after" },
   );
   console.log(`✅ Paris Trip: ${parisTrip._id}`);
 
@@ -240,17 +240,17 @@ async function seed() {
         JournalEntryModel.findOneAndUpdate(
             { userId: user._id, tripId: tokyoTrip._id, title: 'Tokyo Day 1' },
             { userId: user._id, tripId: tokyoTrip._id, title: 'Tokyo Day 1', content: 'First day in Tokyo was overwhelming in the best way. Senso-ji was magical, Ichiran ramen was life-changing.' },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: "after" }
         ),
         JournalEntryModel.findOneAndUpdate(
             { userId: user._id, tripId: tokyoTrip._id, title: 'Tokyo Day 2' },
             { userId: user._id, tripId: tokyoTrip._id, title: 'Tokyo Day 2', content: 'teamLab Borderless was unlike anything I have ever seen. Standing in the infinite digital waterfall room, I forgot I was in a building.' },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: "after" }
         ),
         JournalEntryModel.findOneAndUpdate(
             { userId: user._id, tripId: tokyoTrip._id, title: 'Tokyo Day 3' },
             { userId: user._id, tripId: tokyoTrip._id, title: 'Tokyo Day 3', content: 'Last morning in Shinjuku Gyoen was peaceful. The farewell sushi dinner cost more than my flight but zero regrets.' },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: "after" }
         ),
     ])
     console.log(`✅ Journal entries: ${journalEntries.map(e => e._id).join(', ')}`)
@@ -358,7 +358,7 @@ async function seed() {
         },
       ],
     },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: "after" },
   );
   console.log(`✅ Packing list: ${packingList._id}`);
 
