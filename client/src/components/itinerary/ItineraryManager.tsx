@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useIsMutating } from "@tanstack/react-query";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import type { Trip } from "@/types/api.types";
@@ -23,7 +23,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
-import { DayName, SpotTime, placeLine } from "@/components/room/RoomParts";
+import { DayName, SpotTime, placeLine, sortByTime } from "@/components/room/RoomParts";
 import { apiRequest } from "@/lib/queryClient";
 import { ActivityFormDialog } from "./ActivityFormDialog";
 import { useMutation } from "@tanstack/react-query";
@@ -308,7 +308,12 @@ export function ItineraryManager({
   onViewInPlaces,
   solo,
 }: ItineraryManagerProps) {
-  const [itinerary, setItinerary] = useState<IItineraryDay[]>((trip.itinerary as any) || []);
+  const [saved, setItinerary] = useState<IItineraryDay[]>((trip.itinerary as any) || []);
+  // In visiting order, like the map's numbers and every other list of these stops.
+  const itinerary = useMemo(
+    () => saved.map((d) => ({ ...d, activities: sortByTime(d.activities) })) as IItineraryDay[],
+    [saved],
+  );
   const [dialogOpen, setDialogOpen] = useState(false);
   // "Edit" clicked on a map pin's popup — scroll to and briefly highlight
   // that row so it's obvious which activity got jumped to, mirroring the
@@ -423,9 +428,21 @@ export function ItineraryManager({
     const dayActivities = itinerary[dayIndex].activities;
     // from -1 (drag of a legacy activity without an id) would move the last item.
     if (from < 0 || to < 0 || to >= dayActivities.length || from === to) return;
-    const slots = dayActivities.map((a) => a.time);
-    let moved = arrayMove(dayActivities, from, to);
-    if (slots.every(Boolean)) moved = moved.map((a, i) => ({ ...a, time: slots[i] }));
+    // Only stops with a time have a slot to trade; the rest come last, in any order.
+    const slots = dayActivities.flatMap((a) => (a.time ? [a.time] : []));
+    let slot = 0;
+    const moved = sortByTime(
+      arrayMove(dayActivities, from, to).map((a) =>
+        a.time ? { ...a, time: slots[slot++] } : a,
+      ) as IItineraryActivity[],
+    );
+    if (moved.every((a, i) => a.id === dayActivities[i].id)) {
+      toast({
+        title: "Stops with no time stay last",
+        description: "Give it a time to put it earlier in the day.",
+      });
+      return;
+    }
 
     // Durations travel with their activity, so a long one can now run into
     // the next slot. That's the traveler's call to adjust — warn, don't block.
@@ -521,10 +538,12 @@ export function ItineraryManager({
       dayIndex,
       activityId,
       updates,
+      toDayIndex,
     }: {
       dayIndex: number;
       activityId: string;
       updates: any;
+      toDayIndex?: number;
     }) => {
       const response = await apiRequest(
         "PUT",
@@ -532,6 +551,7 @@ export function ItineraryManager({
         {
           dayIndex,
           data: updates,
+          toDayIndex,
         },
       );
       return parseOrThrow(response);
@@ -575,7 +595,7 @@ export function ItineraryManager({
   });
 
   // The form stays open, with what was typed, until this succeeds.
-  const handleSaveActivity = async (activity: any) => {
+  const handleSaveActivity = async (activity: any, toDayIndex?: number) => {
     if (!editingActivity) return;
 
     if (editingActivity.activity) {
@@ -584,6 +604,7 @@ export function ItineraryManager({
         dayIndex: editingActivity.dayIndex,
         activityId: editingActivity.activity.id,
         updates: activity,
+        toDayIndex,
       });
     } else {
       // Add mode
@@ -760,6 +781,7 @@ export function ItineraryManager({
         activity={editingActivity?.activity}
         dayIndex={editingActivity?.dayIndex || 0}
         defaultTime={nextFreeTime(editingActivity?.dayIndex || 0)}
+        dayCount={itinerary.length}
         onSave={handleSaveActivity}
         currency={trip.currency}
         destination={trip.destination}

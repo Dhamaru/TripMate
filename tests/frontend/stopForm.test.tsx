@@ -47,3 +47,25 @@ it("won't take minutes or money below nothing", () => {
     expect(box.checkValidity()).toBe(false);
   }
 });
+
+it("keeps a stop without a time that way, and can send it to another day", async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  render(
+    <ActivityFormDialog
+      open
+      onOpenChange={vi.fn()}
+      dayIndex={0}
+      dayCount={3}
+      activity={{ id: "x", title: "Stroll", latitude: 15.5, longitude: 73.8 }}
+      onSave={onSave}
+      destination="Goa"
+    />,
+  );
+  expect(screen.getByTestId("select-activity-day")).toHaveTextContent("Day 1");
+  fireEvent.submit(document.querySelector("form")!);
+  await waitFor(() => expect(onSave).toHaveBeenCalled());
+  expect(onSave.mock.calls[0]).toEqual([
+    expect.objectContaining({ title: "Stroll", time: "", lat: 15.5, lon: 73.8 }),
+    0,
+  ]);
+});

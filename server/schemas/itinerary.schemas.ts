@@ -22,8 +22,9 @@ const activityFields = {
   cost: z.number().optional(),
   entryFee: z.number().optional(),
   duration_minutes: z.number().optional(),
-  lat: z.number().optional(),
-  lon: z.number().optional(),
+  // null: this stop's new place has no known location, so the old pin must go.
+  lat: z.number().nullable().optional(),
+  lon: z.number().nullable().optional(),
   from: z.string().optional(),
   to: z.string().optional(),
 };
@@ -66,6 +67,8 @@ export const updateActivitySchema = z.object({
   body: z.object({
     dayIndex: z.coerce.number().int().min(0),
     data: z.object(activityFields).partial(),
+    /** Moves the stop to this day, along with any changes in `data`. */
+    toDayIndex: z.coerce.number().int().min(0).optional(),
   }),
 });
 
