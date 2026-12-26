@@ -1679,7 +1679,7 @@ export default function TripDetail() {
                   <TripMap
                     destination={trip.destination}
                     itinerary={Array.isArray(trip.itinerary) ? trip.itinerary : []}
-                    origin={trip.origin}
+                    startDate={trip.startDate}
                     onAddActivity={canEditTrip ? handleMapAddActivity : undefined}
                     onDeleteActivity={canEditTrip ? handleMapDeleteActivity : undefined}
                     onViewInItinerary={handleViewInItinerary}
@@ -1690,6 +1690,7 @@ export default function TripDetail() {
                     tripId={String(trip.id)}
                     name={trip.destination}
                     itinerary={trip.itinerary}
+                    startDate={trip.startDate}
                   />
                 </Suspense>
               </TabsContent>

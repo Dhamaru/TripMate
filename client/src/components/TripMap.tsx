@@ -17,15 +17,30 @@ import {
   popupButton,
   popupDirections,
   popupLine,
+  reducedMotion,
   setDark,
   setTiles,
   type MapStyle,
 } from "@/lib/leafletMap";
 import { nextAvailableTime, parseTimeToMinutes } from "@/lib/time";
 import { directionsUrl } from "@/lib/directions";
-import { pinKey, stopsByDay } from "@/lib/mapStops";
+import {
+  groupPins,
+  isPlaced,
+  mapDays,
+  openingDay,
+  PIN_HEIGHT,
+  pinFace,
+  pinKey,
+  pinName,
+  stopLine,
+  zoomAlone,
+  type MapStop,
+  type Pin,
+} from "@/lib/mapStops";
+import { DayButtons, DayStops } from "@/components/maps/DayPins";
 
-// One ink for every line and pin; the number says which stop, or which day on "All".
+// The line joins one day's stops, so it needs no colour of its own.
 const ROUTE_INK = "#12100e";
 /** Moves the map so a pop-up opens beside the zoom buttons and below the others. */
 const CLEAR_OF_BUTTONS: L.PopupOptions = {
@@ -34,19 +49,20 @@ const CLEAR_OF_BUTTONS: L.PopupOptions = {
   maxWidth: 220,
 };
 
-const pinIcon = (label: string | number) =>
+const LEAFLET_TILE = 256;
+const pinIcon = (pin: Pin) =>
   L.divIcon({
     className: "",
-    html: `<span class="map-pin">${Number(label)}</span>`,
-    iconSize: [32, 36],
-    iconAnchor: [16, 36],
-    popupAnchor: [0, -34],
+    html: pinFace(pin),
+    // The corner at the bottom left is the spot.
+    iconSize: [pin.width, PIN_HEIGHT],
+    iconAnchor: [0, PIN_HEIGHT],
   });
 
 interface TripMapProps {
   destination: string;
   itinerary?: any[];
-  origin?: string;
+  startDate?: string | Date;
   onAddActivity?: (activity: any, dayNumber: number) => Promise<void>;
   onDeleteActivity?: (dayIndex: number, activityIndex: number) => Promise<void>;
   // The reverse of focusTarget below — jump from a map pin's popup back to
@@ -69,21 +85,21 @@ interface TripMapProps {
 export function TripMap({
   destination,
   itinerary,
-  origin,
+  startDate,
   onAddActivity,
   onDeleteActivity,
   onViewInItinerary,
   focusTarget,
   tripStatus,
 }: TripMapProps) {
+  const frameRef = useRef<HTMLDivElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  // Keyed the same way markers are grouped below (rounded "lat,lon") so a
-  // focus request can look its marker up and open its popup instead of
-  // just flying the camera there with no visual confirmation of *which*
-  // pin is the one being viewed.
-  const markerIndexRef = useRef<Map<string, L.Marker>>(new Map());
+  /** What's drawn now: a pin can hold several stops. */
+  const pinsRef = useRef<{ pin: Pin; marker: L.Marker }[]>([]);
+  /** The open pop-up of a stop's pin. Other pins have their own. */
+  const stopPopupRef = useRef<L.Popup | null>(null);
   // Holds a marker created on the fly by the focus effect below for a
   // focusTarget that has no real itinerary marker (a Places-tab search
   // result, not yet added to the trip). Kept separate from markersLayerRef
@@ -123,19 +139,18 @@ export function TripMap({
   const [mapStyle, setMapStyle] = useState<MapStyle>("topo");
   const follow = useFollowMe(mapInstanceRef);
   const pathLayerRef = useRef<L.LayerGroup | null>(null);
-  const days = useMemo(() => stopsByDay(itinerary), [itinerary]);
+  const days = useMemo(() => mapDays(itinerary, startDate), [itinerary, startDate]);
   // One day at a time: today's on a trip under way, otherwise the first.
-  const [chosen, setDay] = useState<number | "all">(() => {
-    const today = new Date().toDateString();
-    const i = (itinerary ?? []).findIndex(
-      (d) => d.date && new Date(d.date).toDateString() === today,
-    );
-    return Math.max(0, i);
-  });
+  const [chosen, setDay] = useState<number | "all">(() => openingDay(days));
   // A day can be removed while it's on screen.
   const day = chosen === "all" || chosen < days.length ? chosen : 0;
-  const shown = day === "all" ? days.flat() : (days[day] ?? []);
-  const unplaced = shown.filter((s) => s.lat === null).length;
+  const placed = useMemo(
+    () =>
+      (day === "all" ? days.flatMap((d) => d.stops) : (days[day]?.stops ?? [])).filter(isPlaced),
+    [days, day],
+  );
+  /** Keys of the stops whose pin is open. */
+  const [picked, setPicked] = useState<string[]>([]);
   const { toast } = useToast();
   const [reportDensity, setReportDensity] = useState(5);
 
@@ -346,12 +361,11 @@ export function TripMap({
 
   // First look at a day: show all its pins instead of a fixed city zoom that clips some.
   const showPins = () => {
-    const pins = [...markerIndexRef.current.values()].map((m) => m.getLatLng());
-    if (!pins.length || !mapInstanceRef.current) return;
-    mapInstanceRef.current.fitBounds(L.latLngBounds(pins), {
+    if (!placed.length || !mapInstanceRef.current) return;
+    mapInstanceRef.current.fitBounds(L.latLngBounds(placed.map((s) => [s.lat, s.lon])), {
       // A pin stands above and to the right of its spot, and the buttons are up here.
       paddingTopLeft: [64, 100],
-      paddingBottomRight: [40, 32],
+      paddingBottomRight: [72, 32],
       maxZoom: 15,
       animate: false,
     });
@@ -365,6 +379,121 @@ export function TripMap({
     },
     [],
   );
+
+  const popupFor = (stops: MapStop[]) => {
+    const all = document.createElement("div");
+    for (const stop of stops) {
+      const { lat, lon, id, name } = stop;
+      const item = document.createElement("div");
+      item.className = "map-stop";
+      item.append(popupLine("strong", name), popupLine("span", stopLine(stop)));
+      if (lat !== null && lon !== null) item.append(popupDirections({ lat, lon }));
+      if (onViewInItinerary && id)
+        item.append(popupButton("See in plan", () => onViewRef.current?.(id)));
+      if (onDeleteActivity)
+        item.append(
+          popupButton("Remove", () => {
+            if (window.confirm(`Remove "${name}" from the plan?`))
+              onDeleteRef.current?.(stop.dayIndex, stop.actIndex);
+          }),
+        );
+      all.append(item);
+    }
+    return all;
+  };
+
+  const pinOf = (key: string) =>
+    pinsRef.current.find(({ pin }) => pin.stops.some((s) => s.key === key));
+
+  /** Opens these stops' pin and lights them up here and in the list. */
+  const openStops = (stops: MapStop[]) => {
+    const map = mapInstanceRef.current;
+    const at = stops[0] && pinOf(stops[0].key);
+    if (!map || !at) return;
+    const popup = L.popup({
+      ...CLEAR_OF_BUTTONS,
+      offset: [16, -PIN_HEIGHT + 2],
+      maxHeight: Math.max(160, map.getSize().y - 130),
+    })
+      .setLatLng(at.marker.getLatLng())
+      .setContent(popupFor(stops));
+    popup.on("remove", () => {
+      if (stopPopupRef.current !== popup) return;
+      stopPopupRef.current = null;
+      setPicked([]);
+    });
+    stopPopupRef.current = popup;
+    popup.openOn(map);
+    setPicked(stops.map((s) => s.key));
+  };
+
+  /** Moves in until the stop has a pin to itself, if it ever does, and opens it. */
+  const goToStop = (stop: MapStop, zoom?: number) => {
+    const map = mapInstanceRef.current;
+    if (!map || !isPlaced(stop)) return;
+    const now = map.getZoom();
+    const to = zoomAlone(stop, placed, {
+      zoom: Math.max(now, zoom ?? now),
+      max: map.getMaxZoom(),
+      tile: LEAFLET_TILE,
+      everyDay: day === "all",
+    });
+    const open = () => openStops([stop]);
+    if (to === now && map.getBounds().contains([stop.lat, stop.lon])) open();
+    else goTo(map, [stop.lat, stop.lon], to, { openPopup: open });
+  };
+
+  const tapPin = (pin: Pin) => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const apart = groupPins(pin.stops, {
+      zoom: map.getMaxZoom(),
+      tile: LEAFLET_TILE,
+      everyDay: day === "all",
+    });
+    if (apart.length < 2) return openStops(pin.stops);
+    map.fitBounds(L.latLngBounds(pin.stops.map((s) => [s.lat, s.lon])), {
+      paddingTopLeft: [64, 100],
+      paddingBottomRight: [72, 32],
+      animate: !reducedMotion(),
+    });
+  };
+
+  const drawPins = () => {
+    const map = mapInstanceRef.current;
+    const layer = markersLayerRef.current;
+    if (!map || !layer) return;
+    layer.clearLayers();
+    pinsRef.current = groupPins(placed, {
+      zoom: map.getZoom(),
+      tile: LEAFLET_TILE,
+      everyDay: day === "all",
+    }).map((pin) => {
+      const marker = L.marker([pin.lat, pin.lon], { icon: pinIcon(pin), title: pinName(pin) })
+        .addTo(layer)
+        .on("click", () => tapPin(pin))
+        .on("keypress", (e: any) => e.originalEvent?.key === "Enter" && tapPin(pin));
+      marker.getElement()?.setAttribute("aria-label", pinName(pin));
+      return { pin, marker };
+    });
+    // The open pop-up follows its stop into, or out of, a shared pin.
+    const popup = stopPopupRef.current;
+    const at = picked[0] && pinOf(picked[0]);
+    if (popup && !at) popup.remove();
+    else if (popup && at && !popup.getLatLng()?.equals(at.marker.getLatLng()))
+      popup.setLatLng(at.marker.getLatLng());
+    lightPins();
+  };
+  const lightPins = () =>
+    pinsRef.current.forEach(({ pin, marker }) => {
+      const on = pin.stops.some((s) => picked.includes(s.key));
+      marker.getElement()?.classList.toggle("is-picked", on);
+      marker.setZIndexOffset(on ? 1000 : 0);
+    });
+  // The map outlives a render, so its zoom listener asks for the latest.
+  const drawRef = useRef(drawPins);
+  drawRef.current = drawPins;
+  useEffect(lightPins, [picked]);
 
   // Initialize or Update Map
   useEffect(() => {
@@ -388,6 +517,8 @@ export function TripMap({
       // map.on('click', async (e) => { ... });
 
       mapInstanceRef.current = map;
+      // Which pins would cover each other depends on the zoom.
+      map.on("zoomend", () => drawRef.current());
     } else if (viewedCoordsRef.current !== `${coords.lat},${coords.lon}`) {
       // New destination: recenter. Itinerary or theme changes land here too
       // and must not reset the user's pan/zoom.
@@ -397,67 +528,25 @@ export function TripMap({
       mapInstanceRef.current.invalidateSize();
     }
 
-    // Handle Itinerary Markers
-    if (markersLayerRef.current) {
-      markersLayerRef.current.clearLayers();
-      markerIndexRef.current.clear();
-
-      if (itinerary) {
-        const markersMap = new Map<string, any[]>();
-        shown.forEach(({ act, lat, lon, ...stop }) => {
-          if (lat === null || lon === null) return;
-          const key = pinKey(lat, lon);
-          markersMap.set(key, [...(markersMap.get(key) ?? []), { ...act, ...stop }]);
-        });
-
-        markersMap.forEach((activities, key) => {
-          const [lat, lon] = key.split(",").map(Number);
-          const popupContainer = document.createElement("div");
-          activities.forEach((act) => {
-            const name = act.placeName || act.title;
-            const item = document.createElement("div");
-            item.className = "map-stop";
-            item.append(popupLine("strong", name));
-            item.append(
-              popupLine("span", [`Day ${act.dayIndex + 1}`, act.time].filter(Boolean).join(", ")),
-            );
-            item.append(popupDirections({ lat, lon }));
-            if (onViewInItinerary && act.id)
-              item.append(popupButton("See in plan", () => onViewRef.current?.(act.id)));
-            if (onDeleteActivity)
-              item.append(
-                popupButton("Remove", () => {
-                  if (window.confirm(`Remove "${name}" from the plan?`))
-                    onDeleteRef.current?.(act.dayIndex, act.actIndex);
-                }),
-              );
-            popupContainer.append(item);
-          });
-
-          const marker = L.marker([lat, lon], {
-            icon: pinIcon(day === "all" ? activities[0].dayIndex + 1 : activities[0].order),
-            title: activities[0].placeName || activities[0].title,
-          })
-            .addTo(markersLayerRef.current!)
-            .bindPopup(popupContainer, CLEAR_OF_BUTTONS);
-          markerIndexRef.current.set(key, marker);
-        });
-      }
-      if (fittedRef.current !== day) showPins();
-    }
+    if (fittedRef.current !== day) showPins();
+    drawPins();
+    // Its stop may have a new name or time, or be gone.
+    const open = placed.filter((s) => picked.includes(s.key));
+    if (open.length) stopPopupRef.current?.setContent(popupFor(open));
+    else stopPopupRef.current?.remove();
     // A place viewed via the ad-hoc marker above and then actually added to
     // the itinerary now has a real marker at the same key — drop the
     // stand-in so the two don't sit stacked on top of each other.
     if (adhocMarkerRef.current) {
       const latLng = adhocMarkerRef.current.getLatLng();
-      const key = `${latLng.lat.toFixed(4)},${latLng.lng.toFixed(4)}`;
-      if (markerIndexRef.current.has(key)) {
+      const key = pinKey(latLng.lat, latLng.lng);
+      if (placed.some((s) => pinKey(s.lat, s.lon) === key)) {
         adhocMarkerRef.current.remove();
         adhocMarkerRef.current = null;
       }
     }
     // Re-run when edit rights change (handlers appear/disappear).
-  }, [coords, itinerary, day, !!onDeleteActivity, !!onViewInItinerary]);
+  }, [coords, placed, !!onDeleteActivity, !!onViewInItinerary]);
 
   // "View on Map" from the itinerary — fly to and open that activity's
   // marker. Keyed by the same rounded lat/lon the marker-building effect
@@ -477,16 +566,15 @@ export function TripMap({
     if (!focusTarget || !mapInstanceRef.current || focusedRef.current === focusTarget) return;
     const key = pinKey(Number(focusTarget.lat), Number(focusTarget.lon));
 
+    const here = (s: MapStop) => isPlaced(s) && pinKey(s.lat, s.lon) === key;
+    const stop = placed.find(here);
+
     // The stop may be on a day that isn't showing: switch, and come back here.
-    if (!markerIndexRef.current.has(key)) {
-      const its = days.findIndex((d) =>
-        d.some((s) => s.lat !== null && s.lon !== null && pinKey(s.lat, s.lon) === key),
-      );
-      if (its >= 0 && its !== day) {
-        fittedRef.current = its; // the camera goes to the stop, not the whole day
-        setDay(its);
-        return;
-      }
+    const its = stop ? -1 : days.findIndex((d) => d.stops.some(here));
+    if (its >= 0) {
+      fittedRef.current = its; // the camera goes to the stop, not the whole day
+      setDay(its);
+      return;
     }
     focusedRef.current = focusTarget;
 
@@ -502,7 +590,7 @@ export function TripMap({
       adhocMarkerRef.current = null;
     }
 
-    let marker = markerIndexRef.current.get(key);
+    if (stop) return goToStop(stop, 16);
 
     // Live-reported: "View on Map" from the Places tab flew the camera to
     // the right coordinates but showed no pin and no name at all. Root
@@ -510,16 +598,10 @@ export function TripMap({
     // for activities already IN the itinerary; a searched place the user
     // hasn't added yet has no marker to find here. Create a lightweight
     // ad-hoc one so there's always something to fly to and open.
-    if (!marker) {
-      const adhocMarker = L.marker([focusTarget.lat, focusTarget.lon], {
-        icon: markerIcon("place"),
-      })
-        .addTo(mapInstanceRef.current)
-        .bindPopup(popupLine("strong", focusTarget.label || "Selected place"), CLEAR_OF_BUTTONS);
-      adhocMarkerRef.current = adhocMarker;
-      marker = adhocMarker;
-    }
-
+    const marker = L.marker([focusTarget.lat, focusTarget.lon], { icon: markerIcon("place") })
+      .addTo(mapInstanceRef.current)
+      .bindPopup(popupLine("strong", focusTarget.label || "Selected place"), CLEAR_OF_BUTTONS);
+    adhocMarkerRef.current = marker;
     goTo(mapInstanceRef.current, [focusTarget.lat, focusTarget.lon], 16, marker);
   }, [focusTarget, coords, day]);
 
@@ -530,14 +612,12 @@ export function TripMap({
     if (!layer) return;
     layer.clearLayers();
     if (day === "all") return;
-    const line = (days[day] ?? []).flatMap((s): [number, number][] =>
-      s.lat === null || s.lon === null ? [] : [[s.lat, s.lon]],
-    );
+    const line = placed.map((s): [number, number] => [s.lat, s.lon]);
     if (line.length < 2) return;
     // White casing under the ink so the line reads over busy topo tiles.
     L.polyline(line, { color: "#ffffff", weight: 7, opacity: 0.9 }).addTo(layer);
     L.polyline(line, { color: ROUTE_INK, weight: 3, dashArray: "6, 8" }).addTo(layer);
-  }, [day, days, coords]);
+  }, [day, placed, coords]);
 
   const findPlace = async (q: string) => {
     try {
@@ -617,30 +697,22 @@ export function TripMap({
         </Button>
       </form>
 
-      {days.length > 1 && (
-        <div
-          role="group"
-          aria-label="Days on the map"
-          className="-m-1 mt-3 flex gap-2 overflow-x-auto p-1"
-          data-testid="map-days"
-        >
-          {[...days.keys(), "all" as const].map((d) => (
-            <button
-              key={d}
-              type="button"
-              className="btn btn-sm shrink-0"
-              aria-pressed={d === day}
-              // Tapping the same day again brings its pins back into view.
-              onClick={() => (d === day ? showPins() : setDay(d))}
-              data-testid={`map-day-${d === "all" ? d : d + 1}`}
-            >
-              {d === "all" ? "All" : `Day ${d + 1}`}
-            </button>
-          ))}
-        </div>
-      )}
+      <DayButtons
+        days={days}
+        shown={day}
+        // Tapping the same day again brings its pins back into view.
+        onPick={(d) => {
+          // Left open, it would pull the map back to its stop.
+          stopPopupRef.current?.remove();
+          if (d === day) showPins();
+          else setDay(d);
+        }}
+      />
 
-      <div className="relative isolate mt-4 h-[58svh] min-h-[320px] overflow-hidden rounded border-2 border-input">
+      <div
+        ref={frameRef}
+        className="map-frame relative isolate mt-4 h-[58svh] min-h-[320px] overflow-hidden rounded border-2 border-input"
+      >
         <div ref={mapContainerRef} className="relative z-0 h-full w-full" />
         {!coords && (
           <p className="absolute inset-0 grid place-items-center bg-muted" role="status">
@@ -680,6 +752,19 @@ export function TripMap({
           </div>
         )}
       </div>
+
+      <DayStops
+        days={days}
+        shown={day}
+        picked={picked}
+        onPick={(stop) => {
+          frameRef.current?.scrollIntoView?.({
+            block: "nearest",
+            behavior: reducedMotion() ? "auto" : "smooth",
+          });
+          goToStop(stop);
+        }}
+      />
 
       <div className="mt-4 flex flex-wrap gap-2">
         <button
@@ -731,16 +816,6 @@ export function TripMap({
           </PopoverContent>
         </Popover>
       </div>
-      <p className="mt-3 text-muted-foreground" aria-live="polite" data-testid="map-note">
-        {shown.length === unplaced
-          ? `Nothing to show for ${day === "all" ? "this trip" : `day ${day + 1}`} yet.`
-          : day === "all"
-            ? "The number on each pin is the day."
-            : "Pins are numbered in the order you visit them. The line shows that order, not the road."}
-        {unplaced > 0 &&
-          ` ${unplaced} ${unplaced === 1 ? "stop has" : "stops have"} no location, so ${unplaced === 1 ? "it isn't" : "they aren't"} on the map.`}
-      </p>
-
       <NamePromptDialog
         open={addSpotDialogOpen}
         title={days.length > 1 ? `Add to day ${day === "all" ? 1 : day + 1}` : "Name this stop"}

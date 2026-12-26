@@ -17,6 +17,17 @@ html.dark .saved-map .maplibregl-canvas {
   width: 44px;
   height: 44px;
 }
+.saved-map .map-pin-button {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.saved-map .is-picked {
+  z-index: 1;
+}
+.saved-map .maplibregl-popup-content :is(strong, span) {
+  display: block;
+}
 .saved-map .map-pin-area {
   padding: 0 6px;
   border: 0;
