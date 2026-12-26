@@ -1,4 +1,4 @@
-import { isFood, plannedSpending } from "@shared/planned";
+import { isFood, isTravel, plannedSpending } from "@shared/planned";
 import { normalizeCurrency } from "@shared/currency";
 import { splitByCurrency } from "@/lib/expenseTotals";
 import type { Trip } from "@/types/api.types";
@@ -42,7 +42,8 @@ export function tripMoney(trip: Trip, rates: Record<string, number> = {}, today 
     activities: ((d.activities ?? []) as any[]).filter((a) => !covered(a)),
   }));
   const stops = itinerary.flatMap((d) => d.activities);
-  const stopCost = stops.reduce((sum, a) => sum + priceOf(a), 0);
+  const stopCost = (is: (a: any) => boolean) =>
+    stops.filter(is).reduce((sum, a) => sum + priceOf(a), 0);
   const transit = num((trip as any).transitEstimate);
   // Trips drafted with calculated costs also count the stay, food and so on.
   const planned = plannedSpending(
@@ -61,10 +62,11 @@ export function tripMoney(trip: Trip, rates: Record<string, number> = {}, today 
   const byCategory: Record<string, number> = planned
     ? planned.byCategory
     : {
-        Accommodation: Math.max(own.hotel ?? 0, paidFor("Accommodation")),
-        Food: Math.max(own.food ?? 0, paidFor("Food")),
-        Transport: paidFor("Transport"),
-        Activities: paidFor("Activities") + stopCost,
+        Accommodation: Math.max(own.hotel ?? 0, paidFor("Accommodation")) + stopCost(isStay),
+        Food: Math.max(own.food ?? 0, paidFor("Food")) + stopCost(isFood),
+        Transport: paidFor("Transport") + stopCost(isTravel),
+        Activities:
+          paidFor("Activities") + stopCost((a) => !isStay(a) && !isFood(a) && !isTravel(a)),
         Shopping: paidFor("Shopping"),
         Other: paidFor("Other"),
       };

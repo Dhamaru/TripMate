@@ -55,7 +55,7 @@ import { isUnauthorizedError } from "@/lib/authUtils";
 import { Link, useParams, useLocation } from "wouter";
 import { useAuthStore, useTripStore, useAgentStore } from "@/store";
 import type { Trip, JournalEntry } from "@/types/api.types";
-import { getCurrencySymbol } from "@/lib/currency";
+import { useTripFx } from "@/hooks/useTripFx";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -127,6 +127,7 @@ export default function TripDetail() {
   const canEditTrip = isOwner || collaboratorEntry?.role === "editor";
   const isRoomGuest = Boolean((user as any)?.isRoomGuest);
   const isInviteViewer = isRoomGuest || (trip as any)?.myRole === "viewer";
+  const fx = useTripFx(isInviteViewer ? "" : (trip?.destination ?? ""), trip?.currency);
   const people = useCrew(
     id || "",
     {
@@ -1175,10 +1176,7 @@ export default function TripDetail() {
         ? `${trip.groupSize} ${Number(trip.groupSize) === 1 ? "person" : "people"}`
         : String(trip.groupSize || "Just you").replace("-", " "),
     ],
-    [
-      "Budget",
-      `${getCurrencySymbol(trip.currency)}${Number(trip.budget || 0).toLocaleString("en-IN")}`,
-    ],
+    ["Budget", fx.both(Number(trip.budget || 0))],
     ["Style", styles],
     ["Getting there", trip.transportMode || ""],
     ["From", trip.origin || ""],

@@ -3,6 +3,7 @@ import { SpotTime } from "@/components/room/RoomParts";
 
 interface ImportPlanPreviewProps {
   plan: any;
+  money: (amount: number) => string;
   isCreating: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -11,7 +12,15 @@ interface ImportPlanPreviewProps {
 const BRACKET: Record<string, string> = { budget: "Easy on the wallet", premium: "Treat yourself" };
 
 // The parser can leave out any field, so nothing here is assumed to exist.
-function DayPlan({ day, index }: { day: any; index: number }) {
+function DayPlan({
+  day,
+  index,
+  money,
+}: {
+  day: any;
+  index: number;
+  money: ImportPlanPreviewProps["money"];
+}) {
   const stops = Array.isArray(day.activities) ? day.activities : [];
   const leave = day.departureReminder;
   return (
@@ -34,8 +43,8 @@ function DayPlan({ day, index }: { day: any; index: number }) {
               {act.whyVisit && <p className="spot-place">{act.whyVisit}</p>}
               {act.timeSensitive && act.timeNote && <p className="font-semibold">{act.timeNote}</p>}
               {act.localTip && <p className="spot-facts">Tip: {act.localTip}</p>}
-              {(act.cost || act.entryFee) && (
-                <p className="spot-facts">Costs about {act.cost || act.entryFee}</p>
+              {Number(act.cost || act.entryFee) > 0 && (
+                <p className="spot-facts">Costs about {money(Number(act.cost || act.entryFee))}</p>
               )}
             </div>
           </li>
@@ -58,6 +67,7 @@ function DayPlan({ day, index }: { day: any; index: number }) {
 /** What Atlas understood from a pasted plan, checked before it becomes a trip. */
 export function ImportPlanPreview({
   plan,
+  money,
   isCreating,
   onConfirm,
   onCancel,
@@ -88,7 +98,7 @@ export function ImportPlanPreview({
       </div>
 
       {days.map((day: any, i: number) => (
-        <DayPlan key={i} day={day} index={i} />
+        <DayPlan money={money} key={i} day={day} index={i} />
       ))}
 
       {plan?.bookingPriorities?.length > 0 && (

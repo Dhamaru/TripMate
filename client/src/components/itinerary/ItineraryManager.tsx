@@ -33,7 +33,7 @@ import { AtlasDayButton } from "./AtlasDayButton";
 import { VibeVoting } from "./VibeVoting";
 import { isOut, stillIn } from "@/lib/votes";
 import { parseTimeToMinutes, nextAvailableTime } from "@/lib/time";
-import { getCurrencySymbol } from "@/lib/currency";
+import { useTripFx } from "@/hooks/useTripFx";
 
 interface ItineraryManagerProps {
   trip: Trip;
@@ -110,7 +110,7 @@ function SortableActivity({
   onViewOnMap,
   isHighlighted,
   onViewInPlaces,
-  currency,
+  money,
   solo,
   onVoted,
   out,
@@ -127,7 +127,7 @@ function SortableActivity({
   onViewOnMap?: (lat: number, lon: number) => void;
   isHighlighted?: boolean;
   onViewInPlaces?: (category: "food" | "hotels", placeName?: string) => void;
-  currency?: string;
+  money: (amount: number) => string;
   solo?: boolean;
   onVoted?: (activityId: string) => void;
   out?: boolean;
@@ -167,7 +167,7 @@ function SortableActivity({
   const facts = [
     TYPE_LABEL[type] ?? "Activity",
     Number(activity.duration_minutes) > 0 && `${activity.duration_minutes} min`,
-    cost > 0 && `about ${getCurrencySymbol(currency)}${cost.toLocaleString("en-IN")}`,
+    cost > 0 && `about ${money(cost)}`,
     activity.bookingRequired && "book ahead",
     route &&
       `about ${route.travel_time_minutes} min by ${route.mode} from the last stop`.replace(
@@ -308,6 +308,7 @@ export function ItineraryManager({
   onViewInPlaces,
   solo,
 }: ItineraryManagerProps) {
+  const fx = useTripFx(trip.destination, trip.currency);
   const [itinerary, setItinerary] = useState<IItineraryDay[]>((trip.itinerary as any) || []);
   const [dialogOpen, setDialogOpen] = useState(false);
   // "Edit" clicked on a map pin's popup — scroll to and briefly highlight
@@ -711,7 +712,7 @@ export function ItineraryManager({
                       out={out}
                       going={stillIn(trip)}
                       onViewInPlaces={onViewInPlaces}
-                      currency={trip.currency}
+                      money={fx.both}
                       solo={solo}
                     />
                   ))}

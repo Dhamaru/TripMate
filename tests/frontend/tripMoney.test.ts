@@ -54,6 +54,19 @@ describe("tripMoney", () => {
     expect(tripMoney(own).total).toBe(390);
   });
 
+  it("files a priced hotel, meal or train under its own name, not Activities", () => {
+    const activities = [{ type: "hotel", cost: 200 }, lunch, { type: "train", cost: 15 }];
+    activities.push({ type: "museum", entryFee: 10 } as any);
+    const m = tripMoney(trip({ itinerary: [{ activities }] }));
+    expect(m.total).toBe(245);
+    expect(m.byCategory).toMatchObject({
+      Accommodation: 200,
+      Food: 20,
+      Transport: 15,
+      Activities: 10,
+    });
+  });
+
   it("counts an expense in the other currency only when there's a rate", () => {
     const t = trip({ expenses: [{ category: "Food", amount: 9000, currency: "INR" }] });
     expect(tripMoney(t, { INR: 0.01 })).toMatchObject({ paid: 90, other: {} });

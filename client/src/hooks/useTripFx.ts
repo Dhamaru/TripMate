@@ -14,8 +14,9 @@ export function useTripFx(destination: string, tripCurrency?: string) {
   const own = normalizeCurrency(tripCurrency);
   const { code, isLoading } = useCountryOf(destination, true);
   const local = CURRENCY[code];
-  const second = local && local !== own ? local : guessHomeCurrency();
-  const other = isLoading || second === own ? "" : second;
+  const home = guessHomeCurrency();
+  const second = local && local !== own ? local : home;
+  const other = !destination || isLoading || second === own ? "" : second;
   const { data, isError } = useQuery<{ rate: number; date?: string }>({
     queryKey: ["/api/v1/currency", "trip", other, own],
     queryFn: () => apiRequestJson("GET", `/api/v1/currency?from=${other}&to=${own}`),
@@ -24,6 +25,15 @@ export function useTripFx(destination: string, tripCurrency?: string) {
     staleTime: 60 * 60 * 1000,
   });
   const rate = Number(data?.rate) || 0;
+  // People think in their own money, so it leads even when the trip is kept in local money.
+  const lead = rate && other === home ? other : own;
+  const inMoney = (amount: number, from: string, to: string) =>
+    formatMoney(from === to ? amount : from === own ? amount / rate : amount * rate, to);
+  const known = (currency: string) => currency === own || (rate > 0 && currency === other);
+  const main = (amount: number, currency = own) =>
+    known(currency) ? inMoney(amount, currency, lead) : formatMoney(amount, currency);
+  const beside = (amount: number, currency = own) =>
+    rate && known(currency) ? inMoney(amount, currency, lead === own ? other : own) : "";
   const date = data?.date ? new Date(`${data.date}T00:00:00Z`) : null;
   return {
     own,
@@ -33,11 +43,18 @@ export function useTripFx(destination: string, tripCurrency?: string) {
     rate,
     rates: rate ? { [other]: rate } : {},
     line: rate
-      ? `${rateText(rate, other, own)}. Frankfurter's rate` +
+      ? `${lead === own ? rateText(rate, other, own) : rateText(1 / rate, own, other)}. Frankfurter's rate` +
         (date && !Number.isNaN(+date)
           ? ` of ${date.toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "UTC" })}.`
           : ".")
       : "",
+    /** An amount in your own money, "₹4,970". The trip's money when there's no rate. */
+    main,
+    /** The same amount in the other currency, "€50", or "". */
+    beside,
+    /** "₹4,970 (€50)", or just the one when there's no rate. */
+    both: (amount: number, currency = own) =>
+      main(amount, currency) + (beside(amount, currency) && ` (${beside(amount, currency)})`),
     /** The same money in the other of the two, or "". */
     also: (amount: number, currency = own) =>
       !rate || (currency !== own && currency !== other)
