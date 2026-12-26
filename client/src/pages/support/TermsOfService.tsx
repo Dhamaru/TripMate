@@ -102,7 +102,7 @@ const CLAUSES: Clause[] = [
             className="link"
             href="https://maps.google.com/help/terms_maps/"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noreferrer"
           >
             Google Maps/Google Earth Additional Terms of Service
           </a>{" "}
@@ -111,7 +111,7 @@ const CLAUSES: Clause[] = [
             className="link"
             href="https://policies.google.com/terms"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noreferrer"
           >
             Google's Terms of Service
           </a>
@@ -120,7 +120,7 @@ const CLAUSES: Clause[] = [
             className="link"
             href="https://policies.google.com/privacy"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noreferrer"
           >
             Google Privacy Policy
           </a>

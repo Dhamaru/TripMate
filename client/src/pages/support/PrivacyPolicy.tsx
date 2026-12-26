@@ -105,7 +105,7 @@ const CLAUSES: Clause[] = [
             className="link"
             href="https://policies.google.com/privacy"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noreferrer"
           >
             Google Privacy Policy
           </a>
