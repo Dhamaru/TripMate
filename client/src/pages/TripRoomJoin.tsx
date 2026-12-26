@@ -5,6 +5,7 @@ import { useAuthStore } from "@/store";
 import { apiRequestJson, inviteQuery, queryClient } from "@/lib/queryClient";
 import { ConsentBoxes, useConsent } from "@/components/page/ConsentBoxes";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { joinAfter, joinDone, joinWaiting } from "@/lib/joinAfter";
 import { rememberHost } from "@/lib/roomHost";
 import { useTripPhoto } from "@/lib/tripPhoto";
 import type { ImageCredit } from "@/types/api.types";
@@ -126,8 +127,28 @@ export default function TripRoomJoin() {
     navigate(`/app/trips/${backTo}`, { replace: true });
   }, [backTo, host, navigate]);
 
-  const handleJoin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // They left by this link: the start page, and nothing about the trip.
+  const left = Boolean((error as any)?.left);
+  useEffect(() => {
+    if (!left) return;
+    navigate("/", { replace: true });
+  }, [left, navigate]);
+
+  // Back from signing in with the account they chose to join as. Whatever the
+  // invite says now, that was the one automatic try.
+  const isRoomGuest = Boolean(user?.isRoomGuest);
+  const answered = isAuthenticated && !isRoomGuest && Boolean(room || error);
+  useEffect(() => {
+    if (!answered) return;
+    const waiting = joinWaiting() === inviteToken;
+    joinDone();
+    if (waiting && room && !backTo) void handleJoin();
+    // Once, when both the account and the invite are here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answered, inviteToken]);
+
+  const handleJoin = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setJoinError("");
     const cleanName = displayName.trim();
     if (!isAuthenticated && (cleanName.length < 2 || cleanName.length > 24)) {
@@ -152,6 +173,8 @@ export default function TripRoomJoin() {
       // The preview still says they haven't joined; ask again if they come back.
       queryClient.removeQueries({ queryKey: inviteQuery(inviteToken || "").queryKey });
     } catch (err: any) {
+      // They left in another tab since this page opened.
+      if (err?.status === 404) void refetch();
       setJoinError(err?.message || "Couldn't join this room. Try again.");
     } finally {
       setIsJoining(false);
@@ -181,7 +204,7 @@ export default function TripRoomJoin() {
         />
       );
     }
-    if (isLoading || isReturning || backTo)
+    if (isLoading || isReturning || backTo || left)
       return <RoomLoading testId="invite-loading" label="Opening your invite" />;
     if (status === 410) {
       return (
@@ -269,6 +292,22 @@ export default function TripRoomJoin() {
             >
               {isJoining ? "Joining" : "I'm in"}
             </button>
+            {(!isAuthenticated || isRoomGuest) && (
+              <div className="join-account" data-testid="join-account">
+                <p>{isRoomGuest ? "Or use your account" : "Or join with an account"}</p>
+                {(["signin", "signup"] as const).map((to) => (
+                  <Link
+                    key={to}
+                    href={`/${to}?returnTo=/join/${encodeURIComponent(inviteToken || "")}`}
+                    className="btn"
+                    onClick={() => joinAfter(inviteToken || "")}
+                    data-testid={`join-${to}`}
+                  >
+                    {to === "signin" ? "Log in" : "Sign up"}
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
           <Crew
             people={names.map((name) => ({ name }))}

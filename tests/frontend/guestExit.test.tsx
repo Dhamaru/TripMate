@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { forgetTrip } from "@/lib/forgetTrip";
+import { joinAfter } from "@/lib/joinAfter";
 import { queryClient } from "@/lib/queryClient";
 import { recallHost, rememberHost } from "@/lib/roomHost";
 import { useAuthStore, useTripStore } from "@/store";
@@ -87,5 +88,23 @@ describe("a trip someone is no longer on", () => {
     answer(404, "application/json");
     await useTripStore.getState().fetchTrip("t1");
     expect(useTripStore.getState()).toMatchObject({ currentTrip: null, errorStatus: 404 });
+  });
+});
+
+describe("on a fresh page load", () => {
+  it("a session that has ended leaves no name behind", async () => {
+    useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: true });
+    localStorage.setItem("tripmate-last-user", '{"id":"u1"}');
+    answer(401);
+    await useAuthStore.getState().checkSession();
+    expect(localStorage.getItem("tripmate-last-user")).toBeNull();
+  });
+
+  it("coming back from Google lands on the invite they were joining", async () => {
+    as(false);
+    joinAfter("tok123");
+    open("/app/home");
+    await waitFor(() => expect(window.location.pathname).toBe("/join/tok123"));
+    sessionStorage.clear();
   });
 });
