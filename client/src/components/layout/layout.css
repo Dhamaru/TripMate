@@ -38,11 +38,6 @@
   height: calc(var(--bar) - 1px);
   padding: 0 0.625rem 0 1.25rem;
 }
-.shell-mark {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
 .shell-links {
   display: none;
 }

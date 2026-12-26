@@ -1,4 +1,4 @@
-import { LogoFull, TripMateLogo } from "@/components/TripMateLogo";
+import { LogoFull, LogoLink } from "@/components/TripMateLogo";
 import { CloudSun, Coins, Languages, Link2, Luggage, NotebookPen, Phone } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
@@ -10,6 +10,7 @@ import { PhotoCredit, SpotTime, ThemeToggle, fitLine, initial } from "@/componen
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
 import type { PlaceSuggestion } from "@/hooks/usePlaceSuggestions";
+import { openedApp } from "@/lib/appLaunch";
 import { destinationPhoto } from "@/lib/destinationPhoto";
 import "./landing.css";
 
@@ -257,10 +258,13 @@ function DemoVote({ focus }: { focus: boolean }) {
   );
 }
 
+// Spent once the landing page is left, so the logo can bring them back to it.
+let opening = openedApp();
+
 const signUpFor = (place: string) => `/signup?destination=${encodeURIComponent(place)}`;
 
 /** Name a place and it takes over the headline, and the photo when we have one. */
-function Lead() {
+function Lead({ planTo }: { planTo: string }) {
   const [, navigate] = useLocation();
   const [destination, setDestination] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
@@ -317,7 +321,7 @@ function Lead() {
   const start = (e: FormEvent) => {
     e.preventDefault();
     const q = destination.trim();
-    navigate(q ? signUpFor(q) : "/signup");
+    navigate(q ? signUpFor(q) : planTo);
   };
 
   const typed = destination.trim();
@@ -380,14 +384,23 @@ function Lead() {
 }
 
 export default function Landing() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  // Friends who joined by nickname have no planner; sign-up makes theirs an account.
+  const planTo = isAuthenticated && !user?.isRoomGuest ? "/app/planner" : "/signup";
   const [, navigate] = useLocation();
   const [cleared, setCleared] = useState(false);
   const [places, setPlaces] = useState<Array<{ destination: string }>>([]);
 
+  // Opening the installed app goes to Home; nobody else is sent away from here.
   useEffect(() => {
-    if (!isLoading && isAuthenticated) navigate("/app/home");
-  }, [isAuthenticated, isLoading, navigate]);
+    if (opening && isAuthenticated) navigate("/app/home", { replace: true });
+  }, [isAuthenticated, navigate]);
+  useEffect(
+    () => () => {
+      opening = false;
+    },
+    [],
+  );
 
   // Places people really planned; the server leaves out guest and test
   // accounts. Too few, or none loaded, and the section doesn't show.
@@ -401,17 +414,23 @@ export default function Landing() {
   return (
     <div className="land">
       <header className="land-top lit">
-        <TripMateLogo className="room-wordmark" />
+        <LogoLink />
         <span>
-          <Link href="/signin" className="link">
-            Sign in
-          </Link>
+          {isAuthenticated ? (
+            <Link href="/app/trips" className="btn btn-main btn-sm" data-testid="link-my-trips">
+              Go to my trips
+            </Link>
+          ) : (
+            <Link href="/signin" className="link">
+              Sign in
+            </Link>
+          )}
           <ThemeToggle />
         </span>
       </header>
 
       <main>
-        <Lead />
+        <Lead planTo={planTo} />
 
         <div className="land-more">
           <PlaceWall to={signUpFor} />
@@ -476,7 +495,7 @@ export default function Landing() {
       </main>
 
       <footer className="land-end">
-        <Link href="/signup" className="btn">
+        <Link href={planTo} className="btn">
           Plan a trip
         </Link>
         <nav aria-label="More">

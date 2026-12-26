@@ -629,6 +629,11 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
   align-items: center;
   gap: 0.25em;
 }
+.logo-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .logo-small {
   flex: none;
   height: 1.2em;

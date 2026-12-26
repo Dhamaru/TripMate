@@ -5,7 +5,7 @@ import type { AddressInfo } from "net";
 import jwt from "jsonwebtoken";
 import { io as connect, Socket } from "socket.io-client";
 import { connectDB, closeDB } from "../helpers/db";
-import { TripModel, SessionModel } from "@shared/schema";
+import { TripModel, SessionModel, UserModel } from "@shared/schema";
 import { config } from "../../server/config";
 import { socketService } from "../../server/services/SocketService";
 
@@ -26,7 +26,9 @@ describe("socket access after removal or revocation", () => {
   let tripId: string;
   const sockets: Socket[] = [];
 
-  const client = async (userId: string, sid: string) => {
+  const client = async (userId: string, sid: string, claims: object = {}) => {
+    if ("isRoomGuest" in claims)
+      await UserModel.create({ _id: userId, firstName: "Ravi", isRoomGuest: true } as any);
     await SessionModel.create({
       sessionId: sid,
       tokenHash: sid,
@@ -34,7 +36,7 @@ describe("socket access after removal or revocation", () => {
       expiresAt: new Date(Date.now() + 60_000),
       revoked: false,
     });
-    const token = jwt.sign({ sub: userId, sid }, config.JWT_SECRET);
+    const token = jwt.sign({ sub: userId, sid, ...claims }, config.JWT_SECRET);
     const s = connect(url, { auth: { token }, transports: ["websocket"], reconnection: false });
     sockets.push(s);
     await once(s, "connect");
@@ -69,13 +71,26 @@ describe("socket access after removal or revocation", () => {
     const owner = await client("owner", "s-owner");
     const partner = await client("partner", "s-partner");
 
+    const told = once(partner, "trip-mutation");
     socketService.removeFromTrip("partner", tripId);
+    // Only that something changed, so their page asks again and hears no.
+    expect(await told).toEqual({ type: "collaborators-updated", silent: true });
     const ownerGot = once(owner, "trip-mutation");
     const partnerGot = once(partner, "trip-mutation", 500);
     socketService.broadcastMutation(tripId, { type: "trip-updated", data: { secret: 1 } });
 
     expect(await ownerGot).toBeTruthy();
     expect(await partnerGot).toBeNull();
+  });
+
+  it("tells a trip guest the trip was deleted, with no data", async () => {
+    const guest = await client("partner", "s-guest", { isRoomGuest: true });
+    const heard = once(guest, "trip-mutation");
+    await TripModel.updateOne({ _id: tripId }, { $set: { collaborators: [] } });
+    const kept = (await TripModel.findByIdAndDelete(tripId).lean())!;
+    socketService.broadcastMutation(tripId, { type: "trip-deleted", data: { secret: 1 } }, "owner");
+    expect(await heard).toEqual({ type: "trip-deleted" });
+    await TripModel.create({ ...kept, collaborators: [{ userId: "partner", role: "editor" }] });
   });
 
   it("disconnects only the revoked session", async () => {

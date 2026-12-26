@@ -60,7 +60,36 @@ export function setMemberOut(tripId: string, userId: string, out: boolean) {
   });
 }
 
-type Change = { collaborators: any[]; keepVotes: boolean };
+/**
+ * A guest signed in to their own account: it takes over their place and votes in
+ * one write. If the account is on the trip already, that place and those votes
+ * win and the guest's fill the gaps. Returns the trips that changed.
+ */
+export async function moveGuest(guestId: string, accountId: string): Promise<string[]> {
+  const ids = (await TripModel.find({ "collaborators.userId": guestId }).distinct("_id")).map(
+    String,
+  );
+  for (const id of ids) {
+    await changeMember(id, voteKeyOf(guestId), (trip) => {
+      const members = trip.collaborators ?? [];
+      const already =
+        String(trip.userId) === accountId ||
+        members.some((c: any) => String(c.userId) === accountId);
+      return {
+        collaborators: already
+          ? members.filter((c: any) => String(c.userId) !== guestId)
+          : members.map((c: any) =>
+              String(c.userId) === guestId ? { ...c, userId: accountId } : c,
+            ),
+        keepVotes: true,
+        moveTo: voteKeyOf(accountId),
+      };
+    });
+  }
+  return ids;
+}
+
+type Change = { collaborators: any[]; keepVotes: boolean; moveTo?: string };
 
 async function changeMember<T extends false | null = never>(
   _id: string,
@@ -69,7 +98,7 @@ async function changeMember<T extends false | null = never>(
 ): Promise<true | T | null> {
   for (let attempt = 0; attempt < 10; attempt++) {
     const trip: any = await TripModel.findById(_id)
-      .select("itinerary collaborators updatedAt")
+      .select("userId itinerary collaborators updatedAt")
       .lean();
     if (!trip) return null;
     const next = change(trip);
@@ -79,11 +108,13 @@ async function changeMember<T extends false | null = never>(
       ...day,
       activities: (day?.activities ?? []).map((act: any) => {
         if (!act?.userVotes || !Object.hasOwn(act.userVotes, voteKey)) return act;
-        const { [voteKey]: _theirs, ...others } = act.userVotes;
-        return {
-          ...act,
-          ...countedVotes(next.keepVotes ? act.userVotes : others, next.collaborators),
-        };
+        const { [voteKey]: theirs, ...others } = act.userVotes;
+        const kept = next.moveTo
+          ? { [next.moveTo]: theirs, ...others }
+          : next.keepVotes
+            ? act.userVotes
+            : others;
+        return { ...act, ...countedVotes(kept, next.collaborators) };
       }),
     }));
     // Only lands if nobody else wrote since the read, so a friend's vote is
