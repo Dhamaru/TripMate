@@ -250,6 +250,11 @@ export default function TripDetail() {
     lon: number;
     label?: string;
   } | null>(null);
+  // Leaving the map is the end of it: coming back later must not jump there again,
+  // least of all to a stop that has since been deleted.
+  useEffect(() => {
+    if (activeMainTab !== "map") setMapFocusTarget(null);
+  }, [activeMainTab]);
   // label is required for a Places-tab search result: that place isn't in
   // the itinerary, so TripMap has no marker already built for it — without
   // a name to put on an ad-hoc marker, the "View on Map" click flew the

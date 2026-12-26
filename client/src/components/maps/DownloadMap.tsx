@@ -148,7 +148,7 @@ export function DownloadMap({
         <>
           <p>
             {saved
-              ? `${savedOn(saved)}.${moved ? " Your stops have changed since." : ""}`
+              ? `${savedOn(saved)}.${moved ? " Your stops have changed since." : !stops.length ? " The stops on it are no longer in your plan." : ""}`
               : "Streets and places around your stops, kept on this device. Usually 5 to 30 MB, never more than 50."}
           </p>
           <div className="flex flex-wrap gap-2.5">

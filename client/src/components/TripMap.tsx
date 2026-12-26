@@ -1,9 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { DARK_TILE_FILTER } from "@/lib/offlineTiles";
 import L from "leaflet";
-// Without this, tiles lay out as plain images in page flow on any page that
-// isn't the Offline Maps route (which used to be the only importer).
-import "leaflet/dist/leaflet.css";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import { Empty } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
@@ -14,55 +10,38 @@ import { useToast } from "@/hooks/use-toast";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NamePromptDialog } from "@/components/ui/NamePromptDialog";
 import { Slider } from "@/components/ui/slider";
-import { nextAvailableTime } from "@/lib/time";
+import { useFollowMe } from "@/hooks/useFollowMe";
+import {
+  goTo,
+  markerIcon,
+  popupButton,
+  popupDirections,
+  popupLine,
+  setDark,
+  setTiles,
+  type MapStyle,
+} from "@/lib/leafletMap";
+import { nextAvailableTime, parseTimeToMinutes } from "@/lib/time";
 import { directionsUrl } from "@/lib/directions";
 import { pinKey, stopsByDay } from "@/lib/mapStops";
 
-// OpenTopoMap -- no API key, no signup. Third tile provider tried live: raw
-// OSM 403-blocked non-browser production traffic; MapTiler's key kept
-// rejecting as invalid; CARTO's anonymous endpoint turned out to require a
-// signup API key too (returns 200 with a real PNG even unauthenticated, but
-// the PNG itself is watermarked "API KEY REQUIRED" -- invisible from
-// response headers, only caught via an actual screenshot). No separate dark
-// style, so dark mode falls back to the CSS invert-hue filter on the tile
-// pane, same as the original OSM fallback used. Matches
-// offlineTiles.ts/OfflineMaps.tsx tileUrl(), kept in sync manually.
-// Hardcoded "a" subdomain, not Leaflet's {s} round-robin -- kept in sync
-// with OfflineMaps.tsx's own TILE_URL (see that file's comment): rotating
-// subdomains would fragment the service worker's opportunistic tile cache
-// across a/b/c for the same tile instead of reusing one cached copy.
-const TILE_URL = "https://a.tile.opentopomap.org/{z}/{x}/{y}.png";
-const TILE_ATTRIBUTION =
-  "&copy; <a href='https://www.openstreetmap.org/copyright' target='_blank'>OpenStreetMap contributors</a> &copy; <a href='https://opentopomap.org' target='_blank'>OpenTopoMap</a>";
-
 // One ink for every line and pin; the number says which stop, or which day on "All".
 const ROUTE_INK = "#12100e";
+/** Moves the map so a pop-up opens beside the zoom buttons and below the others. */
+const CLEAR_OF_BUTTONS: L.PopupOptions = {
+  autoPanPaddingTopLeft: [62, 62],
+  autoPanPaddingBottomRight: [8, 8],
+  maxWidth: 220,
+};
 
 const pinIcon = (label: string | number) =>
   L.divIcon({
     className: "",
-    html: `<span class="map-pin">${Number(label) || "?"}</span>`,
+    html: `<span class="map-pin">${Number(label)}</span>`,
     iconSize: [32, 36],
     iconAnchor: [16, 36],
     popupAnchor: [0, -34],
   });
-
-// Popups are built from DOM nodes, never HTML strings: names come from
-// collaborators, the model and third-party search.
-function popupLine(tag: "strong" | "span", text: string) {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  return el;
-}
-
-function popupButton(label: string, onClick: () => void) {
-  const el = document.createElement("button");
-  el.type = "button";
-  el.className = "btn btn-sm";
-  el.textContent = label;
-  el.onclick = onClick;
-  return el;
-}
 
 interface TripMapProps {
   destination: string;
@@ -141,6 +120,8 @@ export function TripMap({
   const heatLayerRef = useRef<any>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const { watchTiles, notice: tilesNotice } = useMapTilesNotice();
+  const [mapStyle, setMapStyle] = useState<MapStyle>("topo");
+  const follow = useFollowMe(mapInstanceRef);
   const pathLayerRef = useRef<L.LayerGroup | null>(null);
   const days = useMemo(() => stopsByDay(itinerary), [itinerary]);
   // One day at a time: today's on a trip under way, otherwise the first.
@@ -170,17 +151,11 @@ export function TripMap({
     if (!todayDay || !Array.isArray(todayDay.activities)) return null;
     const now = new Date();
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
-    const toMinutes = (t?: string) => {
-      if (!t) return null;
-      const m = /^(\d{1,2}):(\d{2})/.exec(t);
-      if (!m) return null;
-      return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
-    };
     const upcoming = todayDay.activities
       .map((a: any) => {
         const lat = Number(a.lat ?? a.latitude ?? a.coords?.lat);
         const lon = Number(a.lon ?? a.lng ?? a.longitude ?? a.coords?.lon);
-        return { a, mins: toMinutes(a.time), lat, lon };
+        return { a, mins: a.time ? parseTimeToMinutes(a.time) : null, lat, lon };
       })
       .filter(
         (x: { mins: number | null; lat: number; lon: number }) =>
@@ -365,50 +340,42 @@ export function TripMap({
     }
   };
 
-  // Theme change: OpenTopoMap has no separate dark style, so this is a CSS
-  // filter on the tile pane, not a layer swap/reload.
   useEffect(() => {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-    const tilePane = map.getPane("tilePane");
-    if (tilePane) tilePane.style.filter = mapTheme === "dark" ? DARK_TILE_FILTER : "";
+    if (mapInstanceRef.current) setDark(mapInstanceRef.current, mapTheme === "dark");
   }, [mapTheme]);
+
+  // First look at a day: show all its pins instead of a fixed city zoom that clips some.
+  const showPins = () => {
+    const pins = [...markerIndexRef.current.values()].map((m) => m.getLatLng());
+    if (!pins.length || !mapInstanceRef.current) return;
+    mapInstanceRef.current.fitBounds(L.latLngBounds(pins), {
+      // A pin stands above and to the right of its spot, and the buttons are up here.
+      paddingTopLeft: [64, 100],
+      paddingBottomRight: [40, 32],
+      maxZoom: 15,
+      animate: false,
+    });
+    fittedRef.current = day;
+  };
+
+  useEffect(
+    () => () => {
+      mapInstanceRef.current?.remove();
+      mapInstanceRef.current = null;
+    },
+    [],
+  );
 
   // Initialize or Update Map
   useEffect(() => {
     if (!coords || !mapContainerRef.current) return;
 
     if (!mapInstanceRef.current) {
-      // Fix marker icons
-      delete (L.Icon.Default.prototype as any)._getIconUrl;
-      L.Icon.Default.mergeOptions({
-        iconRetinaUrl:
-          "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
-        iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
-        shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
-      });
-
       const map = L.map(mapContainerRef.current).setView([coords.lat, coords.lon], 12);
       viewedCoordsRef.current = `${coords.lat},${coords.lon}`;
 
-      tileLayerRef.current = L.tileLayer(TILE_URL, {
-        attribution: TILE_ATTRIBUTION,
-        maxZoom: 17,
-        // CORS so the service worker can cache tiles (it skips opaque ones).
-        crossOrigin: true,
-      });
-      watchTiles(tileLayerRef.current);
-      tileLayerRef.current.addTo(map);
-      const tilePane = map.getPane("tilePane");
-      if (tilePane) tilePane.style.filter = mapTheme === "dark" ? DARK_TILE_FILTER : "";
-
-      // Restrict map to city bounds (approx +/- 0.1 degree)
-      const southWest = L.latLng(coords.lat - 0.1, coords.lon - 0.1);
-      const northEast = L.latLng(coords.lat + 0.1, coords.lon + 0.1);
-      const bounds = L.latLngBounds(southWest, northEast);
-
-      map.setMaxBounds(bounds.pad(0.5));
-      map.setMinZoom(10);
+      tileLayerRef.current = setTiles(map, mapStyle, watchTiles);
+      setDark(map, mapTheme === "dark");
 
       // Initialize markers and paths layers
       const markersLayer = L.layerGroup().addTo(map);
@@ -427,10 +394,6 @@ export function TripMap({
       viewedCoordsRef.current = `${coords.lat},${coords.lon}`;
       fittedRef.current = null;
       mapInstanceRef.current.setView([coords.lat, coords.lon], 12);
-      const southWest = L.latLng(coords.lat - 0.1, coords.lon - 0.1);
-      const northEast = L.latLng(coords.lat + 0.1, coords.lon + 0.1);
-      const bounds = L.latLngBounds(southWest, northEast);
-      mapInstanceRef.current.setMaxBounds(bounds.pad(0.5));
       mapInstanceRef.current.invalidateSize();
     }
 
@@ -458,6 +421,7 @@ export function TripMap({
             item.append(
               popupLine("span", [`Day ${act.dayIndex + 1}`, act.time].filter(Boolean).join(", ")),
             );
+            item.append(popupDirections({ lat, lon }));
             if (onViewInItinerary && act.id)
               item.append(popupButton("See in plan", () => onViewRef.current?.(act.id)));
             if (onDeleteActivity)
@@ -475,30 +439,11 @@ export function TripMap({
             title: activities[0].placeName || activities[0].title,
           })
             .addTo(markersLayerRef.current!)
-            .bindPopup(popupContainer);
+            .bindPopup(popupContainer, CLEAR_OF_BUTTONS);
           markerIndexRef.current.set(key, marker);
         });
       }
-      // First look at a day: show all its pins instead of a fixed city zoom that clips some.
-      const everywhere = days
-        .flat()
-        .flatMap((s) => (s.lat === null || s.lon === null ? [] : [L.latLng(s.lat, s.lon)]));
-      if (fittedRef.current !== day && markerIndexRef.current.size > 0 && mapInstanceRef.current) {
-        const all = L.latLngBounds(everywhere);
-        // A state-sized destination like Goa can have stops well outside the
-        // default box around its centre; widen the limits so they're reachable.
-        mapInstanceRef.current.setMaxBounds(
-          L.latLngBounds([coords.lat - 0.2, coords.lon - 0.2], [coords.lat + 0.2, coords.lon + 0.2])
-            .extend([all.getSouth() - 0.2, all.getWest() - 0.2])
-            .extend([all.getNorth() + 0.2, all.getEast() + 0.2]),
-        );
-        const pins = [...markerIndexRef.current.values()].map((m) => m.getLatLng());
-        mapInstanceRef.current.fitBounds(L.latLngBounds(pins).pad(0.2), {
-          maxZoom: 15,
-          animate: false,
-        });
-        fittedRef.current = day;
-      }
+      if (fittedRef.current !== day) showPins();
     }
     // A place viewed via the ad-hoc marker above and then actually added to
     // the itinerary now has a real marker at the same key — drop the
@@ -566,22 +511,16 @@ export function TripMap({
     // hasn't added yet has no marker to find here. Create a lightweight
     // ad-hoc one so there's always something to fly to and open.
     if (!marker) {
-      const adhocMarker = L.marker([focusTarget.lat, focusTarget.lon], { icon: pinIcon("?") })
+      const adhocMarker = L.marker([focusTarget.lat, focusTarget.lon], {
+        icon: markerIcon("place"),
+      })
         .addTo(mapInstanceRef.current)
-        .bindPopup(popupLine("strong", focusTarget.label || "Selected place"));
+        .bindPopup(popupLine("strong", focusTarget.label || "Selected place"), CLEAR_OF_BUTTONS);
       adhocMarkerRef.current = adhocMarker;
       marker = adhocMarker;
     }
 
-    mapInstanceRef.current.flyTo([focusTarget.lat, focusTarget.lon], 16, {
-      animate: true,
-      duration: 1.2,
-    });
-    // Popups sometimes fail to open mid-flyTo animation — Leaflet opens
-    // it relative to the map's current (not final) projection. A short
-    // delay lets the flyTo settle first.
-    const t = setTimeout(() => marker!.openPopup(), 400);
-    return () => clearTimeout(t);
+    goTo(mapInstanceRef.current, [focusTarget.lat, focusTarget.lon], 16, marker);
   }, [focusTarget, coords, day]);
 
   // The chosen day's line; "All" has pins only. Straight and dashed on purpose:
@@ -623,14 +562,15 @@ export function TripMap({
       const shortName = (displayName || q).split(",")[0].trim();
       const rest = (displayName || "").split(",").slice(1).join(",").trim();
 
-      map.flyTo([lat, lon], 15, { animate: true, duration: 1.2 });
-
       // Built with textContent: the name comes from a third party.
       const popup = document.createElement("div");
       popup.append(popupLine("strong", shortName));
       if (rest) popup.append(popupLine("span", rest));
       searchMarkerRef.current?.remove();
-      const marker = L.marker([lat, lon], { icon: pinIcon("?"), title: shortName }).addTo(map);
+      const marker = L.marker([lat, lon], { icon: markerIcon("place"), title: shortName }).addTo(
+        map,
+      );
+      popup.append(popupDirections({ lat, lon }));
       if (onAddActivity) {
         popup.append(
           popupButton("Add to trip", () => {
@@ -639,7 +579,8 @@ export function TripMap({
           }),
         );
       }
-      marker.bindPopup(popup).openPopup();
+      marker.bindPopup(popup, CLEAR_OF_BUTTONS);
+      goTo(map, [lat, lon], 15, marker);
       searchMarkerRef.current = marker;
     } catch (err) {
       console.error(err);
@@ -689,7 +630,8 @@ export function TripMap({
               type="button"
               className="btn btn-sm shrink-0"
               aria-pressed={d === day}
-              onClick={() => setDay(d)}
+              // Tapping the same day again brings its pins back into view.
+              onClick={() => (d === day ? showPins() : setDay(d))}
               data-testid={`map-day-${d === "all" ? d : d + 1}`}
             >
               {d === "all" ? "All" : `Day ${d + 1}`}
@@ -699,13 +641,44 @@ export function TripMap({
       )}
 
       <div className="relative isolate mt-4 h-[58svh] min-h-[320px] overflow-hidden rounded border-2 border-input">
-        <div ref={mapContainerRef} className="h-full w-full" />
+        <div ref={mapContainerRef} className="relative z-0 h-full w-full" />
         {!coords && (
           <p className="absolute inset-0 grid place-items-center bg-muted" role="status">
             {loading ? "Loading the map" : "We couldn't place this on the map"}
           </p>
         )}
         {coords && tilesNotice}
+        {coords && (
+          <div className="maps-tools">
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-pressed={follow.on}
+              onClick={follow.toggle}
+              data-testid="map-find-me"
+            >
+              {follow.on ? "Stop following" : "Find me"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                const next = mapStyle === "street" ? "topo" : "street";
+                setMapStyle(next);
+                if (mapInstanceRef.current)
+                  tileLayerRef.current = setTiles(
+                    mapInstanceRef.current,
+                    next,
+                    watchTiles,
+                    tileLayerRef.current,
+                  );
+              }}
+              data-testid="map-style"
+            >
+              {mapStyle === "street" ? "Terrain" : "Streets"}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">

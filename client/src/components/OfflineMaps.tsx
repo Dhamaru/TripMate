@@ -11,8 +11,6 @@ import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import {
   computeTileUrls,
-  DARK_TILE_FILTER,
-  dropPin,
   downloadTiles,
   deleteTiles,
   formatBytes,
@@ -22,11 +20,19 @@ import {
   saveBlobToDevice,
 } from "@/lib/offlineTiles";
 import { directionsUrl } from "@/lib/directions";
+import { useFollowMe } from "@/hooks/useFollowMe";
+import {
+  goTo,
+  markerIcon,
+  popupDirections,
+  popupLine,
+  setDark,
+  setTiles,
+  type MapStyle,
+} from "@/lib/leafletMap";
 import { apiRequest } from "@/lib/queryClient";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import L from "leaflet";
-import "leaflet/dist/leaflet.css";
-import "./maps.css";
 
 const REGION_RADIUS_DEG = 0.05; // ~5.5km — matches the padding used in openOfflineMap's bounds
 const REGION_ZOOM_MIN = 12;
@@ -35,40 +41,6 @@ const REGION_ZOOM_MAX = 15;
 // stay on the device, open, and can be deleted. New downloads are DownloadArea.
 const CAN_DOWNLOAD: boolean = false;
 const STALE_AFTER_MS = CAN_DOWNLOAD ? 30 * 24 * 60 * 60 * 1000 : Infinity;
-// OpenTopoMap — no API key, no signup. Third tile provider tried live:
-// raw OSM 403-blocked non-browser production traffic; MapTiler's key kept
-// rejecting as invalid; CARTO's anonymous endpoint turned out to require a
-// signup API key too (returns 200 with a real PNG even unauthenticated,
-// but the PNG itself is watermarked "API KEY REQUIRED" -- invisible from
-// response headers, only caught via an actual screenshot). No separate
-// dark style here, so dark mode falls back to the CSS invert-hue filter
-// on the tile pane, same as the original OSM fallback used.
-// Hardcoded "a" subdomain, not Leaflet's usual {s} round-robin across
-// a/b/c -- offlineTiles.ts's downloadTiles() always writes cached tiles
-// under "a." (a concrete URL, not a template), keyed by full URL in the
-// Cache Storage API. If this template rotated subdomains, ~2/3 of live
-// requests after a "Download for Offline" would ask for b./c. URLs that
-// were never written to the cache, missing it and hitting the network
-// anyway -- defeating the entire point of the download feature.
-const TILE_URL = "https://a.tile.opentopomap.org/{z}/{x}/{y}.png";
-const TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> &copy; <a href="https://opentopomap.org" target="_blank">OpenTopoMap</a>';
-
-// Esri's World_Street_Map REST tiles -- genuinely free, no API key, no
-// signup (verified live: real JPEG tiles, Access-Control-Allow-Origin: *).
-// Note the path order is {z}/{y}/{x} (row before column), the reverse of
-// the {z}/{x}/{y} every other provider in this file uses -- an easy copy-
-// paste trap if this URL is ever touched without re-checking that.
-// Offline download stays tied to OpenTopoMap only (computeTileUrls/
-// downloadTiles below are called with TILE_URL directly, never this one) --
-// a downloaded region's cache has no entries for this style, so switching
-// to it while viewing an offline region would just be a wall of cache
-// misses. Toggle is hidden whenever offlineModeRegion is active.
-const STREET_TILE_URL =
-  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
-const STREET_TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, FAO, NOAA, USGS';
-
 interface MapRegion {
   id: string;
   name: string;
@@ -120,16 +92,12 @@ interface CustomPin {
 const STORAGE_KEY = "tripmate_offlinemaps_v2";
 const PINS_STORAGE_KEY = "tripmate_custom_pins_v2"; // Sync versioning
 
-/** `kind` is ours, never user text: it lands in HTML. */
-const marker = (kind: "place" | "pin" | "me") =>
-  L.divIcon({
-    className: "",
-    html: kind === "me" ? '<span class="map-dot"></span>' : dropPin(kind),
-    // The tip of the drop is the spot; you are the middle of the circle.
-    iconSize: kind === "me" ? [24, 24] : [32, 42],
-    iconAnchor: kind === "me" ? [12, 12] : [16, 40],
-    popupAnchor: kind === "me" ? [0, -10] : [0, -38],
-  });
+/** Moves the map so a pop-up opens below the map buttons, which wrap on a phone. */
+const CLEAR_OF_BUTTONS: L.PopupOptions = {
+  autoPanPaddingTopLeft: [12, 112],
+  autoPanPaddingBottomRight: [12, 8],
+  maxWidth: 240,
+};
 
 export function OfflineMaps() {
   const [activeTab, setActiveTab] = useState<"explore" | "navigation" | "saved">("explore");
@@ -148,7 +116,7 @@ export function OfflineMaps() {
   // "topo" (OpenTopoMap, offline-downloadable) vs "street" (Esri, online
   // only -- see STREET_TILE_URL's comment above). Forced back to "topo"
   // whenever an offline region is entered, below.
-  const [mapStyle, setMapStyle] = useState<"topo" | "street">("topo");
+  const [mapStyle, setMapStyle] = useState<MapStyle>("topo");
   const mapStyleMountedRef = useRef(false);
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [pendingPinCenter, setPendingPinCenter] = useState<{ lat: number; lng: number } | null>(
@@ -398,7 +366,10 @@ export function OfflineMaps() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
-  const userMarkerRef = useRef<L.Marker | null>(null);
+  /** The places found, each with its own pin. */
+  const resultsRef = useRef<L.LayerGroup | null>(null);
+  const resultPins = useRef(new Map<string, L.Marker>());
+  const searchRef = useRef(0);
   const pinMarkersRef = useRef<L.Marker[]>([]);
   const placesAbortRef = useRef<AbortController | null>(null);
   // Guards the auto-fit-to-pins below to run at most once per session —
@@ -466,10 +437,14 @@ export function OfflineMaps() {
   const locatePin = (pin: CustomPin) => {
     const map = mapInstanceRef.current;
     if (!map) return;
-    map.flyTo([pin.lat, pin.lng], 15);
-    pinMarkersRef.current
-      .find((m) => m.getLatLng().lat === pin.lat && m.getLatLng().lng === pin.lng)
-      ?.openPopup();
+    goTo(
+      map,
+      [pin.lat, pin.lng],
+      15,
+      pinMarkersRef.current.find(
+        (m) => m.getLatLng().lat === pin.lat && m.getLatLng().lng === pin.lng,
+      ),
+    );
   };
 
   const refreshPinMarkers = () => {
@@ -499,32 +474,16 @@ export function OfflineMaps() {
       popupEl.appendChild(deleteBtn);
 
       pinMarkersRef.current.push(
-        L.marker([pin.lat, pin.lng], { icon: marker("pin"), title: pin.name })
+        L.marker([pin.lat, pin.lng], { icon: markerIcon("pin"), title: pin.name })
           .addTo(map)
-          .bindPopup(popupEl),
+          .bindPopup(popupEl, CLEAR_OF_BUTTONS),
       );
     });
   };
 
-  // Adds the street/topo tile layer for the current mapStyle and applies the dark filter (CSS filter on the tile pane).
   const makeTileLayer = (map: L.Map) => {
-    const layer = L.tileLayer(mapStyle === "street" ? STREET_TILE_URL : TILE_URL, {
-      attribution: mapStyle === "street" ? STREET_TILE_ATTRIBUTION : TILE_ATTRIBUTION,
-      maxZoom: mapStyle === "street" ? 19 : 17,
-      noWrap: true,
-      // CORS tiles: readable for "Save to Device" and not padded in storage.
-      crossOrigin: true,
-      // noWrap alone still requests off-world tiles (403/404 at low zoom).
-      bounds: [
-        [-90, -180],
-        [90, 180],
-      ],
-    });
-    watchTiles(layer);
-    layer.addTo(map);
-    tileLayerRef.current = layer;
-    const tilePane = map.getPane("tilePane");
-    if (tilePane) tilePane.style.filter = darkMode ? DARK_TILE_FILTER : "";
+    tileLayerRef.current = setTiles(map, mapStyle, watchTiles, tileLayerRef.current);
+    setDark(map, darkMode);
   };
 
   // Initialize Leaflet
@@ -595,12 +554,8 @@ export function OfflineMaps() {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Dark mode is a CSS filter on the tile pane (OpenTopoMap has no dark style), not a layer swap: a swap on mount refetched every in-flight tile.
   useEffect(() => {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-    const tilePane = map.getPane("tilePane");
-    if (tilePane) tilePane.style.filter = darkMode ? DARK_TILE_FILTER : "";
+    if (mapInstanceRef.current) setDark(mapInstanceRef.current, darkMode);
   }, [darkMode]);
 
   // Style IS a real layer swap (unlike dark mode above) -- these are two
@@ -616,7 +571,6 @@ export function OfflineMaps() {
     }
     const map = mapInstanceRef.current;
     if (!map || !tileLayerRef.current) return;
-    map.removeLayer(tileLayerRef.current);
     makeTileLayer(map);
   }, [mapStyle]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -662,36 +616,13 @@ export function OfflineMaps() {
     const map = mapInstanceRef.current;
     if (map) {
       if (markerRef.current) markerRef.current.remove();
-      // A string popup is parsed as HTML; place names come from geocoders.
-      const label = document.createElement("span");
-      label.textContent = name;
-      markerRef.current = L.marker([lat, lon], { icon: marker("place") })
+      markerRef.current = L.marker([lat, lon], { icon: markerIcon("place") })
         .addTo(map)
-        .bindPopup(label)
-        .openPopup();
-      map.flyTo([lat, lon], 14, { duration: 1 });
+        .bindPopup(popupLine("strong", name), CLEAR_OF_BUTTONS);
+      goTo(map, [lat, lon], 14, markerRef.current);
     }
     return { lat, lon, name };
   };
-
-  function getCurrentLocationOnce(): Promise<{ lat: number; lon: number }> {
-    if (!navigator.geolocation) return Promise.reject(new Error("Geolocation not supported"));
-    const attempt = (opts: PositionOptions) =>
-      new Promise<{ lat: number; lon: number }>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-          (err) => reject(err),
-          opts,
-        );
-      });
-    // High-accuracy GPS can time out or report unavailable on devices
-    // without a GPS chip (most desktops); fall back to coarser
-    // network/IP-based positioning, which is slower to appear but far
-    // more reliable, rather than surfacing "Location needed" outright.
-    return attempt({ enableHighAccuracy: true, timeout: 8000 }).catch(() =>
-      attempt({ enableHighAccuracy: false, timeout: 15000 }),
-    );
-  }
 
   /** Google Maps does the turns; it knows traffic and works while you drive. */
   const openDirections = () => {
@@ -701,32 +632,14 @@ export function OfflineMaps() {
     window.open(directionsUrl(to), "_blank", "noopener,noreferrer");
   };
 
-  const findMe = () =>
-    getCurrentLocationOnce()
-      .then(({ lat, lon }) => {
-        const map = mapInstanceRef.current;
-        if (!map) return;
-        map.flyTo([lat, lon], 15);
-        userMarkerRef.current?.remove();
-        userMarkerRef.current = L.marker([lat, lon], { icon: marker("me") })
-          .addTo(map)
-          .bindPopup("You are here")
-          .openPopup();
-      })
-      .catch(() => {
-        toast({
-          title: "Can't find you",
-          description: "Allow location for this site, then try again.",
-          variant: "destructive",
-        });
-      });
+  const follow = useFollowMe(mapInstanceRef);
 
   // --- Existing Fetch/Utility Logic (Briefly retained/adapted) --- //
   function parsePlaceItem(it: any): PlaceResult | null {
     if (!it) return null;
     const lat = Number(it.lat ?? it.latitude ?? it.location?.lat);
     const lon = Number(it.lon ?? it.longitude ?? it.location?.lng);
-    if (Number.isNaN(lat)) return null;
+    if (Number.isNaN(lat) || Number.isNaN(lon)) return null;
     // `it.address` is a string from /places/search but an object (city/country keys) from a Nominatim reverse-geocode.
     const isAddressObject = it.address && typeof it.address === "object";
     const address =
@@ -750,6 +663,7 @@ export function OfflineMaps() {
 
   async function fetchPlaces(query: string) {
     if (!query || query.length < 2) return;
+    const mine = ++searchRef.current; // a slower, older search must not replace a newer one
     setPlacesLoading(true);
     setPlacesError(null);
     try {
@@ -786,6 +700,7 @@ export function OfflineMaps() {
         }),
       );
 
+      if (mine !== searchRef.current) return;
       const seen = new Set<string>();
       const merged: PlaceResult[] = [];
       let totalCount = 0;
@@ -805,11 +720,14 @@ export function OfflineMaps() {
       setTotal(totalCount);
       if (merged.length) setArea(merged[0]);
     } catch {
+      if (mine !== searchRef.current) return;
       setPlacesError("Search didn't work. Check your connection and try again.");
       setPlacesResults([]);
     } finally {
-      setPlacesLoading(false);
-      setPlacesSearched(true);
+      if (mine === searchRef.current) {
+        setPlacesLoading(false);
+        setPlacesSearched(true);
+      }
     }
   }
 
@@ -840,36 +758,40 @@ export function OfflineMaps() {
     setMapRegions((prev) => [...prev, newRegion]);
   }
 
-  // View a place on the map (preview only, does not add to list)
+  // Every place found has a pin; Show goes to one of them.
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    resultsRef.current?.remove();
+    resultPins.current.clear();
+    markerRef.current?.remove();
+    markerRef.current = null;
+    if (!placesResults.length) return;
+    resultsRef.current = L.layerGroup().addTo(map);
+    for (const p of placesResults) {
+      const popup = document.createElement("div");
+      popup.append(popupLine("strong", p.name));
+      if (p.address) popup.append(popupLine("span", p.address));
+      popup.append(popupDirections(p));
+      resultPins.current.set(
+        p.id,
+        L.marker([p.lat, p.lon], { icon: markerIcon("place"), title: p.name })
+          .addTo(resultsRef.current)
+          .bindPopup(popup, CLEAR_OF_BUTTONS),
+      );
+    }
+    map.fitBounds(L.latLngBounds(placesResults.map((p) => [p.lat, p.lon])), {
+      paddingTopLeft: [60, 100],
+      paddingBottomRight: [32, 24],
+      maxZoom: 15,
+      animate: false,
+    });
+  }, [placesResults]);
+
   function viewPlaceOnMap(p: PlaceResult) {
     setArea(p);
     const map = mapInstanceRef.current;
-    if (!map) return;
-    map.flyTo([p.lat, p.lon], 12, { duration: 1.1 });
-    if (markerRef.current) {
-      markerRef.current.remove();
-      markerRef.current = null;
-    }
-    // Same displayName-duplicates-name issue as the results list above --
-    // show the real address when there is one, not the place's own name
-    // again. textContent via a real DOM node, not string interpolation
-    // into innerHTML -- p.name/p.address come from a third-party API
-    // response and must never be trusted as safe HTML.
-    const popupEl = document.createElement("div");
-    const title = document.createElement("b");
-    title.textContent = p.name;
-    popupEl.appendChild(title);
-    if (p.address) {
-      popupEl.appendChild(document.createElement("br"));
-      const addr = document.createElement("small");
-      addr.textContent = p.address;
-      popupEl.appendChild(addr);
-    }
-    const mk = L.marker([p.lat, p.lon], { icon: marker("place") })
-      .addTo(map)
-      .bindPopup(popupEl)
-      .openPopup();
-    markerRef.current = mk;
+    if (map) goTo(map, [p.lat, p.lon], 15, resultPins.current.get(p.id));
   }
 
   const downloadingRef = useRef<Set<string>>(new Set());
@@ -1020,8 +942,8 @@ export function OfflineMaps() {
         {mapReady && tilesNotice}
         {activeTab === "saved" && mapReady && <span className="maps-cross" aria-hidden="true" />}
         <div className="maps-tools">
-          <Button size="sm" variant="outline" onClick={findMe}>
-            Find me
+          <Button size="sm" variant="outline" aria-pressed={follow.on} onClick={follow.toggle}>
+            {follow.on ? "Stop following" : "Find me"}
           </Button>
           {!offlineModeRegion && (
             <Button

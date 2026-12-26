@@ -34,9 +34,11 @@
 }
 .maps-tools .btn {
   padding-inline: 0.75rem;
+}
+.maps-tools .btn:not([aria-pressed="true"]) {
   background: var(--ground);
 }
-.maps-tools .btn:hover {
+.maps-tools .btn:not([aria-pressed="true"]):hover {
   background: var(--raise);
 }
 .maps-cross {
@@ -132,14 +134,18 @@
 .maps-guesses button:hover {
   background: var(--raise);
 }
+/* You are here: blue, which nothing else on these maps is. */
 .map-dot {
   display: block;
+  box-sizing: border-box;
   width: 24px;
   height: 24px;
-  border: 3px solid #f6f0e6;
+  border: 4px solid #fff;
   border-radius: 50%;
-  background: #12100e;
-  box-shadow: 0 0 0 2px #12100e;
+  background: #1a66d9;
+  box-shadow:
+    0 0 0 1px #12100e,
+    0 0 0 9px rgb(26 102 217 / 0.28);
 }
 /* The outline is what shows on a dark map, the fill on a light one. */
 .map-drop {
