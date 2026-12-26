@@ -4,6 +4,8 @@
   position: fixed;
   inset: 0;
   z-index: 100;
+  /* A tap goes to the page underneath, and ends this too. */
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: center;

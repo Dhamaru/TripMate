@@ -23,7 +23,8 @@ function due(path: string): boolean {
 
 /**
  * The map unfolds and the pin lands, over a page that is already loading
- * underneath. A tap or any key ends it; it ends by itself in 1.3 seconds.
+ * underneath. A tap or any key ends it, and the tap still
+ * lands on what is underneath; it ends by itself in 1.3 seconds.
  */
 export function Opening() {
   const [path] = useLocation();
@@ -39,20 +40,17 @@ export function Opening() {
     const end = () => setPlaying(false);
     const timer = setTimeout(end, 1300);
     window.addEventListener("keydown", end);
+    window.addEventListener("pointerdown", end);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("keydown", end);
+      window.removeEventListener("pointerdown", end);
     };
   }, [playing]);
 
   if (!playing) return null;
   return (
-    <div
-      className="opening"
-      aria-hidden="true"
-      data-testid="opening"
-      onClick={() => setPlaying(false)}
-    >
+    <div className="opening" aria-hidden="true" data-testid="opening">
       <LogoSmall />
       <span>TripMate</span>
     </div>
