@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { stopsByDay } from "@/lib/mapStops";
+import { isPlaced, mapDays, type MapDay } from "@/lib/mapStops";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuthStore } from "@/store/authStore";
 
@@ -34,6 +34,8 @@ export interface SavedMap {
   bytes: number;
   savedAt: number;
   stops: SavedStop[];
+  /** The whole plan as it was, for the days, order and list. Older saves lack it. */
+  days?: MapDay[];
   /** Around a place from Tools > Maps, not a trip: `tripId` is then areaId(). */
   area?: boolean;
   /** The 50 MB ran out before the edges had their street detail. */
@@ -45,14 +47,22 @@ export const areaId = (p: { lat: number; lon: number }) =>
 export type TileId = [z: number, x: number, y: number];
 
 export function savedStops(itinerary: unknown): SavedStop[] {
-  return stopsByDay(Array.isArray(itinerary) ? itinerary : [])
-    .flat()
-    .flatMap(({ lat, lon, dayIndex, act }) =>
-      lat === null || lon === null
-        ? []
-        : [{ lat, lon, day: dayIndex + 1, time: act.time, name: act.title || act.placeName || "" }],
-    );
+  return mapDays(itinerary)
+    .flatMap((d) => d.stops)
+    .filter(isPlaced)
+    .map(({ lat, lon, dayIndex, time, name }) => ({ lat, lon, day: dayIndex + 1, time, name }));
 }
+
+/** The days on a saved map. An older one only knows its placed stops, in order. */
+export const savedDays = (map: SavedMap): MapDay[] =>
+  map.days ??
+  mapDays(
+    Array.from({ length: Math.max(0, ...map.stops.map((s) => s.day)) }, (_, i) => ({
+      activities: map.stops
+        .filter((s) => s.day === i + 1)
+        .map(({ name, ...s }) => ({ ...s, title: name })),
+    })),
+  );
 
 /** Have the places changed since this map was saved? */
 export const stopsMoved = (a: SavedStop[], b: SavedStop[]) => {
@@ -231,8 +241,11 @@ interface SavedMapsStore {
     id: string;
     name: string;
     stops: SavedStop[];
+    days?: MapDay[];
     area?: boolean;
   }) => Promise<boolean>;
+  /** New times or order for the same places: nothing to download. */
+  retime: (tripId: string, days: MapDay[]) => void;
   cancel: () => void;
   remove: (tripId: string) => Promise<void>;
 }
@@ -248,7 +261,7 @@ export const useSavedMaps = create<SavedMapsStore>((set, get) => {
   return {
     maps: readList(),
     busy: null,
-    download: async ({ id, name, stops, area }) => {
+    download: async ({ id, name, stops, days, area }) => {
       const userId = useAuthStore.getState().user?.id;
       if (running || !userId || !stops.length) return false;
       if (!("caches" in window)) throw new Error("This browser can't keep maps.");
@@ -267,7 +280,17 @@ export const useSavedMaps = create<SavedMapsStore>((set, get) => {
         // Asks the browser not to clear it when space runs low. It may say no.
         void navigator.storage?.persist?.().catch(() => {});
         const old = readList().find((m) => m.tripId === id);
-        const map = { tripId: id, userId, name, cache, savedAt: Date.now(), stops, area, ...got };
+        const map = {
+          tripId: id,
+          userId,
+          name,
+          cache,
+          savedAt: Date.now(),
+          stops,
+          days,
+          area,
+          ...got,
+        };
         write([map, ...readList().filter((m) => m.tripId !== id)]);
         if (old) await caches.delete(old.cache);
         return true;
@@ -286,6 +309,8 @@ export const useSavedMaps = create<SavedMapsStore>((set, get) => {
         set({ busy: null });
       }
     },
+    retime: (tripId, days) =>
+      write(readList().map((m) => (m.tripId === tripId ? { ...m, days } : m))),
     cancel: () => running?.abort(),
     remove: async (tripId) => {
       const map = get().maps.find((m) => m.tripId === tripId);
@@ -298,16 +323,19 @@ export const useSavedMaps = create<SavedMapsStore>((set, get) => {
 /** The newest stops if the trip still opens, otherwise the ones already saved. */
 export async function refreshMap(map: SavedMap): Promise<boolean> {
   const { download } = useSavedMaps.getState();
-  let { name, stops } = map;
+  let { name, stops, days } = map;
   if (map.area) return download({ id: map.tripId, name, stops, area: true });
   const res = await apiRequest("GET", `/api/v1/trips/${map.tripId}`).catch(() => null);
   if (res?.ok) {
     const trip = await res.json();
     const now = savedStops(trip.itinerary);
-    if (now.length) stops = now;
+    if (now.length) {
+      stops = now;
+      days = mapDays(trip.itinerary, trip.startDate);
+    }
     name = trip.destination || name;
   }
-  return download({ id: map.tripId, name, stops });
+  return download({ id: map.tripId, name, stops, days });
 }
 
 /** Signing out takes the maps too: they show where a trip's stops are. */

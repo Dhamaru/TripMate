@@ -1,8 +1,10 @@
+import { useEffect } from "react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { formatBytes } from "@/lib/offlineTiles";
+import { mapDays } from "@/lib/mapStops";
 import { areaId, savedStops, stopsMoved, useSavedMaps, type SavedMap } from "@/lib/savedMaps";
 import { useAuthStore } from "@/store";
 
@@ -119,18 +121,27 @@ export function DownloadMap({
   tripId,
   name,
   itinerary,
+  startDate,
 }: {
   tripId: string;
   name: string;
   itinerary: unknown;
+  startDate?: string | Date;
 }) {
   const online = useOnlineStatus();
   const userId = useAuthStore((s) => s.user?.id);
-  const { maps, busy } = useSavedMaps();
+  const { maps, busy, retime } = useSavedMaps();
   const save = useDownload();
   const stops = savedStops(itinerary);
   const saved = maps.find((m) => m.tripId === tripId && m.userId === userId);
   const moved = saved && stops.length > 0 && stopsMoved(saved.stops, stops);
+
+  // Same places at new times: the saved list and numbers follow, with nothing to download.
+  const days = JSON.stringify(mapDays(itinerary, startDate));
+  const stale = !!saved && !moved && stops.length > 0 && JSON.stringify(saved.days) !== days;
+  useEffect(() => {
+    if (stale) retime(tripId, JSON.parse(days));
+  }, [stale, days, retime, tripId]);
 
   return (
     <section
@@ -160,7 +171,7 @@ export function DownloadMap({
             {(!saved || moved) && (
               <Button
                 variant="outline"
-                onClick={() => save({ id: tripId, name, stops })}
+                onClick={() => save({ id: tripId, name, stops, days: JSON.parse(days) })}
                 disabled={!online || !!busy}
                 data-testid="button-download-map"
               >

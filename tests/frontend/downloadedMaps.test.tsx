@@ -63,6 +63,16 @@ describe("the download card on a trip", () => {
     expect(cancel).toHaveBeenCalled();
   });
 
+  it("takes on a new time without another download", () => {
+    const stops = [{ lat: 15.55, lon: 73.75, day: 1, name: "Baga beach" }];
+    useSavedMaps.setState({ maps: [map({ stops })] });
+    localStorage.setItem("tripmate-saved-maps", JSON.stringify([map({ stops })]));
+    const later = { ...day, activities: [{ ...day.activities[0], time: "4:00 PM" }] };
+    render(<DownloadMap tripId="t1" name="Goa" itinerary={[later]} />);
+    expect(useSavedMaps.getState().maps[0].days?.[0].stops[0].time).toBe("4:00 PM");
+    expect(screen.queryByTestId("button-download-map")).not.toBeInTheDocument();
+  });
+
   it("offers an update once the stops have changed", () => {
     useSavedMaps.setState({ maps: [map({})] });
     render(<DownloadMap tripId="t1" name="Goa" itinerary={[day]} />);

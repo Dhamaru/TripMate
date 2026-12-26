@@ -4,6 +4,9 @@ import "leaflet/dist/leaflet.css";
 import "@/components/maps.css";
 import { DARK_TILE_FILTER, dropPin } from "@/lib/offlineTiles";
 import { directionsUrl } from "@/lib/directions";
+import { popupLine, reducedMotion } from "@/lib/mapPopup";
+
+export { popupLine, reducedMotion };
 
 export type MapStyle = "topo" | "street";
 
@@ -66,14 +69,6 @@ export const markerIcon = (kind: "place" | "pin" | "me") =>
     popupAnchor: kind === "me" ? [0, -10] : [0, -38],
   });
 
-// Popups are built from DOM nodes, never HTML strings: names come from
-// collaborators, the model and third-party search.
-export function popupLine(tag: "strong" | "span", text: string) {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  return el;
-}
-
 export function popupButton(label: string, onClick: () => void) {
   const el = document.createElement("button");
   el.type = "button";
@@ -93,12 +88,14 @@ export function popupDirections(to: { lat: number; lon: number }) {
   return el;
 }
 
-export const reducedMotion = () =>
-  !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
 /** Goes to a spot and, once there, opens its pin: mid-flight, the pop-up lands under the buttons. */
-export function goTo(map: L.Map, at: L.LatLngExpression, zoom: number, marker?: L.Marker) {
-  if (marker) map.once("moveend", () => marker.openPopup());
+export function goTo(
+  map: L.Map,
+  at: L.LatLngExpression,
+  zoom: number,
+  marker?: { openPopup: () => unknown },
+) {
+  if (marker) map.once("moveend", () => void marker.openPopup());
   if (reducedMotion()) map.setView(at, zoom, { animate: false });
   else map.flyTo(at, zoom, { duration: 1.1 });
 }

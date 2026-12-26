@@ -45,7 +45,7 @@ export default function DownloadedMaps() {
             <SavedMapView key={shown.cache} map={shown} />
           </Suspense>
           <p className="mt-3 text-muted-foreground">
-            {shown.name}.{!shown.area && " The number on each pin is the day."}
+            {shown.name}.
             {shown.trimmed && " Street detail stops short at the edges, to stay within 50 MB."}
           </p>
         </section>
