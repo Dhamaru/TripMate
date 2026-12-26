@@ -25,6 +25,7 @@ import {
 } from "./providerHealth";
 import { TripModel } from "../../shared/schema";
 import { config } from "../config";
+import logger from "../logger";
 
 const MAX_ITERATIONS = 6;
 // Atlas runs on Google Gemini via its OpenAI-compatible endpoint (billed
@@ -165,6 +166,7 @@ export async function runAgentLoop(
   let successfulToolCalls = 0;
   let totalTokens = 0;
   let finalText = "";
+  let finishReason: string | null | undefined;
   let currentFeasibilityScore: number | undefined = undefined;
   const pendingConfirmations: PendingConfirmation[] = [];
   const waitFor = (toolName: string, d: any) => {
@@ -206,6 +208,7 @@ export async function runAgentLoop(
       "[Atlas:Loop] All providers circuit-open or over token budget — failing fast instead of a doomed attempt.",
     );
     return {
+      outcome: "busy",
       message:
         "Atlas is handling a lot of requests right now and needs a moment to catch up — please try again in about a minute.",
       toolsUsed: [],
@@ -240,7 +243,7 @@ export async function runAgentLoop(
                 ].join("\n"),
               },
             ],
-            max_tokens: 300,
+            max_tokens: 2048, // thinking counts too
           });
           return res.choices[0].message.content ?? "";
         },
@@ -290,13 +293,9 @@ export async function runAgentLoop(
           model: MODELS[currentModelIndex],
           messages: messages,
           tools: TRIPMATE_TOOLS as any,
-          // Was 4096 — the system prompt itself asks for replies
-          // under 200 words (~270 tokens), so 4096 was purely
-          // worst-case exposure against Groq's 12k-tokens/minute
-          // ceiling with no upside. 1024 comfortably covers a
-          // real reply + tool-call arguments while cutting the
-          // worst-case per-request token cost by 75%.
-          max_tokens: 1024,
+          // The model's thinking counts too: at 1024 an edit was cut off halfway and
+          // the person got no answer. Only what is used is paid for.
+          max_tokens: 4096,
           temperature: 0.2,
           top_p: 0.7,
           stream: true,
@@ -344,6 +343,7 @@ export async function runAgentLoop(
           if ((chunk as any).usage) {
             streamUsage = (chunk as any).usage.total_tokens ?? streamUsage;
           }
+          finishReason = chunk.choices[0]?.finish_reason ?? finishReason;
           const delta = chunk.choices[0]?.delta;
           if (delta?.content) {
             fullContent += delta.content;
@@ -496,7 +496,16 @@ export async function runAgentLoop(
       break;
     }
   } catch (err: any) {
-    console.error("[Atlas:Loop] OpenAI API error:", err.message);
+    logger.error("ATLAS_MODEL_ERROR", {
+      requestId: input.context.requestId,
+      model: MODELS[currentModelIndex],
+      status: err?.status,
+      code: err?.code,
+      type: err?.type ?? err?.name,
+      error: String(err?.message ?? err).slice(0, 300),
+      step: lastIteration + 1,
+      tools: toolsUsed,
+    });
 
     // Last resort: both NVIDIA keys/models are down or exhausted. Rather than
     // hard-failing the whole conversation, try a single plain-text completion
@@ -521,6 +530,7 @@ export async function runAgentLoop(
       if (fallbackText) {
         input.onToken?.(fallbackText);
         return {
+          outcome: "model_error_plain_reply",
           message: fallbackText,
           toolsUsed,
           confidence: { score: 0.4, level: "low" },
@@ -533,6 +543,7 @@ export async function runAgentLoop(
     }
 
     return {
+      outcome: "model_error",
       // The raw provider error ("402 status code (no body)") used to be shown
       // to users; it's logged above, users get a plain message.
       message: "Atlas is temporarily unavailable. Please try again in a few minutes.",
@@ -543,9 +554,20 @@ export async function runAgentLoop(
     };
   }
 
-  if (!finalText && totalToolCalls > 0) {
+  const empty = !finalText;
+  if (empty) {
+    logger.warn("ATLAS_EMPTY_REPLY", {
+      requestId: input.context.requestId,
+      model: MODELS[currentModelIndex],
+      finishReason,
+      tools: toolsUsed,
+    });
     finalText =
-      "I've gathered some information but haven't formed a final response. Please try again or be more specific.";
+      totalToolCalls > 0
+        ? pendingConfirmations.length > 0
+          ? "Have a look at the change below, and press Confirm if it's right."
+          : "I couldn't finish that answer. Please ask me again."
+        : "I didn't get that. Could you ask it another way?";
   }
 
   // Extract structured data from JSON code blocks
@@ -606,6 +628,7 @@ export async function runAgentLoop(
   });
 
   return {
+    outcome: empty ? "empty" : "ok",
     message: finalText,
     // The chat labels these "updated" or "saved", which isn't true of a change
     // still waiting for a click.

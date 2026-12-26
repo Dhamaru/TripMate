@@ -17,6 +17,7 @@ import crypto from "crypto";
 import { UserModel } from "@shared/schema";
 import { PendingAgentActionModel } from "../models/PendingAgentAction";
 import type { TripRole } from "./tools/rbac";
+import { editDay, editStop } from "./tools/handlers/modifyItineraryHandler";
 
 export const PENDING_ACTION_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const GENERIC_PENDING_ERROR = "This confirmation is invalid, expired, or already used";
@@ -143,18 +144,21 @@ const change = (label: string, from: unknown, to: unknown) =>
     ? `${label} from ${short(from)} to ${short(to) || "nothing"}`
     : `${label} to ${short(to)}`;
 
-const HIDDEN_FIELDS = ["id", "lat", "lon", "latitude", "longitude"];
+const HIDDEN_FIELDS = ["id", "lat", "lon", "latitude", "longitude", "placeName", "location"];
+const FIELD_NAMES: Record<string, string> = { title: "name", entryFee: "ticket" };
+const PRICES = ["cost", "entryFee"];
 
 /** Everything about a stop the person can see that this edit would change. */
-function activityChanges(before: any, after: Record<string, unknown>): string {
-  const changed = Object.keys(after).filter(
-    (k) => !HIDDEN_FIELDS.includes(k) && short(before?.[k], 500) !== short(after[k], 500),
-  );
-  return (
-    changed
-      .map((k) => change(k === "title" ? "name" : k.replace(/_/g, " "), before?.[k], after[k]))
-      .join(", ") || "its place on the map"
-  );
+function activityChanges(before: any, changes: Record<string, unknown>): string {
+  const after = editStop(before ?? {}, changes);
+  return [...new Set([...Object.keys(changes), ...PRICES])]
+    .filter((k) =>
+      PRICES.includes(k)
+        ? Number(before?.[k] || 0) !== Number(after[k] || 0)
+        : !HIDDEN_FIELDS.includes(k) && short(before?.[k], 500) !== short(after[k], 500),
+    )
+    .map((k) => change(FIELD_NAMES[k] ?? k.replace(/_/g, " "), before?.[k], after[k]))
+    .join(", ");
 }
 
 const stopNames = (activities: any[]) =>
@@ -265,14 +269,21 @@ export async function buildPendingSummary(
       (a: any) => a?.id === args.activityId || a?.title === args.activityId,
     );
     return oneLine(
-      `Change "${short(activity?.title)}" on Day ${dayIndex + 1} of ${destination}: ${activityChanges(activity, args.activity as Record<string, unknown>)}?`,
+      `Change "${short(activity?.title)}" on Day ${dayIndex + 1} of ${destination}: ${activityChanges(activity, args.activity as Record<string, unknown>) || "its place on the map"}?`,
     );
   }
 
   if (toolName === "modify_itinerary" && action === "replace_day") {
     const dayIndex = Number(args.dayIndex);
+    const now: any[] = trip?.itinerary?.[dayIndex]?.activities || [];
+    const next = editDay(now, args.activities as any[]);
+    const changed = next.flatMap((stop) => {
+      const before = now.find((s) => s.id === stop.id);
+      const what = before && activityChanges(before, stop);
+      return what ? [`${short(before.title)}, ${what}`] : [];
+    });
     return oneLine(
-      `Replace all of Day ${dayIndex + 1} of ${destination}? Now: ${stopNames(trip?.itinerary?.[dayIndex]?.activities || [])}. After: ${stopNames(args.activities as any[])}.`,
+      `Replace all of Day ${dayIndex + 1} of ${destination}? Now: ${stopNames(now)}. After: ${stopNames(next)}.${changed.length ? ` Changed: ${changed.join("; ")}.` : ""}`,
     );
   }
 
