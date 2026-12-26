@@ -53,7 +53,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
 
   const fx = useTripFx(trip.destination, trip.currency);
   // Expenses in the trip's other currency count at today's rate; the rest are listed.
-  const spending = tripMoney(trip, fx.rates);
+  const spending = tripMoney(trip, fx.rates, fx.abroad);
   const { budget, transit, byCategory, missing, left } = spending;
   const manualSpent = spending.paid;
   const totalSpent = spending.total;
@@ -258,6 +258,11 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             spending.own.food !== undefined) && (
             <OwnFigures trip={trip} own={spending.own} symbol={getCurrencySymbol(fx.own)} />
           )}
+        {spending.people > 1 && (
+          <p className="mt-2 text-muted-foreground" data-testid="counted-for">
+            Tickets and meals are counted for {spending.people} people.
+          </p>
+        )}
         {fx.line && (
           <p className="mt-2 text-muted-foreground" data-testid="budget-rate">
             {fx.line}

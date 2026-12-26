@@ -124,6 +124,12 @@ describe("BudgetTracker abroad", () => {
     vi.mocked(guessHomeCurrency).mockReturnValue("USD");
   });
 
+  it("counts tickets for everyone going", () => {
+    abroad({ groupSize: "2", itinerary: [{ activities: [{ type: "museum", entryFee: 2200 }] }] });
+    expect(row("Activities")).toHaveTextContent("₹4,400€44");
+    expect(screen.getByTestId("counted-for")).toHaveTextContent("counted for 2 people");
+  });
+
   it("drops the not-included rows once there are figures", () => {
     abroad({ costBreakdown: { ownHotel: 40000, ownFood: 15000 } });
     expect(row("Accommodation")).toHaveTextContent("₹40,000€400, 67%");

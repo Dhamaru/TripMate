@@ -38,6 +38,7 @@ export function useTripFx(destination: string, tripCurrency?: string) {
   return {
     own,
     other,
+    abroad: Boolean(code) && code !== "IN",
     failed: isError,
     /** Trip currency per one of `other`, or 0 when we don't have it. */
     rate,

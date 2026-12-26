@@ -20,7 +20,7 @@ export function Glance({ trip }: { trip: Trip }) {
   const packed = items.filter((i) => i.packed).length;
 
   const fx = useTripFx(trip.destination, trip.currency);
-  const { budget, total, left, missing } = tripMoney(trip, fx.rates);
+  const { budget, total, left, missing } = tripMoney(trip, fx.rates, fx.abroad);
 
   return (
     <section className="glance" data-testid="glance">
