@@ -1,11 +1,11 @@
 {
-  "version": "1.1.0",
-  "notes": "New TripMate icon.\nThe Windows app installs new versions by itself when you open it.\nClearer notification icon on Android.",
-  "pub_date": "2026-12-26T13:17:06.806Z",
+  "version": "1.1.1",
+  "notes": "Links that open outside TripMate, such as Google Maps and WhatsApp, now work in the Windows app.\nNew TripMate icon.\nThe Windows app installs new versions by itself when you open it.\nClearer notification icon on Android.",
+  "pub_date": "2026-12-26T16:14:02.641Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSN0lZdlh1MVZCWlc3TEFWUnJEQmF2L0RtcDF2WGptbVorWGdBengwYlJ4U3pCaExFVytTZ3ltSzA3MnhEdzl4SlpJaW95eGRNWlpiUGdHeHNXb0VCTXcrcUtRa0FJWlFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjkxMDI2CWZpbGU6VHJpcE1hdGVfMS4xLjBfeDY0LXNldHVwLmV4ZQp2eWZGdFZqa0JQYXhRRzY1MVM2bXZTdkFtR2JRZWhySTlsWFMwd3lUNEQyUGl0VHdrZVdkYzJVaXROOUZjajV4NWxCL01IaUdRZ3l0UTV6Y2dpQlNDZz09Cg==",
-      "url": "https://tripmate-ylt6.onrender.com/download/TripMate_1.1.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSN0lZdlh1MVZCWlhnZm1FNk02bGtaeENwZ2VqRnVUanRlNnZqODQ4Z1pzN0wrckdIS3lMbWoyQnNwRjhJZENBS2lmVytzQjU4MXNwdXVtWE1BRFdBZnpPRTlLQ3BVcUFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzAxNjQyCWZpbGU6VHJpcE1hdGVfMS4xLjFfeDY0LXNldHVwLmV4ZQpnSTMySkdvMUZQZy9UM2xyOEt0a0NiZUdacks3Mm5qWG5wcWZydDM0dEk0TzhVWDJnTy9aOUh4VWE0alFLQVhCZ2ppbW9PNDd3clpoYnBqT1RQb1FBZz09Cg==",
+      "url": "https://tripmate-ylt6.onrender.com/download/TripMate_1.1.1_x64-setup.exe"
     }
   },
   "android": {
