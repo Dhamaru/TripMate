@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
-import { NotificationModel } from "@shared/schema";
+import { NotificationModel, UserModel } from "@shared/schema";
+import { NOTIFICATION_TYPES } from "@shared/constants";
+import { BadRequestError } from "../errors";
 import { socketService } from "../services/SocketService";
 
 const PAGE_SIZE = 50;
@@ -34,6 +36,21 @@ export const getNotifications = asyncHandler(
     res.json({ notifications, unreadCount, hasMore });
   },
 );
+
+/** Switches one kind on or off for the person asking. */
+export const setNotificationKind = asyncHandler(async (req: Request, res: Response) => {
+  const userId = String(req.user?._id || req.user?.id);
+  const { type, on } = req.body ?? {};
+  if (!NOTIFICATION_TYPES.some((t) => t.value === type) || typeof on !== "boolean") {
+    throw new BadRequestError("Pick a kind of notification, and on or off");
+  }
+  const user = await UserModel.findByIdAndUpdate(
+    userId,
+    { [on ? "$pull" : "$addToSet"]: { mutedNotificationTypes: type } },
+    { returnDocument: "after" },
+  ).select("mutedNotificationTypes");
+  res.json({ mutedNotificationTypes: user?.mutedNotificationTypes ?? [] });
+});
 
 export const markNotificationRead = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {

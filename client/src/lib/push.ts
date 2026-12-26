@@ -72,8 +72,9 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 
 export async function getCurrentPushSubscription(): Promise<PushSubscription | null> {
   if (!isPushSupported()) return null;
-  const reg = await navigator.serviceWorker.ready;
-  return reg.pushManager.getSubscription();
+  // Not `ready`: that never settles when there's no service worker.
+  const reg = await navigator.serviceWorker.getRegistration();
+  return (await reg?.pushManager.getSubscription()) ?? null;
 }
 
 export type PushEnableResult =
@@ -184,4 +185,89 @@ export async function disablePushNotifications(): Promise<void> {
   const endpoint = subscription.endpoint;
   await subscription.unsubscribe();
   await apiRequest("POST", "/api/v1/push/unsubscribe", { endpoint });
+}
+
+const PROBLEMS: Record<Extract<PushEnableResult, { ok: false }>["reason"], string> = {
+  denied: "Notification permission was denied. Allow it in your browser's site settings.",
+  "prompt-dismissed":
+    "The notification prompt was dismissed. Allow notifications in your browser's site settings, then try again.",
+  "not-configured": "Push notifications aren't set up on the server yet.",
+  "not-supported": "Your browser doesn't support push notifications.",
+  "no-service-worker":
+    "The app's background worker isn't running. Reload the page (Ctrl+Shift+R) and try again.",
+  "push-service":
+    'Your browser\'s push service refused the request. In Brave, enable "Use Google services for push messaging"; otherwise try Chrome, Edge or Firefox.',
+  "private-window":
+    "Push notifications don't work in private/incognito windows. Open TripMate in a normal window and try again.",
+  server: "We couldn't save your device. Please try again in a moment.",
+};
+
+/** Whether this device gets notifications now: phone and browser push, or the Windows app's own. */
+export async function notificationsOn(): Promise<boolean> {
+  if (isDesktopApp()) return desktopNotificationsEnabled();
+  return getCurrentPushSubscription().then(Boolean, () => false);
+}
+
+/** Asks for permission and turns them on. Returns what went wrong, in words, or null. */
+export async function turnOnNotifications(): Promise<string | null> {
+  if (isDesktopApp()) {
+    return (await setDesktopNotifications(true)) === "ok"
+      ? null
+      : "Windows blocked notifications for TripMate. Allow them in Settings > System > Notifications, then try again.";
+  }
+  const result = await enablePushNotifications();
+  if (result.ok) return null;
+  if (result.detail) console.warn("[push] enable failed:", result.reason, result.detail);
+  return PROBLEMS[result.reason];
+}
+
+export async function turnOffNotifications(): Promise<null> {
+  if (isDesktopApp()) await setDesktopNotifications(false);
+  else await disablePushNotifications();
+  return null;
+}
+
+/** Their visit is over, so there's no session to tell the server with; it drops
+ * the device itself the next time a push bounces. They can be asked again later. */
+export async function forgetDevice(): Promise<void> {
+  if (isDesktopApp()) await setDesktopNotifications(false);
+  else await (await getCurrentPushSubscription())?.unsubscribe();
+}
+
+// Asked once, after making or joining a trip. "Not now" is remembered on this
+// device; Profile, or the guest room, is where to change your mind.
+const ASK = "tripmate-ask-notifications";
+const NOT_NOW = "tripmate-notifications-not-now";
+
+const read = (store: () => Storage, key: string) => {
+  try {
+    return store().getItem(key);
+  } catch {
+    return null;
+  }
+};
+const write = (store: () => Storage, key: string, value: string | null) => {
+  try {
+    if (value === null) store().removeItem(key);
+    else store().setItem(key, value);
+  } catch {
+    /* storage unavailable: they may be asked again */
+  }
+};
+
+/** Call when a trip was made or joined; the trip page then asks. */
+export function askAboutNotifications() {
+  write(() => sessionStorage, ASK, "1");
+}
+
+export async function shouldAskAboutNotifications(): Promise<boolean> {
+  if (!read(() => sessionStorage, ASK) || read(() => localStorage, NOT_NOW)) return false;
+  if (!isDesktopApp() && !isPushSupported()) return false;
+  if (Notification.permission === "denied") return false;
+  return !(await notificationsOn());
+}
+
+export function answeredAboutNotifications(notNow: boolean) {
+  write(() => sessionStorage, ASK, null);
+  if (notNow) write(() => localStorage, NOT_NOW, "1");
 }

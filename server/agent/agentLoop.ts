@@ -12,6 +12,7 @@ import type { Message } from "./types";
 import { AtlasMemoryService } from "./memory";
 import { prepareHistory } from "./historyContext";
 import { buildSystemPrompt } from "./systemPrompt";
+import { todayFor } from "../services/tripClock";
 import { TRIPMATE_TOOLS } from "./tools/definitions";
 import { executeTool, type ExecutorDeps } from "./tools/executor";
 import { calculateFormalConfidence } from "./confidence";
@@ -139,7 +140,8 @@ export async function runAgentLoop(
     }
   }
 
-  const systemPrompt = buildSystemPrompt(input.context) + proactiveBuffer;
+  const systemPrompt =
+    buildSystemPrompt(input.context, await todayFor(input.context.userId)) + proactiveBuffer;
 
   // Initial message history
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [

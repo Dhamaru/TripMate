@@ -1,3 +1,4 @@
+import { keepZone } from "../services/tripClock";
 import { rememberHere } from "../services/leftTrip";
 import { Request, Response, NextFunction } from "express";
 import { requireConsent } from "../utils/consent";
@@ -6,6 +7,7 @@ import {
   UserModel,
   SessionModel,
   TripModel,
+  PushSubscriptionModel,
   JournalEntryModel,
   PackingListModel,
   PackingListTemplateModel,
@@ -13,7 +15,6 @@ import {
   NotificationModel,
   MapPinModel,
   FeedbackModel,
-  PushSubscriptionModel,
   ImportPlanRequestLogModel,
 } from "@shared/schema";
 import { AgentJob } from "../models/AgentJob";
@@ -247,6 +248,8 @@ export const tripGuestOf = (req: Request): string | null =>
 /** Before the account's session starts, so a failure leaves them a guest who can try again. */
 async function takeGuestPlace(guestId: string, accountId: string) {
   const trips = await moveGuest(guestId, accountId);
+  // This device now belongs to the account, so its notifications do too.
+  await PushSubscriptionModel.updateMany({ userId: guestId }, { $set: { userId: accountId } });
   await SessionModel.updateMany({ userId: guestId }, { $set: { revoked: true } });
   socketService.disconnectUser(guestId);
   for (const data of await TripModel.find({ _id: { $in: trips } }))
@@ -425,6 +428,7 @@ export const getProfile = asyncHandler(async (req: Request, res: Response, next:
   }
   const user = await storage.getUser(userId);
   if (!user) return res.status(404).json({ message: "User not found" });
+  await keepZone(String(userId), req.get("x-time-zone"));
   res.json(user);
 });
 

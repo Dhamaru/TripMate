@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { askAboutNotifications } from "../lib/push";
 import type { Trip, CreateTripRequest } from "../types/api.types";
 import { apiRequestJson, ApiRequestError } from "../lib/queryClient";
 import { forgetTrip } from "../lib/forgetTrip";
@@ -94,6 +95,7 @@ export const useTripStore = create<TripStore>((set, get) => ({
   createTrip: async (data) => {
     const trip = await apiRequestJson<Trip>("POST", "/api/v1/trips", data);
     set((state) => ({ trips: [trip, ...state.trips] }));
+    askAboutNotifications();
     return trip;
   },
   deleteTrip: async (id) => {

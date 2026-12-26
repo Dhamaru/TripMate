@@ -2,6 +2,8 @@ import { useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
 import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
 import { MyStatus, OutNote } from "@/components/room/MyStatus";
+import { GuestNotifications } from "@/components/room/GuestNotifications";
+import { NotifyPrompt } from "@/components/trip/NotifyPrompt";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
   Crew,
@@ -189,6 +191,8 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
           </p>
         )}
 
+        <NotifyPrompt />
+
         <div className="room-split">
           {out ? (
             <OutNote tripId={tripId} />
@@ -302,6 +306,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
           <TripBrief top={top} onPick={show}>
             <Crew people={people} />
             <MyStatus tripId={tripId} out={out} />
+            {(user as any)?.isRoomGuest && <GuestNotifications />}
           </TripBrief>
         </div>
         <p className="sr-only" aria-live="polite">

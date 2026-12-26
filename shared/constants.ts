@@ -5,7 +5,8 @@
 export const NOTIFICATION_TYPES = [
   { value: "collaborator-invite", label: "Added to a trip" },
   { value: "collaborator-removed", label: "Removed from a trip" },
-  { value: "member-status", label: "Friends dropping out or coming back" },
+  { value: "member-status", label: "Friends joining, dropping out or coming back" },
+  { value: "vote-updated", label: "New votes" },
   { value: "itinerary-updated", label: "Itinerary changes" },
   { value: "expense-updated", label: "Expense changes" },
   { value: "packing-updated", label: "Packing list changes" },
@@ -14,6 +15,15 @@ export const NOTIFICATION_TYPES = [
   { value: "trip-updated", label: "Trip detail changes" },
   { value: "trip-reminder", label: "Trip reminders" },
 ] as const;
+/** The kinds a friend who only votes can get. Never money, journal or packing. */
+export const FRIEND_NOTIFICATION_TYPES: readonly string[] = [
+  "collaborator-invite",
+  "collaborator-removed",
+  "member-status",
+  "vote-updated",
+  "itinerary-updated",
+  "trip-reminder",
+];
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]["value"];
 
 /** Longest first or last name we keep. */

@@ -6,7 +6,7 @@ import express from "express";
 import request from "supertest";
 import { googleCallback } from "../../server/controllers/auth.controller";
 import { io as connect } from "socket.io-client";
-import { SessionModel, TripModel, UserModel } from "@shared/schema";
+import { PushSubscriptionModel, SessionModel, TripModel, UserModel } from "@shared/schema";
 import { app } from "../../server/index";
 import { socketService } from "../../server/services/SocketService";
 import { purgeOldGuests } from "../../server/scheduler";
@@ -93,7 +93,14 @@ describe("a room guest creating an account", () => {
     const account = await makeAccount();
     const guest = await join("Ravi");
     await vote(guest.cookie);
+    const endpoint = "https://push.test/ravi";
+    await PushSubscriptionModel.create({
+      userId: guest.id,
+      endpoint,
+      keys: { p256dh: "k", auth: "a" },
+    });
     const res = await logIn(guest.cookie);
+    expect((await PushSubscriptionModel.findOne({ endpoint }))?.userId).toBe(account.id);
     expect(res.status).toBe(200);
     const now = await stored();
     expect(now.collaborators).toHaveLength(1);

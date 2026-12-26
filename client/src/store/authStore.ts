@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { AuthUser } from "../types/api.types";
 import { ApiRequestError, apiRequestJson, queryClient } from "../lib/queryClient";
 import { setLogsSuppressed } from "../lib/logger";
+import { forgetDevice, notificationsOn, turnOffNotifications } from "../lib/push";
 import { useTripStore } from "./tripStore";
 
 interface AuthStore {
@@ -61,6 +62,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   },
   signOut: async () => {
     try {
+      // Or the next person on this device would get this person's notifications.
+      if (await notificationsOn()) await turnOffNotifications().catch(() => {});
       await apiRequestJson("POST", "/api/v1/auth/signout");
     } finally {
       clearUserCaches();
@@ -101,6 +104,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         // the invite this visitor is looking at.
         const before = get().user ?? readRememberedUser();
         clearUserCaches(Boolean(get().user));
+        if (before?.isRoomGuest) void forgetDevice().catch(() => {});
         // On a fresh load nobody is in memory yet, so nothing changes below to
         // clear this: a later visit offline would open as whoever it was.
         forgetRememberedUser();

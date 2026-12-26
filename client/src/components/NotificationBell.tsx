@@ -3,14 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Settings, X, CheckSquare, Square } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { apiRequest, apiRequestJson } from "@/lib/queryClient";
 import { useSocket } from "@/hooks/useSocket";
 import { showDesktopNotification } from "@/lib/push";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
-import type { User } from "@shared/schema";
-import { NOTIFICATION_TYPES } from "@shared/constants";
+import { NotificationKinds } from "@/components/NotificationKinds";
 
 interface NotificationItem {
   id: string;
@@ -70,12 +68,6 @@ export function NotificationBell() {
     // Cheap query, and read-state drifts between tabs/devices otherwise.
     refetchOnWindowFocus: true,
   });
-
-  // Shares the same cache entry Profile.tsx reads/writes for the rest of the
-  // account form, so a mute toggled here doesn't go stale if the user later
-  // opens Profile in the same session (and vice versa).
-  const { data: userData } = useQuery<User>({ queryKey: ["/api/v1/auth/user"] });
-  const mutedTypes = (userData as any)?.mutedNotificationTypes ?? [];
 
   const notifications = data?.notifications ?? [];
   const unreadCount = data?.unreadCount ?? 0;
@@ -303,20 +295,6 @@ export function NotificationBell() {
     }
   };
 
-  const toggleMute = async (type: string, muted: boolean) => {
-    const next = muted ? [...mutedTypes, type] : mutedTypes.filter((t: string) => t !== type);
-    // Optimistic — this is a low-stakes preference toggle, worth the snappy
-    // feel over waiting on the round trip.
-    queryClient.setQueryData(["/api/v1/auth/user"], (prev: any) => ({
-      ...prev,
-      mutedNotificationTypes: next,
-    }));
-    await settle(
-      apiRequest("PUT", "/api/v1/auth/user", { mutedNotificationTypes: next }),
-      "/api/v1/auth/user",
-    );
-  };
-
   // Clicking used to mark-read-and-immediately-navigate, so the message
   // (clamped to 2 lines in the list) was never actually readable —
   // live-reported. Now the first click expands the row in place to show
@@ -395,24 +373,13 @@ export function NotificationBell() {
         )}
 
         {settingsOpen && (
-          <div className="border-t border-border px-5 py-4">
+          <div className="min-h-0 overflow-y-auto border-t border-border px-5 py-4">
             <p className="mb-1 font-semibold">Notify me about</p>
-            {NOTIFICATION_TYPES.map((t) => {
-              const muted = mutedTypes.includes(t.value);
-              return (
-                <label key={t.value} className="flex min-h-11 cursor-pointer items-center gap-3">
-                  <Checkbox
-                    checked={!muted}
-                    onCheckedChange={(checked) => toggleMute(t.value, !checked)}
-                  />
-                  {t.label}
-                </label>
-              );
-            })}
+            <NotificationKinds />
           </div>
         )}
 
-        <div className="rows flex-1 overflow-y-auto">
+        <div className={`rows flex-1 overflow-y-auto ${settingsOpen ? "hidden" : ""}`}>
           {isError && !data ? (
             <div role="alert" className="px-5 py-10">
               <p>Your notifications didn't load.</p>
