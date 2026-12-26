@@ -271,7 +271,7 @@ export function PlannerMap({ place, origin, days, people, drafting, drafted }: P
                   <Pin at={s} day={s.day} />
                 ) : (
                   <>
-                    <circle className="map-stop" cx={s.x} cy={s.y} r={8.5} />
+                    <circle className="sheet-stop" cx={s.x} cy={s.y} r={8.5} />
                     <text className="map-day" x={s.x} y={s.y + 4}>
                       {s.day}
                     </text>
@@ -320,7 +320,7 @@ function Pin({ at, day }: { at: Point; day?: number }) {
   return (
     <g transform={`translate(${at.x} ${at.y})`}>
       <ellipse className="map-pin-shadow" cx={6} cy={-1} rx={9} ry={2.6} />
-      <path className="map-pin" d="M0 0C-4-9-11-14-11-23a11 11 0 1 1 22 0C11-14 4-9 0 0z" />
+      <path className="sheet-pin" d="M0 0C-4-9-11-14-11-23a11 11 0 1 1 22 0C11-14 4-9 0 0z" />
       {day ? (
         <text className="map-day map-day-pin" y={-19}>
           {day}

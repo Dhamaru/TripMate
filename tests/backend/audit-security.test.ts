@@ -149,11 +149,17 @@ describe("audit fixes: landing showcase", () => {
 
   it("tidies all-caps names, merges spelling variants and ignores user-set images", async () => {
     const owner = (await UserModel.create({ _id: "real-1", email: "traveler@gmail.com" }))._id;
+    const friend = (await UserModel.create({ _id: "real-2", email: "friend@gmail.com" }))._id;
     const wiki = "https://upload.wikimedia.org/x.jpg";
     await TripModel.create([
       { ...createTrip(owner), destination: "MANALI", imageUrl: wiki },
+      { ...createTrip(friend), destination: "Manali, India", imageUrl: wiki },
+      // Two spellings, one account each: together that is two accounts.
       { ...createTrip(owner), destination: "Visakhapatnam", imageUrl: wiki },
-      { ...createTrip(owner), destination: "VISHAKAPATNAM", imageUrl: wiki },
+      { ...createTrip(friend), destination: "VISHAKAPATNAM", imageUrl: wiki },
+      // However many trips, one account is not enough.
+      { ...createTrip(owner), destination: "Shillong", imageUrl: wiki },
+      { ...createTrip(owner), destination: "Shillong", imageUrl: wiki },
       {
         ...createTrip(owner),
         destination: "Cheap visas here",
@@ -165,5 +171,6 @@ describe("audit fixes: landing showcase", () => {
     expect(names).toContain("Manali");
     expect(names.filter((n: string) => /vi(s|sh)akh?apatnam/i.test(n))).toHaveLength(1);
     expect(names).not.toContain("Cheap visas here");
+    expect(names).not.toContain("Shillong");
   });
 });

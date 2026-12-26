@@ -60,7 +60,7 @@ describe("destination image cache", () => {
   beforeAll(async () => {
     await connectDB();
     (config as any).GOOGLE_API_KEY = (config as any).GOOGLE_API_KEY || "test-google-key";
-    await TripModel.create([
+    const trips = [
       {
         userId: "real-x1",
         destination: "Hampi",
@@ -110,7 +110,9 @@ describe("destination image cache", () => {
         groupSize: 1,
         imageUrl: "https://upload.wikimedia.org/casecity.jpg",
       },
-    ]);
+    ];
+    // The list needs trips from two accounts.
+    await TripModel.create([...trips, ...trips.map((t) => ({ ...t, userId: `${t.userId}-b` }))]);
   });
   afterAll(async () => {
     vi.restoreAllMocks();
@@ -248,13 +250,16 @@ describe("destination image cache", () => {
     expect(unknown.body.error).not.toBe("Image temporarily unavailable");
 
     // make it known later; should fetch upstream (not negative-cached)
-    await TripModel.create({
-      userId: "real-x8",
+    const later = {
       destination: "NoSuchPlace",
       days: 1,
       groupSize: 1,
       imageUrl: "https://upload.wikimedia.org/nosuchplace.jpg",
-    });
+    };
+    await TripModel.create([
+      { ...later, userId: "real-x8" },
+      { ...later, userId: "real-x9" },
+    ]);
     await primeDestinations();
     const nowKnown = await request(app).get("/api/v1/public/destination-image?d=NoSuchPlace");
     expect(nowKnown.status).toBe(200);
