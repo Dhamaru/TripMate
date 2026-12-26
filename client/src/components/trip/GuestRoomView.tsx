@@ -171,10 +171,21 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
 
         {(user as any)?.isRoomGuest && (
           <p className="room-guest" data-testid="guest-note">
-            You're here as a guest: <strong>{me}</strong>.{" "}
-            <Link href={`/signup?returnTo=/app/trips/${tripId}`} className="link">
-              Create account
-            </Link>
+            <span>
+              You're here as a guest: <strong>{me}</strong>.
+            </span>{" "}
+            <span>
+              <Link
+                href={`/signin?returnTo=/app/trips/${tripId}`}
+                className="btn btn-sm"
+                data-testid="guest-login"
+              >
+                Log in
+              </Link>{" "}
+              <Link href={`/signup?returnTo=/app/trips/${tripId}`} className="link">
+                Create account
+              </Link>
+            </span>
           </p>
         )}
 

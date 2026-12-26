@@ -1,7 +1,8 @@
 import { useEffect } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { RoomLoading, RoomNotice } from "@/components/room/RoomParts";
 import { useGuestRoom } from "@/hooks/useGuestRoom";
+import { useAuthStore } from "@/store";
 
 /** A room guest has no home, planner or profile: only the trip they joined last. */
 export default function GuestHome() {
@@ -11,6 +12,12 @@ export default function GuestHome() {
   useEffect(() => {
     if (room) navigate(`/app/trips/${room.id}`, { replace: true });
   }, [room, navigate]);
+
+  // On no trip any more: the server ends the visit, and they start fresh.
+  const gone = Boolean(data) && !room;
+  useEffect(() => {
+    if (gone) void useAuthStore.getState().checkSession();
+  }, [gone]);
 
   if (error) {
     return (
@@ -26,12 +33,17 @@ export default function GuestHome() {
       />
     );
   }
-  if (data && !room) {
+  if (gone) {
     return (
       <RoomNotice
         testId="guest-no-room"
         title="You're not on a trip"
         body="You left, were removed, or the trip was deleted. To join a trip, open the invite link your friend sends you."
+        action={
+          <Link href="/" className="btn btn-main">
+            Go to TripMate
+          </Link>
+        }
       />
     );
   }

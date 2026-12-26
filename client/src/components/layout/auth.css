@@ -9,6 +9,9 @@
   margin-top: 0.25rem;
   max-width: 42ch;
 }
+.auth [data-testid="guest-signin"] {
+  margin: 0.5rem 0 1rem;
+}
 .auth form {
   display: grid;
   gap: 0.875rem;
