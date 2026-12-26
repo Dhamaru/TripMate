@@ -265,8 +265,16 @@ function Lead() {
           signal: stop.signal,
         });
         const found = res.ok ? await res.json() : [];
+        // One line per place: the city and its district are the same trip.
+        const seen = new Set<string>();
+        const places = (Array.isArray(found) ? found : []).filter((p: any) => {
+          const key = p.address
+            ? [p.name, p.address.state, p.address.country].join("|").toLowerCase()
+            : String(p.display_name);
+          return !seen.has(key) && seen.add(key);
+        });
         setSuggestions(
-          (Array.isArray(found) ? found : []).slice(0, 5).map((p: any, i: number) => ({
+          places.slice(0, 5).map((p: any, i: number) => ({
             id: String(p.place_id ?? i),
             name: p.name || p.display_name?.split(",")[0] || "",
             address: p.display_name?.split(",").slice(1).join(",").trim(),
@@ -370,7 +378,7 @@ export default function Landing() {
   }, [isAuthenticated, isLoading, navigate]);
 
   // Places people really planned; the server leaves out guest and test
-  // accounts. If they don't load, the section doesn't show.
+  // accounts. Too few, or none loaded, and the section doesn't show.
   useEffect(() => {
     fetch("/api/v1/public/top-destinations")
       .then((r) => (r.ok ? r.json() : null))
@@ -427,7 +435,7 @@ export default function Landing() {
             </ul>
           </section>
 
-          {places.length > 0 && (
+          {places.length >= 4 && (
             <section>
               <h2>Where people are going</h2>
               <ul className="places">

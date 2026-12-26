@@ -93,6 +93,51 @@ describe("Landing", () => {
     vi.useRealTimers();
   });
 
+  it("lists a place once, however many ways the map knows it", async () => {
+    vi.useFakeTimers();
+    const kerala = { state: "Kerala", country: "India" };
+    const hit = (display_name: string, address?: object) => ({
+      name: display_name.split(",")[0],
+      display_name,
+      address,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.includes("/geocode")
+          ? new Response(
+              JSON.stringify([
+                hit("Kochi, Kerala, 682001, India", { ...kerala, postcode: "682001" }),
+                hit("Kochi, Ernakulam, Kerala, India", kerala),
+                hit("Kochi, Kochi Prefecture, Japan", { state: "Kochi", country: "Japan" }),
+              ]),
+            )
+          : new Response("[]"),
+      ),
+    );
+    await show();
+    fireEvent.change(screen.getByTestId("input-destination"), { target: { value: "Kochi" } });
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(screen.getAllByText("Kochi", { selector: ".lead-places *" })).toHaveLength(2);
+    expect(screen.getByText(/Japan/)).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    [3, 0],
+    [4, 1],
+  ])("with %i shared places shows the section %i times", async (n, times) => {
+    const destinations = ["Goa", "Paris", "Delhi", "Ooty"].slice(0, n).map((destination) => ({
+      destination,
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ destinations }))),
+    );
+    await show();
+    expect(screen.queryAllByText("Where people are going")).toHaveLength(times);
+  });
+
   it("tells a quick tap to keep holding", async () => {
     await show();
     const hold = screen.getByTestId("button-hold");
