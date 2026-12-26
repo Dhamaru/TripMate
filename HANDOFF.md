@@ -26,7 +26,7 @@
 
 - 26 December 2026: #24 (CI on stacked PRs), #25 (headline letters in WebKit, vote box, place suggestions), #22 (landing sunrise), #15 (planner: Cancel, packing, one emergency list), #17 (planner map), #16 (home and trip cards), #20 (invite headline) and #21 (empty seat, all-voted dot) merged to `main` in that order with the owner's override. Signed-in screens were checked locally, not on live; no real phone yet. Still open, not to merge without the owner's yes: #23 logo (droppable) and #13 Mongoose 9.
 
-- Offline maps not built: OpenTopoMap gives no permission for a download feature. The owner approved OpenFreeMap with MapLibre on 25 December 2026, to be built only after the open PRs are merged. Limits from its terms (https://openfreemap.org/tos/): 3,000 tiles and 50 MB per download, 4 requests at a time. Do not start it before then.
+- Offline maps are built on `feat/offline-maps` (OpenFreeMap with MapLibre; open PR, not merged). Limits from its terms (https://openfreemap.org/tos/, read 26 December 2026): 3,000 tiles and 50 MB per download, 4 requests at a time, each started by a person. Not tried on a real phone in airplane mode yet.
 
 - Persona swarm (`feat/persona-swarm`) stays local, unmerged, not to be pushed.
 

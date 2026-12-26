@@ -36,6 +36,7 @@ const JournalDetail = lazy(() => import("@/pages/JournalDetail"));
 const TripDetail = lazy(() => import("@/pages/TripDetail"));
 const CropImagePage = lazy(() => import("@/pages/CropImage"));
 const Maps = lazy(() => import("@/pages/Maps"));
+const DownloadedMaps = lazy(() => import("@/pages/DownloadedMaps"));
 const PackingListPage = lazy(() => import("@/pages/app/packing"));
 const ProfilePage = lazy(() => import("@/pages/Profile"));
 const Sessions = lazy(() => import("@/pages/Sessions"));
@@ -192,6 +193,13 @@ function Router() {
           <ProtectedRoute>
             <AppLayout>
               <JournalDetail />
+            </AppLayout>
+          </ProtectedRoute>
+        </Route>
+        <Route path="/app/maps/downloaded">
+          <ProtectedRoute>
+            <AppLayout>
+              <DownloadedMaps />
             </AppLayout>
           </ProtectedRoute>
         </Route>

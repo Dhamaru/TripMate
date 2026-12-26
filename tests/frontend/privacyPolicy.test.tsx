@@ -23,6 +23,7 @@ const SERVICES: Record<string, string> = {
   "overpass-api.de": "OpenStreetMap",
   "photon.komoot.io": "Photon",
   "a.tile.opentopomap.org": "OpenTopoMap",
+  "tiles.openfreemap.org": "OpenFreeMap",
   "api.frankfurter.app": "Frankfurter",
   "api.mymemory.translated.net": "MyMemory",
   "en.wikipedia.org": "Wikipedia",

@@ -146,7 +146,8 @@ const CLAUSES: Clause[] = [
           </li>
           <li>
             <strong>Maps:</strong> your browser loads map pictures from OpenTopoMap, or Esri if you
-            pick Streets. They see your IP address and the area on the map.
+            pick Streets. If you download a map for offline use, it comes from OpenFreeMap. They see
+            your IP address and the area on the map.
           </li>
           <li>
             <strong>Money and phrases:</strong> Frankfurter gets the currencies you compare.
