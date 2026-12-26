@@ -239,8 +239,13 @@ export class SocketService {
   // Membership and session are only checked when a socket connects or joins,
   // so a removed collaborator or revoked session would otherwise keep getting
   // live trip updates for as long as the tab stays open.
-  public removeFromTrip(userId: string, tripId: string) {
+  public removeFromTrip(userId: string, tripId: string, leaving = false) {
     if (!this.io) return;
+    // No data in it: their page asks again, hears no, and moves on by itself.
+    if (!leaving)
+      this.io
+        .in(`user:${userId}`)
+        .emit("trip-mutation", { type: "collaborators-updated", silent: true });
     this.io.in(`user:${userId}`).socketsLeave(`trip:${tripId}`);
     this.presence.get(tripId)?.delete(userId);
     this.broadcastPresence(tripId);
@@ -327,6 +332,12 @@ export class SocketService {
 
       if (tripSnapshot && !this.isMemberOfTrip(tripSnapshot, sock.userId)) {
         sock.leave(room);
+        continue;
+      }
+
+      // Everyone in the room hears this one, guests too: there is no data in it.
+      if (mutation.type === "trip-deleted") {
+        sock.emit("trip-mutation", { type: "trip-deleted" });
         continue;
       }
 

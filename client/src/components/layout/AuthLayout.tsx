@@ -1,7 +1,7 @@
-import { TripMateLogo } from "@/components/TripMateLogo";
+import { LogoLink } from "@/components/TripMateLogo";
 import { forwardRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import { LoaderCircle } from "lucide-react";
 import { Room, Stage, ThemeToggle, tripDates } from "@/components/room/RoomParts";
 import { Button } from "@/components/ui/button";
@@ -36,9 +36,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
   const image = useTripPhoto(room?.destination, room);
   const top = (
     <>
-      <Link href="/" className="room-wordmark inline-flex min-h-[44px] items-center">
-        <TripMateLogo />
-      </Link>
+      <LogoLink />
       <ThemeToggle />
     </>
   );

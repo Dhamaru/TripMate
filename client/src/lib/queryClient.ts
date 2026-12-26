@@ -138,9 +138,12 @@ export async function apiRequest(
  * from a network blip, the way `e instanceof Error` alone can't. */
 export class ApiRequestError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** Our server's own answer, not a plain page from the host while it restarts. */
+  fromApi: boolean;
+  constructor(status: number, message: string, fromApi = true) {
     super(message);
     this.status = status;
+    this.fromApi = fromApi;
   }
 }
 
@@ -153,7 +156,8 @@ export async function apiRequestJson<T = any>(
   const res = await apiRequest(method, url, data);
   if (!res.ok) {
     const text = (await res.text().catch(() => "")) || res.statusText;
-    throw new ApiRequestError(res.status, friendlyMessage(res.status, text));
+    const fromApi = Boolean(res.headers.get("content-type")?.includes("json"));
+    throw new ApiRequestError(res.status, friendlyMessage(res.status, text), fromApi);
   }
   if (res.status === 204) return undefined as T;
   return res.json();
