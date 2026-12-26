@@ -1,4 +1,4 @@
-import { isFood, plannedSpending } from "@shared/planned";
+import { isFood, isTravel, plannedSpending } from "@shared/planned";
 import { normalizeCurrency } from "@shared/currency";
 import { splitByCurrency } from "@/lib/expenseTotals";
 import type { Trip } from "@/types/api.types";
@@ -11,9 +11,16 @@ const priceOf = (a: any) => num(a.cost) + num(a.entryFee);
 /**
  * What's planned and paid, and what a trip's total still leaves out. `left` is
  * null while hotel or food has no figure: the rest of the budget isn't spare.
- * `rates` turns expenses in another currency into the trip's.
+ * `rates` turns expenses in another currency into the trip's. Abroad, a stop's price
+ * is for one person, as its form says, except a stay or a journey, which is for everyone.
  */
-export function tripMoney(trip: Trip, rates: Record<string, number> = {}, today = new Date()) {
+export function tripMoney(
+  trip: Trip,
+  rates: Record<string, number> = {},
+  abroad = false,
+  today = new Date(),
+) {
+  const people = abroad ? Math.max(1, Number(trip.groupSize) || 1) : 1;
   const currency = normalizeCurrency(trip.currency);
   const budget = Number(trip.totalBudget || trip.budget || 0);
   const expenses = ((trip.expenses ?? []) as any[]).map((e) => {
@@ -42,7 +49,10 @@ export function tripMoney(trip: Trip, rates: Record<string, number> = {}, today 
     activities: ((d.activities ?? []) as any[]).filter((a) => !covered(a)),
   }));
   const stops = itinerary.flatMap((d) => d.activities);
-  const stopCost = stops.reduce((sum, a) => sum + priceOf(a), 0);
+  const stopCost = (is: (a: any) => boolean) =>
+    stops
+      .filter(is)
+      .reduce((sum, a) => sum + priceOf(a) * (isStay(a) || isTravel(a) ? 1 : people), 0);
   const transit = num((trip as any).transitEstimate);
   // Trips drafted with calculated costs also count the stay, food and so on.
   const planned = plannedSpending(
@@ -61,10 +71,11 @@ export function tripMoney(trip: Trip, rates: Record<string, number> = {}, today 
   const byCategory: Record<string, number> = planned
     ? planned.byCategory
     : {
-        Accommodation: Math.max(own.hotel ?? 0, paidFor("Accommodation")),
-        Food: Math.max(own.food ?? 0, paidFor("Food")),
-        Transport: paidFor("Transport"),
-        Activities: paidFor("Activities") + stopCost,
+        Accommodation: Math.max(own.hotel ?? 0, paidFor("Accommodation")) + stopCost(isStay),
+        Food: Math.max(own.food ?? 0, paidFor("Food")) + stopCost(isFood),
+        Transport: paidFor("Transport") + stopCost(isTravel),
+        Activities:
+          paidFor("Activities") + stopCost((a) => !isStay(a) && !isFood(a) && !isTravel(a)),
         Shopping: paidFor("Shopping"),
         Other: paidFor("Other"),
       };
@@ -93,6 +104,8 @@ export function tripMoney(trip: Trip, rates: Record<string, number> = {}, today 
     transit,
     buffer: planned?.buffer ?? 0,
     planned: Boolean(planned),
+    /** How many people the tickets and meals in the total are for, when that was counted. */
+    people: !planned && stops.some((a) => !isStay(a) && !isTravel(a) && priceOf(a)) ? people : 1,
     total,
     missing,
     left: missing.length && rest >= 0 ? null : rest,

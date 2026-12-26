@@ -256,6 +256,19 @@ html:not(.light) .stage-poster {
   display: grid;
   gap: 0.75rem;
 }
+.join-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.join-account p {
+  flex: 1 0 100%;
+  font-weight: 600;
+}
+.join-account .btn {
+  flex: 1;
+}
 .join label[for] {
   display: block;
   margin-bottom: 0.375rem;
@@ -363,7 +376,7 @@ html:not(.light) .stage-poster {
   align-items: baseline;
   padding: 0.75rem 0;
 }
-.spot-line .spot-time {
+.spot-line .spot-time:not(.spot-time-none) {
   font-size: 2rem;
 }
 
@@ -681,7 +694,14 @@ html:not(.light) .stage-poster {
     grid-template-columns: 1fr auto;
     align-items: start;
   }
-  .join-row .consent {
+  .join-account p {
+    flex: none;
+  }
+  .join-account .btn {
+    flex: none;
+  }
+  .join-row .consent,
+  .join-account {
     grid-column: 1 / -1;
   }
   .join input[type="text"],
@@ -735,7 +755,7 @@ html:not(.light) .stage-poster {
     column-gap: 0.5rem;
     padding: 1.5rem 0;
   }
-  .spot-time {
+  .spot-time:not(.spot-time-none) {
     font-size: 3.25rem;
   }
   .spot-actions {

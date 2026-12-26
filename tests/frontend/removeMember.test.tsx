@@ -14,6 +14,10 @@ async function openTeam(hasInviteLink = true) {
     if (method === "DELETE") return new Response("{}", { status: removeOk ? 200 : 500 });
     if (String(url).endsWith("/invite"))
       return new Response(JSON.stringify({ inviteToken: "new" }));
+    if (String(url).endsWith("/left"))
+      return new Response(
+        JSON.stringify(calls.some((c) => /left/.test(c)) ? [] : [{ id: "l1", name: "Ravi" }]),
+      );
     if (String(url).endsWith("/collaborators"))
       return new Response(
         JSON.stringify([{ role: "viewer", userId: { id: "g1", firstName: "Meera" } }]),
@@ -40,10 +44,10 @@ describe("removing a member", () => {
     useAuthStore.setState({ user: { id: "o1", firstName: "Asha" } as any });
   });
 
-  it("warns that the old link still works, and does nothing until confirmed", async () => {
+  it("says what happens to the link, and does nothing until confirmed", async () => {
     await openRemove();
     expect(screen.getByTestId("remove-member")).toHaveTextContent(
-      "The current invite link still lets them rejoin",
+      "The invite link stops working for them, unless you allow them back",
     );
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByTestId("remove-member")).not.toBeInTheDocument();
@@ -63,6 +67,13 @@ describe("removing a member", () => {
     fireEvent.click(screen.getByRole("button", { name: "Only remove" }));
     await waitFor(() => expect(screen.queryByTestId("remove-member")).not.toBeInTheDocument());
     expect(calls).toHaveLength(1);
+  });
+
+  it("lists who left, and lets them back", async () => {
+    await openTeam();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow Ravi back" }));
+    await waitFor(() => expect(screen.queryByTestId("left-trip")).not.toBeInTheDocument());
+    expect(calls).toEqual(["DELETE /api/v1/trips/t1/left/l1"]);
   });
 
   it("leaves the link alone when the removal fails", async () => {
