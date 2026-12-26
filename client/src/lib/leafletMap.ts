@@ -81,6 +81,8 @@ export function setTiles(
   const layer = style === "street" ? streetLayer() : topoLayer();
   watch(layer);
   map.setMaxZoom(STYLES[style].maxZoom);
+  // Its own credit link opens in this window, which has no way back in the installed app.
+  map.attributionControl?.setPrefix(false);
   return layer.addTo(map);
 }
 

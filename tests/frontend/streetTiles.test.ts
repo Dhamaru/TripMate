@@ -54,3 +54,11 @@ it("uses the bottom panel on a phone, upright or on its side", () => {
   expect(onPhone()).toBe(true);
   expect(ask).toHaveBeenCalledWith(expect.stringContaining("orientation: landscape"));
 });
+
+it.each(["topo", "street"] as const)("opens every %s map credit in a new window", (style) => {
+  const m = map();
+  setTiles(m, style, () => {});
+  const links = [...m.getContainer().querySelectorAll<HTMLAnchorElement>("a[href^=http]")];
+  expect(links.every((a) => a.target === "_blank")).toBe(true);
+  expect(m.getContainer().textContent).not.toContain("Leaflet");
+});
