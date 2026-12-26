@@ -10,6 +10,14 @@ export const HAND_PICKED = [
   "munnar",
   "varanasi",
   "hyderabad",
+  "mumbai",
+  "delhi",
+  "bengaluru",
+  "chennai",
+  "agra",
+  "udaipur",
+  "vijayawada",
+  "visakhapatnam",
 ] as const;
 type HandPicked = (typeof HAND_PICKED)[number];
 
@@ -25,6 +33,14 @@ const ALSO: Record<string, HandPicked> = {
   hydrabad: "hyderabad",
   hyderbad: "hyderabad",
   haidarabad: "hyderabad",
+  bombay: "mumbai",
+  bangalore: "bengaluru",
+  madras: "chennai",
+  bezawada: "vijayawada",
+  vizag: "visakhapatnam",
+  vishakhapatnam: "visakhapatnam",
+  vishakapatnam: "visakhapatnam",
+  visakapatnam: "visakhapatnam",
 };
 export const HAND_PICKED_NAMES = [...HAND_PICKED, ...Object.keys(ALSO)];
 
@@ -33,7 +49,8 @@ export function handPicked(destination?: string): HandPicked | null {
   const words = (destination || "").toLowerCase().split(/[^\p{L}]+/u);
   // Our Hyderabad is the one with the Charminar.
   if (words.includes("pakistan") || words.includes("sindh")) return null;
-  const name = HAND_PICKED_NAMES.find((k) => words.includes(k));
+  // The first one named: "Agra and Jaipur" shows Agra.
+  const name = words.find((w) => HAND_PICKED_NAMES.includes(w));
   return name ? (ALSO[name] ?? (name as HandPicked)) : null;
 }
 

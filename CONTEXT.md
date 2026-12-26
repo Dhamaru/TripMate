@@ -105,6 +105,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
+- 2026-12-26 (hand-picked places): eight more photos and WhatsApp cards: Mumbai, Delhi, Bengaluru, Chennai, Agra, Udaipur, Vijayawada, Visakhapatnam. With several places in a destination the first one named wins. Cards are fixed files made only from these Commons photos, never Google's.
 - 2026-12-26 (Google caching): Google's terms allow keeping a place ID and nothing else, so photos, names, photo references and search results are never stored. `GET /places/photo?placeId=` answers with JSON (credit plus the picture as a data URL), no-store, 2 calls a view against GOOGLE_DAILY_PHOTO_MAX. Past the limit it answers with Wikipedia's photo, signed out too. The landing page and Maps search use no Google photos. Still stored: coordinates on stops added from place search.
 - 2026-12-26: Terms and Privacy hold the owner's text, on PR 31. Matched to the code and naming who runs it; hold until the owner says merge.
 - 2026-12-26: sign-up, Google, guest entry and nickname join need two ticks, 18 or over and agreement (`ConsentBoxes`, `server/utils/consent.ts`, kept as `agreedAt`). Existing accounts signing in by email aren't asked. Google carries the ticks in its state cookie.
