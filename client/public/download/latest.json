@@ -9,7 +9,7 @@
     }
   },
   "android": {
-    "version": "1",
-    "sha256": "f2224915ac440d8541d0094f15f750596de5e1b5c0492c45a8fde7749effab81"
+    "version": "1.1.0",
+    "sha256": "cd998472767f18ed251f2e98e421f4800e701a24ca13c0e2cc1d727a6c5075ec"
   }
 }
