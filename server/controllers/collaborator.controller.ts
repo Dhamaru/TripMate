@@ -176,7 +176,7 @@ export const removeCollaborator = asyncHandler(
     if (!updatedTrip) throw new NotFoundError("Trip not found or access denied");
 
     // Out of the room first, so the removed user doesn't get this last update.
-    socketService.removeFromTrip(targetCollaboratorId, tripId);
+    socketService.removeFromTrip(targetCollaboratorId, tripId, leaving);
     socketService.broadcastMutation(
       tripId,
       { type: "collaborators-updated", data: updatedTrip, silent: leaving },

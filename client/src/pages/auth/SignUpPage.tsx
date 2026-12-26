@@ -78,16 +78,13 @@ export default function SignUpPage() {
     } catch (err: any) {
       if (err instanceof ApiRequestError && /already exists/i.test(err.message))
         setError(
-          guest !== undefined ? (
-            "That email already has an account. Use another one to keep this trip and your votes."
-          ) : (
-            <>
-              That email already has an account.{" "}
-              <Link href={`/signin${window.location.search}`} className="underline">
-                Sign in instead
-              </Link>
-            </>
-          ),
+          <>
+            That email already has an account.{" "}
+            <Link href={`/signin${window.location.search}`} className="underline">
+              Sign in instead
+            </Link>
+            {guest !== undefined && " and your trip and votes come with you."}
+          </>,
         );
       else setError(err?.message || "We couldn't create your account. Try again.");
     } finally {
@@ -100,7 +97,11 @@ export default function SignUpPage() {
       <h1>Create account</h1>
       {guest !== undefined ? (
         <p data-testid="guest-signup">
-          Your trip and your votes come with you. Friends will see the name you use here.
+          Your trip and your votes come with you. Friends will see the name you use here. Already
+          have an account?{" "}
+          <Link href={`/signin${window.location.search}`} className="link">
+            Log in
+          </Link>
         </p>
       ) : (
         <p>

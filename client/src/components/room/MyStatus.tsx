@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
+import { toast } from "@/hooks/use-toast";
+import { forgetTrip } from "@/lib/forgetTrip";
 import { apiRequestJson, queryClient } from "@/lib/queryClient";
 import { useAuthStore, useTripStore } from "@/store";
 
@@ -79,10 +81,13 @@ export function MyStatus({ tripId, out }: MyStatusProps) {
   const isRoomGuest = useAuthStore((s) => Boolean((s.user as any)?.isRoomGuest));
 
   const leave = () =>
-    run("DELETE", "me", undefined, () => {
-      queryClient.removeQueries({ queryKey: ["trips", tripId] });
-      queryClient.removeQueries({ queryKey: ["guest-rooms"] });
-      navigate(isRoomGuest ? "/app/home" : "/app/trips", { replace: true });
+    run("DELETE", "me", undefined, async () => {
+      await forgetTrip(tripId);
+      // A guest on no other trip is signed out by the server as they go.
+      if (isRoomGuest) await useAuthStore.getState().checkSession();
+      const here = useAuthStore.getState().user;
+      toast({ title: "You left the trip" });
+      navigate(!here ? "/" : isRoomGuest ? "/app/home" : "/app/trips", { replace: true });
     });
 
   if (leaving) {

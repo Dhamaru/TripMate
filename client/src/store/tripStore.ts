@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { askAboutNotifications } from "../lib/push";
 import type { Trip, CreateTripRequest } from "../types/api.types";
 import { apiRequestJson, ApiRequestError } from "../lib/queryClient";
+import { forgetTrip } from "../lib/forgetTrip";
 
 // ApiRequestError carries the real HTTP status, so a failure can be told
 // apart as a 401 (not logged in yet), a 404 (really doesn't exist / not
@@ -77,6 +78,17 @@ export const useTripStore = create<TripStore>((set, get) => ({
     } catch (e: unknown) {
       if (seq !== fetchTripSeq) return;
       const { message, status } = describeError(e, "Failed to fetch trip");
+      const gone = status === 404 || status === 403;
+      if (gone && !(e as ApiRequestError).fromApi) {
+        // The host answering for a server that's restarting says nothing about the trip.
+        set({ error: "The trip didn't load", errorStatus: null, isLoading: false });
+        return;
+      }
+      // Deleted, or they're not on it any more: the copy on screen goes too.
+      if (gone) {
+        void forgetTrip(id);
+        set({ currentTrip: null });
+      }
       set({ error: message, errorStatus: status ?? null, isLoading: false });
     }
   },

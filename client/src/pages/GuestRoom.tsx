@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { useParams } from "wouter";
+import { Link, useLocation, useParams } from "wouter";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { RoomLoading, RoomNotice } from "@/components/room/RoomParts";
+import { forgetTrip } from "@/lib/forgetTrip";
 import { queryClient } from "@/lib/queryClient";
 import { usePresence } from "@/hooks/usePresence";
 import { useSocket } from "@/hooks/useSocket";
-import { useTripStore } from "@/store";
+import { useToast } from "@/hooks/use-toast";
+import { useAuthStore, useTripStore } from "@/store";
 
 /**
  * The trip page for room guests. Same data and live updates as TripDetail,
@@ -39,17 +41,40 @@ export default function GuestRoom() {
     };
   }, [id, fetchTrip, socketRef]);
 
+  // Say why, then move on: to the start, or to another trip they're still on.
+  const gone = deleted || (!!error && !isLoading && (errorStatus === 404 || errorStatus === 403));
+  const title = deleted ? "This trip was deleted" : "You're not on this trip any more";
+  const [, navigate] = useLocation();
+  const { toast } = useToast();
+  useEffect(() => {
+    if (!gone) return;
+    toast({ title });
+    if (deleted) void forgetTrip(id);
+    const auth = useAuthStore.getState();
+    void auth.checkSession().then(() => {
+      const { user } = useAuthStore.getState();
+      navigate(user ? "/app/home" : "/", { replace: true });
+    });
+    // Once, when it goes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gone]);
+
   const trip = currentTrip && String(currentTrip.id || currentTrip._id) === id ? currentTrip : null;
 
-  if (deleted || (error && !isLoading && (errorStatus === 404 || errorStatus === 403))) {
+  if (gone) {
     return (
       <RoomNotice
         testId="room-gone"
-        title={deleted ? "This trip was deleted" : "You're not in this room"}
+        title={title}
         body={
           deleted
             ? "The organiser removed it, so there's nothing left to vote on."
             : "The trip may have been deleted, or you were removed. Ask your friend for a new link."
+        }
+        action={
+          <Link href="/" className="btn btn-main">
+            Go to TripMate
+          </Link>
         }
       />
     );

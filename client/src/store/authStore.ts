@@ -2,12 +2,15 @@ import { create } from "zustand";
 import type { AuthUser } from "../types/api.types";
 import { ApiRequestError, apiRequestJson, queryClient } from "../lib/queryClient";
 import { setLogsSuppressed } from "../lib/logger";
-import { notificationsOn, turnOffNotifications } from "../lib/push";
+import { forgetDevice, notificationsOn, turnOffNotifications } from "../lib/push";
+import { useTripStore } from "./tripStore";
 
 interface AuthStore {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  /** A trip guest's visit just ended: they left, were removed, or it expired. */
+  guestEnded: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   /** Returns the server's message when it emailed a link instead of signing in. */
   signUp: (
@@ -25,7 +28,10 @@ interface AuthStore {
 // so the next person on a shared device can't be shown their trips. The
 // service worker's trips cache also serves offline, outliving the tab.
 function clearUserCaches(hadUser = true) {
-  if (hadUser) queryClient.clear();
+  if (hadUser) {
+    queryClient.clear();
+    useTripStore.setState({ trips: [], currentTrip: null, error: null, errorStatus: null });
+  }
   if (typeof caches !== "undefined") caches.delete("trips-api-cache").catch(() => {});
 }
 
@@ -33,6 +39,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   user: null,
   isLoading: true,
   isAuthenticated: false,
+  guestEnded: false,
   signIn: async (email, password) => {
     const { user } = await apiRequestJson<{ user: AuthUser }>("POST", "/api/v1/auth/signin", {
       email,
@@ -74,11 +81,17 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       return Boolean(user);
     };
     // Connected to Wi-Fi that leads nowhere, a request can hang for minutes.
-    const slow = setTimeout(openAsRemembered, 4000);
+    // With nobody to remember, the page opens signed out instead of waiting too.
+    const slow = setTimeout(() => {
+      if (!openAsRemembered() && get().isLoading) set({ isLoading: false });
+    }, 4000);
     try {
       const user = await apiRequestJson<AuthUser>("GET", "/api/v1/auth/profile");
       setLogsSuppressed(Boolean((user as any)?.isRoomGuest));
-      set({ user, isAuthenticated: true, isLoading: false });
+      // Another tab may have signed in as someone else.
+      const before = get().user;
+      if (before && before.id !== user.id) clearUserCaches();
+      set({ user, isAuthenticated: true, isLoading: false, guestEnded: false });
     } catch (err) {
       const status =
         err instanceof ApiRequestError ? err.status : ((err as { status?: number }).status ?? 0);
@@ -89,8 +102,16 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         // without surfacing it as an error.)
         // Nobody was signed in: memory holds only public data, such as
         // the invite this visitor is looking at.
+        const before = get().user ?? readRememberedUser();
         clearUserCaches(Boolean(get().user));
-        set({ user: null, isAuthenticated: false, isLoading: false });
+        if (before?.isRoomGuest) void forgetDevice().catch(() => {});
+        set({
+          user: null,
+          isAuthenticated: false,
+          isLoading: false,
+          // Several requests can fail together; the first one knows who it was.
+          guestEnded: before ? Boolean(before.isRoomGuest) : get().guestEnded,
+        });
       } else if (status === 0 && openAsRemembered()) {
         // No answer at all. navigator.onLine isn't asked: it says yes on
         // Wi-Fi that leads nowhere.
@@ -158,6 +179,14 @@ useAuthStore.subscribe((state, prev) => {
 });
 
 if (typeof window !== "undefined") {
+  // Signed out, left or signed in on another tab, or this page came back whole
+  // from the browser's memory: ask who this is now, before showing old screens.
+  window.addEventListener("storage", (e) => {
+    if (e.key === REMEMBERED_USER_KEY) void useAuthStore.getState().checkSession();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) void useAuthStore.getState().checkSession();
+  });
   window.addEventListener("tripmate:unauthorized", () => {
     if (useAuthStore.getState().isAuthenticated) useAuthStore.getState().checkSession();
   });

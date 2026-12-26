@@ -227,6 +227,13 @@ export async function turnOffNotifications(): Promise<null> {
   return null;
 }
 
+/** Their visit is over, so there's no session to tell the server with; it drops
+ * the device itself the next time a push bounces. They can be asked again later. */
+export async function forgetDevice(): Promise<void> {
+  if (isDesktopApp()) await setDesktopNotifications(false);
+  else await (await getCurrentPushSubscription())?.unsubscribe();
+}
+
 // Asked once, after making or joining a trip. "Not now" is remembered on this
 // device; Profile, or the guest room, is where to change your mind.
 const ASK = "tripmate-ask-notifications";

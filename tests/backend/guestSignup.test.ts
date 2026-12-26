@@ -2,9 +2,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import http from "http";
 import type { AddressInfo } from "net";
+import express from "express";
 import request from "supertest";
+import { googleCallback } from "../../server/controllers/auth.controller";
 import { io as connect } from "socket.io-client";
-import { SessionModel, TripModel, UserModel } from "@shared/schema";
+import { PushSubscriptionModel, SessionModel, TripModel, UserModel } from "@shared/schema";
 import { app } from "../../server/index";
 import { socketService } from "../../server/services/SocketService";
 import { purgeOldGuests } from "../../server/scheduler";
@@ -71,6 +73,112 @@ describe("a room guest creating an account", () => {
     ).body.id;
     token = (await request(app).post(`/api/v1/trips/${trip}/invite`).set(ownerAuth).send({})).body
       .inviteToken;
+  });
+
+  const makeAccount = async (email = "ravi@realmail.in") => {
+    const r = await request(app).post("/api/v1/auth/signup").send(form(email));
+    return { id: r.body.user.id as string, cookie: cookieOf(r) };
+  };
+  const logIn = (cookie: string, password = "Secret123!") =>
+    request(app)
+      .post("/api/v1/auth/signin")
+      .set("Cookie", cookie)
+      .send({ email: "ravi@realmail.in", password });
+  const profile = (cookie: string) =>
+    request(app).get("/api/v1/auth/profile").set("Cookie", cookie);
+  const leave = (cookie: string) =>
+    request(app).delete(`/api/v1/trips/${trip}/collaborators/me`).set("Cookie", cookie);
+
+  it("moves their place and vote to the account they log in to", async () => {
+    const account = await makeAccount();
+    const guest = await join("Ravi");
+    await vote(guest.cookie);
+    const endpoint = "https://push.test/ravi";
+    await PushSubscriptionModel.create({
+      userId: guest.id,
+      endpoint,
+      keys: { p256dh: "k", auth: "a" },
+    });
+    const res = await logIn(guest.cookie);
+    expect((await PushSubscriptionModel.findOne({ endpoint }))?.userId).toBe(account.id);
+    expect(res.status).toBe(200);
+    const now = await stored();
+    expect(now.collaborators).toHaveLength(1);
+    expect(now.collaborators[0]).toMatchObject({
+      userId: account.id,
+      role: "viewer",
+      joinedVia: "invite",
+    });
+    const room = await open(cookieOf(res));
+    expect(room.body.itinerary[0].activities[0]).toMatchObject({ votes: 1, myVote: 1 });
+    // The guest is over: the old cookie opens nothing.
+    expect((await open(guest.cookie)).status).toBe(401);
+  });
+
+  it("moves them when they come back from Google too", async () => {
+    const account = await makeAccount();
+    const guest = await join("Ravi");
+    await vote(guest.cookie);
+    const back = express().get(
+      "/back",
+      (req, res, next) => {
+        (req as any).user = { _id: account.id };
+        res.locals.guestId = guest.id;
+        next();
+      },
+      googleCallback,
+    );
+    const res = await request(back).get("/back");
+    expect(res.headers.location).toMatch(/\/app\/home$/);
+    expect((await stored()).collaborators.map((c: any) => c.userId)).toEqual([account.id]);
+    expect((await open(guest.cookie)).status).toBe(401);
+  });
+
+  it("keeps the account's own vote when it was already on the trip", async () => {
+    const account = await makeAccount();
+    await request(app)
+      .post(`/api/v1/trips/invite/${token}/join`)
+      .set("Cookie", account.cookie)
+      .send({});
+    await vote(account.cookie, -1);
+    const guest = await join("Ravi");
+    await vote(guest.cookie, 1);
+    expect((await logIn(guest.cookie)).status).toBe(200);
+    const now = await stored();
+    expect(now.collaborators.map((c: any) => c.userId)).toEqual([account.id]);
+    expect(now.itinerary[0].activities[0]).toMatchObject({ votes: -1 });
+    expect(Object.keys(now.itinerary[0].activities[0].userVotes)).toHaveLength(1);
+  });
+
+  it("changes nothing on a wrong password, and still counts someone who's out as out", async () => {
+    await makeAccount();
+    const guest = await join("Ravi");
+    await vote(guest.cookie);
+    expect((await logIn(guest.cookie, "Wrong123!")).status).toBe(401);
+    expect((await stored()).collaborators[0].userId).toBe(guest.id);
+    await setOut(guest.cookie, true);
+    await logIn(guest.cookie);
+    expect((await stored()).collaborators[0].out).toBe(true);
+    expect((await stored()).itinerary[0].activities[0].votes).toBe(0);
+  });
+
+  it("ends the visit once they're on no trip, and not before", async () => {
+    const guest = await join("Ravi");
+    expect((await profile(guest.cookie)).status).toBe(200);
+    expect((await leave(guest.cookie)).status).toBe(200);
+    const res = await profile(guest.cookie);
+    expect(res.status).toBe(401);
+    expect(String(res.headers["set-cookie"])).toMatch(/token=;/);
+    // The same browser can join again with a name.
+    expect((await join("Ravi again")).id).not.toBe(guest.id);
+  });
+
+  it("ends it for someone the organiser removed too", async () => {
+    const guest = await join("Ravi");
+    await request(app).delete(`/api/v1/trips/${trip}/collaborators/${guest.id}`).set(ownerAuth);
+    expect((await profile(guest.cookie)).status).toBe(401);
+    // An account on no trip is still an account.
+    expect((await profile((await makeAccount()).cookie)).status).toBe(200);
   });
 
   it("keeps their place and vote, once, under the new account", async () => {
@@ -158,7 +266,7 @@ describe("a room guest creating an account", () => {
     expect(await UserModel.findById(guest.id).lean()).toMatchObject({ isRoomGuest: true });
   });
 
-  it("never signs a guest in to an account that exists, and leaves both alone", async () => {
+  it("never takes over an account that exists by signing up, and leaves both alone", async () => {
     const guest = await join("Ravi");
     await vote(guest.cookie);
     const res = await signUp(guest.cookie, form("asha@realmail.in"));
@@ -170,11 +278,6 @@ describe("a room guest creating an account", () => {
     expect(linked.body.user).toBeUndefined();
     expect((await UserModel.findById(google).lean())!.password).toBeUndefined();
     expect((await open(guest.cookie)).body.itinerary[0].activities[0].myVote).toBe(1);
-    const signin = await request(app)
-      .post("/api/v1/auth/signin")
-      .set("Cookie", guest.cookie)
-      .send({ email: "asha@realmail.in", password: "Password123!" });
-    expect(signin.status).toBe(403);
   });
 
   it("lets one of two sign-ups at once win", async () => {

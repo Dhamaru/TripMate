@@ -20,8 +20,9 @@ const ROOM_GUEST_ALLOWLIST: AllowlistRule[] = [
   { method: "GET", pattern: /^\/v1\/auth\/profile$/ },
   { method: "GET", pattern: /^\/v1\/auth\/user$/ },
   { method: "POST", pattern: /^\/v1\/auth\/signout$/ },
-  // Turns this guest into an account. Signing in to an existing one isn't offered.
-  { method: "POST", pattern: /^\/v1\/auth\/signup$/ },
+  // Turns this guest into an account, or moves their place to the one they have.
+  { method: "POST", pattern: /^\/v1\/auth\/(signup|signin|forgot-password|reset-password)$/ },
+  { method: "GET", pattern: /^\/v1\/auth\/(providers|google|google\/callback)$/ },
   { method: "GET", pattern: /^\/v1\/trips$/ },
   { method: "GET", pattern: /^\/v1\/trips\/[A-Za-z0-9_-]+$/ },
   { method: "POST", pattern: /^\/v1\/trips\/[A-Za-z0-9_-]+\/itinerary\/vote$/ },
