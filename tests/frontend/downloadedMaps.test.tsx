@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DownloadMap } from "@/components/maps/DownloadMap";
-import { useSavedMaps, type SavedMap } from "@/lib/savedMaps";
+import { DownloadArea, DownloadMap } from "@/components/maps/DownloadMap";
+import { areaId, refreshMap, useSavedMaps, type SavedMap } from "@/lib/savedMaps";
 import DownloadedMaps from "@/pages/DownloadedMaps";
 import { useAuthStore } from "@/store/authStore";
 
@@ -63,10 +63,65 @@ describe("the download card on a trip", () => {
     expect(cancel).toHaveBeenCalled();
   });
 
+  it("takes on a new time without another download", () => {
+    const stops = [{ lat: 15.55, lon: 73.75, day: 1, name: "Baga beach" }];
+    useSavedMaps.setState({ maps: [map({ stops })] });
+    localStorage.setItem("tripmate-saved-maps", JSON.stringify([map({ stops })]));
+    const later = { ...day, activities: [{ ...day.activities[0], time: "4:00 PM" }] };
+    render(<DownloadMap tripId="t1" name="Goa" itinerary={[later]} />);
+    expect(useSavedMaps.getState().maps[0].days?.[0].stops[0].time).toBe("4:00 PM");
+    expect(screen.queryByTestId("button-download-map")).not.toBeInTheDocument();
+  });
+
   it("offers an update once the stops have changed", () => {
     useSavedMaps.setState({ maps: [map({})] });
     render(<DownloadMap tripId="t1" name="Goa" itinerary={[day]} />);
     expect(screen.getByText(/Your stops have changed since/)).toBeVisible();
     expect(screen.getByTestId("button-download-map")).toHaveTextContent("Update");
+  });
+});
+
+describe("the offline block in Tools, Maps", () => {
+  const panaji = { name: "Panaji", lat: 15.4989, lon: 73.8278 };
+
+  it("says what to do before a search, and always links to saved maps", () => {
+    render(<DownloadArea place={null} />);
+    expect(screen.queryByTestId("button-download-area")).not.toBeInTheDocument();
+    expect(screen.getByText(/Search for a place, then download/)).toBeVisible();
+    expect(screen.getByTestId("link-saved-maps")).toHaveAttribute("href", "/app/maps/downloaded");
+  });
+
+  it("downloads the searched place the way a trip's map is downloaded", () => {
+    const download = vi.fn().mockResolvedValue(true);
+    useSavedMaps.setState({ download });
+    render(<DownloadArea place={panaji} />);
+    fireEvent.click(screen.getByTestId("button-download-area"));
+    expect(download).toHaveBeenCalledWith({
+      id: "place_15.499_73.828",
+      name: "Panaji",
+      stops: [{ ...panaji, day: 0 }],
+      area: true,
+    });
+  });
+
+  it("opens a place already saved instead of downloading it again", () => {
+    useSavedMaps.setState({ maps: [map({ tripId: areaId(panaji), name: "Panaji", area: true })] });
+    render(<DownloadArea place={panaji} />);
+    expect(screen.queryByTestId("button-download-area")).not.toBeInTheDocument();
+    expect(screen.getByText("Open")).toHaveAttribute(
+      "href",
+      "/app/maps/downloaded?trip=place_15.499_73.828",
+    );
+    expect(screen.getByTestId("link-saved-maps")).toHaveTextContent("Saved maps (1)");
+  });
+
+  it("updates a saved place without asking for a trip", async () => {
+    const download = vi.fn().mockResolvedValue(true);
+    const fetched = vi.fn();
+    vi.stubGlobal("fetch", fetched);
+    useSavedMaps.setState({ download });
+    await refreshMap(map({ tripId: areaId(panaji), name: "Panaji", area: true }));
+    expect(fetched).not.toHaveBeenCalled();
+    expect(download).toHaveBeenCalledWith(expect.objectContaining({ area: true }));
   });
 });

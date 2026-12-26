@@ -1,17 +1,11 @@
 name: Atlas Health Check
 
-# Runs the golden-prompt eval against the live production deploy on a
-# schedule, separate from the push-triggered build/test workflow — this
-# needs code that's already deployed (not just checked out), and running it
-# per-push would create throwaway signups on production every commit before
-# Render even finishes deploying. A schedule instead catches provider
-# outages / tool-routing regressions (like 2026-08-11's) automatically
-# instead of waiting for a user to notice.
+# Runs the golden-prompt eval against the live production deploy. By hand only:
+# each run signs up throwaway accounts on the live site and asks Atlas real
+# questions, so it must not happen on a schedule. Start it from the Actions tab.
 
 on:
-  schedule:
-    - cron: '30 3 * * 1'  # weekly, Monday 03:30 UTC (09:00 IST)
-  workflow_dispatch: {}     # allow manual trigger from the Actions tab
+  workflow_dispatch: {}
 
 jobs:
   golden-eval:

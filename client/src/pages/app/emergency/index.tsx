@@ -105,7 +105,9 @@ export default function EmergencyPage() {
                   shortName: "Current location",
                 };
               }
-              setCoords({ lat: parsed.lat, lon: parsed.lon });
+              // Where the GPS says, never the named place it's near: that can be a
+              // kilometre off, and it's what gets sent to someone coming to help.
+              setCoords({ lat: latitude, lon: longitude });
               setDisplayName(parsed.displayName ?? "Current location");
               setShortName(parsed.shortName ?? "Current location");
               setSearchLocation(parsed.displayName ?? "");
@@ -130,38 +132,24 @@ export default function EmergencyPage() {
     }
   }
 
-  // Surface a live-tracking failure (e.g. the user denies the permission
-  // prompt after already toggling tracking on) as soon as it happens --
-  // previously this only reached `message` on the next click of the
-  // toggle button, so the UI kept showing "Tracking live" with no
-  // indication location had actually stopped updating.
-  //
-  // Also clears it on recovery -- useLiveLocation resets its own error to
-  // null the moment a position callback succeeds again (a transient GPS
-  // glitch, live-reproduced via a simulated location change), but without
-  // this `else` branch the stale "Location unavailable." stuck in
-  // `message` forever, displayed right next to an already-updated,
-  // correct location. Only clears a message this effect itself set (one
-  // of useLiveLocation's two known error strings) so it never wipes out
-  // an unrelated message, e.g. "Location not found" from a manual search
-  // typed mid-tracking.
+  // Say so as soon as following fails, and take it back once a position comes in.
+  const saidRef = useRef("");
   useEffect(() => {
-    if (!liveTracking) return;
-    if (liveLocationError) {
-      setMessage(liveLocationError);
-    } else {
-      setMessage((prev) =>
-        prev === "Location access denied." || prev === "Location unavailable." ? "" : prev,
-      );
-    }
+    const problem =
+      liveTracking && liveLocationError ? friendlyGeolocationError(liveLocationError) : "";
+    if (problem) setMessage(problem);
+    else setMessage((shown) => (shown === saidRef.current ? "" : shown));
+    saidRef.current = problem;
+    // A "no" won't change by itself, so don't look as if we're still following.
+    if (liveLocationError?.code === 1) setLiveTracking(false);
   }, [liveTracking, liveLocationError]);
 
   useEffect(() => {
     if (!liveTracking || !liveCoords) return;
     const cell = `${liveCoords.lat.toFixed(3)},${liveCoords.lon.toFixed(3)}`;
+    setCoords({ lat: liveCoords.lat, lon: liveCoords.lon });
     if (cell === lastLiveCellRef.current) return;
     lastLiveCellRef.current = cell;
-    setCoords({ lat: liveCoords.lat, lon: liveCoords.lon });
     (async () => {
       try {
         const r = await fetch(

@@ -133,6 +133,53 @@ describe("Atlas asks before editing", () => {
     expect((await trip()).itinerary[0].activities).toHaveLength(2);
   });
 
+  it("moves a stop to another day whole, once confirmed", async () => {
+    await TripModel.updateOne(
+      { _id: tripId },
+      { $set: { "itinerary.0.activities.0.lat": 15.55, "itinerary.0.activities.0.lon": 73.75 } },
+    );
+    await TripModel.updateOne({ _id: tripId }, {
+      $push: { itinerary: { dayIndex: 1, day: 2, activities: [] } },
+    } as any);
+    const res = await ask([
+      "modify_itinerary",
+      { action: "move_activity", dayIndex: 0, activityId: "a1", toDayIndex: 1 },
+    ]);
+    expect(res.pendingConfirmations?.[0].summary).toBe(
+      'Move "Baga beach" from Day 1 to Day 2 of Goa?',
+    );
+    expect((await trip()).itinerary[1].activities).toEqual([]);
+    expect((await confirm(res.pendingConfirmations![0].id)).body).toMatchObject({ success: true });
+    const { itinerary } = await trip();
+    expect(itinerary[0].activities.map((a: any) => a.id)).toEqual(["a2"]);
+    expect(itinerary[1].activities[0]).toMatchObject({
+      id: "a1",
+      title: "Baga beach",
+      time: "9:00 AM",
+      cost: 200,
+      lat: 15.55,
+      lon: 73.75,
+    });
+  });
+
+  it("saves a new location where the map looks for it", async () => {
+    const res = await ask([
+      "modify_itinerary",
+      {
+        action: "swap_activities",
+        dayIndex: 0,
+        activityId: "a2",
+        activity: { latitude: 15.4925, longitude: 73.7737 },
+      },
+    ]);
+    await confirm(res.pendingConfirmations![0].id);
+    expect((await trip()).itinerary[0].activities[1]).toMatchObject({
+      title: "Fort Aguada",
+      lat: 15.4925,
+      lon: 73.7737,
+    });
+  });
+
   // Seen with the real model: changing one price by rewriting the day wiped another stop's ticket.
   it("keeps what Atlas leaves out of a day, and shows a price it changes", async () => {
     await TripModel.updateOne(

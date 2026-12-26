@@ -18,3 +18,10 @@ export function friendlyGeolocationError(error: unknown): string {
       return "We couldn't find where you are. Search for a town instead.";
   }
 }
+
+/** The same, where there is no search box to fall back on. */
+export function followProblem(error: Pick<GeolocationPositionError, "code">): string {
+  return error.code === 1
+    ? "Location is blocked for this site. Allow it in your browser's settings, then try again."
+    : "There's no location signal here. Check that location is on; we'll keep trying.";
+}

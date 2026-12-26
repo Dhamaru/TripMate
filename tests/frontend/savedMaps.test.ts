@@ -3,6 +3,7 @@ import {
   forgetSavedMaps,
   LIMITS,
   planTiles,
+  savedDays,
   savedStyle,
   stopsMoved,
   tilesAround,
@@ -130,6 +131,15 @@ it("rewrites the style so nothing points at the network", () => {
 it("knows when the stops have changed", () => {
   expect(stopsMoved(GOA, [...GOA].reverse())).toBe(false);
   expect(stopsMoved(GOA, [GOA[0]])).toBe(true);
+});
+
+it("still puts days and order on a map saved before it kept them", () => {
+  const old = { stops: [stop(15.55, 73.75), stop(15.5, 73.91, 3)] } as any;
+  expect(savedDays(old).map((d) => d.stops.map((s) => [s.dayIndex, s.order, s.name]))).toEqual([
+    [[0, 1, "A stop"]],
+    [],
+    [[2, 1, "A stop"]],
+  ]);
 });
 
 describe("downloading", () => {
