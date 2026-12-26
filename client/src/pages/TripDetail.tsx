@@ -1110,8 +1110,8 @@ export default function TripDetail() {
   // renders for something that's actually still broken a second later.
   const hasTripError = !!error && !tripLoading && !trip && retryCountRef.current >= 1;
   if (hasTripError) {
-    const isAuthIssue = errorStatus === 401 || errorStatus === 403;
-    const isNotFound = errorStatus === 404;
+    const isAuthIssue = errorStatus === 401;
+    const isNotFound = errorStatus === 404 || errorStatus === 403;
     return (
       <div className="page">
         <Empty
@@ -1135,7 +1135,7 @@ export default function TripDetail() {
           {isAuthIssue
             ? "Your session needs to be confirmed before this trip can open."
             : isNotFound
-              ? "It may have been deleted, or it was never shared with you."
+              ? "It was deleted, or you're not on it any more."
               : "Your connection may be slow. The trip itself is safe."}
         </Empty>
       </div>

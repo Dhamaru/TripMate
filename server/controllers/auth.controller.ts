@@ -36,6 +36,7 @@ import { getFrontendBaseUrl } from "../urls";
 import { storage } from "../storage";
 import { socketService } from "../services/SocketService";
 import { deleteUserData } from "../services/deleteUserData";
+import { moveGuest } from "../services/removeVotes";
 
 // The session lives in the httpOnly cookie. Returning the JWT in the body
 // handed it to any script or proxy that could read the response; only the
@@ -183,7 +184,7 @@ export const signup = asyncHandler(async (req: Request, res: Response, next: Nex
     agreedAt,
   };
   // Only from the live session optionalAuth checked, never from the request body.
-  const guestId = (req.user as any)?.isRoomGuest ? String(req.user!._id) : null;
+  const guestId = tripGuestOf(req);
   let user;
   try {
     // A room guest becomes the account in one write and keeps their id, so their
@@ -238,6 +239,23 @@ export const guestSignin = asyncHandler(async (req: Request, res: Response, next
   res.json({ user, ...bodyToken(token) });
 });
 
+/** The trip guest this browser is, from the live session optionalAuth checked. */
+export const tripGuestOf = (req: Request): string | null =>
+  (req.user as any)?.isRoomGuest ? String(req.user!._id) : null;
+
+/** Before the account's session starts, so a failure leaves them a guest who can try again. */
+async function takeGuestPlace(guestId: string, accountId: string) {
+  const trips = await moveGuest(guestId, accountId);
+  await SessionModel.updateMany({ userId: guestId }, { $set: { revoked: true } });
+  socketService.disconnectUser(guestId);
+  for (const data of await TripModel.find({ _id: { $in: trips } }))
+    socketService.broadcastMutation(
+      String(data._id),
+      { type: "collaborators-updated", data, silent: true },
+      accountId,
+    );
+}
+
 export const signin = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const { email, password } = req.body;
   const normalizedEmail = email.toLowerCase().trim();
@@ -286,6 +304,9 @@ export const signin = asyncHandler(async (req: Request, res: Response, next: Nex
     );
   }
 
+  const guestId = tripGuestOf(req);
+  if (guestId) await takeGuestPlace(guestId, String(user.id));
+
   const token = await issueSession(req, user.id);
   setAuthCookie(req, res, token);
   res.json({ user, ...bodyToken(token) });
@@ -332,6 +353,8 @@ export const googleCallback = asyncHandler(
         { _id: userId, agreedAt: { $exists: false } },
         { $set: { agreedAt: new Date() } },
       );
+
+    if (res.locals.guestId) await takeGuestPlace(res.locals.guestId, String(userId));
 
     const token = await issueSession(req, userId);
     setAuthCookie(req, res, token);
@@ -390,6 +413,13 @@ export const resetPassword = asyncHandler(
 export const getProfile = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const userId = (req.user as any)?._id || (req.user as any)?.id || (req.user as any)?.sub;
   if (!userId) return res.status(401).json({ message: "Unauthorized" });
+  // A trip guest on no trip has nothing left to open. Ending the visit here means
+  // the next page they see is the start, with nothing for them to clear.
+  if (tripGuestOf(req) && !(await TripModel.exists({ "collaborators.userId": String(userId) }))) {
+    await SessionModel.updateMany({ userId }, { $set: { revoked: true } });
+    clearAuthCookie(res);
+    return res.status(401).json({ error: "You're not on a trip any more." });
+  }
   const user = await storage.getUser(userId);
   if (!user) return res.status(404).json({ message: "User not found" });
   res.json(user);

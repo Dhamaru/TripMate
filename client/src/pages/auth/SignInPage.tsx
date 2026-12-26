@@ -30,7 +30,10 @@ export default function SignInPage() {
   const [error, setError] = useState("");
   const [guestError, setGuestError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const { signIn, isAuthenticated, guestSignIn } = useAuthStore();
+  const { signIn, isAuthenticated: signedIn, guestSignIn, user } = useAuthStore();
+  // Their place and votes move to the account they sign in to.
+  const tripGuest = Boolean(user?.isRoomGuest);
+  const isAuthenticated = signedIn && !tripGuest;
   const [, navigate] = useLocation();
   const consent = useConsent();
 
@@ -108,7 +111,15 @@ export default function SignInPage() {
           Create an account
         </Link>
       </p>
-      <ConsentBoxes {...consent.props} hint="Only needed to continue with Google or as a guest:" />
+      {tripGuest && (
+        <p data-testid="guest-signin">
+          Your place on the trip and your votes move to your account.
+        </p>
+      )}
+      <ConsentBoxes
+        {...consent.props}
+        hint={`Only needed to continue with Google${tripGuest ? "" : " or as a guest"}:`}
+      />
       <GoogleButton mayGo={consent.check}>Continue with Google</GoogleButton>
       <form onSubmit={handleSubmit}>
         <Field id="email" label="Email">
@@ -150,17 +161,19 @@ export default function SignInPage() {
           Sign in
         </SubmitButton>
       </form>
-      <div className="auth-more">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={handleGuestLogin}
-          disabled={isLoading || !online}
-        >
-          Look around as a guest
-        </Button>
-        <AuthError>{guestError}</AuthError>
-      </div>
+      {!tripGuest && (
+        <div className="auth-more">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleGuestLogin}
+            disabled={isLoading || !online}
+          >
+            Look around as a guest
+          </Button>
+          <AuthError>{guestError}</AuthError>
+        </div>
+      )}
     </>
   );
 }
