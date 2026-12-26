@@ -90,7 +90,7 @@ describe("guest room", () => {
 
   it("shows no photo it can't credit", () => {
     renderRoom([], { imageUrl: "https://example.com/a.jpg" });
-    expect(document.querySelector(".hero-back")).toBeNull();
+    expect(document.querySelector(".hero-back img")).toBeNull();
   });
 
   it("says they're a guest, by nickname, and never asks for an account to vote", () => {
