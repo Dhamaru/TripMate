@@ -22,8 +22,31 @@ import { CacheFirst, NetworkFirst } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
 
-self.skipWaiting();
+// A new version waits until no open window would lose anything (lib/appUpdate.ts).
+// With every window closed, the browser switches by itself.
+self.addEventListener("message", (event) => {
+  if (event.data !== "switch") return;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const answers = await Promise.all(
+        windows.map(
+          (w) =>
+            new Promise<boolean>((done) => {
+              const line = new MessageChannel();
+              line.port1.onmessage = (e) => done(e.data !== false);
+              // Frozen in the background. It checks again for itself before it reloads.
+              setTimeout(() => done(true), 1000);
+              w.postMessage("can-switch", [line.port2]);
+            }),
+        ),
+      );
+      if (answers.every(Boolean)) await self.skipWaiting();
+    })(),
+  );
+});
 clientsClaim();
+// Old copies of the app's own files only. Saved maps and tiles have other names.
 cleanupOutdatedCaches();
 
 // Precache manifest injection point — vite-plugin-pwa replaces this array
