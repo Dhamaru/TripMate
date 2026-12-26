@@ -1,5 +1,6 @@
 /** @vitest-environment node */
 /** One bad tool call must not end the chat, and a failure must leave its reason in the log. No model is called: its replies are scripted. */
+import { readFileSync } from "fs";
 import http from "http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import jwt from "jsonwebtoken";
@@ -146,6 +147,32 @@ describe("Atlas when something goes wrong", () => {
     });
     expect(error).toBeUndefined();
     expect(done).toBeTruthy();
+  });
+
+  it("points to the change when Atlas proposes one and says nothing", async () => {
+    const { text, done } = await ask(swap(), {});
+    expect(done.pendingConfirmations).toHaveLength(1);
+    expect(done.message ?? text).toContain("press Confirm");
+  });
+
+  it("leaves room for the model to think before it answers", async () => {
+    let sent: any;
+    await ask({ content: "Hi" });
+    const answer = model.create;
+    model.create = async (body: any) => ((sent = body), answer());
+    await request(app)
+      .get("/api/v1/agent/chat/stream")
+      .set("Authorization", `Bearer ${token}`)
+      .query({ message: MESSAGE, currentTripId: tripId });
+    expect(sent.max_tokens).toBeGreaterThanOrEqual(4096);
+  });
+
+  it("leaves room to think in every call Atlas makes itself", () => {
+    for (const file of ["agentLoop.ts", "tools/handlers/packingHandler.ts"]) {
+      const caps = [...readFileSync(`server/agent/${file}`, "utf8").matchAll(/max_tokens: (\d+)/g)];
+      expect(caps.length).toBeGreaterThan(0);
+      for (const [, cap] of caps) expect(Number(cap), file).toBeGreaterThanOrEqual(2048);
+    }
   });
 
   it("never sends an empty reply", async () => {

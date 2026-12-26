@@ -133,6 +133,86 @@ describe("Atlas asks before editing", () => {
     expect((await trip()).itinerary[0].activities).toHaveLength(2);
   });
 
+  // Seen with the real model: changing one price by rewriting the day wiped another stop's ticket.
+  it("keeps what Atlas leaves out of a day, and shows a price it changes", async () => {
+    await TripModel.updateOne(
+      { _id: tripId },
+      { $set: { "itinerary.0.activities.1.entryFee": 50, "itinerary.0.activities.1.lat": 15.49 } },
+    );
+    const res = await ask([
+      "modify_itinerary",
+      {
+        action: "replace_day",
+        dayIndex: 0,
+        activities: [
+          { id: "a1", title: "Baga beach", time: "9:00 AM", cost: 120 },
+          { title: "Fort Aguada", time: "4:00 PM" },
+        ],
+      },
+    ]);
+    expect(res.pendingConfirmations?.[0].summary).toBe(
+      "Replace all of Day 1 of Goa? Now: 9:00 AM Baga beach; 4:00 PM Fort Aguada. After: 9:00 AM Baga beach; 4:00 PM Fort Aguada. Changed: Baga beach, cost from 200 to 120.",
+    );
+    await confirm(res.pendingConfirmations![0].id);
+    expect((await trip()).itinerary[0].activities).toMatchObject([
+      { id: "a1", cost: 120 },
+      { id: "a2", entryFee: 50, lat: 15.49 },
+    ]);
+  });
+
+  it("doesn't keep the old place's price or pin when another place goes there", async () => {
+    await TripModel.updateOne(
+      { _id: tripId },
+      { $set: { "itinerary.0.activities.0.lat": 15.55, "itinerary.0.activities.0.entryFee": 30 } },
+    );
+    const res = await ask([
+      "modify_itinerary",
+      {
+        action: "swap_activities",
+        dayIndex: 0,
+        activityId: "a1",
+        activity: { title: "Goa State Museum", entryFee: 20 },
+      },
+    ]);
+    expect(res.pendingConfirmations?.[0].summary).toBe(
+      'Change "Baga beach" on Day 1 of Goa: name from Baga beach to Goa State Museum, ticket from 30 to 20, cost from 200 to nothing?',
+    );
+    await confirm(res.pendingConfirmations![0].id);
+    const stop = (await trip()).itinerary[0].activities[0];
+    expect(stop).toMatchObject({ id: "a1", title: "Goa State Museum", time: "9:00 AM" });
+    expect(stop.lat).toBeUndefined();
+    expect(stop.cost).toBeUndefined();
+  });
+
+  it("counts a ticket once and writes times like the rest of the app", async () => {
+    await ask([
+      "modify_itinerary",
+      {
+        action: "add_activity",
+        dayIndex: 0,
+        activity: { title: "Museum", time: "13:00", cost: 14, entryFee: 14 },
+      },
+    ]);
+    const added = (await trip()).itinerary[0].activities.find((a: any) => a.title === "Museum");
+    expect(added).toMatchObject({ time: "1:00 PM", cost: 0, entryFee: 14 });
+  });
+
+  it("names the stop it changed or removed, never its id", async () => {
+    const res = await ask(
+      [
+        "modify_itinerary",
+        { action: "swap_activities", dayIndex: 0, activityId: "a1", activity: { cost: 1 } },
+      ],
+      ["modify_itinerary", { action: "remove_activity", dayIndex: 0, activityId: "a2" }],
+    );
+    const said = [];
+    for (const p of res.pendingConfirmations!) said.push((await confirm(p.id)).body.data.message);
+    expect(said.sort()).toEqual([
+      'Changed "Baga beach" on Day 1.',
+      'Removed "Fort Aguada" from Day 1.',
+    ]);
+  });
+
   it("asks once when Atlas repeats itself", async () => {
     const same: [string, Record<string, unknown>] = [
       "manage_expense",

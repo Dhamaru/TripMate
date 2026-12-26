@@ -243,7 +243,7 @@ export async function runAgentLoop(
                 ].join("\n"),
               },
             ],
-            max_tokens: 300,
+            max_tokens: 2048, // thinking counts too
           });
           return res.choices[0].message.content ?? "";
         },
@@ -293,13 +293,9 @@ export async function runAgentLoop(
           model: MODELS[currentModelIndex],
           messages: messages,
           tools: TRIPMATE_TOOLS as any,
-          // Was 4096 — the system prompt itself asks for replies
-          // under 200 words (~270 tokens), so 4096 was purely
-          // worst-case exposure against Groq's 12k-tokens/minute
-          // ceiling with no upside. 1024 comfortably covers a
-          // real reply + tool-call arguments while cutting the
-          // worst-case per-request token cost by 75%.
-          max_tokens: 1024,
+          // The model's thinking counts too: at 1024 an edit was cut off halfway and
+          // the person got no answer. Only what is used is paid for.
+          max_tokens: 4096,
           temperature: 0.2,
           top_p: 0.7,
           stream: true,
@@ -568,7 +564,9 @@ export async function runAgentLoop(
     });
     finalText =
       totalToolCalls > 0
-        ? "I've gathered some information but haven't formed a final response. Please try again or be more specific."
+        ? pendingConfirmations.length > 0
+          ? "Have a look at the change below, and press Confirm if it's right."
+          : "I couldn't finish that answer. Please ask me again."
         : "I didn't get that. Could you ask it another way?";
   }
 

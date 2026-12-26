@@ -24,7 +24,11 @@ export async function packingHandler(
     const { tripId } = args;
     const userId = (contextUserId || "").trim();
     if (!deps.openai) {
-      return { success: false, error: "AI provider not configured (GEMINI_API_KEY missing)", durationMs: Date.now() - start };
+      return {
+        success: false,
+        error: "AI provider not configured (GEMINI_API_KEY missing)",
+        durationMs: Date.now() - start,
+      };
     }
 
     const packingPrompt = `Generate a packing list for a ${args.days}-day ${args.travelStyle} trip to ${args.destination}.
@@ -45,24 +49,39 @@ Example format:
     const response = await deps.openai.chat.completions.create({
       model: "gemini-3.6-flash",
       messages: [
-        { role: "system", content: "You are a packing expert. Output ONLY valid JSON. No prose, no markdown." },
+        {
+          role: "system",
+          content: "You are a packing expert. Output ONLY valid JSON. No prose, no markdown.",
+        },
         { role: "user", content: packingPrompt },
       ],
       temperature: 0.4,
-      max_tokens: 1024,
+      max_tokens: 4096, // thinking counts too: 1024 cut the list off
     });
 
     const text = response.choices[0]?.message?.content?.trim() || "{}";
     let categories: Record<string, string[]> = {};
     try {
-      const cleaned = text.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
+      const cleaned = text
+        .replace(/^```json\s*/i, "")
+        .replace(/```\s*$/i, "")
+        .trim();
       categories = JSON.parse(cleaned);
     } catch {
-      return { success: false, error: "AI returned invalid JSON for packing list", durationMs: Date.now() - start };
+      return {
+        success: false,
+        error: "AI returned invalid JSON for packing list",
+        durationMs: Date.now() - start,
+      };
     }
 
     const items = Object.entries(categories).flatMap(([category, arr]) =>
-      (Array.isArray(arr) ? arr : []).map((name) => ({ name: String(name), quantity: 1, packed: false, category })),
+      (Array.isArray(arr) ? arr : []).map((name) => ({
+        name: String(name),
+        quantity: 1,
+        packed: false,
+        category,
+      })),
     );
 
     let saved = false;
@@ -72,7 +91,12 @@ Example format:
       if (access) {
         let list = await PackingListModel.findOne({ tripId }).sort({ createdAt: -1 });
         if (!list) {
-          list = new PackingListModel({ userId: String(access.trip.userId), tripId, name: "Packing List", items: [] });
+          list = new PackingListModel({
+            userId: String(access.trip.userId),
+            tripId,
+            name: "Packing List",
+            items: [],
+          });
         }
         const existing = new Set(list.items.map((it: any) => it.name?.toLowerCase()));
         const added = items.filter((it) => !existing.has(it.name.toLowerCase()));
@@ -100,6 +124,10 @@ Example format:
       durationMs: Date.now() - start,
     };
   } catch (err: any) {
-    return { success: false, error: err.message || "Packing list generation failed", durationMs: Date.now() - start };
+    return {
+      success: false,
+      error: err.message || "Packing list generation failed",
+      durationMs: Date.now() - start,
+    };
   }
 }

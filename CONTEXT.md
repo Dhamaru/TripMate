@@ -107,6 +107,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
+- 2026-12-26: Atlas checked with the real model on a Paris trip. `max_tokens` includes the model's thinking, so a small cap cuts answers off (edits, packing lists): keep it at 2048 or more. To change one stop Atlas uses `swap_activities` with only the changed fields; `editStop`/`editDay` keep what it leaves out, and drop the old place's price and pin when another place goes there.
 - 2026-12-26: Atlas errors: `executeTool` never throws (a wrong trip id from the model used to end the chat after #44), a stop without a time no longer breaks edits, and an unclear change gets a question first. Search the server log for ATLAS_REPLY, ATLAS_TOOL_FAILED, ATLAS_MODEL_ERROR and ATLAS_STREAM_ERROR; `requestId` ties them together. A `dropped` outcome means the connection went, not Atlas.
 - 2026-12-26: Privacy policy names Brevo, not Resend: every live email checked (August to November 2026) came through Brevo (SMTP). Resend is still in `email.ts`, unused; name it in the policy before setting `RESEND_API_KEY`.
 - 2026-12-26: helpers behind `collaborate_with_agents` can only run the tools they were given (`BaseAgent.llmCall`). Before, a tool the model named by itself ran anyway.
