@@ -21,3 +21,7 @@ export const NAME_MAX = 60;
 
 /** More than any trip costs, in any currency we show; past it is a slip of the finger. */
 export const MONEY_MAX = 10_000_000_000;
+
+/** The longest trip and the biggest group, when a trip is made and when it is changed. */
+export const DAYS_MAX = 365;
+export const GROUP_MAX = 500;

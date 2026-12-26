@@ -149,6 +149,23 @@ export async function executeTool(
       };
     }
 
+    // Try an edit without saving it, so the person is never asked to confirm
+    // one that can't work and Atlas can still correct itself.
+    if (name === "modify_itinerary") {
+      const trial = await modifyItineraryHandler(
+        { ...(parsedArgs as any), tripId },
+        context.userId,
+        { aiService: deps.aiService, TripModel: deps.TripModel, dryRun: true },
+      );
+      if (!trial.success) return trial;
+    }
+    if (
+      name === "manage_expense" &&
+      !(access.trip.expenses || []).some((e: any) => e?.id === parsedArgs.expenseId)
+    ) {
+      return { success: false, error: "Expense not found", durationMs: Date.now() - start };
+    }
+
     // Server-generated from validated args + the trip doc we just authorized,
     // never from model text. Only Zod-parsed args are persisted.
     const summary = await buildPendingSummary(name, gated.action, parsedArgs, access.trip);

@@ -103,7 +103,7 @@ describe("Priority 3 IDOR fixes", () => {
       feasibilityScore: 1,
       mutations: [],
       structuredData: null,
-      pendingConfirmation: null,
+      pendingConfirmations: [],
     });
     orchestratorRun.mockImplementation(async (_input: any, res?: any) => {
       if (res?.write) {

@@ -1,5 +1,5 @@
-// Expense Handler - lets Atlas add or remove trip expenses.
-// Approved matrix (Phase 2A): add = owner/editor; remove = owner/editor but executor confirmation-gated.
+// Expense Handler - lets Atlas add, change or remove trip expenses.
+// Owner/editor only; update and remove are confirmation-gated in the executor.
 
 import type { ToolResult } from "../../types";
 import { TripModel } from "@shared/schema";
@@ -11,7 +11,7 @@ import { requireTripAccessAsync } from "../rbac";
 export async function expenseToolHandler(
   args: {
     tripId: string;
-    action: "add" | "remove";
+    action: "add" | "update" | "remove";
     amount?: number;
     currency?: string;
     category?: string;
@@ -79,6 +79,46 @@ export async function expenseToolHandler(
           message: `Added ${args.amount} ${args.currency} expense (${args.category}).`,
           expense: newExpense,
         },
+        durationMs: Date.now() - start,
+      };
+    }
+
+    if (args.action === "update") {
+      if (!args.expenseId)
+        return {
+          success: false,
+          error: "expenseId is required to update an expense",
+          durationMs: Date.now() - start,
+        };
+      const fields = Object.fromEntries(
+        (["amount", "currency", "category", "description"] as const)
+          .filter((k) => args[k] !== undefined)
+          .map((k) => [`expenses.$[elem].${k}`, args[k]]),
+      );
+      if (!Object.keys(fields).length)
+        return { success: false, error: "Nothing to change", durationMs: Date.now() - start };
+      const trip = await TripModel.findOneAndUpdate(
+        { _id: tripId, "expenses.id": args.expenseId },
+        { $set: fields },
+        { returnDocument: "after", arrayFilters: [{ "elem.id": args.expenseId }] },
+      );
+      if (!trip)
+        return { success: false, error: "Expense not found", durationMs: Date.now() - start };
+      socketService.broadcastMutation(tripId, {
+        actorId: userId,
+        type: "expenses-updated",
+        data: trip.expenses,
+      });
+      await notifyTripParticipants(trip, userId, {
+        type: "expense-updated",
+        title: "Expense updated",
+        message: `An expense was updated on your trip to ${trip.destination}.`,
+        link: `/app/trips/${tripId}`,
+        tripId,
+      });
+      return {
+        success: true,
+        data: { message: "Expense updated." },
         durationMs: Date.now() - start,
       };
     }

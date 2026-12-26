@@ -164,7 +164,7 @@ export interface AgentMessage {
   toolsUsed?: string[];
   timestamp: string;
   isStreaming?: boolean;
-  pendingConfirmation?: PendingConfirmation;
+  pendingConfirmations?: PendingConfirmation[];
 }
 export interface SuggestedAction {
   label: string;
@@ -182,7 +182,7 @@ export interface AgentResponse {
   toolsUsed: string[];
   suggestedActions?: SuggestedAction[];
   structuredData?: AgentStructuredData;
-  pendingConfirmation?: PendingConfirmation;
+  pendingConfirmations?: PendingConfirmation[];
 }
 export interface AgentChatRequest {
   message: string;

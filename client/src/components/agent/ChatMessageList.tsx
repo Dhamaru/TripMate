@@ -33,7 +33,7 @@ export function ChatMessageList() {
   const listRef = useRef<HTMLDivElement>(null);
   const animatedElsRef = useRef<WeakSet<Element>>(new WeakSet());
   const [, setExpiryTick] = useState(0);
-  const hasPendingConfirmation = messages.some((m) => m.pendingConfirmation);
+  const hasPendingConfirmation = messages.some((m) => m.pendingConfirmations?.length);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -54,7 +54,9 @@ export function ChatMessageList() {
     return () => clearInterval(timer);
   }, [hasPendingConfirmation]);
 
-  const badgeKey = messages.map((m) => `${m.id}:${(m.toolsUsed ?? []).join(",")}:${Boolean(m.pendingConfirmation)}`).join("|");
+  const badgeKey = messages
+    .map((m) => `${m.id}:${(m.toolsUsed ?? []).join(",")}:${m.pendingConfirmations?.length ?? 0}`)
+    .join("|");
 
   return (
     <div
@@ -92,13 +94,8 @@ export function ChatMessageList() {
       )}
       {messages.map((msg) =>
         msg.isStreaming && msg.content === "" ? null : (
-          <div
-            key={msg.id}
-            className={msg.role === "user" ? "chat-you" : "chat-atlas"}
-          >
-            <div
-                            aria-label={`${msg.role === "user" ? "You" : "Atlas"}: ${msg.content}`}
-            >
+          <div key={msg.id} className={msg.role === "user" ? "chat-you" : "chat-atlas"}>
+            <div aria-label={`${msg.role === "user" ? "You" : "Atlas"}: ${msg.content}`}>
               <div className="relative">
                 <MarkdownContent content={msg.content} streaming={msg.isStreaming} />
               </div>
@@ -110,48 +107,48 @@ export function ChatMessageList() {
                     </span>
                   ))}
                 </div>
-              )} {msg.pendingConfirmation && (
-                (() => {
-                  const p = msg.pendingConfirmation;
-                  const busy = Boolean(pendingActionBusy[p.id]);
-                  const expired = Boolean(
-                    p.expiresAt && new Date(p.expiresAt).getTime() <= Date.now(),
-                  );
-                  const disabled = busy || expired;
-                  return (
-                    <div
-                      data-atlas-confirm
-                      className="mt-4 border-t-4 border-foreground pt-3"
-                    >
-                      <p className="mb-3 font-semibold">{p.summary}</p>
-                      {expired ? (
-                        <p className="text-[0.8125rem] text-muted-foreground">
-                          This has timed out. Ask Atlas again.
-                        </p>
-                      ) : (
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => void confirmPendingAction(msg.id, p.id)}
-                            className="btn btn-main btn-sm"
-                          >
-                            Confirm
-                          </button>
-                          <button
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => void rejectPendingAction(msg.id, p.id)}
-                            className="btn btn-sm"
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()
               )}
+              {msg.pendingConfirmations?.map((p) => {
+                // One at a time: two edits saved together would clash, and the second be lost.
+                const busy = msg.pendingConfirmations!.some((q) => pendingActionBusy[q.id]);
+                const expired = Boolean(
+                  p.expiresAt && new Date(p.expiresAt).getTime() <= Date.now(),
+                );
+                const disabled = busy || expired;
+                return (
+                  <div
+                    key={p.id}
+                    data-atlas-confirm
+                    className="mt-4 border-t-4 border-foreground pt-3"
+                  >
+                    <p className="mb-3 font-semibold">{p.summary}</p>
+                    {expired ? (
+                      <p className="text-[0.8125rem] text-muted-foreground">
+                        This has timed out. Ask Atlas again.
+                      </p>
+                    ) : (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => void confirmPendingAction(msg.id, p.id)}
+                          className="btn btn-main btn-sm"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => void rejectPendingAction(msg.id, p.id)}
+                          className="btn btn-sm"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         ),

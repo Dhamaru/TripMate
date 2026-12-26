@@ -67,7 +67,8 @@ export async function modifyItineraryHandler(
     activities?: any[];
   },
   contextUserId?: string,
-  deps?: { aiService?: any; TripModel?: any },
+  /** dryRun: check the edit and stop before saving it. */
+  deps?: { aiService?: any; TripModel?: any; dryRun?: boolean },
 ): Promise<ToolResult> {
   const start = Date.now();
   try {
@@ -200,7 +201,8 @@ export async function modifyItineraryHandler(
           };
         }
 
-        const act = { ...args.activity };
+        // Not a copy: a place looked up in the dry run is kept for the real one.
+        const act = args.activity;
         await tryResolveCoords(act, doc.destination, deps?.aiService);
         if (act.title) act.title = normalizeActivityTitle(act.title);
         if (act.placeName) act.placeName = normalizeActivityTitle(act.placeName);
@@ -253,6 +255,8 @@ export async function modifyItineraryHandler(
         durationMs: Date.now() - start,
       };
     }
+
+    if (deps?.dryRun) return { success: true, data: {}, durationMs: Date.now() - start };
 
     // Optimistic concurrency: only write if nobody else touched this trip
     // since we read it (the feasibility check above needs the full,
