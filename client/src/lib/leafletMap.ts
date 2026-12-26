@@ -53,16 +53,20 @@ function streetLayer(): MapPictures {
   const failed = () => layer.fire("tileerror");
   layer.redraw = async () => {
     layer.clearLayers();
+    let drawn: any;
     try {
       const { streets } = await import("@/lib/streetMap");
       // They may have picked Terrain, or left, while it was on its way.
       if (!(layer as any)._map || layer.getLayers().length) return;
-      const drawn = streets(STYLES.street.attribution);
+      drawn = streets(STYLES.street.attribution);
       layer.addLayer(drawn);
       const view = drawn.getMaplibreMap();
       view.on("load", () => layer.fire("tileload"));
       view.on("error", failed);
     } catch {
+      // Without WebGL it stops half on the map, where it breaks every later move.
+      if (drawn && !drawn.getMaplibreMap()) drawn._glMap = { remove() {} };
+      layer.clearLayers();
       failed();
     }
   };

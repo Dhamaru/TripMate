@@ -1,12 +1,17 @@
 import L from "leaflet";
 import { afterEach, expect, it, vi } from "vitest";
 
-const gl = vi.hoisted(() => ({ on: {} as Record<string, () => void>, made: 0 }));
+const gl = vi.hoisted(() => ({
+  on: {} as Record<string, () => void>,
+  made: 0,
+  real: null as null | (() => any),
+}));
 vi.mock("@/lib/streetMap", async () => {
   const { default: Leaflet } = await import("leaflet");
   return {
     streets: () => {
       gl.made++;
+      if (gl.real) return gl.real();
       const layer = Leaflet.layerGroup() as any;
       layer.getMaplibreMap = () => ({ on: (n: string, f: () => void) => void (gl.on[n] = f) });
       return layer;
@@ -18,6 +23,7 @@ import { onPhone } from "@/lib/mapSheet";
 
 afterEach(() => {
   gl.made = 0;
+  gl.real = null;
   vi.unstubAllGlobals();
 });
 const map = () => L.map(document.createElement("div")).setView([15.5, 73.8], 12);
@@ -61,4 +67,19 @@ it.each(["topo", "street"] as const)("opens every %s map credit in a new window"
   const links = [...m.getContainer().querySelectorAll<HTMLAnchorElement>("a[href^=http]")];
   expect(links.every((a) => a.target === "_blank")).toBe(true);
   expect(m.getContainer().textContent).not.toContain("Leaflet");
+});
+
+it("leaves the map working on a device that can't draw streets", async () => {
+  // The real drawing layer, which can't start here: this browser has no WebGL.
+  const { MaplibreGL } = await import("@maplibre/maplibre-gl-leaflet");
+  gl.real = () => new MaplibreGL({ style: { version: 8, sources: {}, layers: [] } } as any);
+  const failed = vi.fn();
+  const m = map();
+  setTiles(m, "street", (l) => l.on("tileerror", failed));
+  await vi.waitFor(() => expect(failed).toHaveBeenCalled());
+  expect(() => {
+    m.setView([15.6, 73.9], 14, { animate: false });
+    m.fire("zoomend");
+    m.remove();
+  }).not.toThrow();
 });
