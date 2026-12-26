@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { formatBytes } from "@/lib/offlineTiles";
-import { savedStops, stopsMoved, useSavedMaps, type SavedMap } from "@/lib/savedMaps";
+import { areaId, savedStops, stopsMoved, useSavedMaps, type SavedMap } from "@/lib/savedMaps";
 import { useAuthStore } from "@/store";
 
 export const NOT_OFFLINE = "Directions, traffic and search need a connection.";
@@ -41,6 +41,79 @@ export function DownloadProgress() {
   );
 }
 
+/** Starts a download and says how it ended. */
+function useDownload() {
+  const { toast } = useToast();
+  const download = useSavedMaps((s) => s.download);
+  return async (what: Parameters<typeof download>[0]) => {
+    try {
+      if (await download(what)) toast({ title: `Your map of ${what.name} works offline now` });
+    } catch (e: any) {
+      toast({ title: "Map not downloaded", description: e?.message, variant: "destructive" });
+    }
+  };
+}
+
+/** Saves the area around a place someone looked up, near the top of Tools > Maps. */
+export function DownloadArea({
+  place,
+}: {
+  place: { name: string; lat: number; lon: number } | null;
+}) {
+  const online = useOnlineStatus();
+  const userId = useAuthStore((s) => s.user?.id);
+  const { maps, busy } = useSavedMaps();
+  const start = useDownload();
+  const mine = maps.filter((m) => m.userId === userId);
+  const id = place && areaId(place);
+  const saved = mine.find((m) => m.tripId === id);
+
+  return (
+    <section className="maps-area" aria-labelledby="maps-area-title" data-testid="offline-area">
+      <h2 id="maps-area-title">Offline maps</h2>
+      {id && busy?.tripId === id ? (
+        <DownloadProgress />
+      ) : (
+        <>
+          <p>
+            {!online
+              ? "You're offline. Maps you've saved still open."
+              : saved
+                ? `${saved.name}: ${savedOn(saved).replace("Saved", "saved")}.`
+                : place
+                  ? `Keep the 5 km around ${place.name} on this device, for when there's no signal. Never more than 50 MB.`
+                  : "Search for a place, then download the area around it for when there's no signal."}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+            {saved ? (
+              <Link href={`/app/maps/downloaded?trip=${id}`} className="btn">
+                Open
+              </Link>
+            ) : (
+              place &&
+              id && (
+                <Button
+                  onClick={() =>
+                    start({ id, name: place.name, stops: [{ ...place, day: 0 }], area: true })
+                  }
+                  disabled={!online || !!busy}
+                  data-testid="button-download-area"
+                >
+                  Download this area
+                </Button>
+              )
+            )}
+            <Link href="/app/maps/downloaded" className="link" data-testid="link-saved-maps">
+              {mine.length ? `Saved maps (${mine.length})` : "Saved maps"}
+            </Link>
+          </div>
+          {busy && <p>Another map is downloading. This one can go next.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Saves the area around this trip's stops, on the trip's own Map tab. */
 export function DownloadMap({
   tripId,
@@ -51,22 +124,13 @@ export function DownloadMap({
   name: string;
   itinerary: unknown;
 }) {
-  const { toast } = useToast();
   const online = useOnlineStatus();
   const userId = useAuthStore((s) => s.user?.id);
-  const { maps, busy, download } = useSavedMaps();
+  const { maps, busy } = useSavedMaps();
+  const save = useDownload();
   const stops = savedStops(itinerary);
   const saved = maps.find((m) => m.tripId === tripId && m.userId === userId);
   const moved = saved && stops.length > 0 && stopsMoved(saved.stops, stops);
-
-  const start = async () => {
-    try {
-      if (await download({ id: tripId, name, stops }))
-        toast({ title: `Your map of ${name} works offline now` });
-    } catch (e: any) {
-      toast({ title: "Map not downloaded", description: e?.message, variant: "destructive" });
-    }
-  };
 
   return (
     <section
@@ -96,7 +160,7 @@ export function DownloadMap({
             {(!saved || moved) && (
               <Button
                 variant="outline"
-                onClick={start}
+                onClick={() => save({ id: tripId, name, stops })}
                 disabled={!online || !!busy}
                 data-testid="button-download-map"
               >

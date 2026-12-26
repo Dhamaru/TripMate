@@ -107,6 +107,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
+- 2026-12-26: Tools > Maps has an "Offline maps" block under the title (`DownloadArea` in DownloadMap.tsx): searched place, 5 km around it, same source and limits as a trip's download. Saved areas are `SavedMap`s with `area: true`, id from `areaId()`, listed in Downloaded maps. One place = `dropPin()` in offlineTiles.ts, numbered square = a trip stop. `DARK_TILE_FILTER` is shared by both online maps. In WebKit tests, Playwright can't stub requests that a service worker handles.
 - 2026-12-26: helpers behind `collaborate_with_agents` can only run the tools they were given (`BaseAgent.llmCall`). Before, a tool the model named by itself ran anyway.
 - 2026-12-26: Atlas asks before it changes a stop, a day or an expense, not only before removing. Known gap: a confirmation created by a helper behind `collaborate_with_agents` (`finalize_trip_plan`) never reaches the chat and expires.
 - 2026-12-26: a new trip stops at 365 days and 500 people, the same as an edited one (`DAYS_MAX`, `GROUP_MAX`).

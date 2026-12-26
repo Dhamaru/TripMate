@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { DARK_TILE_FILTER } from "@/lib/offlineTiles";
 import L from "leaflet";
 // Without this, tiles lay out as plain images in page flow on any page that
 // isn't the Offline Maps route (which used to be the only importer).
@@ -33,8 +34,6 @@ import { pinKey, stopsByDay } from "@/lib/mapStops";
 const TILE_URL = "https://a.tile.opentopomap.org/{z}/{x}/{y}.png";
 const TILE_ATTRIBUTION =
   "&copy; <a href='https://www.openstreetmap.org/copyright' target='_blank'>OpenStreetMap contributors</a> &copy; <a href='https://opentopomap.org' target='_blank'>OpenTopoMap</a>";
-const DARK_TILE_FILTER =
-  "invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.3)";
 
 // One ink for every line and pin; the number says which stop, or which day on "All".
 const ROUTE_INK = "#12100e";

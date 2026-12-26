@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "wouter";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { Field, PageHead } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useMapTilesNotice } from "@/components/MapTilesNotice";
+import { DownloadArea } from "@/components/maps/DownloadMap";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NamePromptDialog } from "@/components/ui/NamePromptDialog";
@@ -11,6 +11,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import {
   computeTileUrls,
+  DARK_TILE_FILTER,
+  dropPin,
   downloadTiles,
   deleteTiles,
   formatBytes,
@@ -29,8 +31,8 @@ import "./maps.css";
 const REGION_RADIUS_DEG = 0.05; // ~5.5km — matches the padding used in openOfflineMap's bounds
 const REGION_ZOOM_MIN = 12;
 const REGION_ZOOM_MAX = 15;
-// Offline maps are parked: no new downloads or exports, but maps people already
-// have stay on the device, open, and can be deleted. See docs/TRIPROOM.md.
+// These are the old picture maps: no new ones, but those people already have
+// stay on the device, open, and can be deleted. New downloads are DownloadArea.
 const CAN_DOWNLOAD: boolean = false;
 const STALE_AFTER_MS = CAN_DOWNLOAD ? 30 * 24 * 60 * 60 * 1000 : Infinity;
 // OpenTopoMap — no API key, no signup. Third tile provider tried live:
@@ -51,8 +53,6 @@ const STALE_AFTER_MS = CAN_DOWNLOAD ? 30 * 24 * 60 * 60 * 1000 : Infinity;
 const TILE_URL = "https://a.tile.opentopomap.org/{z}/{x}/{y}.png";
 const TILE_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> &copy; <a href="https://opentopomap.org" target="_blank">OpenTopoMap</a>';
-const DARK_TILE_FILTER =
-  "invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.3)";
 
 // Esri's World_Street_Map REST tiles -- genuinely free, no API key, no
 // signup (verified live: real JPEG tiles, Access-Control-Allow-Origin: *).
@@ -124,10 +124,11 @@ const PINS_STORAGE_KEY = "tripmate_custom_pins_v2"; // Sync versioning
 const marker = (kind: "place" | "pin" | "me") =>
   L.divIcon({
     className: "",
-    html: `<span class="map-dot map-dot-${kind}"></span>`,
-    iconSize: [24, 24],
-    iconAnchor: [12, 12],
-    popupAnchor: [0, -10],
+    html: kind === "me" ? '<span class="map-dot"></span>' : dropPin(kind),
+    // The tip of the drop is the spot; you are the middle of the circle.
+    iconSize: kind === "me" ? [24, 24] : [32, 42],
+    iconAnchor: kind === "me" ? [12, 12] : [16, 40],
+    popupAnchor: kind === "me" ? [0, -10] : [0, -38],
   });
 
 export function OfflineMaps() {
@@ -358,6 +359,8 @@ export function OfflineMaps() {
   const [placesLoading, setPlacesLoading] = useState(false);
   const [placesError, setPlacesError] = useState<string | null>(null);
   const [placesSearched, setPlacesSearched] = useState(false);
+  /** The searched place the offline block would download. */
+  const [area, setArea] = useState<{ name: string; lat: number; lon: number } | null>(null);
   // Maps here is a standalone, not-tied-to-one-trip page — bias search
   // toward wherever the user actually is, not a trip's destination (that
   // biasing happens in TripMap.tsx, which is opened from within a trip).
@@ -651,6 +654,7 @@ export function OfflineMaps() {
     const lat = Number(place.lat);
     const lon = Number(place.lon);
     setSelectedPlace({ lat, lon, name });
+    setArea({ lat, lon, name });
     setNavDestInput(name);
     setShowNavDestSuggestions(false);
     setNavDestSuggestions([]);
@@ -799,6 +803,7 @@ export function OfflineMaps() {
 
       setPlacesResults(merged);
       setTotal(totalCount);
+      if (merged.length) setArea(merged[0]);
     } catch {
       setPlacesError("Search didn't work. Check your connection and try again.");
       setPlacesResults([]);
@@ -837,6 +842,7 @@ export function OfflineMaps() {
 
   // View a place on the map (preview only, does not add to list)
   function viewPlaceOnMap(p: PlaceResult) {
+    setArea(p);
     const map = mapInstanceRef.current;
     if (!map) return;
     map.flyTo([p.lat, p.lon], 12, { duration: 1.1 });
@@ -1042,7 +1048,8 @@ export function OfflineMaps() {
             </Button>
           </div>
         )}
-        <div className="tabline mt-4" role="group" aria-label="Maps">
+        <DownloadArea place={area} />
+        <div className="tabline mt-6" role="group" aria-label="Maps">
           {(
             [
               ["explore", "Search"],
@@ -1174,10 +1181,7 @@ export function OfflineMaps() {
 
         {activeTab === "saved" && (
           <section className="maps-section">
-            <Link href="/app/maps/downloaded" className="link" data-testid="link-downloaded-maps">
-              Downloaded maps
-            </Link>
-            {(CAN_DOWNLOAD || mapRegions.length > 0) && <h2>Offline maps</h2>}
+            {(CAN_DOWNLOAD || mapRegions.length > 0) && <h2>Older offline maps</h2>}
             {CAN_DOWNLOAD && mapRegions.length === 0 && (
               <p className="text-muted-foreground">
                 None yet. Search for a place and choose Save area.
@@ -1249,7 +1253,7 @@ export function OfflineMaps() {
                   {formatBytes(totalSize)} on this device.{" "}
                   {CAN_DOWNLOAD
                     ? "Maps delete themselves 30 days after you download them."
-                    : "These keep working without signal. New downloads are paused."}
+                    : "These keep working without signal."}
                 </p>
               </>
             )}
