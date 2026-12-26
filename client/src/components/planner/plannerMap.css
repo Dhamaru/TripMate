@@ -74,7 +74,7 @@
 .map-guess {
   stroke-dasharray: 0.1 7;
 }
-.map-stop {
+.sheet-stop {
   fill: #fffaf0;
   stroke: var(--red);
   stroke-width: 2;
@@ -83,7 +83,7 @@
 .map-person {
   fill: var(--ink);
 }
-.map-pin {
+.sheet-pin {
   fill: var(--red);
 }
 .map-pin-hole {

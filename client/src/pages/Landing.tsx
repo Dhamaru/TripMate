@@ -87,7 +87,7 @@ function HoldToClear({ onDone }: { onDone: () => void }) {
       <div className="chaos-photo" aria-hidden="true">
         <img src={photo.lg} alt="" style={{ objectPosition: photo.focus }} />
       </div>
-      <ul className="chat" aria-label="Example group chat">
+      <ul className="crowd-chat" aria-label="Example group chat">
         {CHAT.map(([who, text], n) => (
           <li
             key={n}
