@@ -107,6 +107,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
 - 2026-12-26: Atlas asks before it changes a stop, a day or an expense, not only before removing. Known gap: helpers behind `collaborate_with_agents` can add (not edit) with tools they weren't offered, and a confirmation they create never reaches the chat.
+- 2026-12-26: a new trip stops at 365 days and 500 people, the same as an edited one (`DAYS_MAX`, `GROUP_MAX`).
 - 2026-12-26: Offline maps for a trip's stops (OpenFreeMap, MapLibre), checked with the network cut on Chromium and WebKit. The app now opens on Wi-Fi that leads nowhere.
 - 2026-12-26: Full test pass (`fix/full-test`). React Query now runs with `networkMode: "always"`, so offline saves and loads fail at once instead of hanging; long typed words wrap globally (index.css base layer); names (60) and money (ten billion) have limits in shared/constants.ts; Translate stops at 2,000 characters; the logo opening lets taps through.
 - 2026-12-26: Landing opening is a slideshow (components/landing/LeadPhotos.tsx): Jaipur, Goa, Paris, Manali, Tokyo, each with a <place>-tall.webp phone crop. Next photo mounts 2 s before its turn and only takes over once loaded; stops for pause, hidden tab, typing and reduced motion.
