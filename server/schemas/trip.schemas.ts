@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MONEY_MAX } from "@shared/constants";
+import { DAYS_MAX, GROUP_MAX, MONEY_MAX } from "@shared/constants";
 
 // This only re-declared the handful of fields the very first version of
 // trip creation had. Every field the client has added since (AI-generated
@@ -18,8 +18,16 @@ export const createTripSchema = z.object({
   body: z.object({
     origin: z.string().optional(),
     destination: z.string().min(1, "Destination is required"),
-    days: z.coerce.number().int().min(1, "Days must be at least 1"),
-    groupSize: z.coerce.number().int().min(1, "Group size must be at least 1"),
+    days: z.coerce
+      .number()
+      .int()
+      .min(1, "Days must be at least 1")
+      .max(DAYS_MAX, `A trip can be up to ${DAYS_MAX} days.`),
+    groupSize: z.coerce
+      .number()
+      .int()
+      .min(1, "Group size must be at least 1")
+      .max(GROUP_MAX, `A group can be up to ${GROUP_MAX} people.`),
     travelStyle: z
       .enum([
         "budget",
@@ -91,6 +99,7 @@ export const createTripSchema = z.object({
           // time a new per-day enrichment field is added.
           .catchall(z.any()),
       )
+      .max(DAYS_MAX, `A trip can be up to ${DAYS_MAX} days.`)
       .optional(),
   }),
 });
@@ -107,8 +116,8 @@ export const updateTripSchema = z.object({
       destination: z.string().min(1).max(200),
       currency: z.string().max(10),
       budget: z.coerce.number().min(0).max(MONEY_MAX, "That budget is too big."),
-      days: z.coerce.number().int().min(1).max(365),
-      groupSize: z.coerce.number().int().min(1).max(500),
+      days: z.coerce.number().int().min(1).max(DAYS_MAX),
+      groupSize: z.coerce.number().int().min(1).max(GROUP_MAX),
       travelStyle: z.string().max(50),
       travelStyles: z.array(z.string().max(50)).min(1).max(20),
       transportMode: z.string().max(50),
@@ -159,7 +168,11 @@ export const parseScheduleSchema = z.object({
         .refine((d) => !d || d.getTime() >= Date.now() - 24 * 60 * 60 * 1000, {
           message: "Start date can't be in the past.",
         }),
-      groupSize: z.coerce.number().int().min(1, "Group size must be at least 1."),
+      groupSize: z.coerce
+        .number()
+        .int()
+        .min(1, "Group size must be at least 1.")
+        .max(GROUP_MAX, `A group can be up to ${GROUP_MAX} people.`),
       budget: z.coerce.number().min(0).max(MONEY_MAX, "That budget is too big.").optional(),
       currency: z.string().max(3).optional(),
     })
