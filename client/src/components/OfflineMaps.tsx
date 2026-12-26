@@ -37,6 +37,7 @@ import {
   reducedMotion,
   setDark,
   setTiles,
+  type MapPictures,
   type FoundPlace,
   type MapStyle,
 } from "@/lib/leafletMap";
@@ -125,7 +126,7 @@ export function OfflineMaps() {
   const [searchQuery, setSearchQuery] = useState("");
   const { theme } = useTheme();
   const [darkMode, setDarkMode] = useState(theme === "dark");
-  // "topo" (OpenTopoMap, offline-downloadable) vs "street" (Esri, online
+  // "topo" (OpenTopoMap, offline-downloadable) vs "street" (OpenFreeMap, online
   // only -- see STREET_TILE_URL's comment above). Forced back to "topo"
   // whenever an offline region is entered, below.
   const [mapStyle, setMapStyle] = useState<MapStyle>("street");
@@ -135,7 +136,7 @@ export function OfflineMaps() {
   const [pendingPinCenter, setPendingPinCenter] = useState<{ lat: number; lng: number } | null>(
     null,
   );
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const tileLayerRef = useRef<MapPictures | null>(null);
   const { watchTiles, notice: tilesNotice } = useMapTilesNotice();
   const [offlineModeRegion, setOfflineModeRegion] = useState<MapRegion | null>(null);
 

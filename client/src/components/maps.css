@@ -295,6 +295,11 @@
   font-size: 1.75rem;
   line-height: 1;
 }
+@media (orientation: landscape) and (max-height: 500px) {
+  .map-sheet {
+    padding-block: 0.625rem;
+  }
+}
 /* What can't be undone sits by itself, away from Directions. */
 .map-apart {
   margin-top: 0.875rem;
@@ -305,7 +310,7 @@
 .map-sheet .map-apart {
   margin-right: -2.5rem;
 }
-@media (max-width: 767.98px) {
+@media (max-width: 767.98px), (orientation: landscape) and (max-height: 500px) {
   .leaflet-popup {
     display: none;
   }

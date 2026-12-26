@@ -11,45 +11,76 @@ export { popupLine, reducedMotion };
 
 export type MapStyle = "topo" | "street";
 
-// Both are free, with no key. "a" is fixed instead of Leaflet's rotating {s}: the
-// older offline maps were saved under it, and a rotating name would miss them.
-// Esri's path is {z}/{y}/{x}, the reverse of everyone else's.
+// Both are free, with no key.
 const STYLES = {
   topo: {
-    url: "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> &copy; <a href="https://opentopomap.org" target="_blank" rel="noreferrer">OpenTopoMap</a>',
     maxZoom: 17,
   },
   street: {
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
     attribution:
-      '&copy; <a href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a>, HERE, Garmin, FAO, NOAA, USGS',
+      '<a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org" target="_blank" rel="noreferrer">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
     maxZoom: 19,
   },
 };
+
+/** What the map is drawn on. Says "tileload" once it shows, "tileerror" when it can't. */
+export type MapPictures = L.Layer & { redraw(): unknown };
+
+function topoLayer(): MapPictures {
+  return L.tileLayer(
+    // "a" is fixed instead of Leaflet's rotating {s}: the older offline maps were
+    // saved under it, and a rotating name would miss them.
+    "https://a.tile.opentopomap.org/{z}/{x}/{y}.png",
+    {
+      ...STYLES.topo,
+      noWrap: true,
+      // CORS so the service worker can keep them: it skips opaque answers.
+      crossOrigin: true,
+      // noWrap alone still asks for tiles off the edge of the world.
+      bounds: [
+        [-90, -180],
+        [90, 180],
+      ],
+    },
+  );
+}
+
+/** Streets are drawn on the device, by code that arrives when they're first shown. */
+function streetLayer(): MapPictures {
+  const layer = L.layerGroup() as L.LayerGroup & MapPictures;
+  const failed = () => layer.fire("tileerror");
+  layer.redraw = async () => {
+    layer.clearLayers();
+    try {
+      const { streets } = await import("@/lib/streetMap");
+      // They may have picked Terrain, or left, while it was on its way.
+      if (!(layer as any)._map || layer.getLayers().length) return;
+      const drawn = streets(STYLES.street.attribution);
+      layer.addLayer(drawn);
+      const view = drawn.getMaplibreMap();
+      view.on("load", () => layer.fire("tileload"));
+      view.on("error", failed);
+    } catch {
+      failed();
+    }
+  };
+  layer.on("add", layer.redraw);
+  return layer;
+}
 
 /** Swaps the map's pictures for this style. Returns the new layer, for the next swap. */
 export function setTiles(
   map: L.Map,
   style: MapStyle,
-  watch: (layer: L.TileLayer) => void,
-  old?: L.TileLayer | null,
+  watch: (layer: MapPictures) => void,
+  old?: MapPictures | null,
 ) {
   old?.remove();
-  const layer = L.tileLayer(STYLES[style].url, {
-    attribution: STYLES[style].attribution,
-    maxZoom: STYLES[style].maxZoom,
-    noWrap: true,
-    // CORS so the service worker can keep them: it skips opaque answers.
-    crossOrigin: true,
-    // noWrap alone still asks for tiles off the edge of the world.
-    bounds: [
-      [-90, -180],
-      [90, 180],
-    ],
-  });
+  const layer = style === "street" ? streetLayer() : topoLayer();
   watch(layer);
+  map.setMaxZoom(STYLES[style].maxZoom);
   return layer.addTo(map);
 }
 

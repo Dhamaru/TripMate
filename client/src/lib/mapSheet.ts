@@ -2,7 +2,9 @@
 // can't cover the pin. No map library in here: online and saved maps both use it.
 import { reducedMotion } from "@/lib/mapPopup";
 
-export const onPhone = () => !!window.matchMedia?.("(max-width: 767.98px)").matches;
+// Upright, or on its side. maps.css hides Leaflet's pop-ups on the same screens.
+const PHONE = "(max-width: 767.98px), (orientation: landscape) and (max-height: 500px)";
+export const onPhone = () => !!window.matchMedia?.(PHONE).matches;
 
 let close: (() => void) | null = null;
 
@@ -48,8 +50,14 @@ export function clearOfSheet(map: HTMLElement, tip: { x: number; y: number }) {
   if (!sheet) return null;
   const room = () => {
     const box = map.getBoundingClientRect();
-    // The buttons along the top, and the pin's own height.
-    return { box, top: Math.max(box.top, 60) + 112, bottom: Math.min(box.bottom, sheet.top) - 12 };
+    // The buttons along the top, and the pin's own height. A phone on its side has
+    // room for the pin only.
+    const above = window.innerHeight <= 500 ? 48 : 112;
+    return {
+      box,
+      top: Math.max(box.top, 60) + above,
+      bottom: Math.min(box.bottom, sheet.top) - 12,
+    };
   };
   let r = room();
   if (r.bottom < r.top) {

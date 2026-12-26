@@ -28,6 +28,7 @@ import {
   reducedMotion,
   setDark,
   setTiles,
+  type MapPictures,
   type FoundPlace,
   type MapStyle,
 } from "@/lib/leafletMap";
@@ -143,7 +144,7 @@ export function TripMap({
   const [showHeatMap, setShowHeatMap] = useState(false);
   const [crowdReports, setCrowdReports] = useState<any[]>([]);
   const heatLayerRef = useRef<any>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const tileLayerRef = useRef<MapPictures | null>(null);
   const { watchTiles, notice: tilesNotice } = useMapTilesNotice();
   const [mapStyle, setMapStyle] = useState<MapStyle>("street");
   const follow = useFollowMe(mapInstanceRef);
