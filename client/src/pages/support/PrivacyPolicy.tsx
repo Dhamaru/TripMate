@@ -154,7 +154,7 @@ const CLAUSES: Clause[] = [
             MyMemory gets phrases when the other translators are down.
           </li>
           <li>
-            <strong>Email and alerts:</strong> Resend delivers our emails. If you turn on
+            <strong>Email and alerts:</strong> Brevo delivers our emails. If you turn on
             notifications, your browser's maker delivers them.
           </li>
           <li>
