@@ -6,6 +6,8 @@ import { type Server } from "http";
 import viteConfig from "../vite.config.ts";
 import { nanoid } from "nanoid";
 import { log } from "./utils/log";
+import { optionalAuth } from "./middleware/auth.middleware";
+import { hasLeftThrough } from "./services/leftTrip";
 import { withInvitePreview } from "./utils/openGraph";
 
 const viteLogger = createLogger();
@@ -116,8 +118,13 @@ export function serveStatic(app: Express) {
   });
 
   // Invite links: the same page, plus a preview for WhatsApp and friends.
-  app.get("/join/:token", async (req, res, next) => {
+  app.get("/join/:token", optionalAuth, async (req, res, next) => {
     try {
+      // They left by this link: not even the trip's name in the page.
+      if (await hasLeftThrough(req, req.params.token)) {
+        res.setHeader("Cache-Control", "no-store");
+        return res.redirect(302, "/");
+      }
       const html = await fs.promises.readFile(path.resolve(distPath, "index.html"), "utf-8");
       const page = await withInvitePreview(html, req.path, `${req.protocol}://${req.get("host")}`);
       res.setHeader("Cache-Control", "no-cache");
