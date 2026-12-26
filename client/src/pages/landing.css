@@ -283,7 +283,7 @@
   font-size: clamp(5rem, 22cqi, 13rem);
   line-height: 0.9;
 }
-@container (min-width: 720px) {
+@container (min-width: 900px) {
   .places {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
