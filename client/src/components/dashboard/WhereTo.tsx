@@ -10,8 +10,8 @@ const PLACES = ["Goa", "Jaipur", "Manali", "Ooty", "Munnar"];
 const planFor = (place: string) =>
   place ? `/app/planner?destination=${encodeURIComponent(place)}` : "/app/planner";
 
-/** Name a place and plan it. */
-export function PlaceForm({ label }: { label: string }) {
+/** Name a place and plan it. `quiet` where another button is the highlighted one. */
+export function PlaceForm({ label, quiet }: { label: string; quiet?: boolean }) {
   const [, navigate] = useLocation();
   const [place, setPlace] = useState("");
   const start = (e: FormEvent) => {
@@ -30,7 +30,7 @@ export function PlaceForm({ label }: { label: string }) {
           data-testid="home-destination"
         />
       </Field>
-      <Button type="submit" data-testid="button-plan-it">
+      <Button type="submit" variant={quiet ? "secondary" : "default"} data-testid="button-plan-it">
         Plan it
       </Button>
     </form>

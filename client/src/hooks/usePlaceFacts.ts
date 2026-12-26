@@ -45,6 +45,8 @@ export function usePlaceFacts(place: string, enabled = true) {
   return {
     looking: isFetching,
     country,
+    /** True when there is nothing to exchange. */
+    sameMoney: Boolean(money) && money === home,
     money: !money
       ? ""
       : money === home

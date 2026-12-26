@@ -258,6 +258,13 @@
   gap: 0.75rem;
   margin-top: 1rem;
 }
+.crew-invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+}
 .side > .glance:first-child {
   margin-top: 0;
   border-top: 0;
