@@ -646,7 +646,9 @@ html:not(.light) .stage-poster {
     top: 0;
     height: 100vh;
     height: 100dvh;
-    --name-h: 58svh;
+    /* The lines, buttons and credit under the name need their share of a low
+       window, or the name is pushed up under the page's top bar. */
+    --name-h: max(6rem, min(58svh, 100svh - var(--bar, 0px) - 21rem));
   }
   .stage-top {
     padding: 1.25rem 1.5rem 0 2.5rem;

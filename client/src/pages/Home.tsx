@@ -1,5 +1,4 @@
 import { useEffect, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Empty, PageHead, Still } from "@/components/page/PageParts";
@@ -13,6 +12,7 @@ import {
   sortByTime,
   tripDates,
 } from "@/components/room/RoomParts";
+import { Glance } from "@/components/dashboard/Glance";
 import { TripLine } from "@/components/dashboard/TripCard";
 import { PlaceForm, PlaceWall, WhereTo } from "@/components/dashboard/WhereTo";
 import { useCrew } from "@/hooks/useCrew";
@@ -21,7 +21,6 @@ import { getCurrencySymbol } from "@/lib/currency";
 import { splitByCurrency } from "@/lib/expenseTotals";
 import { useTripPhoto } from "@/lib/tripPhoto";
 import { logError } from "@/lib/logger";
-import { apiRequest } from "@/lib/queryClient";
 import { useAgentStore, useAuthStore, useTripStore } from "@/store";
 import type { Trip } from "@/types/api.types";
 
@@ -61,49 +60,6 @@ function TripCrew({ trip }: { trip: Trip }) {
     isOwner: String((trip as any).userId) === String(user?.id),
   });
   return <Crew people={people} />;
-}
-
-function TripWeather({ location }: { location: string }) {
-  const { data, isLoading, isError } = useQuery<{
-    current?: { temperature?: number; condition?: string; humidity?: number; windSpeed?: number };
-  }>({
-    queryKey: ["/api/v1/weather", location, "metric"],
-    queryFn: async () => {
-      const res = await apiRequest(
-        "GET",
-        `/api/v1/weather?location=${encodeURIComponent(location)}&units=metric&lang=en`,
-      );
-      if (!res.ok) throw new Error(`weather ${res.status}`);
-      return res.json();
-    },
-    staleTime: 30 * 60 * 1000,
-  });
-  const c = data?.current;
-  const known = !isError && typeof c?.temperature === "number";
-  return (
-    <section>
-      <div className="side-head">
-        <h2>{known ? `${Math.round(c!.temperature!)}° there now` : "Weather"}</h2>
-        <Link href="/app/weather" className="link">
-          Forecast
-        </Link>
-      </div>
-      <p className="mt-1 text-muted-foreground first-letter:uppercase">
-        {isLoading
-          ? "Checking the weather"
-          : !known
-            ? "No weather for this place right now."
-            : [
-                c!.condition,
-                typeof c!.humidity === "number" && `humidity ${c!.humidity}%`,
-                // The server sends metres a second.
-                typeof c!.windSpeed === "number" && `wind ${Math.round(c!.windSpeed * 3.6)} km/h`,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-      </p>
-    </section>
-  );
 }
 
 function Money({ trip }: { trip: Trip }) {
@@ -209,7 +165,7 @@ export default function Home() {
 
   return (
     <Room>
-      <Stage destination={trip.destination} top={null} heading="h2" image={image}>
+      <Stage destination={trip.destination} top={null} compact image={image}>
         <p className="stage-line">
           {when || "No dates yet"}
           <span>{tripDates(trip.days, trip.startDate, trip.endDate)}</span>
@@ -227,14 +183,11 @@ export default function Home() {
       </Stage>
 
       <div className="room-main side">
-        <h1 className="side-title">{title}</h1>
-        <div className="mt-4">
-          <PlaceForm label="Where to?" />
-        </div>
+        <Glance trip={trip} isOwner={!!user?.id && String(trip.userId) === String(user.id)} />
 
-        <div className="mt-6">
+        <section>
           <TripCrew trip={trip} />
-        </div>
+        </section>
 
         <section>
           <div className="side-head">
@@ -266,33 +219,23 @@ export default function Home() {
         </section>
 
         <Money trip={trip} />
-        <TripWeather location={trip.destination} />
 
         <section>
-          <h2>Before you go</h2>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Link href="/app/packing" className="btn">
-              Packing list
-            </Link>
-            <Link href="/app/maps" className="btn">
-              Maps
-            </Link>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setContext({ currentTripId: trip.id, currentPage: "dashboard" });
-                if (!isChatOpen) toggleChat();
-                void sendMessage(
-                  `Give me a quick briefing on my trip to ${trip.destination}` +
-                    `${when ? ` (${when.toLowerCase()})` : ""}: what should I be doing right now, ` +
-                    `anything time-sensitive, and how my budget and packing are looking.`,
-                );
-              }}
-            >
-              Ask Atlas for a briefing
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setContext({ currentTripId: trip.id, currentPage: "dashboard" });
+              if (!isChatOpen) toggleChat();
+              void sendMessage(
+                `Give me a quick briefing on my trip to ${trip.destination}` +
+                  `${when ? ` (${when.toLowerCase()})` : ""}: what should I be doing right now, ` +
+                  `anything time-sensitive, and how my budget and packing are looking.`,
+              );
+            }}
+          >
+            Ask Atlas for a briefing
+          </button>
         </section>
 
         {others.length > 0 && (
@@ -310,6 +253,13 @@ export default function Home() {
             </div>
           </section>
         )}
+
+        <section>
+          <h2>New trip</h2>
+          <div className="mt-2">
+            <PlaceForm label="Where to?" />
+          </div>
+        </section>
       </div>
     </Room>
   );
