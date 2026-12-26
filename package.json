@@ -11,7 +11,7 @@
     "dev:standalone": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "cross-env NODE_ENV=development node --max-http-header-size=262144 node_modules/tsx/dist/cli.mjs watch server/index.ts",
     "dev:client": "vite --port 3000",
-    "build": "vite build && esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
+    "build": "node scripts/check-downloads.mjs && vite build && esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
     "start": "cross-env NODE_ENV=production node dist/index.js",
     "check": "tsc --noEmit",
     "typecheck": "npm run check",

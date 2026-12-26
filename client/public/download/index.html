@@ -1,56 +1,151 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Download TripMate</title>
-<link rel="icon" href="/apple-touch-icon.png" />
-<style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 2rem; padding: 2rem;
-    font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-    background: #0d2b2b; color: #e8e6df; text-align: center;
-  }
-  h1 { font-size: 1.6rem; margin: 0; }
-  p { margin: 0; opacity: .75; }
-  .row { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; }
-  a.btn {
-    display: flex; flex-direction: column; align-items: center; gap: .35rem;
-    min-width: 190px; padding: 1.25rem 1.5rem;
-    background: #12403c; border: 1px solid #1f5c54; border-radius: 14px;
-    color: #e8e6df; text-decoration: none; font-weight: 600;
-    transition: background .15s, transform .15s;
-  }
-  a.btn:hover { background: #1a544d; transform: translateY(-2px); }
-  a.btn span { font-weight: 400; font-size: .8rem; opacity: .7; }
-  .note { max-width: 34rem; font-size: .85rem; opacity: .6; }
-  a.plain { color: #7fd8c8; }
-</style>
-</head>
-<body>
-  <div>
-    <h1>Download TripMate</h1>
-    <p>Or just use it in the browser: <a class="plain" href="/app/home">open TripMate</a></p>
-  </div>
-  <div class="row">
-    <a class="btn" href="/download/TripMate-Setup.exe" download>
-      Windows
-      <span>.exe installer &middot; 64-bit</span>
-    </a>
-    <a class="btn" href="/download/TripMate.apk" download>
-      Android
-      <span>.apk &middot; sideload</span>
-    </a>
-  </div>
-  <p class="note">
-    Windows: first launch shows an "unknown publisher" warning &mdash; click
-    <b>More info &rarr; Run anyway</b>. Android: enable <b>Install unknown apps</b> for your
-    browser when prompted. Both are thin wrappers around the live site &mdash; they always
-    load the latest version, nothing to update.
-  </p>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Download TripMate</title>
+    <link rel="icon" href="/apple-touch-icon.png" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f0e6;
+        --ink: #12100e;
+        --soft: #5d554c;
+        --card: #ebe3d6;
+        --line: #d9cfbf;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #12100e;
+          --ink: #f6f0e6;
+          --soft: #b8ada0;
+          --card: #1d1a17;
+          --line: #35302b;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 3rem 1.25rem;
+        font:
+          1rem/1.5 system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      main {
+        max-width: 36rem;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 1.75rem;
+        line-height: 1.2;
+        margin: 0 0 0.25rem;
+      }
+      h2 {
+        font-size: 1.125rem;
+        margin: 2rem 0 0.25rem;
+      }
+      p,
+      ul {
+        margin: 0 0 0.75rem;
+      }
+      ul {
+        padding-left: 1.25rem;
+      }
+      a {
+        color: inherit;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 3px;
+      }
+      .soft {
+        color: var(--soft);
+      }
+      .row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+        gap: 0.75rem;
+        margin: 1.5rem 0 1rem;
+      }
+      .btn {
+        padding: 1rem 1.25rem;
+        border-radius: 0.75rem;
+        background: #cf1d17;
+        color: #fff;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .btn:hover {
+        background: #b51914;
+      }
+      .btn span {
+        display: block;
+        font-weight: 400;
+        font-size: 0.875rem;
+      }
+      .note {
+        margin-top: 1.5rem;
+        padding: 1rem 1.25rem;
+        border: 1px solid var(--line);
+        border-radius: 0.75rem;
+        background: var(--card);
+      }
+      .note h2 {
+        margin-top: 0;
+      }
+      .note p:last-child {
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Download TripMate</h1>
+      <p class="soft">Or use it in the browser: <a href="/app/home">open TripMate</a></p>
+      <div class="row">
+        <a class="btn" href="/download/TripMate-Setup.exe" data-testid="get-windows" download>
+          Windows <span>Installer for 64-bit Windows</span>
+        </a>
+        <a class="btn" href="/download/TripMate.apk" data-testid="get-android" download>
+          Android <span>APK file</span>
+        </a>
+      </div>
+      <!-- Filled in from latest.json by page.js; hidden if that can't be read. -->
+      <section id="release" data-testid="release" hidden>
+        <h2 id="version"></h2>
+        <p class="soft">Released <time id="date"></time></p>
+        <ul id="changes"></ul>
+      </section>
+      <section class="note" data-testid="windows-note">
+        <h2>If Windows shows a warning</h2>
+        <p>
+          Windows may say it protected your PC from an unknown publisher. It says this about
+          installers without a paid signing certificate, and ours doesn't have one. A Microsoft
+          Store version is on the way, and it won't show this.
+        </p>
+        <p>
+          If you downloaded it from this page and want to go on, choose <b>More info</b>, then
+          <b>Run anyway</b>.
+        </p>
+      </section>
+      <h2>Already have the Windows app?</h2>
+      <p>
+        If it says an update failed, download the installer here and run it over the old one. You
+        only need to do this once, and your trips stay as they are.
+      </p>
+      <h2>On Android</h2>
+      <p>
+        Your phone will ask you to allow installs from your browser. To update, download the APK
+        again and install it over the old one.
+      </p>
+    </main>
+    <script src="/download/page.js"></script>
+  </body>
 </html>

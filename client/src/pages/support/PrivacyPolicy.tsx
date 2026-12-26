@@ -101,7 +101,12 @@ const CLAUSES: Clause[] = [
       <>
         <p>
           TripMate uses Google Maps APIs. Google handles what it receives under the{" "}
-          <a className="link" href="https://policies.google.com/privacy">
+          <a
+            className="link"
+            href="https://policies.google.com/privacy"
+            target="_blank"
+            rel="noreferrer"
+          >
             Google Privacy Policy
           </a>
           , which forms part of this policy for those features.

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>TripMate</title>
+    <style>
+      body {
+        display: grid;
+        place-items: center;
+        height: 100vh;
+        margin: 0;
+        background: #12100e;
+        color: #f6f0e6;
+        font:
+          600 1.25rem/1.4 "Segoe UI",
+          system-ui,
+          sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <p role="status">Opening TripMate</p>
+    <script>
+      // Called by lib.rs, which then moves the window on to the site.
+      window.tm = (text) => (document.querySelector("p").textContent = text);
+    </script>
+  </body>
+</html>
