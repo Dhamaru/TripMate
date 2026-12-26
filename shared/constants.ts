@@ -15,3 +15,9 @@ export const NOTIFICATION_TYPES = [
   { value: "trip-reminder", label: "Trip reminders" },
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]["value"];
+
+/** Longest first or last name we keep. */
+export const NAME_MAX = 60;
+
+/** More than any trip costs, in any currency we show; past it is a slip of the finger. */
+export const MONEY_MAX = 10_000_000_000;

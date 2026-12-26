@@ -41,7 +41,7 @@ describe("the logo's opening", () => {
     go("/signin");
     go("/app/home");
     expect(shown()).toBe(true);
-    fireEvent.click(screen.getByTestId("opening"));
+    fireEvent.pointerDown(document.body);
     expect(shown()).toBe(false);
     go("/signin");
     go("/app/home");

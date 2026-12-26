@@ -192,9 +192,14 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
       staleTime: Infinity,
       retry: false,
+      // With no signal a request must fail and say so (or be answered from the
+      // saved copy), not wait on "Loading" until the signal comes back.
+      networkMode: "always",
+      refetchOnReconnect: true,
     },
     mutations: {
       retry: false,
+      networkMode: "always",
     },
   },
 });

@@ -775,6 +775,7 @@ export function OfflineMaps() {
           const res = await fetch(
             `/api/v1/places/search?q=${encodeURIComponent(q)}&page=${page}&pageSize=${perQueryPageSize}${biasParams}`,
           );
+          if (!res.ok) throw new Error(`places ${res.status}`);
           const j = await res.json();
           return { items: Array.isArray(j?.items) ? j.items : [], total: j?.total || 0 };
         }),
@@ -1072,6 +1073,7 @@ export function OfflineMaps() {
                 type="search"
                 aria-label="Find a place"
                 placeholder="Panaji, or a café in Panaji"
+                maxLength={200}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />

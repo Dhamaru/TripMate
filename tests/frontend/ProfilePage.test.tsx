@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { server } from "../mocks/server";
@@ -50,5 +51,44 @@ describe("ProfilePage", () => {
     const firstNameInput = await screen.findByDisplayValue("Dhamaru");
     fireEvent.change(firstNameInput, { target: { value: "Dhruv" } });
     expect(firstNameInput).toHaveValue("Dhruv");
+  });
+
+  it("takes a phone number off when you empty it", async () => {
+    let sent: any;
+    server.use(
+      http.get("*/api/v1/auth/user", () =>
+        HttpResponse.json({ firstName: "Asha", lastName: "K", phoneNumber: "+91 9876543210" }),
+      ),
+      http.put("*/api/v1/auth/user", async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json(sent);
+      }),
+    );
+    renderProfile();
+    const phone = await screen.findByDisplayValue("9876543210");
+    fireEvent.change(phone, { target: { value: "" } });
+    fireEvent.submit(phone.closest("form")!);
+    await waitFor(() => expect(sent?.phoneNumber).toBe(""));
+  });
+
+  it("says a change didn't save when there's no signal, instead of saving for ever", async () => {
+    server.use(
+      http.get("*/api/v1/auth/user", () =>
+        HttpResponse.json({ firstName: "Asha", lastName: "K", email: "a@example.com" }),
+      ),
+      http.put("*/api/v1/auth/user", () => HttpResponse.error()),
+    );
+    renderProfile();
+    const name = await screen.findByDisplayValue("Asha");
+    onlineManager.setOnline(false);
+    try {
+      fireEvent.submit(name.closest("form")!);
+      await waitFor(() =>
+        expect(queryClient.getMutationCache().getAll().at(-1)?.state.status).toBe("error"),
+      );
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    expect(await screen.findByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 });

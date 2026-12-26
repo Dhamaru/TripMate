@@ -28,6 +28,7 @@ import {
 import { hashPassword, comparePasswords } from "../auth";
 import { sendWelcomeNotification } from "../welcome";
 import { nanoid } from "nanoid";
+import { NAME_MAX } from "@shared/constants";
 import { config } from "../config";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
@@ -133,9 +134,19 @@ export async function renewRoomGuestSession(
   if (renewed.matchedCount) setAuthCookie(req, res, token, true);
 }
 
+/** Names go in greetings, avatars and trip lists, so they have to exist and fit. */
+function checkNames(names: { firstName?: unknown; lastName?: unknown }) {
+  for (const [key, value] of Object.entries({ first: names.firstName, last: names.lastName })) {
+    if (value === undefined || value === null) continue;
+    if (typeof value !== "string" || value.length > NAME_MAX)
+      throw new BadRequestError(`Keep your ${key} name under ${NAME_MAX} letters.`);
+  }
+}
+
 export const signup = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const agreedAt = requireConsent(req.body);
   const { email, password, firstName, lastName } = req.body;
+  checkNames(req.body);
   const normalizedEmail = email.toLowerCase().trim();
 
   const existingUser = await UserModel.findOne({ email: normalizedEmail });
@@ -394,6 +405,8 @@ export const updateProfile = asyncHandler(
     if (Object.keys(updates).length === 0) {
       throw new BadRequestError("No valid fields to update");
     }
+    checkNames(updates);
+    if (updates.firstName === "") throw new BadRequestError("Add your first name.");
 
     const user = await UserModel.findByIdAndUpdate(
       req.user!._id,

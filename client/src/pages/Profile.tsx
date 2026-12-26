@@ -25,6 +25,7 @@ import {
 } from "@/lib/push";
 import { apiRequest, apiRequestJson, getCsrfToken } from "@/lib/queryClient";
 import type { User } from "@shared/schema";
+import { NAME_MAX } from "@shared/constants";
 import "./profile.css";
 
 /** A setting: what it is on one side, its control on the other. */
@@ -343,7 +344,8 @@ export default function Profile() {
 
   const validatePhone = (code: string, local: string) => {
     const digitsOnly = local.replace(/\D/g, "");
-    if (!local || !digitsOnly) return "";
+    if (!digitsOnly) return "";
+    if (!code) return "Pick your country code.";
     if (digitsOnly.length < 6 || digitsOnly.length > 15) return "Enter 6 to 15 digits.";
     return "";
   };
@@ -359,25 +361,20 @@ export default function Profile() {
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const form = e.currentTarget as HTMLFormElement & {
-      firstName: { value: string };
-      lastName: { value: string };
-      email: { value: string };
-    };
+    const form = new FormData(e.currentTarget);
     if (phoneError) {
       toast({ title: "Check your phone number", description: phoneError, variant: "destructive" });
       return;
     }
     const payload: any = {
-      firstName: form.firstName.value.trim(),
-      lastName: form.lastName.value.trim(),
-      email: form.email.value.trim(),
+      firstName: String(form.get("firstName")).trim(),
+      lastName: String(form.get("lastName")).trim(),
+      email: String(form.get("email")).trim(),
       dietaryPreferences,
       cuisinePreferences,
     };
-    if (phoneLocal.trim()) {
-      payload.phoneNumber = fullPhone;
-    }
+    // Emptied on purpose means take it off.
+    payload.phoneNumber = phoneLocal.trim() ? fullPhone : "";
     profileMutation.mutate(payload);
   };
 
@@ -583,6 +580,8 @@ export default function Profile() {
                     id="profile-first-name"
                     name="firstName"
                     autoComplete="given-name"
+                    required
+                    maxLength={NAME_MAX}
                     defaultValue={firstName}
                   />
                 </Field>
@@ -592,6 +591,7 @@ export default function Profile() {
                     id="profile-last-name"
                     name="lastName"
                     autoComplete="family-name"
+                    maxLength={NAME_MAX}
                     defaultValue={lastName}
                   />
                 </Field>

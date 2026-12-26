@@ -747,10 +747,16 @@ export const convertCurrency = asyncHandler(
   },
 );
 
+// Enough for a letter; every character is paid for.
+const MAX_TRANSLATE = 2000;
+
 export const translateText = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
     const { text, sourceLang, targetLang } = req.body;
-    if (!text || !targetLang) throw new BadRequestError("Missing text or target language");
+    if (typeof text !== "string" || !text.trim() || !targetLang)
+      throw new BadRequestError("Missing text or target language");
+    if (text.length > MAX_TRANSLATE)
+      throw new BadRequestError(`That's too long. Try up to ${MAX_TRANSLATE} characters.`);
 
     const result = await aiUtils.translate(text, sourceLang || "auto", targetLang);
     res.json(result);

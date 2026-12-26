@@ -43,6 +43,7 @@ async function runTranslate(
   sourceLang: string,
   targetLang: string,
 ): Promise<TranslationResult> {
+  if (!navigator.onLine) throw new Error("You're offline. Translating needs a connection.");
   const payload = { text, sourceLang, targetLang };
   const res = await apiRequest("POST", "/api/v1/translate", payload);
   if (!res.ok) {
@@ -54,6 +55,7 @@ async function runTranslate(
     throw new Error(message);
   }
   const data = await res.json();
+  if (!data?.translatedText) throw new Error("No translation came back. Try again.");
   return {
     translatedText: String(data?.translatedText || ""),
     pronunciation: String(data?.pronunciation || ""),
@@ -199,6 +201,7 @@ export function LanguageTranslator() {
             <Textarea
               id="translate-text-to-translate"
               className="min-h-28"
+              maxLength={2000}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onEnter(handleTranslateClick)}
@@ -244,6 +247,7 @@ export function LanguageTranslator() {
             <Textarea
               id="translate-reply"
               className="min-h-28"
+              maxLength={2000}
               value={replyText}
               onChange={(e) => setReplyText(e.target.value)}
               onKeyDown={onEnter(handleReplyTranslateClick)}

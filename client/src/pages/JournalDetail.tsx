@@ -78,6 +78,8 @@ export default function JournalDetail() {
       queryClient.invalidateQueries({ queryKey: ["/api/v1/journal"] });
       toast({ title: "Entry deleted" });
       navigate("/app/journal");
+      // Or the back button would show it as if it were still there.
+      queryClient.removeQueries({ queryKey: [`/api/v1/journal/${id}`] });
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {

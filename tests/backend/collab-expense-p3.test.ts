@@ -1,4 +1,5 @@
 /** @vitest-environment node */
+import { addExpenseSchema } from "../../server/schemas/expense.schemas";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import { app } from "../../server/index";
@@ -34,6 +35,15 @@ describe("collaborators and expenses", () => {
     expect(res.status).toBeLessThan(300);
     const stored: any = await TripModel.findById(tripId).lean();
     expect(stored.expenses.at(-1).currency).toBe("EUR");
+  });
+
+  it("an amount no trip could cost is refused", () => {
+    const params = { id: "t1" };
+    const body = { amount: 9e29, category: "Food" };
+    expect(addExpenseSchema.safeParse({ params, body }).success).toBe(false);
+    expect(addExpenseSchema.safeParse({ params, body: { ...body, amount: 9e9 } }).success).toBe(
+      true,
+    );
   });
 
   it("a collaborator can leave, but can't remove anyone else", async () => {

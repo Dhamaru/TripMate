@@ -24,6 +24,13 @@ const CURRENCIES = [
   { code: "AUD", name: "Australian Dollar", symbol: "A$" },
   { code: "CHF", name: "Swiss Franc", symbol: "CHF" },
   { code: "CNY", name: "Chinese Yuan", symbol: "¥" },
+  { code: "AED", name: "UAE Dirham", symbol: "AED " },
+  { code: "SGD", name: "Singapore Dollar", symbol: "S$" },
+  { code: "THB", name: "Thai Baht", symbol: "฿" },
+  { code: "IDR", name: "Indonesian Rupiah", symbol: "Rp " },
+  { code: "MYR", name: "Malaysian Ringgit", symbol: "RM " },
+  { code: "LKR", name: "Sri Lankan Rupee", symbol: "Rs " },
+  { code: "NPR", name: "Nepalese Rupee", symbol: "Rs " },
 ];
 
 interface Rate {
@@ -122,7 +129,6 @@ export function CurrencyConverter() {
     refetch,
   } = useQuery<Rate>({
     queryKey: ["/api/v1/currency", fromCurrency, toCurrency],
-    networkMode: "always",
     refetchOnMount: "always",
     refetchOnReconnect: "always",
     queryFn: async ({ queryKey }) => {
@@ -151,11 +157,16 @@ export function CurrencyConverter() {
       } catch (err) {
         // Fallback to cache if available
         const cached = localStorage.getItem(cacheKey);
-        const cachedRate = cached ? Number(JSON.parse(cached).rate) : NaN;
+        const saved = cached ? JSON.parse(cached) : null;
+        const cachedRate = Number(saved?.rate ?? NaN);
         if (Number.isFinite(cachedRate)) {
           return {
             rate: cachedRate,
-            disclaimer: "You're offline, so this uses the last rate we saved.",
+            disclaimer:
+              "We couldn't get today's rate, so this uses the last rate we saved" +
+              (saved.timestamp
+                ? `, on ${new Date(saved.timestamp).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}.`
+                : "."),
           };
         }
 

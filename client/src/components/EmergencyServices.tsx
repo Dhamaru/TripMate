@@ -143,8 +143,17 @@ export function EmergencyServices({
 
   const handleSOSCall = () => dial(anyone, "emergency help");
 
+  const known = !/^current location$/i.test(locString);
   const handleShareLocation = async () => {
-    const shareText = `Help! I need emergency assistance. My approximate location is ${locString}. Sent from TripMate.`;
+    // A call for help that doesn't say where is no use to anyone.
+    if (!coords && !known) {
+      toast({
+        title: "We don't know where you are yet",
+        description: "Tap Use my location, or search for the nearest place, then send it.",
+      });
+      return;
+    }
+    const shareText = `Help! I need emergency assistance. ${known ? `My approximate location is ${locString}.` : "This is where I am."} Sent from TripMate.`;
     const shareUrl = coords ? `https://www.google.com/maps?q=${coords.lat},${coords.lon}` : "";
 
     if (navigator.share) {
@@ -185,7 +194,7 @@ export function EmergencyServices({
     window.open(mapsUrl, "_blank");
   };
 
-  const near = locString && !/^current location$/i.test(locString) ? locString : "you";
+  const near = locString && known ? locString : "you";
   const numbers = sos && [
     ["Police", sos.police],
     ["Ambulance", sos.medical],

@@ -143,6 +143,16 @@
     font: 600 1.125rem/1.3 var(--sans);
   }
 
+  /* One long word someone typed (a link, a made-up name) must wrap, not
+     stretch the whole page past the edge of a phone. */
+  :is(h1, h2, h3, h4, p, li, dt, dd, blockquote) {
+    overflow-wrap: anywhere;
+  }
+  button,
+  select {
+    overflow-wrap: normal;
+  }
+
   a {
     color: inherit;
     text-decoration: none;
@@ -512,7 +522,7 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
 .map-failed {
   position: absolute;
   inset: auto 0.75rem 2.75rem;
-  z-index: 2;
+  z-index: 800; /* over the pins (Leaflet: 600), under its buttons (1000) */
   display: grid;
   gap: 0.5rem;
   justify-items: start;

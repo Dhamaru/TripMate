@@ -8,6 +8,9 @@ import Packing from "@/pages/app/packing";
 import { NotificationBell } from "@/components/NotificationBell";
 import { browserName } from "@/pages/Sessions";
 import { EmergencyServices } from "@/components/EmergencyServices";
+import { LanguageTranslator } from "@/components/LanguageTranslator";
+import { Toaster } from "@/components/ui/toaster";
+import WeatherPage from "@/pages/app/weather";
 import { COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 vi.mock("@/hooks/useSocket", () => ({ useSocket: () => ({ current: null }) }));
@@ -103,6 +106,62 @@ describe("emergency numbers", () => {
     show(<EmergencyServices location="Nowhere" />);
     expect(await screen.findByText(/Search for a place to see its own/)).toBeInTheDocument();
   });
+});
+
+it("won't send a call for help that doesn't say where you are", async () => {
+  const share = vi.fn();
+  Object.defineProperty(navigator, "share", { value: share, configurable: true });
+  server.use(
+    http.get("*/api/v1/emergency/:q", () => HttpResponse.json({ services: [], countryCode: "IN" })),
+  );
+  const { unmount } = show(
+    <>
+      <EmergencyServices />
+      <Toaster />
+    </>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /my location/i }));
+  await screen.findByText("We don't know where you are yet");
+  expect(share).not.toHaveBeenCalled();
+  unmount();
+  show(<EmergencyServices location="Panaji" />);
+  fireEvent.click(screen.getByRole("button", { name: /my location/i }));
+  await waitFor(() => expect(share).toHaveBeenCalledOnce());
+  expect(share.mock.calls[0][0].text).toContain("Panaji");
+  delete (navigator as any).share;
+});
+
+it("doesn't blame your spelling when the place lookup is down", async () => {
+  let status = 500;
+  server.use(http.get("*/api/v1/geocode", () => HttpResponse.json([], { status })));
+  show(<WeatherPage />);
+  const search = () => {
+    const box = screen.getByRole("combobox");
+    fireEvent.change(box, { target: { value: "Panaji" } });
+    fireEvent.submit(box.closest("form")!);
+  };
+  search();
+  await screen.findByText(/We couldn't look that up/);
+  status = 200;
+  search();
+  await screen.findByText(/We couldn't find that place/);
+});
+
+it("says translating needs a connection instead of waiting in silence", async () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  show(
+    <>
+      <LanguageTranslator />
+      <Toaster />
+    </>,
+  );
+  fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "Where is the bus?" } });
+  fireEvent.click(screen.getAllByRole("button", { name: /^translate/i })[0]);
+  await screen.findByText(/You're offline/);
+  online.mockRestore();
+  server.use(http.post("*/api/v1/translate", () => HttpResponse.json({})));
+  fireEvent.click(screen.getAllByRole("button", { name: /^translate/i })[0]);
+  await screen.findByText(/No translation came back/);
 });
 
 it.each([

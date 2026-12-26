@@ -604,6 +604,7 @@ export function TripMap({
   const findPlace = async (q: string) => {
     try {
       const res = await fetch(`/api/v1/geocode?q=${encodeURIComponent(q)}`);
+      if (!res.ok) throw new Error(`geocode ${res.status}`);
       const data = await res.json();
       if (!Array.isArray(data) || data.length === 0) {
         toast({
