@@ -16,11 +16,6 @@
   margin-inline: auto;
   padding: 0 0.625rem 0 1.25rem;
 }
-.public-top .room-wordmark {
-  display: grid;
-  align-items: center;
-  min-height: 44px;
-}
 .public-end {
   display: flex;
   flex-wrap: wrap;
