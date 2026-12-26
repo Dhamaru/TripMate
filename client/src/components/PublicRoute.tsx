@@ -16,7 +16,8 @@ export function PublicRoute({ children }: PublicRouteProps) {
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      navigate(afterAuth());
+      // Replaced, so Back goes past the form instead of bouncing here again.
+      navigate(afterAuth(), { replace: true });
     }
   }, [isLoading, isAuthenticated, navigate]);
 
