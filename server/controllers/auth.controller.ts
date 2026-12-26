@@ -1,3 +1,4 @@
+import { rememberHere } from "../services/leftTrip";
 import { Request, Response, NextFunction } from "express";
 import { requireConsent } from "../utils/consent";
 import { asyncHandler } from "../middleware/asyncHandler";
@@ -413,6 +414,8 @@ export const resetPassword = asyncHandler(
 export const getProfile = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const userId = (req.user as any)?._id || (req.user as any)?.id || (req.user as any)?.sub;
   if (!userId) return res.status(401).json({ message: "Unauthorized" });
+  // Guests from before joining did this; also in case they're removed later.
+  if (tripGuestOf(req)) rememberHere(req, res, String(userId));
   // A trip guest on no trip has nothing left to open. Ending the visit here means
   // the next page they see is the start, with nothing for them to clear.
   if (tripGuestOf(req) && !(await TripModel.exists({ "collaborators.userId": String(userId) }))) {

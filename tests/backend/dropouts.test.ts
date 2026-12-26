@@ -180,18 +180,20 @@ describe("dropping out of a trip", () => {
     expect(list.body.map((c: any) => Boolean(c.out))).toEqual([true, false]);
   });
 
-  it("leaving takes their votes and access, and the live link lets them back in", async () => {
+  it("leaving takes their votes and access, and the link opens again once the organiser allows it", async () => {
     await setOut(ravi, "me", true);
     expect((await leave(ravi)).status).toBe(200);
     expect(Object.keys((await spot("a1")).userVotes)).toHaveLength(1);
     expect((await request(app).get(`/api/v1/trips/${trip}`).set(ravi.auth)).status).toBe(404);
     expect((await vote(ravi, "a1", 1)).status).toBe(404);
 
-    const back = await request(app)
-      .post(`/api/v1/trips/invite/${token}/join`)
-      .set(ravi.auth)
-      .send({});
-    expect(back.status).toBe(200);
+    const rejoin = () =>
+      request(app).post(`/api/v1/trips/invite/${token}/join`).set(ravi.auth).send({});
+    expect((await rejoin()).status).toBe(404);
+    const left = `/api/v1/trips/${trip}/left`;
+    const [gone] = (await request(app).get(left).set(owner.auth)).body;
+    await request(app).delete(`${left}/${gone.id}`).set(owner.auth);
+    expect((await rejoin()).status).toBe(200);
     const again = await open(ravi);
     expect(again.collaborators.find((c: any) => c.isSelf).out).toBeFalsy();
     expect(again.itinerary[0].activities[0].myVote).toBe(0);

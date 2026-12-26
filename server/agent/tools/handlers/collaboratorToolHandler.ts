@@ -4,6 +4,7 @@
 import type { ToolResult } from "../../types";
 import { TripModel, UserModel } from "@shared/schema";
 import { socketService } from "../../../services/SocketService";
+import { closeLink } from "../../../services/leftTrip";
 import { removeVotes } from "../../../services/removeVotes";
 import { notifyUser } from "../../../notifications";
 import { sendCollaboratorInviteEmail } from "../../../email";
@@ -132,8 +133,11 @@ export async function collaboratorToolHandler(
           durationMs: Date.now() - start,
         };
       await TripModel.updateOne(
-        { _id: access.trip._id },
-        { $pull: { collaborators: { userId: args.collaboratorId } } },
+        { _id: access.trip._id, "collaborators.userId": args.collaboratorId },
+        {
+          $pull: { collaborators: { userId: args.collaboratorId } },
+          ...(await closeLink(access.trip, args.collaboratorId)),
+        },
       );
       await removeVotes(args.collaboratorId, String(access.trip._id));
       const updated = await TripModel.findById(access.trip._id);
