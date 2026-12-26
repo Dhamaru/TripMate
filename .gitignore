@@ -46,3 +46,4 @@ client/public/download/*.apk
 client/public/download/*.msi
 client/public/download/*.dmg
 client/public/download/*.blockmap
+.impeccable/hook.cache.json
