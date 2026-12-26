@@ -213,13 +213,22 @@ describe("Trip photos", () => {
     expect(calls).toHaveLength(4);
   });
 
-  it("never passes the day's photo limit, nor pays for half a view", async () => {
+  it("shows signed-out visitors Wikipedia's photo past the limit, and never pays for half a view", async () => {
     google();
+    wiki();
     await UsageCounterModel.deleteMany({});
     await TripModel.create({ ...createTrip("u-cap"), imageUrl: placePhotoUrl("ChIJcapplace01") });
     await bump("google:photos", config.GOOGLE_DAILY_PHOTO_MAX - 3);
-    const view = async () => (await request(app).get(placePhotoUrl("ChIJcapplace01"))).status;
-    expect([await view(), await view(), await view()]).toEqual([200, 404, 404]);
+    const view = async () => (await request(app).get(placePhotoUrl("ChIJcapplace01"))).body;
+    expect((await view()).author).toBe("Ravi K");
+    for (let i = 0; i < 2; i++)
+      expect(await view()).toEqual({
+        author: "Asha & Co",
+        license: "CC BY-SA 4.0",
+        licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+        sourceUrl: "https://commons.wikimedia.org/wiki/File:Hampi.jpg",
+        src: "https://upload.wikimedia.org/thumb/1280px-Hampi.jpg",
+      });
     expect(calls).toEqual(["details", "photo:wide"]);
     await UsageCounterModel.deleteMany({});
   });

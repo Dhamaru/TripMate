@@ -22,52 +22,34 @@ export function useTripPhoto(destination?: string, image?: TripImage) {
   const [failed, setFailed] = useState("");
   const ours = destinationPhoto(destination);
   const place = ours ? "" : placeUrl(image);
-  // The picture and who took it, for this page only: Google's terms allow no stored copy.
-  const { data: byGoogle, isError: noGoogle } = useQuery<ImageCredit & { src: string }>({
+  // The picture and who took it, for this page only: Google's terms allow no stored
+  // copy. Past Google's daily limit the server answers with Wikipedia's instead.
+  const { data: fetched } = useQuery<ImageCredit & { src: string }>({
     queryKey: ["place-photo", place],
     queryFn: () => apiRequestJson("GET", place),
     enabled: Boolean(place),
     retry: false,
     staleTime: Infinity,
   });
-  // Over Google's limit for today, or gone: Wikipedia may have one meanwhile.
-  const [placeFailed, setPlaceFailed] = useState("");
-  const { data: spare } = useQuery<TripImage>({
-    queryKey: ["trip-photo", destination, "spare"],
-    // Plain fetch: signed-out visitors of a shared trip get no spare, which is not an error.
-    queryFn: async () => {
-      const q = encodeURIComponent(destination ?? "");
-      const res = await fetch(`/api/v1/places/trip-photo?google=0&destination=${q}`);
-      return res.ok ? res.json() : {};
-    },
-    enabled: Boolean(place && destination) && (noGoogle || placeFailed === place),
-    retry: false,
-    staleTime: Infinity,
-  });
-  const shown = spare?.imageUrl ? spare : image;
-  const url = shown?.imageUrl ?? "";
-  const { src = url, ...google } = (placeUrl(shown) && byGoogle) || {};
-  const credit = placeUrl(shown)
-    ? byGoogle && (google as ImageCredit)
-    : /^https:\/\/[a-z.]*\.wikimedia\.org\//.test(url)
-      ? shown?.imageCredit
+  const { src = image?.imageUrl ?? "", ...by } = (place && fetched) || {};
+  const credit = place
+    ? fetched && (by as ImageCredit)
+    : /^https:\/\/[a-z.]*\.wikimedia\.org\//.test(src)
+      ? image?.imageCredit
       : undefined;
   const found =
-    credit && url !== failed && !FUNERAL.test(url)
+    credit && src !== failed && !FUNERAL.test(src)
       ? {
           sm: src,
           lg: src,
-          alt: shown?.imageCaption || destination || "",
+          alt: image?.imageCaption || destination || "",
           focus: "50% 50%",
           // Any sky, even a white one, still leaves 4.5:1 for the words on it.
           veil: 0.65,
           ...credit,
         }
       : null;
-  const onError = () => {
-    setFailed(url);
-    if (placeUrl(shown)) setPlaceFailed(url);
-  };
+  const onError = () => setFailed(src);
   return { photo: ours ?? found, onError };
 }
 

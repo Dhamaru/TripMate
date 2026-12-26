@@ -115,10 +115,10 @@ const placeIds = new Map<string, string[]>();
 export async function findPhoto(
   destination: string,
   user?: QuotaUser,
-  { skip = 0, google = true } = {},
+  { skip = 0 } = {},
 ): Promise<TripPhoto | null> {
   return (
-    (google ? await googlePhoto(destination, skip, user).catch(() => null) : null) ??
+    (await googlePhoto(destination, skip, user).catch(() => null)) ??
     (await wikipediaPhoto(destination).catch(() => null))
   );
 }
@@ -167,28 +167,37 @@ export async function googlePhoto(
   return ids.length ? { imageUrl: placePhotoUrl(ids[skip % ids.length]) } : null;
 }
 
-export interface PlacePhoto {
-  type: string;
-  body: Buffer;
-  credit: ImageCredit;
-}
+/** What the browser shows: a picture address, or Google's picture itself, and its credit. */
+export type PlacePhoto = ImageCredit & { src: string };
 
-/** A place's picture, with who took it. Fetched for each view: Google allows no copy, so two paid calls. */
+/**
+ * A place's picture, with who took it. Fetched for each view: Google allows no
+ * copy, so two paid calls. Past the daily limit, or if Google has none, it is
+ * Wikipedia's picture of the destination, for signed-out visitors too.
+ */
 export async function placePhoto(placeId: string, user?: QuotaUser): Promise<PlacePhoto | null> {
-  if (!config.GOOGLE_API_KEY || !/^[\w-]{10,300}$/.test(placeId)) return null;
+  if (!/^[\w-]{10,300}$/.test(placeId)) return null;
   // The route is open to signed-out visitors of a shared trip. Only places we
   // chose for a trip may be looked up, so nobody can spend on others.
-  const justChosen = !!user && [...placeIds.values()].some((ids) => ids.includes(placeId));
-  if (!justChosen && !(await TripModel.exists({ imageUrl: placePhotoUrl(placeId) }))) return null;
+  const trip = await TripModel.findOne({ imageUrl: placePhotoUrl(placeId) })
+    .select("destination")
+    .lean();
+  const destination =
+    trip?.destination ?? (user && [...placeIds].find(([, ids]) => ids.includes(placeId))?.[0]);
+  if (!destination) return null;
 
-  return load(placeId, user).catch((err) => {
+  const google = await load(placeId, user).catch((err) => {
     console.warn("[tripPhoto] place photo failed:", (err as Error).message);
     return null;
   });
+  if (google) return google;
+  const wikipedia = await wikipediaPhoto(destination).catch(() => null);
+  return wikipedia?.imageCredit ? { ...wikipedia.imageCredit, src: wikipedia.imageUrl } : null;
 }
 
 async function load(placeId: string, user?: QuotaUser): Promise<PlacePhoto | null> {
   const key = config.GOOGLE_API_KEY;
+  if (!key) return null;
   // Both or neither: details alone would be paid for and show nothing.
   if (!(await takePhotoCalls(2))) return null;
   const details = await googleFetch(
@@ -206,15 +215,13 @@ async function load(placeId: string, user?: QuotaUser): Promise<PlacePhoto | nul
   const type = image?.headers.get("content-type") || "";
   if (!image?.ok || !type.startsWith("image/")) return null;
   const by = String(pick.html_attributions?.[0] ?? "");
+  const body = Buffer.from(await image.arrayBuffer()).toString("base64");
   return {
-    type,
-    body: Buffer.from(await image.arrayBuffer()),
-    credit: {
-      author: plainText(by) || "Google Maps",
-      license: "Google Maps",
-      sourceUrl:
-        safeUrl(by.match(/href="([^"]+)"/)?.[1]) ??
-        `https://www.google.com/maps/place/?q=place_id:${placeId}`,
-    },
+    src: `data:${type};base64,${body}`,
+    author: plainText(by) || "Google Maps",
+    license: "Google Maps",
+    sourceUrl:
+      safeUrl(by.match(/href="([^"]+)"/)?.[1]) ??
+      `https://www.google.com/maps/place/?q=place_id:${placeId}`,
   };
 }
