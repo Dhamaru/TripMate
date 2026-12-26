@@ -2,7 +2,6 @@
 // Does NOT duplicate Gemini API calls
 
 import type { ToolResult } from "../../types";
-import { cacheService, CACHE_TTL } from "../../../cache";
 
 /**
  * Emergency handler that delegates to the existing AiUtilitiesService.
@@ -21,12 +20,6 @@ export async function emergencyHandler(
       return { success: false, error: "Destination is required", durationMs: Date.now() - start };
     }
 
-    const cacheKey = `emergency:${destination.toLowerCase()}:${infoType}`;
-    const cached = cacheService.get<unknown>(cacheKey);
-    if (cached !== undefined) {
-      return { success: true, data: cached, durationMs: Date.now() - start };
-    }
-
     // Delegate to existing AiUtilitiesService.emergency() — no duplication
     const result = await deps.aiService.emergency(destination);
 
@@ -41,10 +34,6 @@ export async function emergencyHandler(
       );
     }
 
-    // Don't pin a transient Places failure (same rule as AiUtilitiesService.emergency).
-    if (Array.isArray(filtered) && filtered.length > 0) {
-      cacheService.set(cacheKey, filtered, CACHE_TTL.EMERGENCY);
-    }
     return { success: true, data: filtered, durationMs: Date.now() - start };
   } catch (err: unknown) {
     return {

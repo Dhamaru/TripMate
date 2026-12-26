@@ -67,7 +67,7 @@ router.get("/public/top-destinations", toolsController.getTopDestinations);
  * /public/destination-image:
  *   get:
  *     tags: [Public]
- *     summary: Same-origin proxy for a top-destination's photo — keeps the upstream Google Places URL (and its embedded API key) off the public client
+ *     summary: Same-origin proxy for a top-destination's photo — always from Wikimedia
  *     parameters:
  *       - in: query
  *         name: d
@@ -77,10 +77,7 @@ router.get("/public/top-destinations", toolsController.getTopDestinations);
  *       200:
  *         description: image bytes
  */
-// Security audit finding: this makes one billed Google Places Photo call
-// per request (same expensive shape /places/photo already got a dedicated
-// limiter for) but had no dedicated ceiling — an attacker could loop it
-// unauthenticated for real, unbounded billing. Same limiter as that route.
+// Open to everyone, so each fetch from Wikimedia is limited per visitor.
 // Cached images are served before the limiter: only real upstream fetches count.
 router.get(
   "/public/destination-image",

@@ -2,7 +2,6 @@
 // Does NOT duplicate Google Places API calls
 
 import type { ToolResult } from '../../types';
-import { cacheService, CACHE_TTL } from '../../../cache';
 
 /**
  * Places handler that delegates to the existing AiUtilitiesService.searchPlaces().
@@ -29,12 +28,6 @@ export async function placesHandler(
         }
 
         const maxResults = Math.min(args.maxResults || 5, 10);
-        const cacheKey = `places:${enrichedQuery.toLowerCase()}:${maxResults}`;
-        const cachedResult = cacheService.get<{ query: string; resultCount: number; places: unknown[] }>(cacheKey);
-        if (cachedResult) {
-            return { success: true, data: cachedResult, durationMs: 0 };
-        }
-
         // Delegate to existing AiUtilitiesService.searchPlaces() — no duplication
         const results = await deps.aiService.searchPlaces(enrichedQuery, 15000);
         const trimmed = (results || []).slice(0, maxResults);
@@ -52,7 +45,6 @@ export async function placesHandler(
                 types: (place.types || []).slice(0, 3),
             })),
         };
-        cacheService.set(cacheKey, responseData, CACHE_TTL.PLACES);
         return { success: true, data: responseData, durationMs: Date.now() - start };
     } catch (err: unknown) {
         return { success: false, error: err instanceof Error ? err.message : 'Place search failed', durationMs: Date.now() - start };

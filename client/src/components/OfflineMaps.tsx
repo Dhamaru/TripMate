@@ -105,7 +105,6 @@ interface PlaceResult {
   city?: string;
   country?: string;
   postcode?: string;
-  photoUrl?: string;
 }
 
 interface CustomPin {
@@ -741,7 +740,6 @@ export function OfflineMaps() {
       category: it.type,
       city: isAddressObject ? it.address.city : undefined,
       country: isAddressObject ? it.address.country : undefined,
-      photoUrl: it.imageUrl,
     };
   }
 
@@ -1107,7 +1105,6 @@ export function OfflineMaps() {
             <ul className="rows">
               {placesResults.map((p) => (
                 <li key={p.id} className="maps-place">
-                  {p.photoUrl && <img src={p.photoUrl} alt="" loading="lazy" />}
                   <div>
                     <h2>{p.name}</h2>
                     <p>{p.address || p.displayName}</p>
