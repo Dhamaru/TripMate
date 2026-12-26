@@ -18,6 +18,13 @@ export const HAND_PICKED = [
   "udaipur",
   "vijayawada",
   "visakhapatnam",
+  "paris",
+  "tokyo",
+  "bali",
+  "dubai",
+  "singapore",
+  "bangkok",
+  "london",
 ] as const;
 type HandPicked = (typeof HAND_PICKED)[number];
 
@@ -42,6 +49,19 @@ const ALSO: Record<string, HandPicked> = {
   vishakapatnam: "visakhapatnam",
   visakapatnam: "visakhapatnam",
 };
+/** Ours are the famous ones; these words say a namesake is meant. */
+export const ABROAD: readonly string[] = [
+  "paris",
+  "tokyo",
+  "bali",
+  "dubai",
+  "singapore",
+  "bangkok",
+  "london",
+];
+const NAMESAKE =
+  /\b(india|usa|united states|canada|texas|ontario|kentucky|ohio|tennessee|arkansas|maine|illinois|missouri|las vegas|rajasthan|haryana)\b/i;
+
 export const HAND_PICKED_NAMES = [...HAND_PICKED, ...Object.keys(ALSO)];
 
 /** "Goa, India" and "North Goa" both find Goa; "Goalpara" doesn't. */
@@ -51,7 +71,8 @@ export function handPicked(destination?: string): HandPicked | null {
   if (words.includes("pakistan") || words.includes("sindh")) return null;
   // The first one named: "Agra and Jaipur" shows Agra.
   const name = words.find((w) => HAND_PICKED_NAMES.includes(w));
-  return name ? (ALSO[name] ?? (name as HandPicked)) : null;
+  if (!name || (ABROAD.includes(name) && NAMESAKE.test(destination || ""))) return null;
+  return ALSO[name] ?? (name as HandPicked);
 }
 
 /** Cremations and funerals, by any words that come with a photo: never shown.

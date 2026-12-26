@@ -202,6 +202,12 @@
   text-decoration-thickness: 2px;
   text-underline-offset: 0.12em;
 }
+.place-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
 .tile-credits {
   margin-top: 0.75rem;
   font-size: 0.875rem;

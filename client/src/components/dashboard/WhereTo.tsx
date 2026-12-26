@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { destinationPhoto } from "@/lib/destinationPhoto";
 import "./trips.css";
 
-const PLACES = ["Goa", "Jaipur", "Manali", "Ooty", "Munnar"];
+const PLACES = ["Goa", "Jaipur", "Bali", "Tokyo", "Paris"];
+const MORE = ["Manali", "Ooty", "Munnar", "Varanasi", "Singapore", "Dubai", "Bangkok", "London"];
 const planFor = (place: string) =>
   place ? `/app/planner?destination=${encodeURIComponent(place)}` : "/app/planner";
 
@@ -25,7 +26,7 @@ export function PlaceForm({ label, quiet }: { label: string; quiet?: boolean }) 
           id="home-destination"
           value={place}
           autoComplete="off"
-          placeholder="Goa, Hampi, Munnar"
+          placeholder="Goa, Bali, Tokyo"
           onChange={(e) => setPlace(e.target.value)}
           data-testid="home-destination"
         />
@@ -47,8 +48,8 @@ export function WhereTo() {
   );
 }
 
-/** Places to start from, as a wall of photos. */
-export function PlaceWall() {
+/** Places to start from: a wall of photos, then more names to tap. */
+export function PlaceWall({ to = planFor }: { to?: (place: string) => string }) {
   const tiles = PLACES.map((name) => ({ name, photo: destinationPhoto(name)! }));
 
   return (
@@ -56,13 +57,23 @@ export function PlaceWall() {
       <ul className="place-tiles" aria-label="Places to start with">
         {tiles.map(({ name, photo }, i) => (
           <li key={name}>
-            <Link href={planFor(name)} className="place-tile lit" data-testid={`tile-${name}`}>
+            <Link href={to(name)} className="place-tile lit" data-testid={`tile-${name}`}>
               <img
                 src={i === 0 ? photo.lg : photo.sm}
                 alt=""
+                loading="lazy"
                 style={{ objectPosition: photo.focus }}
               />
               <span>{name}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <ul className="place-more" aria-label="More places">
+        {MORE.map((name) => (
+          <li key={name}>
+            <Link href={to(name)} className="btn" data-testid={`city-${name}`}>
+              {name}
             </Link>
           </li>
         ))}

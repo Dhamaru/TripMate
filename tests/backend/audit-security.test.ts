@@ -175,6 +175,7 @@ describe("audit fixes: landing showcase", () => {
     expect(names).not.toContain("Cheap visas here");
     expect(names).not.toContain("Shillong");
     // One Indian place leads, then places abroad.
+    expect(names[0]).not.toMatch(/^Tokyo/);
     expect(names[1]).toMatch(/^Tokyo/);
   });
 });

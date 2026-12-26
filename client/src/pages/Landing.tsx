@@ -2,6 +2,7 @@ import { LogoFull, TripMateLogo } from "@/components/TripMateLogo";
 import { CloudSun, Coins, Languages, Link2, Luggage, NotebookPen, Phone } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
+import { PlaceWall } from "@/components/dashboard/WhereTo";
 import { Field } from "@/components/page/PageParts";
 import { PlaceSearchDropdown, usePlaceSearchKeys } from "@/components/PlaceSearchDropdown";
 import { PhotoCredit, SpotTime, ThemeToggle, fitLine, initial } from "@/components/room/RoomParts";
@@ -250,6 +251,8 @@ function DemoVote({ focus }: { focus: boolean }) {
   );
 }
 
+const signUpFor = (place: string) => `/signup?destination=${encodeURIComponent(place)}`;
+
 // The opening lightens once per page load, not each time you come back to it.
 let risen = false;
 
@@ -315,7 +318,7 @@ function Lead() {
   const start = (e: FormEvent) => {
     e.preventDefault();
     const q = destination.trim();
-    navigate(q ? `/signup?destination=${encodeURIComponent(q)}` : "/signup");
+    navigate(q ? signUpFor(q) : "/signup");
   };
 
   const typed = destination.trim();
@@ -355,7 +358,7 @@ function Lead() {
                 id="land-destination"
                 value={destination}
                 autoComplete="off"
-                placeholder="Goa, Hampi, Munnar"
+                placeholder="Goa, Bali, Tokyo"
                 onChange={(e) => {
                   setDestination(e.target.value);
                   setOpen(true);
@@ -419,6 +422,8 @@ export default function Landing() {
         <Lead />
 
         <div className="land-more">
+          <PlaceWall to={signUpFor} />
+
           <section className="crowd">
             <div>
               <h2>Stuck in the group chat? Put it to a vote</h2>
@@ -467,12 +472,7 @@ export default function Landing() {
               <ul className="places">
                 {places.map(({ destination }) => (
                   <li key={destination}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate(`/signup?destination=${encodeURIComponent(destination.trim())}`)
-                      }
-                    >
+                    <button type="button" onClick={() => navigate(signUpFor(destination.trim()))}>
                       {destination.split(",")[0]}
                     </button>
                   </li>
