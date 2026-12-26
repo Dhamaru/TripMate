@@ -41,6 +41,8 @@ export interface IBaseUser {
   googleConnected?: boolean;
   googleId?: string;
   mutedNotificationTypes?: string[];
+  /** When they said they're 18 or over and agreed to the terms and privacy policy. */
+  agreedAt?: Date;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -73,6 +75,7 @@ const userSchema = new Schema<IUser>(
     googleConnected: { type: Boolean, default: false },
     googleId: { type: String },
     mutedNotificationTypes: { type: [String], default: [] },
+    agreedAt: { type: Date },
   },
   {
     timestamps: true,

@@ -619,3 +619,29 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* 18 or over, and the terms: asked before anyone new comes in. */
+.consent {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.consent label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+}
+.consent input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  accent-color: var(--text);
+}
+.consent a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.consent-error {
+  font-weight: 600;
+}

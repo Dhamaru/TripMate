@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams, Link, useLocation } from "wouter";
 import { useAuthStore } from "@/store";
 import { apiRequestJson, inviteQuery, queryClient } from "@/lib/queryClient";
+import { ConsentBoxes, useConsent } from "@/components/page/ConsentBoxes";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { rememberHost } from "@/lib/roomHost";
 import { useTripPhoto } from "@/lib/tripPhoto";
@@ -87,6 +88,7 @@ export default function TripRoomJoin() {
     [],
   );
   const isOnline = useOnlineStatus();
+  const consent = useConsent();
   const form = useRef<HTMLFormElement>(null);
 
   const {
@@ -133,12 +135,15 @@ export default function TripRoomJoin() {
       document.getElementById("join-nickname")?.focus();
       return;
     }
+    if (!isAuthenticated && !consent.check()) return;
     setIsJoining(true);
     try {
       const res = await apiRequestJson<{ tripId: string }>(
         "POST",
         `/api/v1/trips/invite/${encodeURIComponent(inviteToken || "")}/join`,
-        isAuthenticated ? {} : { displayName: cleanName, joinRequestId },
+        isAuthenticated
+          ? {}
+          : { displayName: cleanName, joinRequestId, over18: true, agreed: true },
       );
       setIsIn(true);
       rememberHost(res.tripId, host);
@@ -235,6 +240,7 @@ export default function TripRoomJoin() {
             youreIn={isIn}
           />
           <div className="join-row">
+            {!isAuthenticated && <ConsentBoxes {...consent.props} />}
             {!isAuthenticated && (
               <div>
                 <label htmlFor="join-nickname">Your name</label>

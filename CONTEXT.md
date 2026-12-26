@@ -105,6 +105,8 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
+- 2026-12-26: Terms and Privacy hold the owner's text, on PR 31. Matched to the code and naming who runs it; hold until the owner says merge.
+- 2026-12-26: sign-up, Google, guest entry and nickname join need two ticks, 18 or over and agreement (`ConsentBoxes`, `server/utils/consent.ts`, kept as `agreedAt`). Existing accounts signing in by email aren't asked. Google carries the ticks in its state cookie.
 - 2026-12-26: logo B on share cards (`og/*-v3.jpg`, `trip-v4.jpg`) and the desktop icon. `Opening.tsx` plays the logo once per tab on landing and once after sign-in, 1.3 s, over a page that's already loading. New desktop and Android builds are needed before those apps show the new icon.
 - 2026-12-26 (photos): order is hand-picked, Google, Wikipedia. Trip photos have their own daily limit (GOOGLE_DAILY_PHOTO_MAX, 40 calls, counter `google:photos`) inside the shared Google ceilings, so planning can't run out because of them. Past it, a saved Google photo shows Wikipedia's instead. Google's terms don't clearly allow sending Places photos to Gemini, so nothing picks among candidates by content.
 - 2026-12-26 (Home): with a trip, Home opens on it: `Glance` (place facts, packing, maps, journal, invite link), then plan, budget, other trips, and a small New trip form. `usePlaceFacts` + `shared/localPhrases.ts` feed it and the planner's wait. The name on `.stage` now leaves room for the lines under it in low windows; it used to slide under the top bar.

@@ -44,7 +44,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     const { user, message } = await apiRequestJson<{ user?: AuthUser; message?: string }>(
       "POST",
       "/api/v1/auth/signup",
-      { email, password, firstName, lastName },
+      // The page only gets here with both boxes ticked.
+      { email, password, firstName, lastName, over18: true, agreed: true },
     );
     if (!user) return message;
     clearUserCaches();
@@ -110,7 +111,10 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   },
   guestSignIn: async () => {
     clearUserCaches();
-    const { user } = await apiRequestJson<{ user: AuthUser }>("POST", "/api/v1/auth/guest");
+    const { user } = await apiRequestJson<{ user: AuthUser }>("POST", "/api/v1/auth/guest", {
+      over18: true,
+      agreed: true,
+    });
     set({ user, isAuthenticated: true, isLoading: false });
   },
 }));

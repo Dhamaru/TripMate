@@ -31,6 +31,7 @@ import { googleFetch, type QuotaUser } from "../services/billedQuota";
 import { findPhoto } from "../services/tripPhoto";
 import { handPicked } from "@shared/handPicked";
 import { countTripEvent } from "../services/dailyCounts";
+import { requireConsent } from "../utils/consent";
 import { whenClosed } from "../services/untilCancelled";
 import { hearStages, stageStream } from "../services/draftStages";
 import { config } from "../config";
@@ -1125,10 +1126,12 @@ async function executeJoinByInvite(
       throw new BadRequestError("Nickname must be between 2 and 24 characters");
     }
 
+    const agreedAt = requireConsent(req.body);
     const guestId = `guest_${nanoid()}`;
     const guestUser = await UserModel.create({
       _id: guestId,
       firstName: cleanName,
+      agreedAt,
       isGuest: true,
       isRoomGuest: true,
     } as any);
