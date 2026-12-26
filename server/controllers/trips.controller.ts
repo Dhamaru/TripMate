@@ -1,3 +1,4 @@
+import { hasLeft } from "../services/leftTrip";
 import { checkableTips } from "../utils/ticketNames";
 import { Request, Response, NextFunction } from "express";
 import crypto from "crypto";
@@ -961,15 +962,22 @@ export const disableInvite = asyncHandler(
   },
 );
 
+/** Says nothing about the trip; the app shows its start page instead. */
+const LEFT = { error: "Invite link not found or disabled", code: "LEFT_TRIP" };
+
 export const getInvitePreview = asyncHandler(
   async (req: Request, res: Response, _next: NextFunction) => {
     const { inviteToken } = req.params;
     const trip = await TripModel.findOne(
       { inviteToken, inviteEnabled: true },
-      "userId destination days startDate endDate groupSize travelStyle currency itinerary collaborators inviteExpiresAt imageUrl imageCredit",
+      "userId destination days startDate endDate groupSize travelStyle currency itinerary collaborators inviteExpiresAt imageUrl imageCredit inviteToken left",
     ).lean();
 
     if (!trip) throw new NotFoundError("Invite link not found or disabled");
+    if (hasLeft(req, trip)) {
+      res.status(404).json(LEFT);
+      return;
+    }
 
     if (trip.inviteExpiresAt && new Date(trip.inviteExpiresAt).getTime() < Date.now()) {
       res.status(410).json({ error: "This invite link has expired", code: "INVITE_EXPIRED" });
@@ -1087,8 +1095,9 @@ async function executeJoinByInvite(
   inviteToken: string,
   existingUid: string,
 ): Promise<{ status: number; body: any; cookieToken?: string }> {
-  const trip = await TripModel.findOne({ inviteToken, inviteEnabled: true });
+  const trip = await TripModel.findOne({ inviteToken, inviteEnabled: true }).select("+left");
   if (!trip) throw new NotFoundError("Invite link not found or disabled");
+  if (hasLeft(req, trip)) return { status: 404, body: LEFT };
 
   // An expired link still works for people already on the trip.
   const isMember =

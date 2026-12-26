@@ -95,8 +95,8 @@ export function MyStatus({ tripId, out }: MyStatusProps) {
       <div className="my-status my-status-ask" data-testid="leave-trip">
         <h3>Leave this trip?</h3>
         <p>
-          You lose access and your votes come off. To come back, open the invite link again while it
-          still works.
+          You lose access and your votes come off.{" "}
+          <strong>You won't be able to rejoin with this link.</strong>
         </p>
         {error}
         <div className="my-status-row">

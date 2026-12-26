@@ -5,6 +5,7 @@ import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
 import { sendCollaboratorInviteEmail } from "../email";
 import { notifyUser } from "../notifications";
+import { leaving as recordLeaving } from "../services/leftTrip";
 import { removeVotes, setMemberOut } from "../services/removeVotes";
 import {
   shouldSanitizeTripForUser,
@@ -190,7 +191,10 @@ export const removeCollaborator = asyncHandler(
     // leave the member list first, so they can't vote again, then their votes go.
     const removed = await TripModel.findOneAndUpdate(
       { _id: tripId, "collaborators.userId": targetCollaboratorId },
-      { $pull: { collaborators: { userId: targetCollaboratorId } } },
+      {
+        $pull: { collaborators: { userId: targetCollaboratorId } },
+        ...(leaving ? await recordLeaving(req, res, trip, targetCollaboratorId) : {}),
+      },
     );
     if (!removed) throw new NotFoundError("That person isn't on this trip");
     await removeVotes(targetCollaboratorId, tripId);
@@ -224,6 +228,30 @@ export const removeCollaborator = asyncHandler(
     );
   },
 );
+
+/** People who left and can't come back by the link in use now. Organiser only. */
+export const getLeft = asyncHandler(async (req: Request, res: Response) => {
+  const trip = await TripModel.findOne({ _id: req.params.id, userId: req.user?._id })
+    .select("inviteToken collaborators.userId left")
+    .lean();
+  if (!trip) throw new NotFoundError("Trip not found or access denied");
+  const on = (trip.collaborators ?? []).map((c: any) => String(c.userId));
+  res.json(
+    (trip.left ?? [])
+      .filter((l: any) => l.token === trip.inviteToken && !on.includes(l.userId))
+      .map((l: any) => ({ id: l.id, name: l.name, at: l.at })),
+  );
+});
+
+export const allowBack = asyncHandler(async (req: Request, res: Response) => {
+  const trip = await TripModel.findOneAndUpdate(
+    { _id: req.params.id, userId: req.user?._id, "left.id": req.params.leftId },
+    { $pull: { left: { id: req.params.leftId } } },
+    { timestamps: false },
+  );
+  if (!trip) throw new NotFoundError("That person isn't on the list any more");
+  res.json({ ok: true });
+});
 
 export const getCollaborators = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {

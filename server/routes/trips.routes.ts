@@ -117,6 +117,8 @@ router.post(
   collaboratorController.addCollaborator,
 );
 router.delete("/:id/collaborators/:collaboratorId", collaboratorController.removeCollaborator);
+router.get("/:id/left", collaboratorController.getLeft);
+router.delete("/:id/left/:leftId", collaboratorController.allowBack);
 router.put(
   "/:id/collaborators/:collaboratorId/out",
   validate(setOutSchema),

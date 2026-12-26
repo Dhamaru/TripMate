@@ -37,6 +37,12 @@ export async function deleteUserData(deletedUserId: string): Promise<void> {
     { timestamps: false },
   );
   await removeVotes(deletedUserId);
+  // Who they were goes; that this browser left stays, so the link stays closed.
+  await TripModel.updateMany(
+    { "left.userId": deletedUserId },
+    { $set: { "left.$[l].userId": "", "left.$[l].name": "Someone" } },
+    { arrayFilters: [{ "l.userId": deletedUserId }], timestamps: false },
+  );
 
   // Trips this account owns go away; so do their packing lists (even ones
   // collaborators created), and collaborators' journal entries are kept

@@ -141,3 +141,4 @@ Agreed but not started. Each needs the owner's go-ahead.
 - A guest is a cookie on one device. Clearing cookies or switching device lets the same person join again as a new guest and vote a second time. Signing in with an account avoids it.
 - A guest can create an account and keep their place, votes and going or out status, but only with email and password, and only from the device they joined on. They can't move their place to an account they already have, and Google sign-up isn't offered to them. If their guest session has already ended, signing up makes an ordinary new account without the trip.
 - A removed guest can rejoin while the invite link is live. Removing someone offers to reset the link in the same step.
+- Someone who leaves can't rejoin by the link they left with, until the organiser presses "Allow back" or makes a new link. An account is recognised anywhere; a nickname guest only in the browser they used (`server/services/leftTrip.ts`).

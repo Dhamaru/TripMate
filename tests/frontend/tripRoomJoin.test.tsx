@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "@/store";
 import TripRoomJoin from "@/pages/TripRoomJoin";
 import { EverybodysIn } from "@/components/room/EverybodysIn";
+import { joinAfter, joinWaiting } from "@/lib/joinAfter";
 
 const navigate = vi.fn();
 const mockToken = "tok123";
@@ -239,5 +240,63 @@ describe("Everybody's in", () => {
   it("makes no claim without a group size", async () => {
     join(2, 1);
     await screen.findByText("2 are in");
+  });
+});
+
+describe("joining with an account", () => {
+  const room = { destination: "Goa", memberNames: ["Asha"], memberCount: 1, days: 2 };
+  const calls: string[] = [];
+  const server = (preview: () => Response) =>
+    vi.fn(async (url: any, init: any) => {
+      calls.push(`${init?.method ?? "GET"} ${url}`);
+      if (init?.method === "POST") return new Response(JSON.stringify({ tripId: "t9" }));
+      if (String(url).includes("/invite/")) return preview();
+      return new Response(JSON.stringify({ id: "u1", firstName: "Priya" }));
+    });
+  const joins = () => calls.filter((c) => c.startsWith("POST"));
+  beforeEach(() => {
+    calls.length = 0;
+    navigate.mockClear();
+    sessionStorage.clear();
+    useAuthStore.setState({ isAuthenticated: false, user: null, checkSession: async () => {} });
+  });
+  const signedIn = (isRoomGuest = false) =>
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: { id: "u1", firstName: "Priya", isRoomGuest } as any,
+    });
+
+  it("offers log in and sign up, both coming back to this link", async () => {
+    renderJoin(server(() => new Response(JSON.stringify(room))));
+    const logIn = await screen.findByRole("link", { name: "Log in" });
+    expect(logIn).toHaveAttribute("href", `/signin?returnTo=/join/${mockToken}`);
+    expect(screen.getByRole("link", { name: "Sign up" })).toHaveAttribute(
+      "href",
+      `/signup?returnTo=/join/${mockToken}`,
+    );
+  });
+
+  it("joins by itself, once, after they chose to", async () => {
+    signedIn();
+    joinAfter(mockToken);
+    renderJoin(server(() => new Response(JSON.stringify(room))));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/app/trips/t9"));
+    expect(joins()).toHaveLength(1);
+    expect(joinWaiting()).toBeNull();
+  });
+
+  it("never joins someone who only opened a link", async () => {
+    signedIn();
+    joinAfter("another-link");
+    renderJoin(server(() => new Response(JSON.stringify(room))));
+    await screen.findByTestId("button-join-room");
+    expect(screen.queryByTestId("join-account")).not.toBeInTheDocument();
+    expect(joins()).toHaveLength(0);
+  });
+
+  it("shows nothing but the start page to someone who left", async () => {
+    renderJoin(server(() => new Response(JSON.stringify({ code: "LEFT_TRIP" }), { status: 404 })));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/", { replace: true }));
+    expect(screen.queryByTestId("invite-invalid")).not.toBeInTheDocument();
   });
 });
