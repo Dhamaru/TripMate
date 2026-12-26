@@ -6,7 +6,7 @@ import { TripModel } from "@shared/schema";
 const FALLBACK = "Asia/Kolkata";
 
 type ZonedTrip = {
-  _id: unknown;
+  _id: any;
   destination: string;
   itinerary?: any;
   timeZone?: { place: string; name: string } | null;

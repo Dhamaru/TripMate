@@ -379,7 +379,7 @@ export function NotificationBell() {
           </div>
         )}
 
-        <div className="rows flex-1 overflow-y-auto">
+        <div className={`rows flex-1 overflow-y-auto ${settingsOpen ? "hidden" : ""}`}>
           {isError && !data ? (
             <div role="alert" className="px-5 py-10">
               <p>Your notifications didn't load.</p>
