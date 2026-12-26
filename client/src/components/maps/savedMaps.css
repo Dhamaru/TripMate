@@ -11,11 +11,27 @@
   font: inherit;
 }
 html.dark .saved-map .maplibregl-canvas {
-  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.5);
+  filter: invert(1) hue-rotate(180deg) saturate(0.4) brightness(1.15) contrast(1.2);
 }
 .saved-map .maplibregl-ctrl-group button {
   width: 44px;
   height: 44px;
+}
+.saved-map .map-pin-button {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.saved-map .is-picked {
+  z-index: 1;
+}
+.saved-map .maplibregl-popup-content :is(strong, span) {
+  display: block;
+}
+.saved-map .map-pin-area {
+  padding: 0 6px;
+  border: 0;
+  background: none;
 }
 .saved-map .maplibregl-popup-content {
   max-width: 15rem;

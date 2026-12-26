@@ -2,7 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import L from "leaflet";
 import { TripMap } from "@/components/TripMap";
-import { stopsByDay } from "@/lib/mapStops";
+import {
+  groupPins,
+  isPlaced,
+  mapDays,
+  openingDay,
+  PIN_HEIGHT,
+  worldPx,
+  zoomAlone,
+} from "@/lib/mapStops";
 
 // jsdom can draw SVG but fails the check Leaflet does for it.
 (L.Browser as { svg: boolean }).svg = true;
@@ -43,37 +51,133 @@ afterEach(() => {
 
 const pins = (c: Element) =>
   [...c.querySelectorAll(".leaflet-marker-icon")].map(
-    (m) => `${m.textContent} ${m.getAttribute("title")}`,
+    (m) => `${m.textContent} ${m.getAttribute("title")?.split(". Day")[0]}`,
   );
 const lines = (c: Element) => c.querySelectorAll(".leaflet-overlay-pane path").length;
+const lit = () =>
+  [...document.querySelectorAll(".map-list [aria-current]")].map(
+    (b) => b.querySelector("strong")!.textContent,
+  );
 
-describe("trip map, one day at a time", () => {
+describe("days on a map", () => {
   it("numbers a day's stops in visit order and keeps each one's own index", () => {
-    const [first, second] = stopsByDay(itinerary);
-    expect(first.map((s) => [s.order, s.act.id, s.actIndex])).toEqual([
+    const [first, second] = mapDays(itinerary);
+    expect(first.stops.map((s) => [s.order, s.id, s.actIndex])).toEqual([
       [1, "Notre-Dame", 1],
       [2, "Louvre", 0],
     ]);
-    expect(second[0]).toMatchObject({ order: 1, lat: null });
+    expect(second.stops[0]).toMatchObject({ order: 1, lat: null });
   });
 
-  it("shows the chosen day with its line, and pins only for All", async () => {
-    const { container } = render(<TripMap destination="Paris" itinerary={itinerary} />);
+  it("opens on today during the trip, otherwise on day 1", () => {
+    const days = mapDays(itinerary, "2026-12-26T00:00:00.000Z");
+    expect(days.map((d) => d.date)).toEqual(["2026-12-26", "2026-12-27", "2026-12-28"]);
+    expect(openingDay(days, new Date(2026, 11, 27, 0, 5))).toBe(1);
+    expect(openingDay(days, new Date(2026, 11, 28, 23, 55))).toBe(2);
+    expect(openingDay(days, new Date(2027, 0, 5))).toBe(0);
+    expect(openingDay(mapDays(itinerary), new Date())).toBe(0);
+  });
+
+  it("never lets one pin cover another, at any zoom, and never loses a stop", () => {
+    // 40 stops across a city, some on the very same spot.
+    const many = [0, 1, 2, 3].map((d) => ({
+      activities: Array.from({ length: 10 }, (_, i) =>
+        at(
+          `${d}-${i}`,
+          "",
+          48.85 + ((i * 7 + d) % 9) * 0.004,
+          2.3 + ((i * 5 + d * 3) % 11) * 0.006,
+        ),
+      ),
+    }));
+    const stops = mapDays(many)
+      .flatMap((d) => d.stops)
+      .filter(isPlaced);
+    for (const everyDay of [true, false])
+      for (let zoom = 3; zoom <= 17; zoom++) {
+        const drawn = groupPins(stops, { zoom, tile: 256, everyDay });
+        expect(drawn.flatMap((p) => p.stops)).toHaveLength(40);
+        const boxes = drawn.map((p) => ({ ...worldPx(p.lat, p.lon, zoom, 256), w: p.width }));
+        boxes.forEach((a, i) =>
+          boxes.slice(i + 1).forEach((b) => {
+            const over = a.x < b.x + b.w && b.x < a.x + a.w && Math.abs(a.y - b.y) < PIN_HEIGHT;
+            expect(over).toBe(false);
+          }),
+        );
+      }
+  });
+
+  it("says which stops a shared pin holds, and where they come apart", () => {
+    const close = mapDays([
+      { activities: [at("a", "09:00", 48.86, 2.33), at("b", "10:00", 48.8605, 2.3305)] },
+      { activities: [at("c", "09:00", 48.862, 2.332), at("d", "10:00", 48.86, 2.33)] },
+    ]);
+    const all = close.flatMap((d) => d.stops).filter(isPlaced);
+    const far = { zoom: 10, tile: 256 };
+    expect(groupPins(all, { ...far, everyDay: true }).map((p) => [p.label, p.ink])).toEqual([
+      ["D1, D2", undefined],
+    ]);
+    const [day1] = close.map((d) => d.stops.filter(isPlaced));
+    expect(groupPins(day1, { ...far, everyDay: false })[0].label).toBe("1, 2");
+    expect(zoomAlone(day1[1], day1, { ...far, max: 17, everyDay: false })).toBeGreaterThan(14);
+    // Two stops on one spot share a pin, but nothing else is in it.
+    const near = zoomAlone(all[0], all, { ...far, max: 17, everyDay: true });
+    const shared = groupPins(all, { zoom: near, tile: 256, everyDay: true });
+    expect(shared.find((p) => p.stops.includes(all[0]))!.stops.map((s) => s.id)).toEqual([
+      "a",
+      "d",
+    ]);
+    const week = mapDays([
+      { activities: [1, 2, 3, 5].map((n) => at(`${n}`, `0${n}:00`, 48.86, 2.33)) },
+    ]);
+    const seen = week[0].stops.filter(isPlaced);
+    expect(groupPins(seen, { ...far, everyDay: false })[0].label).toBe("1–4");
+  });
+});
+
+describe("trip map, one day at a time", () => {
+  it("shows a day with its line and list, or every day by D number and legend", async () => {
+    const { container } = render(
+      <TripMap destination="Paris" itinerary={itinerary} startDate="2020-01-05" />,
+    );
     await waitFor(() => expect(pins(container)).toEqual(["1 Notre-Dame", "2 Louvre"]));
     expect(lines(container)).toBe(2); // the line and its white edge
+    expect(screen.getByTestId("map-day-2")).toHaveTextContent("Day 26 Jan");
+    expect(screen.queryByTestId("map-legend")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("map-day-2"));
     expect(pins(container)).toEqual(["2 Eiffel Tower"]);
     expect(lines(container)).toBe(0);
     expect(screen.getByTestId("map-note")).toHaveTextContent("1 stop has no location");
+    expect(screen.getByRole("button", { name: /Market.*stop 1.*No location/ })).toBeDisabled();
 
     fireEvent.click(screen.getByTestId("map-day-3"));
     expect(pins(container)).toEqual([]);
     expect(screen.getByTestId("map-note")).toHaveTextContent("Nothing to show for day 3 yet.");
 
     fireEvent.click(screen.getByTestId("map-day-all"));
-    expect(pins(container)).toEqual(["1 Notre-Dame", "1 Louvre", "2 Eiffel Tower"]);
+    expect(pins(container).join()).toMatch(/D1.*D2 Eiffel Tower/);
     expect(lines(container)).toBe(0);
+    expect(screen.getByTestId("map-legend")).toHaveTextContent("D1Day 1D2Day 2");
+  });
+
+  it("lights up a stop's pin and its line in the list together, from either", async () => {
+    const { container } = render(<TripMap destination="Paris" itinerary={itinerary} />);
+    await waitFor(() => expect(pins(container)).toHaveLength(2));
+    fireEvent.click(container.querySelector('.leaflet-marker-icon[title^="Louvre"]')!);
+    expect(lit()).toEqual(["Louvre"]);
+    expect(container.querySelector(".is-picked")).toHaveTextContent("2");
+    expect(container.querySelector(".leaflet-popup")).toHaveTextContent(
+      /Louvre.*Day 1, stop 2, 15:00/,
+    );
+
+    fireEvent.click(screen.getByTestId("map-stop-0:Notre-Dame"));
+    await waitFor(() => expect(lit()).toEqual(["Notre-Dame"]));
+    expect(container.querySelectorAll(".is-picked")).toHaveLength(1);
+
+    // Another day closes it.
+    fireEvent.click(screen.getByTestId("map-day-2"));
+    await waitFor(() => expect(lit()).toEqual([]));
   });
 
   it("switches to the stop's day when it's opened from the plan, then leaves you be", async () => {
