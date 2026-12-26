@@ -37,7 +37,12 @@ export default class ErrorBoundary extends React.Component<
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
-                onClick={() => this.setState({ hasError: false, error: undefined })}
+                onClick={() =>
+                  // A page file that failed to load stays failed until the page is opened again.
+                  /import|preload|chunk/i.test(this.state.error?.message ?? "")
+                    ? window.location.reload()
+                    : this.setState({ hasError: false, error: undefined })
+                }
                 className="btn btn-main"
               >
                 Try again

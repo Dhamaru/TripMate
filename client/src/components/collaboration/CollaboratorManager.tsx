@@ -1,3 +1,4 @@
+import { forgetTrip } from "@/lib/forgetTrip";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore, useTripStore } from "@/store";
@@ -110,8 +111,9 @@ export function CollaboratorManager({
   const removeMutation = useMutation({
     mutationFn: ({ id: collaboratorId }: { id: string; resetLink?: boolean }) =>
       apiRequestJson("DELETE", `/api/v1/trips/${tripId}/collaborators/${collaboratorId}`),
-    onSuccess: (_data, { id: collaboratorId, resetLink }) => {
+    onSuccess: async (_data, { id: collaboratorId, resetLink }) => {
       if (!isOwner && collaboratorId === myId) {
+        await forgetTrip(tripId);
         toast({ title: "You left the trip" });
         navigate("/app/trips");
         return;
@@ -134,6 +136,32 @@ export function CollaboratorManager({
         variant: "destructive",
       });
     },
+  });
+
+  // Under the member list's key, so whatever refreshes that refreshes this.
+  const { data: left } = useQuery({
+    queryKey: ["trips", tripId, "collaborators", "left"],
+    queryFn: () =>
+      apiRequestJson<Array<{ id: string; name: string }>>("GET", `/api/v1/trips/${tripId}/left`),
+    enabled: !!tripId && isOwner && isOpen,
+    refetchOnMount: "always",
+  });
+  const allowMutation = useMutation({
+    mutationFn: ({ id }: { id: string; name: string }) =>
+      apiRequestJson("DELETE", `/api/v1/trips/${tripId}/left/${id}`),
+    onSuccess: (_data, { name }) => {
+      void queryClient.invalidateQueries({ queryKey: ["trips", tripId, "collaborators"] });
+      toast({
+        title: `${name} can come back`,
+        description: "The invite link works for them again.",
+      });
+    },
+    onError: (error: any) =>
+      toast({
+        title: "That didn't save",
+        description: error.message || "Try again in a moment.",
+        variant: "destructive",
+      }),
   });
 
   const outMutation = useMutation({
@@ -214,7 +242,7 @@ export function CollaboratorManager({
             <p className="mb-3 mt-1">
               They lose access now and their votes come off.
               {linkIsLive &&
-                " The current invite link still lets them rejoin. Reset it to keep them out; friends who haven't joined yet will need the new link."}
+                " The invite link stops working for them, unless you allow them back. A nickname guest could still open it in another browser: reset the link to rule that out. Friends who haven't joined yet will then need the new one."}
             </p>
             <div className="flex flex-wrap gap-2">
               {linkIsLive && (
@@ -389,7 +417,11 @@ export function CollaboratorManager({
                             setRemoving({ id: colId, name: col.userId?.firstName || "this guest" });
                             return;
                           }
-                          if (window.confirm("Leave this trip? You'll lose access to it."))
+                          if (
+                            window.confirm(
+                              "Leave this trip? You'll lose access to it. You won't be able to rejoin with this link.",
+                            )
+                          )
                             removeMutation.mutate({ id: colId });
                         }}
                         disabled={removeMutation.isPending}
@@ -403,6 +435,29 @@ export function CollaboratorManager({
             </ul>
           )}
         </div>
+
+        {isOwner && !!left?.length && (
+          <div data-testid="left-trip">
+            <h3>Left or removed</h3>
+            <p className="text-muted-foreground">The invite link doesn't work for them.</p>
+            <ul className="rows">
+              {left.map((l) => (
+                <li key={l.id} className="flex items-center gap-x-3 py-2">
+                  <span className="min-w-0 flex-1 truncate font-semibold">{l.name}</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Allow ${l.name} back`}
+                    onClick={() => allowMutation.mutate(l)}
+                    disabled={allowMutation.isPending}
+                  >
+                    Allow back
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
