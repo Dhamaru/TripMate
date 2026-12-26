@@ -21,6 +21,8 @@ export default defineConfig({
         // The precache manifest must accept the larger chunks instead of
         // silently dropping them from the offline cache.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // .mjs is the map engine's worker: downloaded maps must open offline.
+        globPatterns: ["**/*.{js,mjs,css,html}"],
       },
       includeAssets: ["apple-touch-icon.png", "robots.txt"],
       // The only manifest; the plugin adds its <link> to index.html.

@@ -29,9 +29,17 @@ describe("Trip photo", () => {
   beforeEach(() => {
     globalThis.fetch = vi.fn(
       async () =>
-        new Response(JSON.stringify({ ...credit, author: "Ravi", license: "Google Maps" }), {
-          headers: { "Content-Type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({
+            ...credit,
+            author: "Ravi",
+            license: "Google Maps",
+            src: "data:image/jpeg;base64,AA",
+          }),
+          {
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
     ) as any;
   });
 
@@ -51,11 +59,27 @@ describe("Trip photo", () => {
     expect(screen.getByRole("heading", { name: "Hampi" })).toBeInTheDocument();
   });
 
-  it("asks who took Google's photo before showing it", async () => {
+  it("never shows a cremation, even one saved on an older trip", () => {
+    const imageUrl = "https://thumb.wikimedia.org/1280px-Ghats,_Cremation_ceremony.jpg";
+    show({ destination: "Kanauj", imageUrl, imageCredit: credit });
+    expect(photo()).toBeNull();
+  });
+
+  it("gets Google's photo and who took it in one request", async () => {
     show({ destination: "Hampi", imageUrl: place });
     expect(photo()).toBeNull();
-    await waitFor(() => expect(photo()).toHaveAttribute("src", place));
+    await waitFor(() => expect(photo()).toHaveAttribute("src", "data:image/jpeg;base64,AA"));
     expect(screen.getByText("Photo: Ravi")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1); // each request is paid for
+  });
+
+  it("shows Wikipedia's when that's what the server has for Google's place", async () => {
+    globalThis.fetch = vi.fn(
+      async () => new Response(JSON.stringify({ ...credit, src: wiki })),
+    ) as any;
+    show({ destination: "Hampi", imageUrl: place });
+    await waitFor(() => expect(photo()).toHaveAttribute("src", wiki));
+    expect(screen.getByText("Photo: Asha")).toBeInTheDocument();
   });
 
   it("never shows a photo it can't credit, or one from somewhere else", () => {

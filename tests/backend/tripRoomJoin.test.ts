@@ -42,17 +42,17 @@ describe("Step B: Join Before Login (TDD Red Phase)", () => {
 
     const tooShort = await request(app)
       .post(`/api/v1/trips/invite/${inviteToken}/join`)
-      .send({ displayName: "A" });
+      .send({ displayName: "A", over18: true, agreed: true });
     expect(tooShort.status).toBe(400);
 
     const tooLong = await request(app)
       .post(`/api/v1/trips/invite/${inviteToken}/join`)
-      .send({ displayName: "A".repeat(25) });
+      .send({ displayName: "A".repeat(25), over18: true, agreed: true });
     expect(tooLong.status).toBe(400);
 
     const joined = await request(app)
       .post(`/api/v1/trips/invite/${inviteToken}/join`)
-      .send({ displayName: "Rohan" });
+      .send({ displayName: "Rohan", over18: true, agreed: true });
     expect(joined.status).toBe(200);
     expect(joined.body.tripId).toBe(tripId);
     expect(joined.body.user.firstName).toBe("Rohan");
@@ -67,7 +67,9 @@ describe("Step B: Join Before Login (TDD Red Phase)", () => {
     const signedRes = await request(app)
       .post("/api/v1/auth/signup")
       .send(createUser({ email: "signed@example.com", firstName: "Signed" }));
-    const guestRes = await request(app).post("/api/v1/auth/guest").send({});
+    const guestRes = await request(app)
+      .post("/api/v1/auth/guest")
+      .send({ over18: true, agreed: true });
     const existingEdRes = await request(app)
       .post("/api/v1/auth/signup")
       .send(createUser({ email: "ed@example.com", firstName: "Ed" }));
@@ -112,7 +114,10 @@ describe("Step B: Join Before Login (TDD Red Phase)", () => {
     const { tripId, inviteToken, ownerToken } = await seedInviteTrip();
     const url = `/api/v1/trips/invite/${inviteToken}`;
     const guest = request.agent(app);
-    await guest.post(`${url}/join`).send({ displayName: "Rohan" }).expect(200);
+    await guest
+      .post(`${url}/join`)
+      .send({ displayName: "Rohan", over18: true, agreed: true })
+      .expect(200);
     expect((await guest.get(url)).body.tripId).toBe(tripId);
 
     expect((await request(app).get(url)).body).not.toHaveProperty("tripId");
@@ -138,8 +143,12 @@ describe("Step B: Join Before Login (TDD Red Phase)", () => {
     await TripModel.updateOne({ _id: tripId }, { $set: { collaborators: existing } });
 
     const [r1, r2] = await Promise.all([
-      request(app).post(`/api/v1/trips/invite/${inviteToken}/join`).send({ displayName: "User20" }),
-      request(app).post(`/api/v1/trips/invite/${inviteToken}/join`).send({ displayName: "User21" }),
+      request(app)
+        .post(`/api/v1/trips/invite/${inviteToken}/join`)
+        .send({ displayName: "User20", over18: true, agreed: true }),
+      request(app)
+        .post(`/api/v1/trips/invite/${inviteToken}/join`)
+        .send({ displayName: "User21", over18: true, agreed: true }),
     ]);
     const statuses = [r1.status, r2.status].sort();
     expect(statuses).toEqual([200, 409]);
@@ -158,7 +167,7 @@ describe("Step B: Join Before Login (TDD Red Phase)", () => {
       .send({ rotate: true });
     const oldJoin = await request(app)
       .post(`/api/v1/trips/invite/${inviteToken}/join`)
-      .send({ displayName: "OldLink" });
+      .send({ displayName: "OldLink", over18: true, agreed: true });
     expect(oldJoin.status).toBe(404);
 
     // Expired -> 410
@@ -168,7 +177,7 @@ describe("Step B: Join Before Login (TDD Red Phase)", () => {
     );
     const expJoin = await request(app)
       .post(`/api/v1/trips/invite/${rotated.body.inviteToken}/join`)
-      .send({ displayName: "ExpLink" });
+      .send({ displayName: "ExpLink", over18: true, agreed: true });
     expect(expJoin.status).toBe(410);
 
     // Disabled -> 404
@@ -181,7 +190,7 @@ describe("Step B: Join Before Login (TDD Red Phase)", () => {
       .set("Authorization", `Bearer ${ownerToken}`);
     const disJoin = await request(app)
       .post(`/api/v1/trips/invite/${rotated.body.inviteToken}/join`)
-      .send({ displayName: "DisLink" });
+      .send({ displayName: "DisLink", over18: true, agreed: true });
     expect(disJoin.status).toBe(404);
   });
 
@@ -191,12 +200,12 @@ describe("Step B: Join Before Login (TDD Red Phase)", () => {
 
     const first = await agent
       .post(`/api/v1/trips/invite/${inviteToken}/join`)
-      .send({ displayName: "Kabir" });
+      .send({ displayName: "Kabir", over18: true, agreed: true });
     expect(first.status).toBe(200);
 
     const second = await agent
       .post(`/api/v1/trips/invite/${inviteToken}/join`)
-      .send({ displayName: "Kabir" });
+      .send({ displayName: "Kabir", over18: true, agreed: true });
     expect(second.status).toBe(200);
 
     const trip = await TripModel.findById(tripId).lean();
@@ -210,10 +219,10 @@ describe("Step B: Join Before Login (TDD Red Phase)", () => {
     const [r1, r2] = await Promise.all([
       request(app)
         .post(`/api/v1/trips/invite/${inviteToken}/join`)
-        .send({ displayName: "Kabir", joinRequestId }),
+        .send({ displayName: "Kabir", over18: true, agreed: true, joinRequestId }),
       request(app)
         .post(`/api/v1/trips/invite/${inviteToken}/join`)
-        .send({ displayName: "Kabir", joinRequestId }),
+        .send({ displayName: "Kabir", over18: true, agreed: true, joinRequestId }),
     ]);
 
     expect(r1.status).toBe(200);

@@ -9,8 +9,10 @@ interface PublicRouteProps {
 }
 
 export function PublicRoute({ children }: PublicRouteProps) {
-  const { isAuthenticated, isLoading } = useAuthStore();
-  const [, navigate] = useLocation();
+  const { isAuthenticated: signedIn, isLoading, user } = useAuthStore();
+  const [path, navigate] = useLocation();
+  // A room guest can turn their place into an account, but not sign in to another.
+  const isAuthenticated = signedIn && !(user?.isRoomGuest && path === "/signup");
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {

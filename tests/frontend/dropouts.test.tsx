@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { CollaboratorManager } from "@/components/collaboration/CollaboratorManager";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { queryClient } from "@/lib/queryClient";
+import { everyoneVoted, stillIn } from "@/lib/votes";
 import { useAuthStore } from "@/store";
 
 const calls: string[] = [];
@@ -95,6 +96,70 @@ describe("dropping out, as a friend", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("didn't save");
     expect(screen.getByTestId("button-my-status")).toBeEnabled();
   });
+});
+
+describe("small moments", () => {
+  const show = (mate: object = {}, spot: object = {}) => {
+    const t = trip(false);
+    t.collaborators.push({ userId: "u2", ...mate });
+    Object.assign(t.itinerary[0].activities[0], spot);
+    members = [
+      { isSelf: true, userId: { id: "u1", firstName: "Ravi" } },
+      { isSelf: false, userId: { id: "u2", firstName: "Meera" }, ...mate },
+      { isSelf: false, userId: { id: "u3", firstName: "Zoya" } },
+    ];
+    setup(<GuestRoomView trip={t} presenceMembers={[]} />);
+  };
+  const two = { votes: 2, vibeSignals: ["High Vibe", "High Vibe"] };
+
+  it("keeps the seat of someone who can't make it where it was", async () => {
+    show({ out: true });
+    await screen.findByText("Zoya");
+    const seats = [...document.querySelectorAll(".crew li")];
+    expect(seats.map((s) => s.className)).toEqual(["", "", "crew-out", ""]);
+    expect(seats[2]).toHaveTextContent("MeeraOut");
+  });
+
+  it("lands the dot once, when the last person's vote is saved", async () => {
+    show({}, two);
+    expect(screen.queryByTestId("spot-all-voted")).toBeNull();
+    fireEvent.click(screen.getByTestId("vote-in-a1"));
+    // Not on the tap: only once it's saved.
+    expect(screen.queryByTestId("spot-all-voted")).toBeNull();
+    const dot = await screen.findByTestId("spot-all-voted");
+    expect(dot).toHaveClass("all-voted-now");
+    fireEvent.animationEnd(dot);
+    expect(dot).not.toHaveClass("all-voted-now");
+    // Changing a vote and voting again doesn't play it a second time.
+    fireEvent.click(screen.getByTestId("vote-in-a1"));
+    await waitFor(() => expect(screen.queryByTestId("spot-all-voted")).toBeNull());
+    fireEvent.click(screen.getByTestId("vote-in-a1"));
+    expect(await screen.findByTestId("spot-all-voted")).not.toHaveClass("all-voted-now");
+  });
+
+  it("is simply there after a reload", () => {
+    show({}, { votes: 3, vibeSignals: [...two.vibeSignals, "High Vibe"], myVote: 1 });
+    expect(screen.getByTestId("spot-all-voted")).not.toHaveClass("all-voted-now");
+  });
+
+  it("claims nothing when the vote didn't save", async () => {
+    show({}, two);
+    ok = false;
+    fireEvent.click(screen.getByTestId("vote-in-a1"));
+    await screen.findByText(/didn't save/);
+    expect(screen.queryByTestId("spot-all-voted")).toBeNull();
+  });
+});
+
+it("counts only people still going, and never guesses on older trips", () => {
+  const crew = { collaborators: [{ userId: "a" }, { userId: "b", out: true }] };
+  expect(stillIn(crew)).toBe(2);
+  expect(stillIn({})).toBe(1);
+  const both = { votes: 0, vibeSignals: ["High Vibe", "Low Vibe"], myVote: 1 };
+  expect(everyoneVoted(both, 1, 1, 2)).toBe(true);
+  expect(everyoneVoted(both, 1, 1, 3)).toBe(false);
+  expect(everyoneVoted({ votes: 2 }, 0, 0, 2)).toBe(false);
+  expect(everyoneVoted({ votes: 1, vibeSignals: ["High Vibe"], myVote: 1 }, 1, 1, 1)).toBe(false);
 });
 
 describe("dropping out, as the organiser", () => {

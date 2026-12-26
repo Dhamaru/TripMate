@@ -1,10 +1,9 @@
+import { checkableTips } from "../utils/ticketNames";
 import { Request, Response, NextFunction } from "express";
 import crypto from "crypto";
 import { asyncHandler } from "../middleware/asyncHandler";
 import {
   TripModel,
-  CrowdDensityModel,
-  ICrowdDensity,
   AtlasConversationModel,
   ImportPlanCacheModel,
   ImportPlanRequestLogModel,
@@ -22,13 +21,20 @@ import {
   attachMyVoteToTrip,
 } from "../utils/tripSanitizer";
 
-import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
+import { AppError, BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
-import { nominatimSearch, refreshTransitEstimate } from "../services/transitEstimate";
+import {
+  getCostInputs,
+  nominatimSearch,
+  refreshTransitEstimate,
+} from "../services/transitEstimate";
 import { googleFetch, type QuotaUser } from "../services/billedQuota";
-import { googlePhoto, wikipediaPhoto } from "../services/tripPhoto";
+import { findPhoto } from "../services/tripPhoto";
 import { handPicked } from "@shared/handPicked";
 import { countTripEvent } from "../services/dailyCounts";
+import { requireConsent } from "../utils/consent";
+import { whenClosed } from "../services/untilCancelled";
+import { hearStages, stageStream } from "../services/draftStages";
 import { config } from "../config";
 import { insertTripSchema } from "@shared/schema";
 import { nanoid } from "nanoid";
@@ -89,9 +95,7 @@ export const createTrip = asyncHandler(async (req: Request, res: Response, next:
   countTripEvent("created", savedTrip.id, String(userId));
 
   // Background Image Fetch
-  setImmediate(() =>
-    fetchImageForTrip(savedTrip.id, savedTrip.destination, 0, false, req.user as any),
-  );
+  setImmediate(() => fetchImageForTrip(savedTrip.id, savedTrip.destination, 0, req.user as any));
   // Background coordinate backfill for AI-generated/imported activities
   // that never got geocoded — see backfillActivityCoords for why.
   setImmediate(() => backfillActivityCoords(savedTrip.id, savedTrip.destination));
@@ -313,6 +317,7 @@ const UPDATABLE_TRIP_FIELDS = new Set([
 ]);
 
 // Changing any of these makes the stored getting-there estimate wrong.
+const COST_INPUTS = ["destination", "days", "groupSize", "currency"];
 const TRANSIT_INPUTS = [
   "origin",
   "destination",
@@ -371,6 +376,14 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
         changed("destination") ||
         (before.transitEstimate !== 0 && TRANSIT_INPUTS.some(changed)));
   }
+  // Costs worked out for 2 people and 3 days say nothing about 8 people.
+  let costsStale = false;
+  if (!("costBreakdown" in updates) && COST_INPUTS.some((f) => f in updates)) {
+    const prev: any = await TripModel.findOne(canEdit, COST_INPUTS.join(" ")).lean();
+    const same = (v: unknown) => String(v ?? "").trim();
+    costsStale =
+      !!prev && COST_INPUTS.some((f) => f in updates && same(updates[f]) !== same(prev[f]));
+  }
   const trip = await TripModel.findOneAndUpdate(
     canEdit,
     {
@@ -380,10 +393,11 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
         // date would otherwise block every reminder for the new one.
         ...(startDateChanged ? { remindersSent: [] } : {}),
       },
-      ...(routeChanged || placeChanged
+      ...(routeChanged || placeChanged || costsStale
         ? {
             $unset: {
               ...(routeChanged ? { transitEstimate: "" } : {}),
+              ...(costsStale ? { costBreakdown: "" } : {}),
               ...(placeChanged ? { imageUrl: "", imageCaption: "", imageCredit: "" } : {}),
             },
           }
@@ -393,9 +407,7 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
   );
   if (!trip) throw new ForbiddenError("Trip not found or insufficient permissions");
   if (placeChanged) {
-    setImmediate(() =>
-      fetchImageForTrip(String(trip.id), trip.destination, 0, false, req.user as any),
-    );
+    setImmediate(() => fetchImageForTrip(String(trip.id), trip.destination, 0, req.user as any));
   }
   if (trip.origin && trip.transitEstimate === undefined) {
     setImmediate(() => refreshTransitEstimate(String(trip.id)));
@@ -518,6 +530,8 @@ export const shareTrip = asyncHandler(async (req: Request, res: Response, next: 
 
 export const generateItinerary = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
+    const closed = whenClosed(res);
+    const stream = req.body?.stages === true ? stageStream(res) : null;
     try {
       const aiService = new AiUtilitiesService();
       const {
@@ -532,11 +546,13 @@ export const generateItinerary = asyncHandler(
         preferences,
         cuisinePreferences,
         dietaryPreferences,
+        fresh,
+        anyway,
       } = req.body;
 
       console.log(`[TripsController] Generating itinerary for ${destination} (${days} days)`);
 
-      const plan = await aiService.planTrip({
+      const request = {
         // Live-reported: "travel and logistics not mapped" -- origin was
         // destructured above and then never forwarded here, so the AI never
         // knew where the traveler was starting from and had no basis to
@@ -556,15 +572,45 @@ export const generateItinerary = asyncHandler(
         preferences,
         cuisinePreferences: Array.isArray(cuisinePreferences) ? cuisinePreferences : undefined,
         dietaryPreferences: Array.isArray(dietaryPreferences) ? dietaryPreferences : undefined,
-      });
-
-      res.json(plan);
+        // "Try another draft": don't hand back the draft they just turned down.
+        fresh: fresh === true,
+        anyway: anyway === true,
+      };
+      if (stream) {
+        stream.tell("costs");
+        stream.finish(await hearStages(stream.tell, () => aiService.planTrip(request, closed)));
+      } else {
+        res.json(await aiService.planTrip(request, closed));
+      }
     } catch (error) {
+      if (closed.aborted) return; // cancelled, so nobody is waiting for an answer
       console.error("[TripsController] generateItinerary Error:", error);
+      // Too late for an error status once stages have gone out: the missing plan says it.
+      if (res.headersSent) return void res.end();
       next(error);
     }
   },
 );
+
+/** Prices for a trip that isn't drafted yet, so the form can suggest a budget. */
+export const costInputs = asyncHandler(async (req: Request, res: Response) => {
+  const text = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 200) : "");
+  const whole = (v: unknown) => Math.min(365, Math.max(1, Math.floor(Number(v)) || 1));
+  const destination = text(req.query.destination);
+  if (!destination) throw new BadRequestError("Missing destination");
+  const inputs = await getCostInputs({
+    destination,
+    origin: text(req.query.origin) || undefined,
+    days: whole(req.query.days),
+    people: whole(req.query.people),
+    currency: text(req.query.currency).slice(0, 3) || undefined,
+    mode: text(req.query.mode) || undefined,
+  }).catch((err) => {
+    console.warn("[costInputs] lookup failed:", (err as Error).message);
+    throw new AppError("Couldn't look up prices just now", 503);
+  });
+  res.json(inputs);
+});
 
 export const getHacks = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const userId = req.user?._id || req.user?.id;
@@ -572,8 +618,12 @@ export const getHacks = asyncHandler(async (req: Request, res: Response, next: N
   if (!trip) throw new NotFoundError("Trip not found");
 
   const aiService = new AiUtilitiesService();
-  const result = await aiService.getTravelHacks(trip.destination, trip.travelStyle);
-  res.json(result);
+  const tips = await aiService.getTravelHacks(trip.destination, trip.travelStyle);
+  res.json({
+    // Tickets and passes come and go, and we can't check one is still sold.
+    ...checkableTips(tips),
+    fetchedAt: new Date().toISOString(),
+  });
 });
 
 export const getQuietPlaces = asyncHandler(
@@ -582,44 +632,6 @@ export const getQuietPlaces = asyncHandler(
     const trip = await TripModel.findOne({ _id: req.params.id, userId });
     if (!trip) throw new NotFoundError("Trip not found");
 
-    // Try to find coordinates for the destination to search nearby
-    // We'll look at the first activity if available, or just search by destination name in a future enhancement
-    let searchLat = 22.3072; // Default Vadodara
-    let searchLon = 73.1812;
-
-    if (trip.itinerary && trip.itinerary.length > 0) {
-      const firstDay = trip.itinerary[0];
-      if (firstDay.activities && firstDay.activities.length > 0) {
-        const act = firstDay.activities.find((a) => a.lat && a.lon);
-        if (act) {
-          searchLat = act.lat!;
-          searchLon = act.lon!;
-        }
-      }
-    }
-
-    // Search for low density spots (density < 4) within a ~10km radius (approx 0.1 degrees)
-    const radius = 0.1;
-    const reports = await CrowdDensityModel.find({
-      latitude: { $gte: searchLat - radius, $lte: searchLat + radius },
-      longitude: { $gte: searchLon - radius, $lte: searchLon + radius },
-      density: { $lt: 4 },
-      timestamp: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-    }).limit(5);
-
-    if (reports.length > 0) {
-      const spots = reports.map((r: ICrowdDensity) => ({
-        name: r.placeId || "Quiet Scenic Spot",
-        address: `Near ${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}`,
-        crowdLevel: r.density < 2 ? "Low" : "Minimal",
-        type: "Outdoors",
-        bestTime: "Morning",
-        reason: "Real-time data indicates very low footfall in this area.",
-      }));
-      return res.json({ spots });
-    }
-
-    // No real-time crowd sensor data for this area — generate destination-specific suggestions
     const aiService = new AiUtilitiesService();
     const spots = await aiService.getQuietPlaceSuggestions(trip.destination);
     res.json({ spots });
@@ -635,18 +647,7 @@ export const forceUpdateImage = asyncHandler(
     // fetchImageForTrip keeps the current photo unless it finds another.
     const previousImageUrl = trip.imageUrl;
     const randomOffset = Math.floor(Math.random() * 5);
-    // Wikipedia lookup is deterministic (same article, same thumbnail every
-    // time), so on a *refresh* — as opposed to the first-ever fetch for a
-    // trip with no image yet — skip it entirely, otherwise the "refresh"
-    // silently re-fetches the identical photo and the offset below never
-    // gets a chance to matter.
-    await fetchImageForTrip(
-      trip.id,
-      trip.destination,
-      randomOffset,
-      /* skipWikipedia */ !!trip.imageCredit,
-      req.user as any,
-    );
+    await fetchImageForTrip(trip.id, trip.destination, randomOffset, req.user as any);
 
     const updated = await TripModel.findById(trip.id);
     const imageChanged = !!updated?.imageUrl && updated.imageUrl !== previousImageUrl;
@@ -659,14 +660,11 @@ async function fetchImageForTrip(
   tripId: string,
   destination: string,
   skipCount: number = 0,
-  skipWikipedia: boolean = false,
   user?: QuotaUser,
 ) {
   try {
     if (!tripId || handPicked(destination)) return;
-    const photo =
-      (skipWikipedia ? null : await wikipediaPhoto(destination).catch(() => null)) ??
-      (await googlePhoto(destination, skipCount, user));
+    const photo = await findPhoto(destination, user, { skip: skipCount });
     if (!photo) return;
     const { imageCredit, ...image } = photo;
     // The destination may have changed while we looked.
@@ -674,7 +672,7 @@ async function fetchImageForTrip(
       { _id: tripId, destination },
       {
         $set: imageCredit ? photo : image,
-        ...(imageCredit ? {} : { $unset: { imageCredit: "" } }),
+        ...(imageCredit ? {} : { $unset: { imageCaption: "", imageCredit: "" } }),
       },
       { returnDocument: "after", timestamps: false },
     );
@@ -785,13 +783,6 @@ function mapGooglePlace(p: any, _key: string, category?: string) {
     name: p.name,
     address: p.formatted_address,
     rating: p.rating,
-    // Was embedding the raw GOOGLE_API_KEY directly in every photo URL
-    // handed to the client (live-confirmed in production) — same class
-    // of leak already fixed on /places/search, just missed here. Route
-    // through the same same-origin proxy instead.
-    photos: (p.photos || [])
-      .slice(0, 3)
-      .map((photo: any) => `/api/v1/places/photo?ref=${encodeURIComponent(photo.photo_reference)}`),
     location: p.geometry?.location
       ? { lat: p.geometry.location.lat, lng: p.geometry.location.lng }
       : undefined,
@@ -975,7 +966,7 @@ export const getInvitePreview = asyncHandler(
     const { inviteToken } = req.params;
     const trip = await TripModel.findOne(
       { inviteToken, inviteEnabled: true },
-      "userId destination days startDate endDate groupSize travelStyle currency itinerary collaborators inviteExpiresAt",
+      "userId destination days startDate endDate groupSize travelStyle currency itinerary collaborators inviteExpiresAt imageUrl imageCredit",
     ).lean();
 
     if (!trip) throw new NotFoundError("Invite link not found or disabled");
@@ -1022,8 +1013,25 @@ export const getInvitePreview = asyncHandler(
     const joined =
       viewer && trip.collaborators?.some((c: any) => String(c.userId) === String(viewer));
 
+    // Wikipedia photos only: that address says nothing about the trip, and the
+    // credit has to travel with it.
+    const credit = trip.imageCredit;
+    const photo =
+      credit?.author && /^https:\/\/[a-z]+\.wikimedia\.org\//.test(trip.imageUrl ?? "")
+        ? {
+            imageUrl: trip.imageUrl,
+            imageCredit: {
+              author: credit.author,
+              license: credit.license,
+              licenseUrl: credit.licenseUrl,
+              sourceUrl: credit.sourceUrl,
+            },
+          }
+        : {};
+
     res.json({
       ...(joined ? { tripId: String(trip._id) } : {}),
+      ...photo,
       destination: trip.destination,
       days: trip.days,
       ...(trip.startDate ? { startDate: trip.startDate } : {}),
@@ -1116,10 +1124,12 @@ async function executeJoinByInvite(
       throw new BadRequestError("Nickname must be between 2 and 24 characters");
     }
 
+    const agreedAt = requireConsent(req.body);
     const guestId = `guest_${nanoid()}`;
     const guestUser = await UserModel.create({
       _id: guestId,
       firstName: cleanName,
+      agreedAt,
       isGuest: true,
       isRoomGuest: true,
     } as any);

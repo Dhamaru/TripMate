@@ -7,6 +7,8 @@ interface Me {
   id?: string;
   name: string;
   here?: boolean;
+  /** From the trip, until the list of people has loaded. */
+  out?: boolean;
   isOwner?: boolean;
   /** The trip's organiserName, when the page has loaded the trip. */
   host?: string;
@@ -29,9 +31,10 @@ export function useCrew(tripId: string, me: Me, presence: PresenceMember[] = [])
   const host = me.isOwner ? "" : owner?.userName.split(/\s+/)[0] || me.host || recallHost(tripId);
   const mine = members?.find((c) => c.isSelf || idOf(c) === String(me.id));
   return [
-    { name: me.name, here: me.here, me: true, out: Boolean(mine?.out) },
-    ...(host ? [{ name: host, here: Boolean(owner) }] : []),
+    { id: "me", name: me.name, here: me.here, me: true, out: Boolean(mine ? mine.out : me.out) },
+    ...(host ? [{ id: "host", name: host, here: Boolean(owner) }] : []),
     ...others.map((c) => ({
+      id: idOf(c),
       name: [c.userId?.firstName, c.userId?.lastName].filter(Boolean).join(" ") || "Guest",
       here: here.has(idOf(c)),
       out: Boolean(c.out),

@@ -1,3 +1,4 @@
+import { normalizeCurrency } from "@shared/currency";
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 // Map (Leaflet) and budget load only when their tab is opened.
@@ -9,9 +10,11 @@ import { ItineraryManager } from "@/components/itinerary/ItineraryManager";
 import { CollaboratorManager } from "@/components/collaboration/CollaboratorManager";
 import { RecapPanel } from "@/components/journal/RecapPanel";
 import { usePresence } from "@/hooks/usePresence";
+import { Tips } from "@/components/trip/Tips";
 import { TripStatusBadge } from "@/components/trip/TripStatusBadge";
 import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
-import { BeforeYouGo, weatherSource } from "@/components/trip/BeforeYouGo";
+import { BeforeYouGo } from "@/components/trip/BeforeYouGo";
+import { weatherSource } from "@/hooks/usePlaceFacts";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { useSocket } from "@/hooks/useSocket";
 import { Button } from "@/components/ui/button";
@@ -43,6 +46,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { DownloadMap } from "@/components/maps/DownloadMap";
 import { apiRequest, apiRequestJson, invalidateTrips } from "@/lib/queryClient";
 import { haversineMeters } from "@/lib/geo";
 import { z } from "zod";
@@ -129,6 +133,7 @@ export default function TripDetail() {
       id: currentUserId,
       name: user?.firstName || "You",
       here: true,
+      out: isOut(trip, currentUserId),
       isOwner,
       host: trip?.organiserName,
     },
@@ -142,6 +147,7 @@ export default function TripDetail() {
   const [shareLoading, setShareLoading] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [statusGone, status] = useScrolledPast();
+  const [tabsStuck, tabsTop] = useScrolledPast();
   const spotFocus = useSpotFocus(
     (Array.isArray(trip?.itinerary) ? trip.itinerary : []).flatMap((d, i) =>
       ((d.activities || []) as any[])
@@ -413,8 +419,8 @@ export default function TripDetail() {
     queryFn: async () => {
       const url = `/api/v1/weather?city=${encodeURIComponent(String(tripForm.destination || ""))}&units=metric&lang=en`;
       const r = await apiRequest("GET", url);
-      const j = await r.json();
-      return j;
+      if (!r.ok) throw new Error(`weather ${r.status}`);
+      return r.json();
     },
     refetchOnWindowFocus: false,
   });
@@ -609,8 +615,7 @@ export default function TripDetail() {
       fetchTrip(id);
       invalidateTrips();
       toast({
-        title: "Trip Updated",
-        description: "Your trip has been updated successfully.",
+        title: "Changes saved",
       });
       setIsEditing(false);
     },
@@ -621,30 +626,24 @@ export default function TripDetail() {
         } catch {}
       }
       toast({
-        title: "Error",
-        description: "Failed to update trip.",
+        title: "Changes not saved",
+        description: error.message || "Try again in a moment.",
         variant: "destructive",
       });
     },
   });
 
   const deleteTripMutation = useMutation({
-    mutationFn: async () => {
-      const response = await apiRequest("DELETE", `/api/v1/trips/${id}`);
-      return response;
-    },
+    mutationFn: () => apiRequestJson("DELETE", `/api/v1/trips/${id}`),
     onSuccess: () => {
       invalidateTrips();
-      toast({
-        title: "Trip Deleted",
-        description: "Your trip has been deleted.",
-      });
+      toast({ title: "Trip deleted" });
       setLocation("/app/home");
     },
     onError: () => {
       toast({
-        title: "Error",
-        description: "Failed to delete trip.",
+        title: "Trip not deleted",
+        description: "Try again in a moment.",
         variant: "destructive",
       });
     },
@@ -661,10 +660,14 @@ export default function TripDetail() {
     },
     onSuccess: () => {
       fetchTrip(id);
-      toast({ title: "Activity added", description: "Activity has been added to your itinerary." });
+      toast({ title: "Stop added" });
     },
     onError: () => {
-      toast({ title: "Error", description: "Failed to add activity.", variant: "destructive" });
+      toast({
+        title: "Stop not added",
+        description: "Try again in a moment.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -729,13 +732,14 @@ export default function TripDetail() {
     },
     onSuccess: () => {
       fetchTrip(id);
-      toast({
-        title: "Activity deleted",
-        description: "Activity has been removed from your itinerary.",
-      });
+      toast({ title: "Stop deleted" });
     },
     onError: () => {
-      toast({ title: "Error", description: "Failed to delete activity.", variant: "destructive" });
+      toast({
+        title: "Stop not deleted",
+        description: "Try again in a moment.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -757,6 +761,7 @@ export default function TripDetail() {
   // it doesn't re-open the form every time `trip` refetches (e.g. right
   // after a successful save, which was reopening the editor).
   const editDeepLinkHandled = useRef(false);
+  const [startInvite, setStartInvite] = useState(false);
   useEffect(() => {
     if (editDeepLinkHandled.current) return;
     editDeepLinkHandled.current = true;
@@ -770,7 +775,8 @@ export default function TripDetail() {
     if (tab && ["overview", "itinerary", "map", "budget", "places"].includes(tab)) {
       setActiveMainTab(tab);
     }
-    if (params.get("edit") === "1" || tab) {
+    if (params.get("invite") === "1") setStartInvite(true);
+    if (params.get("edit") === "1" || params.get("invite") === "1" || tab) {
       window.history.replaceState(null, "", window.location.pathname);
     }
   }, []);
@@ -813,8 +819,8 @@ export default function TripDetail() {
       tripForm.travelStyles.length === 0
     ) {
       toast({
-        title: "Missing Information",
-        description: "Please fill in all required fields.",
+        title: "Almost there",
+        description: "Add where you're going, how long for, how many of you and a travel style.",
         variant: "destructive",
       });
       return;
@@ -875,7 +881,7 @@ export default function TripDetail() {
       await trimItineraryMutation.mutateAsync(trimConfirm.newDays);
     } catch (error: any) {
       toast({
-        title: "Couldn't Trim Itinerary",
+        title: "Days not removed",
         description: error?.message || "The itinerary was not changed. Please try again.",
         variant: "destructive",
       });
@@ -886,7 +892,7 @@ export default function TripDetail() {
       await updateTripMutation.mutateAsync(trimConfirm.updates);
     } catch (error: any) {
       toast({
-        title: "Itinerary Trimmed, But Trip Not Fully Updated",
+        title: "Days removed, but the rest didn't save",
         description:
           "The extra days were removed, but saving the new day count failed. Please reopen Edit Trip and save again.",
         variant: "destructive",
@@ -903,17 +909,19 @@ export default function TripDetail() {
     if (!id) return;
     setShareLoading(true);
     try {
-      const res = await apiRequest("POST", `/api/v1/trips/${id}/share`, { isPublic });
-      const updated = await res.json();
-      setCurrentTrip(updated);
+      setCurrentTrip(await apiRequestJson("POST", `/api/v1/trips/${id}/share`, { isPublic }));
       toast({
         title: isPublic ? "Link created" : "Link disabled",
         description: isPublic
           ? "Anyone with the link can now view this trip (read-only)."
           : "The share link no longer works.",
       });
-    } catch (e) {
-      toast({ title: "Couldn't update sharing", variant: "destructive" });
+    } catch (e: any) {
+      toast({
+        title: "Sharing didn't change",
+        description: e?.message || "Try again in a moment.",
+        variant: "destructive",
+      });
     } finally {
       setShareLoading(false);
     }
@@ -1021,6 +1029,7 @@ export default function TripDetail() {
       const makeRequest = async () => {
         const response = await apiRequest("POST", `/api/v1/trips/${id}/ai-plan`, payload);
         const json = await response.json();
+        if (!response.ok) throw new Error(`${response.status}: ${json?.error || ""}`);
         logInfo("ai_plan_success", { tripId: id, destination });
         return json;
       };
@@ -1038,7 +1047,7 @@ export default function TripDetail() {
         activeToastId.current = null;
       } catch {}
       toast({
-        title: already ? "Plan Already Generated" : "AI Plan Generated",
+        title: already ? "You already have a plan" : "Your plan is ready",
         description: already
           ? "Your existing plan is shown below."
           : "Your plan has been added below.",
@@ -1058,7 +1067,7 @@ export default function TripDetail() {
       const msg = String((error as any)?.message || "");
       if (msg === "invalid_response_format") {
         const t = toast({
-          title: "Invalid Response",
+          title: "That plan didn't make sense",
           description: "The location data received was not in the expected format.",
           variant: "destructive",
         });
@@ -1069,7 +1078,7 @@ export default function TripDetail() {
         const desc =
           msg.split(":").slice(1).join(":").trim() ||
           "Invalid input. Please review the fields and try again.";
-        const t = toast({ title: "Invalid Input", description: desc, variant: "destructive" });
+        const t = toast({ title: "Check the details", description: desc, variant: "destructive" });
         activeToastId.current = t.id;
         return;
       }
@@ -1077,13 +1086,13 @@ export default function TripDetail() {
         const desc =
           msg.split(":").slice(1).join(":").trim() ||
           "Too many requests. Please wait a moment and try again.";
-        const t = toast({ title: "Rate Limited", description: desc, variant: "destructive" });
+        const t = toast({ title: "One moment", description: desc, variant: "destructive" });
         activeToastId.current = t.id;
         return;
       }
       const t = toast({
-        title: "Error",
-        description: msg || "Failed to generate plan.",
+        title: "No new plan this time",
+        description: msg || "Try again in a moment.",
         variant: "destructive",
       });
       activeToastId.current = t.id;
@@ -1292,6 +1301,7 @@ export default function TripDetail() {
       `}</style>
       <ScrollHero
         compact
+        reveal
         inApp
         image={image}
         destination={trip.destination}
@@ -1320,6 +1330,7 @@ export default function TripDetail() {
                   ownerId={trip.userId}
                   hasInviteLink={(trip as any).inviteEnabled !== false}
                   quiet={left > 0}
+                  startOpen={startInvite}
                 />
               )}
               <DropdownMenu>
@@ -1387,7 +1398,10 @@ export default function TripDetail() {
           <form
             className="trip-form"
             data-testid="trip-edit-form"
-            onSubmit={(e) => e.preventDefault()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSave();
+            }}
           >
             <h2 className="side-title">Edit trip</h2>
             <div>
@@ -1439,6 +1453,7 @@ export default function TripDetail() {
                   id="trip-days"
                   type="number"
                   min="1"
+                  max="365"
                   value={tripForm.days}
                   onChange={(e) => setTripForm((prev) => ({ ...prev, days: e.target.value }))}
                   data-testid="input-edit-duration"
@@ -1446,10 +1461,12 @@ export default function TripDetail() {
                 />
               </div>
               <div>
-                <Label htmlFor="trip-budget-inr">Budget (INR)</Label>
+                <Label htmlFor="trip-budget-inr">Budget ({normalizeCurrency(trip.currency)})</Label>
                 <Input
                   id="trip-budget-inr"
                   type="number"
+                  min="0"
+                  step="any"
                   value={tripForm.budget}
                   onChange={(e) => setTripForm((prev) => ({ ...prev, budget: e.target.value }))}
                   data-testid="input-edit-budget"
@@ -1551,8 +1568,7 @@ export default function TripDetail() {
             </div>
             <div className="flex flex-wrap gap-3">
               <Button
-                type="button"
-                onClick={handleSave}
+                type="submit"
                 disabled={updateTripMutation.isPending}
                 className="flex-1"
                 data-testid="button-save-trip"
@@ -1577,7 +1593,8 @@ export default function TripDetail() {
               onShowHotels={() => handleViewInPlaces("hotels")}
             />
             <Tabs value={activeMainTab} onValueChange={setActiveMainTab}>
-              <TabsList className="trip-tabs">
+              <div className="tabs-top" ref={tabsTop} />
+              <TabsList className="trip-tabs" data-stuck={tabsStuck || undefined}>
                 <TabsTrigger value="itinerary" data-testid="tab-itinerary">
                   Plan
                 </TabsTrigger>
@@ -1663,6 +1680,11 @@ export default function TripDetail() {
                     onViewInItinerary={handleViewInItinerary}
                     focusTarget={mapFocusTarget}
                     tripStatus={trip.status}
+                  />
+                  <DownloadMap
+                    tripId={String(trip.id)}
+                    name={trip.destination}
+                    itinerary={trip.itinerary}
                   />
                 </Suspense>
               </TabsContent>
@@ -1797,14 +1819,8 @@ export default function TripDetail() {
 
                 <section className="mt-10">
                   <h2>Good to know</h2>
-                  {hacks?.hacks?.length > 0 ? (
-                    <ul className="rows mt-2">
-                      {hacks.hacks.map((hack: string, i: number) => (
-                        <li key={i} className="py-3">
-                          {hack}
-                        </li>
-                      ))}
-                    </ul>
+                  {hacks?.hacks?.length > 0 || hacks?.economicalAlternatives?.length > 0 ? (
+                    <Tips tips={hacks} tripId={id!} destination={trip.destination} />
                   ) : (
                     <p className="mt-2 text-muted-foreground" aria-live="polite">
                       {hacksLoading
@@ -1816,22 +1832,13 @@ export default function TripDetail() {
                           : "No tips for this trip yet."}
                     </p>
                   )}
-                  {hacks?.economicalAlternatives?.length > 0 && (
-                    <>
-                      <h3 className="mt-6">Ways to spend less</h3>
-                      <ul className="rows">
-                        {hacks.economicalAlternatives.map((alt: string, i: number) => (
-                          <li key={i} className="py-3">
-                            {alt}
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
                 </section>
 
                 <section className="mt-10">
                   <h2>Away from the crowds</h2>
+                  <p className="mt-1 text-muted-foreground">
+                    Atlas's suggestions, not live crowd numbers.
+                  </p>
                   {quietPlaces?.spots?.length > 0 ? (
                     <ul className="rows mt-2">
                       {quietPlaces.spots.map((spot: any, i: number) => (
@@ -1840,11 +1847,7 @@ export default function TripDetail() {
                           <p className="text-muted-foreground">{spot.address}</p>
                           <p className="mt-1">{spot.reason}</p>
                           <p className="mt-1 text-muted-foreground">
-                            {[
-                              spot.crowdLevel && `${spot.crowdLevel} crowds`,
-                              spot.type,
-                              spot.bestTime && `best ${spot.bestTime}`,
-                            ]
+                            {[spot.type, spot.bestTime && `best ${spot.bestTime}`]
                               .filter(Boolean)
                               .join(", ")}
                           </p>

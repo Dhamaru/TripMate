@@ -78,6 +78,8 @@ export async function apiRequest(
   url: string,
   data?: unknown | undefined,
   timeoutMs = 150000,
+  /** Aborting drops the request, so the server can stop working on it. */
+  signal?: AbortSignal,
 ): Promise<Response> {
   const headers: Record<string, string> = {};
 
@@ -103,6 +105,9 @@ export async function apiRequest(
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  // Not AbortSignal.any(): iPhones before iOS 17.4 don't have it.
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener("abort", () => controller.abort(), { once: true });
   try {
     const res = await fetch(url, {
       method,
@@ -187,9 +192,14 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
       staleTime: Infinity,
       retry: false,
+      // With no signal a request must fail and say so (or be answered from the
+      // saved copy), not wait on "Loading" until the signal comes back.
+      networkMode: "always",
+      refetchOnReconnect: true,
     },
     mutations: {
       retry: false,
+      networkMode: "always",
     },
   },
 });

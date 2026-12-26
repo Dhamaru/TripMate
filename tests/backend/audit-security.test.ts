@@ -80,7 +80,7 @@ describe("audit fixes: auth and access", () => {
   });
 
   it("doesn't let guest accounts invite people", async () => {
-    const g = await request(app).post("/api/v1/auth/guest");
+    const g = await request(app).post("/api/v1/auth/guest").send({ over18: true, agreed: true });
     const auth = { Authorization: `Bearer ${g.body.token}` };
     const trip = await request(app)
       .post("/api/v1/trips")
@@ -149,21 +149,33 @@ describe("audit fixes: landing showcase", () => {
 
   it("tidies all-caps names, merges spelling variants and ignores user-set images", async () => {
     const owner = (await UserModel.create({ _id: "real-1", email: "traveler@gmail.com" }))._id;
+    const friend = (await UserModel.create({ _id: "real-2", email: "friend@gmail.com" }))._id;
     const wiki = "https://upload.wikimedia.org/x.jpg";
     await TripModel.create([
       { ...createTrip(owner), destination: "MANALI", imageUrl: wiki },
+      { ...createTrip(friend), destination: "MANALI", imageUrl: wiki },
+      // Two spellings, one account each: together that is two accounts.
       { ...createTrip(owner), destination: "Visakhapatnam", imageUrl: wiki },
-      { ...createTrip(owner), destination: "VISHAKAPATNAM", imageUrl: wiki },
+      { ...createTrip(friend), destination: "VISHAKAPATNAM", imageUrl: wiki },
+      // However many trips, one account is not enough.
+      { ...createTrip(owner), destination: "Shillong", imageUrl: wiki },
+      { ...createTrip(owner), destination: "Shillong", imageUrl: wiki },
       {
         ...createTrip(owner),
         destination: "Cheap visas here",
         imageUrl: "https://spam.example/a.png",
       },
+      { ...createTrip(owner), destination: "Tokyo", imageUrl: wiki },
+      { ...createTrip(friend), destination: "Tokyo, Japan", imageUrl: wiki },
     ]);
     const res = await request(app).get("/api/v1/public/top-destinations");
     const names = res.body.destinations.map((d: any) => d.destination);
     expect(names).toContain("Manali");
     expect(names.filter((n: string) => /vi(s|sh)akh?apatnam/i.test(n))).toHaveLength(1);
     expect(names).not.toContain("Cheap visas here");
+    expect(names).not.toContain("Shillong");
+    // One Indian place leads, then places abroad.
+    expect(names[0]).not.toMatch(/^Tokyo/);
+    expect(names[1]).toMatch(/^Tokyo/);
   });
 });

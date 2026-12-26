@@ -47,7 +47,7 @@ describe("Before you go", () => {
     expect(asked).toEqual([]);
     open();
     await waitFor(() =>
-      expect(screen.getByTestId("ready-money")).toHaveTextContent("1 THB is 2.61 INR today."),
+      expect(screen.getByTestId("ready-money")).toHaveTextContent("฿1 is ₹2.61."),
     );
     expect(screen.getByTestId("ready-emergency")).toHaveTextContent("Police191");
     expect(screen.getByRole("link", { name: /Wikipedia/ })).toBeInTheDocument();

@@ -11,25 +11,15 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useCountryOf } from "@/hooks/useCountryOf";
+import { CURRENCY, weatherSource } from "@/hooks/usePlaceFacts";
+import { rateText } from "@/lib/currency";
 import { haversineMeters } from "@/lib/geo";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { apiRequestJson } from "@/lib/queryClient";
 import type { Trip } from "@/types/api.types";
 
-// Countries whose money the rate service covers. Anywhere else we say we don't know.
-const EURO = "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK";
-const CURRENCY: Record<string, string> = {
-  ...Object.fromEntries(EURO.split(" ").map((c) => [c, "EUR"])),
-  ...{ IN: "INR", US: "USD", GB: "GBP", JP: "JPY", CA: "CAD", AU: "AUD", CH: "CHF", CN: "CNY" },
-  ...{ SG: "SGD", TH: "THB", ID: "IDR", MY: "MYR" },
-};
 const PHRASES = ["How much is this?", "Where is the bus stop?", "I need a doctor"];
-
-/** Who measured this weather, or "" when the server could only estimate it. */
-export const weatherSource = (weather: any): string =>
-  ({ openweather: "OpenWeather", "fallback-route": "Open-Meteo" })[
-    (weather?.current && weather.source) as string
-  ] ?? "";
 
 /** The forecast for the days of the trip it reaches, or none. */
 export function tripForecast(trip: Trip, weather: any) {
@@ -100,21 +90,7 @@ interface BeforeYouGoProps {
 /** One row under the hero; the whole list opens over the page. */
 export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
   const [open, setOpen] = useState(false);
-  const {
-    data: found,
-    isFetching: finding,
-    refetch,
-  } = useQuery<any[]>({
-    queryKey: ["/api/v1/geocode", trip.destination],
-    queryFn: () =>
-      apiRequestJson("GET", `/api/v1/geocode?q=${encodeURIComponent(trip.destination)}`),
-    enabled: open,
-    retry: false,
-  });
-  const address = Array.isArray(found) ? found[0]?.address : undefined;
-  const code = String(address?.country_code ?? "").toUpperCase();
-  // In English; the lookup answers in the country's own language too.
-  const country = code ? (new Intl.DisplayNames("en", { type: "region" }).of(code) ?? code) : "";
+  const { code, country, isFetching: finding, refetch } = useCountryOf(trip.destination, open);
 
   const home = guessHomeCurrency();
   const money = CURRENCY[code];
@@ -160,7 +136,7 @@ export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
           </div>
         )}
         <ul>
-          <Item title="Money" source="European Central Bank, through Frankfurter">
+          <Item title="Money" source="Frankfurter, from central bank rates">
             <p data-testid="ready-money">
               {looking ||
                 (!money
@@ -168,7 +144,7 @@ export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
                   : money === home
                     ? `${country} uses ${money}, same as you. Nothing to exchange.`
                     : rate?.rate
-                      ? `1 ${money} is ${rate.rate} ${home} today.`
+                      ? `${rateText(rate.rate, money, home)}.`
                       : rating
                         ? "Getting the rate"
                         : `${country} uses ${money}. Today's rate didn't load.`)}

@@ -46,7 +46,9 @@ describe("Daily counts", () => {
     (await request(app).post(`/api/v1/trips/${trip}/invite`).set(owner.auth).send({ rotate })).body
       .inviteToken as string;
   const join = async (token: string, displayName = "Rohan") => {
-    const r = await request(app).post(`/api/v1/trips/invite/${token}/join`).send({ displayName });
+    const r = await request(app)
+      .post(`/api/v1/trips/invite/${token}/join`)
+      .send({ displayName, over18: true, agreed: true });
     expect(r.status).toBe(200);
     return { Cookie: ([] as string[]).concat(r.headers["set-cookie"] as any).join("; ") };
   };
@@ -141,7 +143,7 @@ describe("Daily counts", () => {
     const test = await signUp("someone@example.com");
     const t1 = await newTrip(test);
     await vote(await join(await invite(test, t1)), t1);
-    const g = await request(app).post("/api/v1/auth/guest").send({});
+    const g = await request(app).post("/api/v1/auth/guest").send({ over18: true, agreed: true });
     const guest = { id: g.body.user.id, auth: { Authorization: `Bearer ${g.body.token}` } };
     await newTrip(guest);
     expect(await read()).toEqual({ groupTripsSoFar: 0, days: [] });

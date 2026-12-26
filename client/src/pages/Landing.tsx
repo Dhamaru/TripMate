@@ -1,5 +1,9 @@
+import { LogoFull, TripMateLogo } from "@/components/TripMateLogo";
+import { CloudSun, Coins, Languages, Link2, Luggage, NotebookPen, Phone } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
+import { LeadControls, LeadPhotos, useLeadPhotos } from "@/components/landing/LeadPhotos";
+import { PlaceWall } from "@/components/dashboard/WhereTo";
 import { Field } from "@/components/page/PageParts";
 import { PlaceSearchDropdown, usePlaceSearchKeys } from "@/components/PlaceSearchDropdown";
 import { PhotoCredit, SpotTime, ThemeToggle, fitLine, initial } from "@/components/room/RoomParts";
@@ -22,15 +26,25 @@ const CHAT = [
   ["Kabir", "hello??"],
 ];
 
+const HIGHLIGHTS = [
+  [
+    Link2,
+    "Join by link, then vote",
+    "Friends pick a nickname, no account, and vote on every stop.",
+  ],
+  [NotebookPen, "A journal", "Photos and notes by day, with a recap at the end."],
+  [Coins, "Currency", "Convert a price before you pay it."],
+  [CloudSun, "Weather", "What it's like there, and the days ahead."],
+  [Languages, "Phrases", "Hello and thank you, or any line you need, in another language."],
+  [Phone, "Emergency numbers", "Who to call, and hospitals near you."],
+  [Luggage, "Packing", "A list that checks the weather. Tick things off as they go in the bag."],
+] as const;
+
 const TOOLS = [
   ["A plan for every day", "Build it yourself or let Atlas draft it, then move stops around."],
-  ["Share it, or don't", "Add family or friends and choose who can edit. Or keep it to yourself."],
   ["One budget", "Log what you pay and see what's left."],
-  ["A packing list that checks the weather", "Tick things off as they go in the bag."],
+  ["Share it, or don't", "Add family or friends and choose who can edit. Or keep it to yourself."],
   ["Atlas, when you're stuck", "Ask it to change a day, check the weather or go over the budget."],
-  ["Prices and phrases", "Convert a price, or put a phrase into another language."],
-  ["Emergency numbers", "Who to call, and hospitals near you."],
-  ["A journal", "Photos and notes by day, with a recap at the end."],
 ];
 
 const ASK = "Where to next?";
@@ -85,9 +99,9 @@ function HoldToClear({ onDone }: { onDone: () => void }) {
   return (
     <div className="chaos" ref={section} data-lit={lit}>
       <div className="chaos-photo" aria-hidden="true">
-        <img src={photo.lg} alt="" style={{ objectPosition: photo.focus }} />
+        <img loading="lazy" src={photo.lg} alt="" style={{ objectPosition: photo.focus }} />
       </div>
-      <ul className="chat" aria-label="Example group chat">
+      <ul className="crowd-chat" aria-label="Example group chat">
         {CHAT.map(([who, text], n) => (
           <li
             key={n}
@@ -164,7 +178,12 @@ function DemoVote({ focus }: { focus: boolean }) {
   return (
     <div className="demo">
       <div className="demo-photo lit">
-        <img src={photo.sm} alt={photo.alt} style={{ objectPosition: photo.focus }} />
+        <img
+          loading="lazy"
+          src={photo.sm}
+          alt={photo.alt}
+          style={{ objectPosition: photo.focus }}
+        />
         <PhotoCredit photo={photo} />
       </div>
       <div className="demo-body">
@@ -238,25 +257,42 @@ function DemoVote({ focus }: { focus: boolean }) {
   );
 }
 
+const signUpFor = (place: string) => `/signup?destination=${encodeURIComponent(place)}`;
+
 /** Name a place and it takes over the headline, and the photo when we have one. */
 function Lead() {
   const [, navigate] = useLocation();
   const [destination, setDestination] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [open, setOpen] = useState(false);
+  const [typing, setTyping] = useState(false);
   // Free geocoder, not the signed-in place search: this page is public.
   useEffect(() => {
     const q = destination.trim();
-    if (!open || q.length < 3) return setSuggestions([]);
+    // Places for the older text go at once, so Enter can't pick one of them.
+    setSuggestions([]);
+    if (!open || q.length < 3) return;
     const stop = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/v1/geocode?q=${encodeURIComponent(q)}`, {
+        const res = await fetch(`/api/v1/geocode?first=in&q=${encodeURIComponent(q)}`, {
           signal: stop.signal,
         });
         const found = res.ok ? await res.json() : [];
+        // One line per place: the city and its district are the same trip.
+        const seen = new Set<string>();
+        const places = (Array.isArray(found) ? found : []).filter((p: any) => {
+          const key = p.address
+            ? [p.name, p.address.state, p.address.country].join("|").toLowerCase()
+            : String(p.display_name);
+          return !seen.has(key) && seen.add(key);
+        });
+        // One Indian place leads; the others don't push the rest of the world out.
+        const indian = places.filter((p: any) => p.address?.country_code === "in");
+        const abroad = places.filter((p: any) => !indian.includes(p));
+        const list = [...indian.slice(0, 1), ...abroad.slice(0, 3), ...indian.slice(1)];
         setSuggestions(
-          (Array.isArray(found) ? found : []).slice(0, 5).map((p: any, i: number) => ({
+          list.slice(0, 5).map((p: any, i: number) => ({
             id: String(p.place_id ?? i),
             name: p.name || p.display_name?.split(",")[0] || "",
             address: p.display_name?.split(",").slice(1).join(",").trim(),
@@ -281,26 +317,18 @@ function Lead() {
   const start = (e: FormEvent) => {
     e.preventDefault();
     const q = destination.trim();
-    navigate(q ? `/signup?destination=${encodeURIComponent(q)}` : "/signup");
+    navigate(q ? signUpFor(q) : "/signup");
   };
 
   const typed = destination.trim();
-  const photo = destinationPhoto(typed || "Jaipur");
+  const slides = useLeadPhotos(typed, typing || Boolean(typed));
   const { size, stretch } = fitLine(typed || ASK);
 
   return (
     <section className="lead lit">
-      {photo && (
-        <img
-          className="lead-photo"
-          src={photo.sm}
-          srcSet={`${photo.sm} 1100w, ${photo.lg} 1600w`}
-          sizes="100vw"
-          alt={photo.alt}
-          style={{ objectPosition: photo.focus }}
-        />
-      )}
+      <LeadPhotos slides={slides} />
       <div className="lead-body">
+        <LogoFull className="lead-logo" />
         <h1
           data-testid="hero-title"
           style={{ "--fit": `${size}cqi`, fontStretch: stretch } as CSSProperties}
@@ -318,13 +346,17 @@ function Lead() {
                 id="land-destination"
                 value={destination}
                 autoComplete="off"
-                placeholder="Goa, Hampi, Munnar"
+                placeholder="Goa, Bali, Tokyo"
                 onChange={(e) => {
                   setDestination(e.target.value);
                   setOpen(true);
                 }}
                 onKeyDown={keys.onKeyDown}
-                onBlur={() => setTimeout(() => setOpen(false), 150)}
+                onFocus={() => setTyping(true)}
+                onBlur={() => {
+                  setTyping(false);
+                  setTimeout(() => setOpen(false), 150);
+                }}
                 data-testid="input-destination"
               />
               <PlaceSearchDropdown
@@ -341,7 +373,7 @@ function Lead() {
             Plan a trip
           </button>
         </form>
-        {photo && <PhotoCredit photo={photo} />}
+        <LeadControls slides={slides} />
       </div>
     </section>
   );
@@ -358,7 +390,7 @@ export default function Landing() {
   }, [isAuthenticated, isLoading, navigate]);
 
   // Places people really planned; the server leaves out guest and test
-  // accounts. If they don't load, the section doesn't show.
+  // accounts. Too few, or none loaded, and the section doesn't show.
   useEffect(() => {
     fetch("/api/v1/public/top-destinations")
       .then((r) => (r.ok ? r.json() : null))
@@ -369,7 +401,7 @@ export default function Landing() {
   return (
     <div className="land">
       <header className="land-top lit">
-        <span className="room-wordmark">TripMate</span>
+        <TripMateLogo className="room-wordmark" />
         <span>
           <Link href="/signin" className="link">
             Sign in
@@ -382,6 +414,8 @@ export default function Landing() {
         <Lead />
 
         <div className="land-more">
+          <PlaceWall to={signUpFor} />
+
           <section className="crowd">
             <div>
               <h2>Stuck in the group chat? Put it to a vote</h2>
@@ -404,7 +438,16 @@ export default function Landing() {
           </section>
 
           <section>
-            <h2 data-testid="features-title">And the rest of the trip</h2>
+            <h2 data-testid="features-title">One place for the whole trip</h2>
+            <ul className="highs" data-testid="highlights">
+              {HIGHLIGHTS.map(([Icon, title, body]) => (
+                <li key={title}>
+                  <Icon aria-hidden="true" />
+                  <h3>{title}</h3>
+                  <p>{body}</p>
+                </li>
+              ))}
+            </ul>
             <ul className="tools">
               {TOOLS.map(([title, body]) => (
                 <li key={title}>
@@ -415,18 +458,13 @@ export default function Landing() {
             </ul>
           </section>
 
-          {places.length > 0 && (
+          {places.length >= 4 && (
             <section>
               <h2>Where people are going</h2>
               <ul className="places">
                 {places.map(({ destination }) => (
                   <li key={destination}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate(`/signup?destination=${encodeURIComponent(destination.trim())}`)
-                      }
-                    >
+                    <button type="button" onClick={() => navigate(signUpFor(destination.trim()))}>
                       {destination.split(",")[0]}
                     </button>
                   </li>

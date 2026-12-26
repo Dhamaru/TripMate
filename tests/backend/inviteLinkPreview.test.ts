@@ -6,6 +6,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vites
 import { connectDB, closeDB, clearDB } from "../helpers/db";
 import { createTrip } from "../helpers/factories";
 import { TripModel, UserModel } from "@shared/schema";
+import { HAND_PICKED } from "@shared/handPicked";
 import { withInvitePreview } from "../../server/utils/openGraph";
 import { serveStatic } from "../../server/vite";
 
@@ -46,18 +47,21 @@ describe("link previews for invites", () => {
     const html = await render("/join/tokentoken12");
     expect(html).toContain('property="og:title" content="Goa, India with Ananya. Are you in?"');
     expect(html).toContain("15 to 17 January, 3 days.");
-    expect(html).toContain('property="og:image" content="https://trip.example/og/goa-v2.jpg"');
+    expect(html).toContain('property="og:image" content="https://trip.example/og/goa-v3.jpg"');
     expect(html).toContain("<title>Goa, India with Ananya. Are you in?</title>");
   });
 
-  it.each(["Goa", "Jaipur", "Manali", "Hampi"])(
-    "points %s at a card that exists",
-    async (place) => {
-      await seed({ destination: place });
-      const file = /\/og\/([\w-]+\.jpg)"/.exec(await render("/join/tokentoken12"))?.[1];
-      expect(fs.existsSync(`client/public/og/${file}`)).toBe(true);
-    },
-  );
+  it.each([
+    ...HAND_PICKED.map((p) => [p, p]),
+    ["Puducherry, India", "pondicherry"],
+    ["Hampi", "trip"],
+    ["Hyderabad, Pakistan", "trip"],
+  ])("points %s at the %s card, and it exists", async (place, card) => {
+    await seed({ destination: place });
+    const file = /\/og\/([\w-]+\.jpg)"/.exec(await render("/join/tokentoken12"))?.[1];
+    expect(file).toMatch(new RegExp(`^${card}-v\\d\\.jpg$`));
+    expect(fs.existsSync(`client/public/og/${file}`)).toBe(true);
+  });
 
   it("says nothing the public invite preview doesn't", async () => {
     await seed();
@@ -102,7 +106,7 @@ describe("link previews for invites", () => {
       expect(res.status).toBe(200);
       expect(res.headers["cache-control"]).toBe("no-cache");
       expect(res.text).toContain("Goa, India with Ananya. Are you in?");
-      expect(res.text).toContain("http://trip.example/og/goa-v2.jpg");
+      expect(res.text).toContain("http://trip.example/og/goa-v3.jpg");
     } finally {
       vi.restoreAllMocks();
     }

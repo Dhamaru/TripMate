@@ -1,0 +1,175 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
+import { server } from "../mocks/server";
+import { queryClient } from "@/lib/queryClient";
+import Packing from "@/pages/app/packing";
+import { NotificationBell } from "@/components/NotificationBell";
+import { browserName } from "@/pages/Sessions";
+import { EmergencyServices } from "@/components/EmergencyServices";
+import { LanguageTranslator } from "@/components/LanguageTranslator";
+import { Toaster } from "@/components/ui/toaster";
+import WeatherPage from "@/pages/app/weather";
+import { COUNTRY_SOS } from "@shared/emergencyNumbers";
+
+vi.mock("@/hooks/useSocket", () => ({ useSocket: () => ({ current: null }) }));
+vi.mock("@/hooks/usePresence", () => ({ usePresence: () => ({}) }));
+
+let down = true;
+beforeEach(() => {
+  down = true;
+  queryClient.clear();
+  const answer = (json: any) => () =>
+    down ? HttpResponse.json({ error: "x" }, { status: 500 }) : HttpResponse.json(json);
+  server.use(
+    http.get(
+      "*/api/v1/packing-lists",
+      answer([
+        {
+          id: "l1",
+          name: "My list",
+          season: "Summer",
+          items: [{ name: "My own snorkel", category: "Misc", quantity: 1, packed: true }],
+        },
+      ]),
+    ),
+    http.get("*/api/v1/packing-lists/templates", () => HttpResponse.json([])),
+    http.get("*/api/v1/trips", () => HttpResponse.json([])),
+    http.get("*/api/v1/auth/user", () => HttpResponse.json({ id: "u1" })),
+    http.get("*/api/v1/notifications", answer({ notifications: [], unreadCount: 0 })),
+  );
+});
+afterEach(cleanup);
+const show = (ui: JSX.Element) =>
+  render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+
+it("never passes the starter list off as yours when your list didn't load", async () => {
+  show(<Packing />);
+  const again = await screen.findByTestId("button-retry-packing", {}, { timeout: 8000 });
+  expect(screen.queryByText(/of \d+ packed/)).toBeNull();
+  expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+  down = false;
+  fireEvent.click(again);
+  await screen.findByText(/of \d+ packed/);
+}, 15000);
+
+it("says notifications didn't load instead of that there are none", async () => {
+  show(<NotificationBell />);
+  fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+  await screen.findByText("Your notifications didn't load.", {}, { timeout: 8000 });
+  down = false;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText(/^Nothing yet/);
+}, 15000);
+
+describe("emergency numbers", () => {
+  const { common, police, medical, fire } = COUNTRY_SOS.IN;
+  const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString();
+  const answer = (countryCode: string, trips: any[] = []) =>
+    server.use(
+      http.get("*/api/v1/emergency/:q", () => HttpResponse.json({ services: [], countryCode })),
+      http.get("*/api/v1/trips", () => HttpResponse.json(trips)),
+      http.get("*/api/v1/geocode", ({ request }) =>
+        HttpResponse.json([{ address: { country_code: /Goa/.test(request.url) ? "in" : "fr" } }]),
+      ),
+    );
+  const sos = () => screen.getByTestId("button-sos").textContent;
+
+  it("come from the table Before you go reads, whatever the server says", async () => {
+    answer("IN");
+    show(<EmergencyServices location="Somewhere" />);
+    await waitFor(() => expect(sos()).toBe(`Emergency number in IndiaCall ${common}`));
+    for (const n of [police, medical, fire]) expect(screen.getByText(n)).toBeInTheDocument();
+  });
+
+  it("are for the next trip when we don't know where you are", async () => {
+    answer("DEFAULT", [
+      { id: "3", destination: "Paris, France", startDate: day(40), endDate: day(42) },
+      { id: "2", destination: "Goa, India", startDate: day(3), endDate: day(5) },
+      { id: "1", destination: "Rome, Italy", startDate: day(-9), endDate: day(-7) },
+    ]);
+    show(<EmergencyServices />);
+    await screen.findByText("Emergency number in India");
+    expect(screen.getByTestId("sos-for-trip")).toHaveTextContent("For your trip to Goa.");
+    expect(screen.getByText(police)).toBeInTheDocument();
+  });
+
+  it("aren't made up for a country we haven't checked, or no country", async () => {
+    answer("IT");
+    const { unmount } = show(<EmergencyServices location="Rome" />);
+    await screen.findByText(/We don't have Italy's own numbers/);
+    expect(sos()).toBe("Emergency numberCall 112");
+    expect(screen.queryByText("Police")).toBeNull();
+    unmount();
+    answer("DEFAULT");
+    show(<EmergencyServices location="Nowhere" />);
+    expect(await screen.findByText(/Search for a place to see its own/)).toBeInTheDocument();
+  });
+});
+
+it("won't send a call for help that doesn't say where you are", async () => {
+  const share = vi.fn();
+  Object.defineProperty(navigator, "share", { value: share, configurable: true });
+  server.use(
+    http.get("*/api/v1/emergency/:q", () => HttpResponse.json({ services: [], countryCode: "IN" })),
+  );
+  const { unmount } = show(
+    <>
+      <EmergencyServices />
+      <Toaster />
+    </>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /my location/i }));
+  await screen.findByText("We don't know where you are yet");
+  expect(share).not.toHaveBeenCalled();
+  unmount();
+  show(<EmergencyServices location="Panaji" />);
+  fireEvent.click(screen.getByRole("button", { name: /my location/i }));
+  await waitFor(() => expect(share).toHaveBeenCalledOnce());
+  expect(share.mock.calls[0][0].text).toContain("Panaji");
+  delete (navigator as any).share;
+});
+
+it("doesn't blame your spelling when the place lookup is down", async () => {
+  let status = 500;
+  server.use(http.get("*/api/v1/geocode", () => HttpResponse.json([], { status })));
+  show(<WeatherPage />);
+  const search = () => {
+    const box = screen.getByRole("combobox");
+    fireEvent.change(box, { target: { value: "Panaji" } });
+    fireEvent.submit(box.closest("form")!);
+  };
+  search();
+  await screen.findByText(/We couldn't look that up/);
+  status = 200;
+  search();
+  await screen.findByText(/We couldn't find that place/);
+});
+
+it("says translating needs a connection instead of waiting in silence", async () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  show(
+    <>
+      <LanguageTranslator />
+      <Toaster />
+    </>,
+  );
+  fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "Where is the bus?" } });
+  fireEvent.click(screen.getAllByRole("button", { name: /^translate/i })[0]);
+  await screen.findByText(/You're offline/);
+  online.mockRestore();
+  server.use(http.post("*/api/v1/translate", () => HttpResponse.json({})));
+  fireEvent.click(screen.getAllByRole("button", { name: /^translate/i })[0]);
+  await screen.findByText(/No translation came back/);
+});
+
+it.each([
+  ["Mozilla/5.0 (Windows NT 10.0) Chrome/147.0 Safari/537.36 Edg/147.0", "Edge on Windows"],
+  ["Mozilla/5.0 (Linux; Android 15) Chrome/147.0 Mobile Safari/537.36", "Chrome on Android"],
+  [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18 Safari/604",
+    "Safari on iPhone",
+  ],
+  ["curl/8", ""],
+])("names the browser in %s", (agent, name) => expect(browserName(agent)).toBe(name));

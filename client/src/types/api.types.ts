@@ -20,6 +20,8 @@ export interface AuthUser {
   avatar?: string;
   profileImageUrl?: string;
   isGuest?: boolean;
+  /** Joined a trip by nickname, without an account. */
+  isRoomGuest?: boolean;
   googleConnected?: boolean;
   googleId?: string;
 }
@@ -103,6 +105,9 @@ export interface ItineraryDay {
   date?: string | Date;
   activities: ItineraryActivity[];
   aiReasoning?: string;
+  /** What the day is about: from Atlas, or from an imported plan. */
+  reasoning?: string;
+  theme?: string;
   modelConfidence?: "High" | "Medium" | "Low";
 }
 export interface Trip {

@@ -270,9 +270,17 @@ describe("Trip Room Permissions, Sanitization & Member Removal", () => {
   });
 
   describe("2. Deny-by-default for room guests (isRoomGuest: true) per route", () => {
-    const blockedCases: Array<{ method: "get" | "post" | "put"; path: (id: string) => string; body?: any }> = [
+    const blockedCases: Array<{
+      method: "get" | "post" | "put";
+      path: (id: string) => string;
+      body?: any;
+    }> = [
       { method: "post", path: () => "/api/v1/agent/chat", body: { message: "hi" } },
-      { method: "post", path: () => "/api/v1/trips/generate-itinerary", body: { destination: "Goa", days: 2 } },
+      {
+        method: "post",
+        path: () => "/api/v1/trips/generate-itinerary",
+        body: { destination: "Goa", days: 2 },
+      },
       { method: "post", path: () => "/api/v1/trips", body: createTrip("guest_room_1") },
       { method: "post", path: (id) => `/api/v1/packing/generate/${id}`, body: {} },
       { method: "post", path: () => "/api/v1/journal", body: { title: "Hi", content: "Test" } },
@@ -286,17 +294,18 @@ describe("Trip Room Permissions, Sanitization & Member Removal", () => {
     for (const tc of blockedCases) {
       it(`blocks ${tc.method.toUpperCase()} ${tc.path(":id")} with 403 for isRoomGuest`, async () => {
         const { tripId, roomGuestToken } = await seedTripWithMembers();
-        const req = (request(app) as any)[tc.method](tc.path(tripId)).set(
-          "Authorization",
-          `Bearer ${roomGuestToken}`,
-        );
+        const req = (request(app) as any)
+          [tc.method](tc.path(tripId))
+          .set("Authorization", `Bearer ${roomGuestToken}`);
         const res = tc.body !== undefined ? await req.send(tc.body) : await req;
         expect(res.status).toBe(403);
       });
     }
 
     it("keeps 'Continue as guest' (app guest, isRoomGuest=false) working as before", async () => {
-      const guestSignin = await request(app).post("/api/v1/auth/guest").send({});
+      const guestSignin = await request(app)
+        .post("/api/v1/auth/guest")
+        .send({ over18: true, agreed: true });
       expect(guestSignin.status).toBe(200);
       expect(guestSignin.body.token).toBeDefined();
       expect(guestSignin.body.user.isGuest).toBe(true);
@@ -397,7 +406,9 @@ describe("Trip Room Permissions, Sanitization & Member Removal", () => {
       const { token } = await createAuthedSession({ id: "acct_friend", firstName: "Diya" });
       await TripModel.updateOne(
         { _id: tripId },
-        { $push: { collaborators: { userId: "acct_friend", role: "viewer", joinedVia: "invite" } } },
+        {
+          $push: { collaborators: { userId: "acct_friend", role: "viewer", joinedVia: "invite" } },
+        },
       );
       const entry = await JournalEntryModel.create({
         userId: ownerId,
@@ -487,7 +498,11 @@ describe("Trip Room Permissions, Sanitization & Member Removal", () => {
         { sub: userId, sid, isGuest: isRoomGuest, isRoomGuest },
         config.JWT_SECRET,
       );
-      const sock = connect(url, { auth: { token }, transports: ["websocket"], reconnection: false });
+      const sock = connect(url, {
+        auth: { token },
+        transports: ["websocket"],
+        reconnection: false,
+      });
       await once(sock, "connect");
       sock.emit("join-trip", { tripId, userName: userId });
       await once(sock, "presence-update");
@@ -506,7 +521,9 @@ describe("Trip Room Permissions, Sanitization & Member Removal", () => {
       });
       await TripModel.updateOne(
         { _id: tripId },
-        { $push: { collaborators: { userId: "guest_room_2", role: "viewer", joinedVia: "invite" } } },
+        {
+          $push: { collaborators: { userId: "guest_room_2", role: "viewer", joinedVia: "invite" } },
+        },
       );
       const guest = connect(`http://127.0.0.1:${address}`, {
         auth: { token },
@@ -597,7 +614,10 @@ describe("Trip Room Permissions, Sanitization & Member Removal", () => {
           { $pull: { collaborators: { userId: "google-friend@example.com" } } },
         );
         const afterRemove = once(sock, "trip-mutation", 300);
-        socketService.broadcastMutation(tripId, { type: "trip-updated", data: { destination: "Goa" } });
+        socketService.broadcastMutation(tripId, {
+          type: "trip-updated",
+          data: { destination: "Goa" },
+        });
         expect(await afterRemove).toBeNull();
       } finally {
         sock.disconnect();

@@ -4,6 +4,8 @@ import { config } from "../../server/config";
 import request from "supertest";
 import { app } from "../../server/index";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
+import { http, HttpResponse } from "msw";
+import { server } from "../mocks/server";
 import { createUser } from "../helpers/factories";
 
 describe("External Tools API (Proxies)", () => {
@@ -69,6 +71,22 @@ describe("External Tools API (Proxies)", () => {
     expect(res.status).toBe(200);
     expect(typeof res.body.rate).toBe("number");
     expect(res.body.currencyName).toBe("JPY");
+    expect(res.body.date).toBe("2025-06-01");
+  });
+
+  it("asks Frankfurter's wider list for money the European bank leaves out", async () => {
+    server.use(
+      http.get("https://api.frankfurter.app/latest", () => HttpResponse.json({}, { status: 404 })),
+      http.get("https://api.frankfurter.dev/v2/rates", () =>
+        HttpResponse.json([{ date: "2026-12-24", base: "AED", quote: "INR", rate: 24.5 }]),
+      ),
+    );
+    const res = await request(app).get("/api/v1/currency/latest?from=AED&to=INR");
+    expect(res.body).toMatchObject({ rate: 24.5, date: "2026-12-24" });
+
+    server.use(http.get("https://api.frankfurter.dev/v2/rates", () => HttpResponse.json([])));
+    const none = await request(app).get("/api/v1/currency/latest?from=KES&to=INR");
+    expect(none.status).toBeGreaterThanOrEqual(500);
   });
 
   it("resolves an autocomplete place_id to coordinates and rejects junk ids", async () => {

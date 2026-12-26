@@ -3,6 +3,22 @@ import { DraftingAgent } from "./agents/DraftingAgent";
 import { CriticAgent } from "./agents/CriticAgent";
 import { FormattingAgent } from "./agents/FormattingAgent";
 import { FeasibilityModeler } from "./FeasibilityModeler";
+import { applyCosts, type CostInputs } from "@shared/tripCost";
+import { tellStage } from "./draftStages";
+
+/** Past this, the draft we have goes out as it is. Another round could run into the
+ * caller's 90 s limit, which throws every draft away for a simpler plan. */
+export const REDRAFT_UNTIL_MS = 45_000;
+
+interface LoopParams {
+  goal: string;
+  constraints: Record<string, any>;
+  /** Prices for this trip. Each draft is costed with them before it's checked. */
+  costInputs?: CostInputs | null;
+  maxIterations?: number;
+  /** Aborted by the caller's timeout so the loop stops spending AI calls nobody will use. */
+  signal?: AbortSignal;
+}
 
 export class MultiAgentOrchestrator {
   private researchAgent: ResearchAgent;
@@ -34,13 +50,23 @@ export class MultiAgentOrchestrator {
   /**
    * Executes the full robust agentic loop.
    */
-  async executeReasoningLoop(params: {
-    goal: string;
-    constraints: Record<string, any>;
-    maxIterations?: number;
-    /** Aborted by the caller's timeout so the loop stops spending AI calls nobody will use. */
-    signal?: AbortSignal;
-  }): Promise<any> {
+  async executeReasoningLoop(params: LoopParams): Promise<any> {
+    // Whatever stops the loop, the caller goes on to a simpler plan.
+    const gaveUp = () => tellStage("backup");
+    params.signal?.addEventListener("abort", gaveUp, { once: true });
+    try {
+      const plan = await this.reason(params);
+      if (!params.signal?.aborted) tellStage("places"); // what the caller does next
+      return plan;
+    } catch (err) {
+      if (!params.signal?.aborted) gaveUp();
+      throw err;
+    } finally {
+      params.signal?.removeEventListener("abort", gaveUp);
+    }
+  }
+
+  private async reason(params: LoopParams): Promise<any> {
     const maxLoops = params.maxIterations || 3;
     let currentIteration = 1;
     let bestDraft = null;
@@ -67,9 +93,9 @@ export class MultiAgentOrchestrator {
     // with no indication anything was overridden. Restored right
     // before formatting, below.
     const originalTravelStyle = params.constraints.travelStyle;
-    const originalBudget = params.constraints.budget;
 
     // Phase 1: Research (Parallel Grounding)
+    tellStage("research");
     const context = await this.researchAgent.gatherContext(
       params.constraints.destination,
       params.constraints.days,
@@ -92,16 +118,14 @@ export class MultiAgentOrchestrator {
         console.log(
           `[Orchestrator] Max iterations reached. Forcing Graceful Degradation on final draft.`,
         );
-        params.constraints.budget = (params.constraints.budget || 1000) * 1.5; // Loosen budget mathematically by 50%
         params.constraints.travelStyle = "Relaxed"; // Force a less dense schedule
-        degradedConstraints.push(
-          "Budget loosened by 50% and pace set to Relaxed to guarantee feasibility.",
-        );
+        degradedConstraints.push("Pace set to Relaxed to guarantee feasibility.");
         executionLogs.push("Forced graceful degradation on final loop.");
-        params.goal += `\nCRITICAL SYSTEM OVERRIDE: Budget is now ${params.constraints.budget}. Travel style is Relaxed. You MUST generate a valid plan that fits these relaxed parameters.`;
+        params.goal += `\nCRITICAL SYSTEM OVERRIDE: Travel style is Relaxed. You MUST generate a valid plan at that pace, within the same budget.`;
       }
 
       // 2a. Drafting
+      tellStage(currentIteration === 1 ? "draft" : "redraft");
       const draftResult = await this.draftingAgent.generateDraft(
         params.goal,
         context,
@@ -109,11 +133,18 @@ export class MultiAgentOrchestrator {
       );
       checkAborted();
       bestDraft = draftResult.rawDraft;
+      // The critic must judge real totals, not whatever the model added up.
+      // A copy, because planTrip costs the finished plan again and reports the swaps.
+      const costed =
+        params.costInputs && Array.isArray(bestDraft?.itinerary)
+          ? applyCosts(structuredClone(bestDraft), params.costInputs)
+          : bestDraft;
       telemetry.modelsUsed.add(draftResult.source);
 
       // 2b. Critique & Feasibility
+      tellStage("check");
       const critiqueResult = await this.criticAgent.critiqueDraft(
-        { rawDraft: bestDraft },
+        { rawDraft: costed },
         params.constraints,
       );
 
@@ -142,6 +173,11 @@ export class MultiAgentOrchestrator {
         break;
       }
 
+      if (Date.now() - telemetry.startTime > REDRAFT_UNTIL_MS) {
+        executionLogs.push("No time for another round; kept this draft.");
+        break;
+      }
+
       // Update goal to include critic feedback for the next drafter loop
       params.goal += `\nCRITIQUE FROM PREVIOUS LOOP TO FIX: ${critiqueResult.modificationsNeeded.join(", ")}`;
       currentIteration++;
@@ -158,7 +194,6 @@ export class MultiAgentOrchestrator {
     // on the last loop; the degradation was meant to help generation
     // succeed, not to overwrite what the user asked for.
     params.constraints.travelStyle = originalTravelStyle;
-    params.constraints.budget = originalBudget;
 
     // Phase 3: Structural Formatting Firewall
     checkAborted();
@@ -167,7 +202,6 @@ export class MultiAgentOrchestrator {
       params.constraints,
       {
         insight: executionLogs.join(" | "),
-        confidence: currentIteration < maxLoops ? 0.95 : 0.75,
         degraded: degradedConstraints,
         telemetry: {
           latencySeconds: parseFloat((telemetry.totalLatencyMs / 1000).toFixed(2)),

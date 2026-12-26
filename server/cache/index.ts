@@ -5,8 +5,6 @@ import NodeCache from 'node-cache'
 export const CACHE_TTL = {
     WEATHER: 3600,       // 1 hour
     CURRENCY: 1800,      // 30 minutes
-    PLACES: 86400,       // 24 hours
-    EMERGENCY: 86400,    // 24 hours
     PACKING: 3600,       // 1 hour
 } as const
 

@@ -1,18 +1,10 @@
 ﻿/** @vitest-environment node */
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
-
-vi.mock("../../server/services/billedQuota", async () => {
-  const actual = await vi.importActual<typeof import("../../server/services/billedQuota")>(
-    "../../server/services/billedQuota",
-  );
-  return { ...actual, takeGoogleQuota: vi.fn().mockResolvedValue(true) };
-});
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 import request from "supertest";
 import { app } from "../../server/index";
 import { connectDB, closeDB } from "../helpers/db";
 import { TripModel } from "@shared/schema";
-import * as billedQuota from "../../server/services/billedQuota";
 import { config } from "../../server/config";
 
 const jpeg = (body = "img") =>
@@ -60,7 +52,7 @@ describe("destination image cache", () => {
   beforeAll(async () => {
     await connectDB();
     (config as any).GOOGLE_API_KEY = (config as any).GOOGLE_API_KEY || "test-google-key";
-    await TripModel.create([
+    const trips = [
       {
         userId: "real-x1",
         destination: "Hampi",
@@ -80,7 +72,7 @@ describe("destination image cache", () => {
         destination: "Quotaville",
         days: 1,
         groupSize: 1,
-        imageUrl: "/api/v1/places/photo?ref=abc123&w=400",
+        imageUrl: "/api/v1/places/photo?placeId=ChIJquotaville",
       },
       {
         userId: "real-x4",
@@ -110,14 +102,13 @@ describe("destination image cache", () => {
         groupSize: 1,
         imageUrl: "https://upload.wikimedia.org/casecity.jpg",
       },
-    ]);
+    ];
+    // The list needs trips from two accounts.
+    await TripModel.create([...trips, ...trips.map((t) => ({ ...t, userId: `${t.userId}-b` }))]);
   });
   afterAll(async () => {
     vi.restoreAllMocks();
     await closeDB();
-  });
-  beforeEach(() => {
-    vi.mocked(billedQuota.takeGoogleQuota).mockResolvedValue(true);
   });
 
   it("fetches upstream once for repeated requests", async () => {
@@ -150,23 +141,24 @@ describe("destination image cache", () => {
     expect(upstream).toHaveBeenCalledTimes(1); // no refetch
   });
 
-  it("returns 429 on quota denial and does not negative-cache (retry succeeds)", async () => {
+  it("shows Wikipedia's picture for a trip whose cover is Google's, and never asks Google", async () => {
     await primeDestinations();
-    const upstream = vi.fn(async () => jpeg("quota-ok"));
-    mockFetch((url) =>
-      url.includes("maps.googleapis.com/maps/api/place/photo") ? upstream() : null,
-    );
-
-    vi.mocked(billedQuota.takeGoogleQuota).mockResolvedValueOnce(false);
-    const denied = await request(app).get("/api/v1/public/destination-image?d=Quotaville");
-    expect(denied.status).toBe(429);
-    expect(upstream).toHaveBeenCalledTimes(0); // quota denied before fetch
-
-    // quota restored - next request must try upstream (not negative-cached)
-    vi.mocked(billedQuota.takeGoogleQuota).mockResolvedValue(true);
-    const retry = await request(app).get("/api/v1/public/destination-image?d=Quotaville");
-    expect(retry.status).toBe(200);
-    expect(upstream).toHaveBeenCalledTimes(1);
+    const asked: string[] = [];
+    mockFetch((url) => {
+      asked.push(url);
+      if (url.includes("en.wikipedia.org"))
+        return new Response(
+          JSON.stringify({
+            query: {
+              pages: { 1: { thumbnail: { source: "https://upload.wikimedia.org/q.jpg" } } },
+            },
+          }),
+        );
+      return url.includes("upload.wikimedia.org/q.jpg") ? jpeg("wiki") : null;
+    });
+    const res = await request(app).get("/api/v1/public/destination-image?d=Quotaville");
+    expect(res.status).toBe(200);
+    expect(asked.join()).not.toContain("google");
   });
 
   it("definite miss gets longer negative-cache than soft miss (Date.now injected)", async () => {
@@ -248,13 +240,16 @@ describe("destination image cache", () => {
     expect(unknown.body.error).not.toBe("Image temporarily unavailable");
 
     // make it known later; should fetch upstream (not negative-cached)
-    await TripModel.create({
-      userId: "real-x8",
+    const later = {
       destination: "NoSuchPlace",
       days: 1,
       groupSize: 1,
       imageUrl: "https://upload.wikimedia.org/nosuchplace.jpg",
-    });
+    };
+    await TripModel.create([
+      { ...later, userId: "real-x8" },
+      { ...later, userId: "real-x9" },
+    ]);
     await primeDestinations();
     const nowKnown = await request(app).get("/api/v1/public/destination-image?d=NoSuchPlace");
     expect(nowKnown.status).toBe(200);

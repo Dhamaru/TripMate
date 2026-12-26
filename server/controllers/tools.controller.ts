@@ -1,16 +1,19 @@
+import { placeKey } from "../utils/placeKey";
 import { TEST_EMAIL_RE } from "../utils/testAccounts";
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
-import { HAND_PICKED } from "@shared/handPicked";
+import { ABROAD, FUNERAL, HAND_PICKED_NAMES, handPicked } from "@shared/handPicked";
+import { CITY_PRICES } from "@shared/cityRates";
+import { isListedCity } from "@shared/tripCost";
 import { snapWikimediaThumb } from "@shared/wikimediaThumb";
-import { placePhoto } from "../services/tripPhoto";
 import { config } from "../config";
-import { BadRequestError, NotFoundError, TooManyRequestsError } from "../errors";
+import { BadRequestError, NotFoundError } from "../errors";
 import mongoose from "mongoose";
 import { AiUtilitiesService } from "../AiUtilitiesService";
 import { TripModel, UserModel } from "@shared/schema";
-import { googleFetch, takeGoogleQuota } from "../services/billedQuota";
-import { COUNTRY_SOS } from "@shared/emergencyNumbers";
+import { googleFetch } from "../services/billedQuota";
+import { whenClosed } from "../services/untilCancelled";
+import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 const startTime = Date.now();
 
@@ -86,7 +89,7 @@ const JUNK_DESTINATION_RE = /\b(test|spoof|sample|dummy|lorem|asdf|qwerty)\b/i;
 // Only images our own pipeline produced (Places via our proxy, Wikimedia);
 // a trip's imageUrl is user-editable and must not reach the public page.
 // Hand-picked places need no stored photo.
-const HAND_PICKED_RE = new RegExp(`(^|\\P{L})(${HAND_PICKED.join("|")})(?!\\p{L})`, "iu");
+const HAND_PICKED_RE = new RegExp(`(^|\\P{L})(${HAND_PICKED_NAMES.join("|")})(?!\\p{L})`, "iu");
 const OWN_IMAGE_RE = /^(\/api\/v1\/places\/photo\?|https:\/\/(upload|thumb)\.wikimedia\.org\/)/;
 // Destinations whose image failed to load; left off the showcase until the
 // next restart rather than showing a broken tile to every visitor.
@@ -162,7 +165,7 @@ async function buildTopDestinations() {
         destination: 1,
         imageUrl: 1,
         tripCount: 1,
-        userCount: { $size: "$users" },
+        users: 1,
       },
     },
   ]);
@@ -173,7 +176,7 @@ async function buildTopDestinations() {
     const same = merged.find((m) => nearlySame(m._id, r._id));
     if (same) {
       same.tripCount += r.tripCount;
-      same.userCount = Math.max(same.userCount, r.userCount);
+      same.users = [...new Set([...same.users, ...r.users].map(String))];
     } else merged.push({ ...r });
   }
   const usable = merged.filter(
@@ -182,14 +185,24 @@ async function buildTopDestinations() {
       !brokenDestinationImages.has(r.destination.trim().toLowerCase()),
   );
   // A place on the public page needs trips from two different accounts, so
-  // one account can't put its own text there. ponytail: while real data is
-  // still thin (<4 such places) single-account places are allowed again.
-  const shared = usable.filter((r) => r.userCount >= 2);
-  const shown = shared.length >= 4 ? shared : usable;
+  // one account can't put its own text, or its own plans, there.
+  const shown = usable.filter((r) => r.users.length >= 2);
 
   destinationImageUrls.clear();
-  const results = shown.slice(0, 10).map((r) => {
-    if (r.imageUrl) destinationImageUrls.set(r.destination.trim().toLowerCase(), r.imageUrl);
+  // A place in India leads, places abroad come next to it, then the rest of India.
+  const inIndia = (r: { _id: string; destination: string }) => {
+    const ours = handPicked(r.destination);
+    if (ours) return !ABROAD.includes(ours);
+    return (
+      isListedCity(r.destination) ||
+      Object.keys(CITY_PRICES).some((city) => nearlySame(city, r._id))
+    );
+  };
+  const home = shown.filter(inIndia);
+  const abroad = shown.filter((r) => !inIndia(r));
+  const results = [...home.slice(0, 1), ...abroad, ...home.slice(1)].slice(0, 10).map((r) => {
+    if (r.imageUrl && !FUNERAL.test(r.imageUrl))
+      destinationImageUrls.set(r.destination.trim().toLowerCase(), r.imageUrl);
     return {
       destination: displayName(r.destination),
       tripCount: r.tripCount,
@@ -208,7 +221,7 @@ export const getTopDestinations = asyncHandler(
   },
 );
 
-const DESTINATION_IMAGE_ALLOWED_HOSTS = new Set(["maps.googleapis.com", "upload.wikimedia.org"]);
+const DESTINATION_IMAGE_ALLOWED_HOSTS = new Set(["upload.wikimedia.org"]);
 // Wikipedia's pageimages API answers with thumb.wikimedia.org (a separate CDN
 // host from upload.wikimedia.org) for the thumbnail size we request — live-
 // reported as "Host not allowed" 400s on the landing page for any destination
@@ -233,26 +246,12 @@ async function fallbackImageUrl(destination: string): Promise<string | null> {
     .then((r) => r.json())
     .catch(() => null);
   const page: any = j?.query?.pages && Object.values(j.query.pages)[0];
-  if (page?.thumbnail?.source) return page.thumbnail.source;
-  // Disambiguation pages ("Manali", "Ise") have no image — ask Places.
-  if (!config.GOOGLE_API_KEY) return null;
-  const g = await googleFetch(
-    `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(title)}&key=${config.GOOGLE_API_KEY}`,
-  )
-    .then((r) => (r ? r.json() : null))
-    .catch(() => null);
-  // Places only — a bare "ise" otherwise matched a Bengaluru classroom.
-  const PLACE_TYPES = ["political", "natural_feature", "tourist_attraction", "colloquial_area"];
-  const ref = g?.results?.find(
-    (r: any) => r.photos?.[0] && r.types?.some((t: string) => PLACE_TYPES.includes(t)),
-  )?.photos[0].photo_reference;
-  return ref
-    ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=960&photo_reference=${encodeURIComponent(ref)}&key=${config.GOOGLE_API_KEY}`
-    : null;
+  const source = page?.thumbnail?.source;
+  return source && !FUNERAL.test(source) ? source : null;
 }
 
 // The landing page shows the same ~10 images to every visitor. Keeping the
-// bytes here means a reload doesn't re-download them (Google Photos is billed)
+// bytes here means a reload doesn't re-download them
 // or count against the per-visitor image limit (see the route).
 const DEST_IMAGE_TTL_MS = 24 * 60 * 60 * 1000;
 const DEST_IMAGE_FAIL_TTL_MS = 5 * 60 * 1000; // negative-cache: don't hammer upstream/rate-limit on repeated misses
@@ -316,35 +315,10 @@ export const getDestinationImage = asyncHandler(
     // TypeError - not an AppError, so the global error handler had no
     // statusCode to read and defaulted to 500 instead of a clean 400.
     //
-    // Acceptance-review follow-up (2026-09-11): that turned the 500 into a
-    // clean 400, but never made the image load — a Google-Places-sourced
-    // trip stores imageUrl as OUR OWN relative proxy path
-    // (`/api/v1/places/photo?ref=...`, see trips.controller.ts /
-    // places.routes.ts:148 — the point of that is keeping GOOGLE_API_KEY out
-    // of client-visible URLs), which is a perfectly valid stored value but
-    // isn't parseable as an absolute URL at all. That was 4 of 8 landing-page
-    // destinations. Reconstruct the real Google Photo URL directly for that
-    // shape instead of trying to treat it as absolute.
-    let target: URL;
-    if (rawUrl.startsWith("/api/v1/places/photo")) {
-      const params = new URLSearchParams(rawUrl.split("?")[1] || "");
-      const placeId = params.get("placeId");
-      if (placeId) {
-        const photo = await placePhoto(placeId, req.user as any);
-        if (!photo) throw new NotFoundError("No photo for this place");
-        res.setHeader("Content-Type", photo.type);
-        res.setHeader("Cache-Control", "public, max-age=3600");
-        res.send(photo.body);
-        return;
-      }
-      const ref = params.get("ref");
-      if (!ref) throw new BadRequestError("Stored image URL is malformed");
-      const w = Math.min(1600, Math.max(1, parseInt(params.get("w") || "400", 10) || 400));
-      if (!config.GOOGLE_API_KEY) throw new BadRequestError("Image provider not configured");
-      target = new URL(
-        `https://maps.googleapis.com/maps/api/place/photo?maxwidth=${w}&photo_reference=${encodeURIComponent(ref)}&key=${config.GOOGLE_API_KEY}`,
-      );
-    } else {
+    // A cover from Google is only for the trip's own page: this one shows
+    // Wikipedia's, which may be kept and costs nothing.
+    let target: URL | null = null;
+    if (!rawUrl.startsWith("/api/v1/places/photo")) {
       try {
         target = new URL(snapWikimediaThumb(rawUrl));
       } catch {
@@ -354,29 +328,13 @@ export const getDestinationImage = asyncHandler(
       if (!isAllowedImageHost(target.hostname)) throw new BadRequestError("Host not allowed");
     }
 
-    // Unlike the avatar proxy above, Google's Places Photo endpoint
-    // always answers with a 302 to its actual CDN URL — redirect:
-    // "error" (right for direct-served avatar CDNs) throws on that,
-    // live-confirmed as the cause of every Places-sourced image 500ing.
-    // These URLs come only from our own DB, not user input, so
-    // following the redirect isn't an SSRF risk the way it would be
-    // for an open proxy taking an arbitrary client-supplied URL.
     // Timeout: a hung upstream held the landing page's image request open
     // for minutes (live: the second of 8 cards never answered).
     // Only a definite "this image is gone" (a 4xx other than 429) may hide
-    // a destination; timeouts, quota refusals and network errors may clear.
+    // a destination; timeouts and network errors may clear.
     let definiteMiss = false;
     let softMiss = false;
-    let quotaDenied = false;
     const fetchImage = async (url: string): Promise<globalThis.Response | null> => {
-      if (
-        new URL(url).hostname === "maps.googleapis.com" &&
-        !(await takeGoogleQuota(req.user as any))
-      ) {
-        quotaDenied = true;
-        softMiss = true;
-        return null;
-      }
       try {
         const r = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(10_000) });
         if (r.ok && (r.headers.get("content-type") || "").startsWith("image/")) return r;
@@ -388,22 +346,15 @@ export const getDestinationImage = asyncHandler(
         return null;
       }
     };
-    // A stored cover can go stale (expired Google photo ref, retired
-    // Wikimedia size) — fall back to the destination's current Wikipedia
+    // A stored cover can go stale (a retired Wikimedia size) — fall back to the destination's current Wikipedia
     // image rather than a broken landing card.
     const response =
-      (await fetchImage(target.toString())) ??
+      (target && (await fetchImage(target.toString()))) ??
       (await fallbackImageUrl(destination).then((u) => (u ? fetchImage(u) : null)));
     if (!response) {
       if (definiteMiss && !softMiss) {
         brokenDestinationImages.add(destination.trim().toLowerCase());
         topDestinationsCache = null;
-      }
-      // Per-user/per-visitor daily quota, not an upstream failure: caching it
-      // globally would hide this destination's image from every OTHER visitor
-      // for minutes because one visitor ran out.
-      if (quotaDenied) {
-        throw new TooManyRequestsError("Image quota reached — try again later");
       }
       // Negative-cache failures so reloads don't burn the rate-limit budget or
       // hammer upstream. Short TTL for soft/transient misses, longer for definite.
@@ -495,10 +446,7 @@ function dedupeByDisplayName<T extends { display_name?: string; lat?: string; lo
 ): T[] {
   const seen = new Set<string>();
   return results.filter((r) => {
-    const key = String(r.display_name || "")
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, " ");
+    const key = placeKey(r.display_name);
     if (!key || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -557,7 +505,10 @@ export const geocode = asyncHandler(async (req: Request, res: Response, next: Ne
     // since Nominatim's bare `name` field is just the short local name
     // with no region attached (live-reported: suggestion dropdown showing
     // "Hyderabad" three times with nothing to tell them apart).
-    const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(query)}&limit=5${viewboxParam}`;
+    // `first=in`: ask for more, so an Indian match further down can lead the list.
+    const indiaFirst = req.query.first === "in";
+    const limit = indiaFirst ? 15 : 5;
+    const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(query)}&limit=${limit}${viewboxParam}`;
     const response = await fetch(url, {
       headers: {
         "User-Agent": config.USER_AGENT,
@@ -568,9 +519,15 @@ export const geocode = asyncHandler(async (req: Request, res: Response, next: Ne
 
     const data = await response.json();
     if (Array.isArray(data) && data.length > 0) {
+      const places = dedupeByDisplayName(sortByDistanceIfBiased(data, biasLat, biasLon));
+      const isIndian = (p: any) => p.address?.country_code === "in";
       return res
         .status(200)
-        .json(sortByDistanceIfBiased(dedupeByDisplayName(data), biasLat, biasLon));
+        .json(
+          indiaFirst
+            ? [...places.filter(isIndian), ...places.filter((p: any) => !isIndian(p))]
+            : places,
+        );
     }
     throw new Error("Nominatim returned no results");
   } catch (nominatimError: any) {
@@ -610,7 +567,7 @@ export const geocode = asyncHandler(async (req: Request, res: Response, next: Ne
     }));
     return res
       .status(200)
-      .json(sortByDistanceIfBiased(dedupeByDisplayName(mapped), biasLat, biasLon));
+      .json(dedupeByDisplayName(sortByDistanceIfBiased(mapped, biasLat, biasLon)));
   }
 });
 
@@ -693,6 +650,29 @@ export const getProactiveInsights = asyncHandler(
 );
 const CURRENCY_CODE_RE = /^[A-Z]{3}$/;
 
+/** One unit of `from` in `to`. The European Central Bank leaves out dirhams and
+ * many others; Frankfurter has those from other central banks. */
+async function exchangeRate(from: string, to: string) {
+  const get = (url: string) =>
+    fetch(url, {
+      headers: { "User-Agent": "TripMate/2.0.0" },
+      signal: AbortSignal.timeout(8000),
+    });
+  const ecb = await get(`https://api.frankfurter.app/latest?from=${from}&to=${to}`);
+  const data = ecb.ok ? await ecb.json() : null;
+  if (data?.rates?.[to]) {
+    return {
+      rate: Number(data.rates[to]),
+      date: String(data.date ?? ""),
+      source: "European Central Bank via Frankfurter API",
+    };
+  }
+  const wide = await get(`https://api.frankfurter.dev/v2/rates?base=${from}&quotes=${to}`);
+  const [row] = wide.ok ? await wide.json() : [];
+  if (!row?.rate) throw new Error("Currency service failed");
+  return { rate: Number(row.rate), date: String(row.date ?? ""), source: "Frankfurter API" };
+}
+
 export const latestCurrency = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
     const from = String(req.query.from || req.query.base || "USD").toUpperCase();
@@ -712,16 +692,13 @@ export const latestCurrency = asyncHandler(
     }
 
     if (to) {
-      const url = `https://api.frankfurter.app/latest?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
-      const response = await fetch(url, { headers: { "User-Agent": "TripMate/2.0.0" } });
-      if (!response.ok) throw new Error("Currency service failed");
-      const data = await response.json();
-      const rate = (data.rates as Record<string, number>)?.[to] ?? 0;
+      const { rate, date, source } = await exchangeRate(from, to);
       return res.status(200).json({
         rate,
+        date,
         convertedAmount: Math.round(amount * rate * 100) / 100,
         currencyName: to,
-        disclaimer: "Rates from European Central Bank via Frankfurter API",
+        disclaimer: `Rates from ${source}`,
       });
     }
 
@@ -770,10 +747,16 @@ export const convertCurrency = asyncHandler(
   },
 );
 
+// Enough for a letter; every character is paid for.
+const MAX_TRANSLATE = 2000;
+
 export const translateText = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
     const { text, sourceLang, targetLang } = req.body;
-    if (!text || !targetLang) throw new BadRequestError("Missing text or target language");
+    if (typeof text !== "string" || !text.trim() || !targetLang)
+      throw new BadRequestError("Missing text or target language");
+    if (text.length > MAX_TRANSLATE)
+      throw new BadRequestError(`That's too long. Try up to ${MAX_TRANSLATE} characters.`);
 
     const result = await aiUtils.translate(text, sourceLang || "auto", targetLang);
     res.json(result);
@@ -797,7 +780,12 @@ export const getWeather = asyncHandler(async (req: Request, res: Response, next:
   res.json(result);
 });
 
-const DEFAULT_SOS = { police: "112", medical: "112", fire: "112", common: "112" };
+const DEFAULT_SOS = {
+  police: ANYWHERE_SOS,
+  medical: ANYWHERE_SOS,
+  fire: ANYWHERE_SOS,
+  common: ANYWHERE_SOS,
+};
 
 async function detectCountryCode(location: string): Promise<string> {
   try {
@@ -858,8 +846,13 @@ export const getEmergencyContacts = asyncHandler(
 );
 
 export const planTrip = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const result = await aiUtils.planTrip(req.body);
-  res.json(result);
+  const closed = whenClosed(res);
+  try {
+    res.json(await aiUtils.planTrip(req.body, closed));
+  } catch (error) {
+    // Cancelled: nobody is waiting for an answer.
+    if (!closed.aborted) throw error;
+  }
 });
 
 export const reverseGeocode = asyncHandler(

@@ -38,7 +38,10 @@ const trip: any = {
 let voteOk = true;
 const votes: any[] = [];
 
-function renderRoom(presence = [{ userId: "u9", userName: "Ananya Demo", lastSeen: 0 }]) {
+function renderRoom(
+  presence = [{ userId: "u9", userName: "Ananya Demo", lastSeen: 0 }],
+  more: object = {},
+) {
   globalThis.fetch = vi.fn(async (url: any, init: any) => {
     const path = String(url);
     if (path.includes("/itinerary/vote")) {
@@ -58,7 +61,7 @@ function renderRoom(presence = [{ userId: "u9", userName: "Ananya Demo", lastSee
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <GuestRoomView trip={trip} presenceMembers={presence} />
+      <GuestRoomView trip={{ ...trip, ...more }} presenceMembers={presence} />
     </QueryClientProvider>,
   );
 }
@@ -68,6 +71,26 @@ describe("guest room", () => {
     voteOk = true;
     votes.length = 0;
     useAuthStore.setState({ user: { id: "u1", firstName: "Priya", isRoomGuest: true } as any });
+  });
+
+  it("shows the organiser's photo with its credit", () => {
+    const imageUrl = "https://upload.wikimedia.org/wikipedia/commons/ziro.jpg";
+    const imageCredit = { author: "Tana", license: "CC BY 4.0", sourceUrl: "https://x.in" };
+    renderRoom([], { imageUrl, imageCredit });
+    expect(document.querySelector(".hero-back img")).toHaveAttribute("src", imageUrl);
+    // Under the name, and again where the page ends.
+    expect(screen.getAllByText("Photo: Tana")).toHaveLength(1);
+    const hero = document.querySelector(".hero-reveal")!;
+    expect(hero).not.toHaveAttribute("data-scrolled");
+    window.scrollY = 40;
+    fireEvent.scroll(window);
+    expect(hero).toHaveAttribute("data-scrolled");
+    window.scrollY = 0;
+  });
+
+  it("shows no photo it can't credit", () => {
+    renderRoom([], { imageUrl: "https://example.com/a.jpg" });
+    expect(document.querySelector(".hero-back img")).toBeNull();
   });
 
   it("says they're a guest, by nickname, and never asks for an account to vote", () => {

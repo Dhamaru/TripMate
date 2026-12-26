@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "wouter";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { Field, PageHead } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
@@ -105,7 +106,6 @@ interface PlaceResult {
   city?: string;
   country?: string;
   postcode?: string;
-  photoUrl?: string;
 }
 
 interface CustomPin {
@@ -575,10 +575,7 @@ export function OfflineMaps() {
           }
           setMapReady(true);
         },
-        (err) => {
-          console.error("Auto-locate failed, falling back to downloaded regions", err);
-          fallbackToDownloaded();
-        },
+        fallbackToDownloaded, // Saying no to location is a choice, not an error.
         { enableHighAccuracy: true, timeout: 5000 },
       );
     } else {
@@ -744,7 +741,6 @@ export function OfflineMaps() {
       category: it.type,
       city: isAddressObject ? it.address.city : undefined,
       country: isAddressObject ? it.address.country : undefined,
-      photoUrl: it.imageUrl,
     };
   }
 
@@ -780,6 +776,7 @@ export function OfflineMaps() {
           const res = await fetch(
             `/api/v1/places/search?q=${encodeURIComponent(q)}&page=${page}&pageSize=${perQueryPageSize}${biasParams}`,
           );
+          if (!res.ok) throw new Error(`places ${res.status}`);
           const j = await res.json();
           return { items: Array.isArray(j?.items) ? j.items : [], total: j?.total || 0 };
         }),
@@ -1077,6 +1074,7 @@ export function OfflineMaps() {
                 type="search"
                 aria-label="Find a place"
                 placeholder="Panaji, or a café in Panaji"
+                maxLength={200}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -1110,7 +1108,6 @@ export function OfflineMaps() {
             <ul className="rows">
               {placesResults.map((p) => (
                 <li key={p.id} className="maps-place">
-                  {p.photoUrl && <img src={p.photoUrl} alt="" loading="lazy" />}
                   <div>
                     <h2>{p.name}</h2>
                     <p>{p.address || p.displayName}</p>
@@ -1177,6 +1174,9 @@ export function OfflineMaps() {
 
         {activeTab === "saved" && (
           <section className="maps-section">
+            <Link href="/app/maps/downloaded" className="link" data-testid="link-downloaded-maps">
+              Downloaded maps
+            </Link>
             {(CAN_DOWNLOAD || mapRegions.length > 0) && <h2>Offline maps</h2>}
             {CAN_DOWNLOAD && mapRegions.length === 0 && (
               <p className="text-muted-foreground">

@@ -36,7 +36,9 @@ export default function JournalDetail() {
     queryKey: [`/api/v1/journal/${id}`],
     queryFn: async () => {
       const res = await apiRequest("GET", `/api/v1/journal/${id}`, undefined, 30_000);
-      if (!res.ok) throw new Error(`${res.status}: ${res.statusText}`);
+      // The page reads the status to tell "gone" from "didn't load".
+      if (!res.ok)
+        throw Object.assign(new Error(`${res.status}: ${res.statusText}`), { status: res.status });
       return res.json();
     },
     enabled: !!id && isAuthenticated,
@@ -76,6 +78,8 @@ export default function JournalDetail() {
       queryClient.invalidateQueries({ queryKey: ["/api/v1/journal"] });
       toast({ title: "Entry deleted" });
       navigate("/app/journal");
+      // Or the back button would show it as if it were still there.
+      queryClient.removeQueries({ queryKey: [`/api/v1/journal/${id}`] });
     },
     onError: (error) => {
       if (isUnauthorizedError(error)) {

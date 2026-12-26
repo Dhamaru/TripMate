@@ -23,7 +23,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
-import { SpotTime, placeLine } from "@/components/room/RoomParts";
+import { DayName, SpotTime, placeLine } from "@/components/room/RoomParts";
 import { apiRequest } from "@/lib/queryClient";
 import { ActivityFormDialog } from "./ActivityFormDialog";
 import { useMutation } from "@tanstack/react-query";
@@ -31,7 +31,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTripStore, useAuthStore } from "@/store";
 import { AtlasDayButton } from "./AtlasDayButton";
 import { VibeVoting } from "./VibeVoting";
-import { isOut } from "@/lib/votes";
+import { isOut, stillIn } from "@/lib/votes";
 import { parseTimeToMinutes, nextAvailableTime } from "@/lib/time";
 import { getCurrencySymbol } from "@/lib/currency";
 
@@ -114,6 +114,7 @@ function SortableActivity({
   solo,
   onVoted,
   out,
+  going,
 }: {
   activity: IItineraryActivity;
   index: number;
@@ -130,6 +131,7 @@ function SortableActivity({
   solo?: boolean;
   onVoted?: (activityId: string) => void;
   out?: boolean;
+  going?: number;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
     id: activity.id,
@@ -158,13 +160,20 @@ function SortableActivity({
       : activity.title || activity.placeName;
   const place = placeLine({ title, placeName: activity.location || activity.placeName });
   const cost = Number(activity.cost) || Number(activity.entryFee);
-  const route = activity.routeFromPrevious;
+  // Trips drafted before 25 December 2026 can hold made-up legs, from "Hotel" or to
+  // and from "Restaurant". Those have no real places at their ends, so skip them.
+  const leg = activity.routeFromPrevious;
+  const route = leg && !/^(hotel|restaurant)$/i.test(leg.from) && leg.to !== "Restaurant" && leg;
   const facts = [
     TYPE_LABEL[type] ?? "Activity",
     Number(activity.duration_minutes) > 0 && `${activity.duration_minutes} min`,
     cost > 0 && `about ${getCurrencySymbol(currency)}${cost.toLocaleString("en-IN")}`,
     activity.bookingRequired && "book ahead",
-    route && `${route.mode} ${route.travel_time_minutes} min from the last stop`,
+    route &&
+      `about ${route.travel_time_minutes} min by ${route.mode} from the last stop`.replace(
+        "by walk",
+        "on foot",
+      ),
   ].filter(Boolean);
 
   const more = (
@@ -208,6 +217,7 @@ function SortableActivity({
           initialMyVote={(activity as any).myVote}
           signals={(activity as any).vibeSignals}
           out={out}
+          going={going}
           onVoted={(saved) => {
             showSavedVote(saved);
             onVoted?.(activity.id);
@@ -494,12 +504,12 @@ export function ItineraryManager({
     onSuccess: (data) => {
       setItinerary(data.itinerary);
       useTripStore.getState().fetchTrip(trip.id!);
-      toast({ title: "Activity added", description: "Activity has been added to your itinerary." });
+      toast({ title: "Stop added" });
     },
     onError: (error: any) => {
       toast({
-        title: "Error",
-        description: error?.message || "Failed to add activity.",
+        title: "Stop not added",
+        description: error?.message || "Try again in a moment.",
         variant: "destructive",
       });
     },
@@ -529,12 +539,12 @@ export function ItineraryManager({
     onSuccess: (data) => {
       setItinerary(data.itinerary);
       useTripStore.getState().fetchTrip(trip.id!);
-      toast({ title: "Activity updated", description: "Activity has been updated." });
+      toast({ title: "Stop saved" });
     },
     onError: (error: any) => {
       toast({
-        title: "Error",
-        description: error?.message || "Failed to update activity.",
+        title: "Stop not saved",
+        description: error?.message || "Try again in a moment.",
         variant: "destructive",
       });
     },
@@ -553,33 +563,31 @@ export function ItineraryManager({
     onSuccess: (data) => {
       setItinerary(data.itinerary);
       useTripStore.getState().fetchTrip(trip.id!);
-      toast({
-        title: "Activity deleted",
-        description: "Activity has been removed from your itinerary.",
-      });
+      toast({ title: "Stop deleted" });
     },
     onError: (error: any) => {
       toast({
-        title: "Error",
-        description: error?.message || "Failed to delete activity.",
+        title: "Stop not deleted",
+        description: error?.message || "Try again in a moment.",
         variant: "destructive",
       });
     },
   });
 
-  const handleSaveActivity = (activity: any) => {
+  // The form stays open, with what was typed, until this succeeds.
+  const handleSaveActivity = async (activity: any) => {
     if (!editingActivity) return;
 
     if (editingActivity.activity) {
       // Edit mode
-      updateActivityMutation.mutate({
+      await updateActivityMutation.mutateAsync({
         dayIndex: editingActivity.dayIndex,
         activityId: editingActivity.activity.id,
         updates: activity,
       });
     } else {
       // Add mode
-      addActivityMutation.mutate({
+      await addActivityMutation.mutateAsync({
         dayIndex: editingActivity.dayIndex,
         activity,
       });
@@ -612,8 +620,8 @@ export function ItineraryManager({
       // order that was never persisted.
       useTripStore.getState().fetchTrip(trip.id!);
       toast({
-        title: "Error",
-        description: e?.message || "Failed to save the reordered itinerary.",
+        title: "New order not saved",
+        description: e?.message || "Try again in a moment.",
         variant: "destructive",
       });
     }
@@ -660,11 +668,10 @@ export function ItineraryManager({
     <div>
       {itinerary.map((day, dayIdx) => {
         const n = day.day || dayIdx + 1;
-        const sure = { high: "High", medium: "Medium", low: "Low" }[day.confidenceScore as string];
         return (
           <section key={dayIdx} className="plan-day" id={`day-${n}`} data-day={dayIdx}>
             <header>
-              <h2>Day {n}</h2>
+              <DayName n={n} day={day} />
               <p className="plan-date">{getDayLabel(dayIdx, day)}</p>
             </header>
             {day.activities.length === 0 && (
@@ -702,6 +709,7 @@ export function ItineraryManager({
                       isHighlighted={highlightedRowId === activity.id || litId === activity.id}
                       onVoted={onVoted}
                       out={out}
+                      going={stillIn(trip)}
                       onViewInPlaces={onViewInPlaces}
                       currency={trip.currency}
                       solo={solo}
@@ -740,13 +748,6 @@ export function ItineraryManager({
                   }
                   tripId={String(trip.id)}
                 />
-              )}
-              {day.reasoning && (
-                <details>
-                  <summary>Why Atlas planned day {n} this way</summary>
-                  <p>{day.reasoning}</p>
-                  {sure && <p className="mt-2">Confidence in this plan: {sure.toLowerCase()}.</p>}
-                </details>
               )}
             </div>
           </section>

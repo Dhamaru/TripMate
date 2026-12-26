@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { notIncluded, tripMoney } from "@/lib/tripMoney";
+
+const trip = (over: object) =>
+  ({ destination: "Paris", days: 3, budget: 1000, currency: "EUR", itinerary: [], ...over }) as any;
+const paid = (category: string, amount: number) => ({ category, amount, currency: "EUR" });
+const lunch = { type: "restaurant", cost: 20 };
+
+describe("tripMoney", () => {
+  it("never calls the rest spare while hotel and food have no figure", () => {
+    const m = tripMoney(trip({ itinerary: [{ activities: [{ entryFee: 30 }, lunch] }] }));
+    expect(m).toMatchObject({ total: 50, left: null, missing: ["hotel", "food"] });
+    expect(notIncluded(m.missing)).toBe("Hotel and food aren't included");
+    expect(notIncluded(["hotel"])).toBe("Hotel isn't included");
+  });
+
+  it("counts them once a room is paid and every day has a priced meal", () => {
+    const day = { activities: [lunch] };
+    const m = tripMoney(
+      trip({ itinerary: [day, day, day], expenses: [paid("Accommodation", 300)] }),
+    );
+    expect(m).toMatchObject({ total: 360, left: 640, missing: [] });
+  });
+
+  it("still says when a trip is over budget", () => {
+    expect(tripMoney(trip({ expenses: [paid("Shopping", 1200)] })).left).toBe(-200);
+  });
+
+  it("asks for no room on a day trip, and nothing once the trip is over", () => {
+    expect(tripMoney(trip({ days: 1 })).missing).toEqual(["food"]);
+    expect(tripMoney(trip({ status: "completed" })).left).toBe(1000);
+  });
+
+  it("uses the calculated costs of a drafted trip", () => {
+    const costBreakdown = {
+      gettingThere: 0,
+      accommodation: 400,
+      food: 200,
+      transport: 0,
+      misc: 60,
+    };
+    expect(tripMoney(trip({ costBreakdown }))).toMatchObject({ total: 660, left: 340 });
+  });
+
+  it("takes your own hotel and food figures, and 0 is one of them", () => {
+    const own = trip({ costBreakdown: { ownHotel: 300, ownFood: 0 } });
+    expect(tripMoney(own)).toMatchObject({ total: 300, left: 700, missing: [] });
+    // Paying the hotel uses up the figure instead of adding to it.
+    own.expenses = [paid("Accommodation", 120)];
+    expect(tripMoney(own).total).toBe(300);
+    // A priced lunch is part of the food figure.
+    own.costBreakdown.ownFood = 90;
+    own.itinerary = [{ activities: [lunch] }];
+    expect(tripMoney(own).total).toBe(390);
+  });
+
+  it("counts an expense in the other currency only when there's a rate", () => {
+    const t = trip({ expenses: [{ category: "Food", amount: 9000, currency: "INR" }] });
+    expect(tripMoney(t, { INR: 0.01 })).toMatchObject({ paid: 90, other: {} });
+    expect(tripMoney(t)).toMatchObject({ paid: 0, other: { INR: 9000 } });
+  });
+});

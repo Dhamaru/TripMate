@@ -21,6 +21,9 @@ export const COUNTRY_SOS: Record<string, SosNumbers> = {
   TH: { police: "191", medical: "1669", fire: "199", common: "191" },
 };
 
+/** What mobile networks route to local help almost everywhere. */
+export const ANYWHERE_SOS = "112";
+
 export interface SosSource {
   name: string;
   url: string;

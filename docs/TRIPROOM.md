@@ -121,6 +121,8 @@ This resets **DR-005** (written 12 July 2026). Its checkpoint of 12 November 202
 - **48-hour deaths get slightly stricter.** A visit by someone who is out isn't a sign of life, and neither is dropping out or coming back.
 - **The group trip count never falls.** A trip counts once, on its first vote by someone who joined by the link, whatever happens later. The 40-50 rooms and the 150-trip target aren't affected.
 
+**7. Trip photos: ours first, then Wikipedia, then Google.** Goa, Jaipur, Manali, Ooty, Pondicherry, Munnar, Varanasi and Hyderabad have hand-picked, credited photos and their own WhatsApp cards. Everywhere else uses Wikipedia, and Google only when Wikipedia has no usable landscape photo. Why: side by side for five places, Google's photos were ordinary visitor snapshots, with signboards and adverts in view, and each one costs calls. We never show cremations or funerals. Agreed 25 December 2026.
+
 ## LATER
 
 Agreed but not started. Each needs the owner's go-ahead.
@@ -137,5 +139,5 @@ Agreed but not started. Each needs the owner's go-ahead.
 ## KNOWN LIMITS
 
 - A guest is a cookie on one device. Clearing cookies or switching device lets the same person join again as a new guest and vote a second time. Signing in with an account avoids it.
-- A guest who wants an account has to sign out first, which loses their place and leaves their vote behind under the nickname. Keeping both needs a server change, approved and next in line, so the guest room doesn't offer "Create account" or "Sign in" yet.
+- A guest can create an account and keep their place, votes and going or out status, but only with email and password, and only from the device they joined on. They can't move their place to an account they already have, and Google sign-up isn't offered to them. If their guest session has already ended, signing up makes an ordinary new account without the trip.
 - A removed guest can rejoin while the invite link is live. Removing someone offers to reset the link in the same step.

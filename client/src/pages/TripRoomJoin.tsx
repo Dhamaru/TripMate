@@ -3,9 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams, Link, useLocation } from "wouter";
 import { useAuthStore } from "@/store";
 import { apiRequestJson, inviteQuery, queryClient } from "@/lib/queryClient";
+import { ConsentBoxes, useConsent } from "@/components/page/ConsentBoxes";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { rememberHost } from "@/lib/roomHost";
+import { useTripPhoto } from "@/lib/tripPhoto";
+import type { ImageCredit } from "@/types/api.types";
 import { tally } from "@/lib/votes";
+import { EverybodysIn } from "@/components/room/EverybodysIn";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
   Crew,
@@ -23,6 +27,9 @@ interface InvitePreview {
   /** Only sent to someone who has already joined. */
   tripId?: string;
   destination: string;
+  /** A Wikipedia photo, always with its credit. */
+  imageUrl?: string;
+  imageCredit?: ImageCredit;
   days: number;
   startDate?: string;
   endDate?: string;
@@ -72,6 +79,7 @@ export default function TripRoomJoin() {
   const [displayName, setDisplayName] = useState("");
   const [joinError, setJoinError] = useState("");
   const [isJoining, setIsJoining] = useState(false);
+  const [isIn, setIsIn] = useState(false);
   const joinRequestId = useMemo(
     () =>
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -80,6 +88,7 @@ export default function TripRoomJoin() {
     [],
   );
   const isOnline = useOnlineStatus();
+  const consent = useConsent();
   const form = useRef<HTMLFormElement>(null);
 
   const {
@@ -93,6 +102,8 @@ export default function TripRoomJoin() {
     staleTime: 10_000,
     enabled: Boolean(inviteToken) && isOnline,
   });
+
+  const image = useTripPhoto(room?.destination, room);
 
   // Someone already on the trip can still come back through an expired link.
   const expired = (error as any)?.status === 410;
@@ -124,13 +135,17 @@ export default function TripRoomJoin() {
       document.getElementById("join-nickname")?.focus();
       return;
     }
+    if (!isAuthenticated && !consent.check()) return;
     setIsJoining(true);
     try {
       const res = await apiRequestJson<{ tripId: string }>(
         "POST",
         `/api/v1/trips/invite/${encodeURIComponent(inviteToken || "")}/join`,
-        isAuthenticated ? {} : { displayName: cleanName, joinRequestId },
+        isAuthenticated
+          ? {}
+          : { displayName: cleanName, joinRequestId, over18: true, agreed: true },
       );
+      setIsIn(true);
       rememberHost(res.tripId, host);
       await checkSession();
       navigate(`/app/trips/${res.tripId}`);
@@ -204,7 +219,7 @@ export default function TripRoomJoin() {
 
   return (
     <div className="room" data-testid="invite-preview">
-      <ScrollHero destination={room.destination} action={<JoinLink form={form} />}>
+      <ScrollHero destination={room.destination} image={image} action={<JoinLink form={form} />}>
         <p className="stage-line">
           {host && host !== "Guest" ? `${host} wants you on this trip.` : "You're invited."}
           <span>{tripDates(room.days, room.startDate, room.endDate)}</span>
@@ -219,11 +234,13 @@ export default function TripRoomJoin() {
           data-testid="invite-join-form"
           noValidate
         >
-          <Crew
-            people={names.map((name) => ({ name }))}
-            you={isAuthenticated ? user?.firstName || "" : displayName}
+          <EverybodysIn
+            joined={room.memberCount + (isIn ? 1 : 0)}
+            groupSize={room.groupSize}
+            youreIn={isIn}
           />
           <div className="join-row">
+            {!isAuthenticated && <ConsentBoxes {...consent.props} />}
             {!isAuthenticated && (
               <div>
                 <label htmlFor="join-nickname">Your name</label>
@@ -250,9 +267,13 @@ export default function TripRoomJoin() {
               className="btn btn-main"
               data-testid="button-join-room"
             >
-              {isJoining ? "Joining" : "Join and vote"}
+              {isJoining ? "Joining" : "I'm in"}
             </button>
           </div>
+          <Crew
+            people={names.map((name) => ({ name }))}
+            you={isAuthenticated ? user?.firstName || "" : displayName}
+          />
         </form>
 
         <section className="plan plan-wide" aria-label="The plan so far">

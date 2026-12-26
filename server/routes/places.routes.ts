@@ -3,95 +3,36 @@ import { optionalAuth, requireAuth } from "../middleware/auth.middleware";
 import { apiProxyLimiter, placesPhotoLimiter } from "../middleware/rateLimit.middleware";
 import { config } from "../config";
 import { googleFetch } from "../services/billedQuota";
-import { placePhoto } from "../services/tripPhoto";
+import { findPhoto, placePhoto } from "../services/tripPhoto";
+import { handPicked } from "@shared/handPicked";
 import { TripModel } from "@shared/schema";
 
 const router = Router();
 
-// Photo bytes by ref+width: trip heroes and result cards are re-requested on
-// every view, and each miss is a billed Google Photo call.
-// ponytail: per-process, 150 entries, 24h; enough for one Render instance.
-const photoCache = new Map<string, { at: number; type: string; body: Buffer }>();
-const PHOTO_TTL_MS = 24 * 60 * 60 * 1000;
-
 router.use(apiProxyLimiter);
 router.use(optionalAuth);
 
-// Google's own JS SDK exposes API keys client-side too, but this key is
-// unrestricted-by-referrer (used server-side for several other providers) —
-// embedding it directly in imageUrl handed to an unauthenticated caller
-// (live-confirmed: GET /search returns it in plain JSON) let anyone extract
-// and reuse it against TripMate's billing account. Route photos through this
-// server instead, same pattern as tools.controller.ts's getDestinationImage.
-// placesPhotoLimiter on top of the router-wide apiProxyLimiter: this route
-// makes one billed Google call per request on an unauthenticated path, so it
-// gets its own tighter ceiling rather than sharing the general 60/min quota
-// with cheap text-search requests.
+// A trip's Google photo and its credit, in one answer so that a view is paid
+// for once. Our key stays on the server. Google's terms allow no stored copy, so
+// nothing on the way may keep it. Open to signed-out visitors of a shared trip,
+// hence its own tighter limiter.
 router.get("/photo", placesPhotoLimiter, async (req, res) => {
-  try {
-    // Trip banners name a place; its photo and credit are looked up fresh.
-    const placeId = String(req.query.placeId || "");
-    if (placeId) {
-      const photo = await placePhoto(placeId, req.user as any);
-      if (!photo) return res.status(404).end();
-      if (req.query.credit) return res.json(photo.credit);
-      res.setHeader("Content-Type", photo.type);
-      res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.send(photo.body);
-    }
-    const ref = String(req.query.ref || "");
-    if (!ref) return res.status(400).json({ error: "ref is required" });
-    const key = config.GOOGLE_API_KEY;
-    if (!key) return res.status(404).end();
+  const photo = await placePhoto(String(req.query.placeId || ""), req.user as any).catch(
+    () => null,
+  );
+  res.setHeader("Cache-Control", "no-store");
+  if (!photo) return res.status(404).end();
+  res.json(photo);
+});
 
-    // Was a flat maxwidth=400 for every caller — fine for the small
-    // Places-search-result thumbnails this was built for, but the trip
-    // hero banner (TripDetail.tsx: w-full, up to ~900px, object-cover)
-    // reuses this exact route and was stretching that same 400px source
-    // across its full width — visibly soft/blurry, live-reported, and
-    // inconsistent with the hero's OWN Wikipedia-thumbnail fallback one
-    // source over (trips.controller.ts), which already asks for
-    // pithumbsize=1200. Callers now opt into a wider size via ?w=; every
-    // existing call site that doesn't pass it keeps the original 400px
-    // (Places-tab cards, destination-image landing thumbnails).
-    const w = Math.min(1600, Math.max(1, parseInt(String(req.query.w || "400"), 10) || 400));
-
-    const cacheKey = `${w}:${ref}`;
-    const hit = photoCache.get(cacheKey);
-    if (hit && Date.now() - hit.at < PHOTO_TTL_MS) {
-      res.setHeader("Content-Type", hit.type);
-      res.setHeader("Cache-Control", "public, max-age=86400");
-      return res.send(hit.body);
-    }
-
-    // Signed out, only photos already saved on a trip (older covers on shared
-    // trips and invites): otherwise anyone could make us pay for any photo.
-    if (!req.user) {
-      const saved = `/api/v1/places/photo?ref=${encodeURIComponent(ref)}`;
-      const exact = saved.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (!(await TripModel.exists({ imageUrl: { $regex: `^${exact}(&|$)` } })))
-        return res.status(404).end();
-    }
-
-    const upstream = await googleFetch(
-      `https://maps.googleapis.com/maps/api/place/photo?maxwidth=${w}&photo_reference=${encodeURIComponent(ref)}&key=${key}`,
-      req.user as any,
-      { redirect: "follow" },
-    );
-    if (!upstream?.ok) return res.status(404).end();
-    const contentType = upstream.headers.get("content-type") || "";
-    if (!contentType.startsWith("image/")) return res.status(404).end();
-
-    const body = Buffer.from(await upstream.arrayBuffer());
-    if (photoCache.size >= 150) photoCache.delete(photoCache.keys().next().value!);
-    photoCache.set(cacheKey, { at: Date.now(), type: contentType, body });
-    res.setHeader("Content-Type", contentType);
-    res.setHeader("Cache-Control", "public, max-age=86400");
-    res.send(body);
-  } catch (err) {
-    console.error("Places photo proxy error:", err);
-    res.status(500).end();
-  }
+// The photo for a trip that is still being drafted, so it can show during the wait.
+router.get("/trip-photo", requireAuth, placesPhotoLimiter, async (req, res) => {
+  const destination = String(req.query.destination || "")
+    .trim()
+    .slice(0, 128);
+  if (!destination) return res.status(400).json({ error: "Missing destination" });
+  if (handPicked(destination)) return res.json({}); // the app has its own
+  res.json((await findPhoto(destination, req.user as any).catch(() => null)) ?? {});
 });
 
 // /search and /tourist-attractions each make a BILLED Google Places call.
@@ -100,8 +41,6 @@ router.get("/photo", placesPhotoLimiter, async (req, res) => {
 // throttled only by the shared per-IP apiProxyLimiter. Trivial IP rotation
 // bills the Google account with no account of ours required. /nearby (below)
 // hits the free OSM Overpass API, not Google — left open on purpose.
-// /photo also stays optionalAuth-only: it's the same route public
-// trip-share pages load images through for signed-out viewers.
 router.get("/search", requireAuth, async (req, res) => {
   try {
     const { query: queryParam, q, pageSize = 10, lat, lon, type } = req.query;
@@ -204,9 +143,6 @@ router.get("/search", requireAuth, async (req, res) => {
       rating: p.rating,
       user_ratings_total: p.user_ratings_total,
       price_level: p.price_level,
-      imageUrl: p.photos?.[0]
-        ? `/api/v1/places/photo?ref=${encodeURIComponent(p.photos[0].photo_reference)}`
-        : null,
       location: p.geometry.location,
       display_name: p.name || p.formatted_address,
     }));

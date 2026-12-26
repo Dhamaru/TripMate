@@ -44,10 +44,12 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     const { user, message } = await apiRequestJson<{ user?: AuthUser; message?: string }>(
       "POST",
       "/api/v1/auth/signup",
-      { email, password, firstName, lastName },
+      // The page only gets here with both boxes ticked.
+      { email, password, firstName, lastName, over18: true, agreed: true },
     );
     if (!user) return message;
     clearUserCaches();
+    setLogsSuppressed(false);
     set({ user, isAuthenticated: true, isLoading: false });
   },
   signOut: async () => {
@@ -55,10 +57,21 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       await apiRequestJson("POST", "/api/v1/auth/signout");
     } finally {
       clearUserCaches();
+      // Downloaded maps show where a trip's stops are. Loaded here: it needs this store.
+      void import("../lib/savedMaps").then((m) => m.forgetSavedMaps()).catch(() => {});
       set({ user: null, isAuthenticated: false });
     }
   },
   checkSession: async (retryCount = 0) => {
+    // The last confirmed sign-in opens the app, so downloaded maps stay
+    // reachable. The server still checks the session on every request.
+    const openAsRemembered = () => {
+      const user = get().isLoading ? readRememberedUser() : null;
+      if (user) set({ user, isAuthenticated: true, isLoading: false });
+      return Boolean(user);
+    };
+    // Connected to Wi-Fi that leads nowhere, a request can hang for minutes.
+    const slow = setTimeout(openAsRemembered, 4000);
     try {
       const user = await apiRequestJson<AuthUser>("GET", "/api/v1/auth/profile");
       setLogsSuppressed(Boolean((user as any)?.isRoomGuest));
@@ -75,13 +88,12 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         // the invite this visitor is looking at.
         clearUserCaches(Boolean(get().user));
         set({ user: null, isAuthenticated: false, isLoading: false });
+      } else if (status === 0 && openAsRemembered()) {
+        // No answer at all. navigator.onLine isn't asked: it says yes on
+        // Wi-Fi that leads nowhere.
+        return;
       } else if (status === 0 && typeof navigator !== "undefined" && !navigator.onLine) {
-        // Offline cold start: trust the last confirmed sign-in so downloaded
-        // offline maps stay reachable. The server still checks the session
-        // on every request once the device is back online.
-        const remembered = readRememberedUser();
-        if (remembered) set({ user: remembered, isAuthenticated: true, isLoading: false });
-        else set({ isLoading: false });
+        set({ isLoading: false });
       } else if ((status === 429 || status >= 500 || status === 0) && retryCount < 3) {
         // On a fresh page load there's no prior authenticated state to
         // fall back on — the store just initialized with
@@ -105,11 +117,16 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         // already-true value on a re-check.
         set({ isLoading: false });
       }
+    } finally {
+      clearTimeout(slow);
     }
   },
   guestSignIn: async () => {
     clearUserCaches();
-    const { user } = await apiRequestJson<{ user: AuthUser }>("POST", "/api/v1/auth/guest");
+    const { user } = await apiRequestJson<{ user: AuthUser }>("POST", "/api/v1/auth/guest", {
+      over18: true,
+      agreed: true,
+    });
     set({ user, isAuthenticated: true, isLoading: false });
   },
 }));

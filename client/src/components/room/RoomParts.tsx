@@ -1,9 +1,10 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import type { TripPhoto } from "@/lib/tripPhoto";
 import { destinationPhoto, type DestinationPhoto } from "@/lib/destinationPhoto";
 import { parseTimeToMinutes } from "@/lib/time";
+import { TripMateLogo } from "@/components/TripMateLogo";
 import "./room.css";
 
 /** Full-page frame for the Trip Room screens. */
@@ -163,7 +164,7 @@ export function Stage({
       <div className="stage-top">
         {top === undefined ? (
           <>
-            <span className="room-wordmark">TripMate</span>
+            <TripMateLogo className="room-wordmark" />
             <ThemeToggle />
           </>
         ) : (
@@ -202,6 +203,30 @@ export function dayDate(start: string | Date | undefined, index: number): string
   return day(s, { weekday: "long", day: "numeric", month: "long" });
 }
 
+/** "Day 2", with what the day is about when the plan says so. */
+export function DayName({
+  n,
+  day,
+}: {
+  n: number | string;
+  day?: { reasoning?: string; theme?: string };
+}) {
+  const about = (day?.theme || day?.reasoning || "").trim();
+  // "Exploring Day 2" is what the planner writes when it has nothing to say.
+  const title = /^exploring day \d+$/i.test(about) ? "" : about;
+  return (
+    <h2>
+      Day {n}
+      {title && (
+        <>
+          <span className="sr-only">: </span>
+          <span className="plan-title">{title}</span>
+        </>
+      )}
+    </h2>
+  );
+}
+
 export function sortByTime<T extends { time?: string }>(activities: T[] = []): T[] {
   const at = (a: T) => (a.time ? parseTimeToMinutes(a.time) : Infinity);
   return [...activities].sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)));
@@ -229,10 +254,30 @@ interface ScoreProps {
   going: number;
   skipping: number;
   atLeast?: boolean;
+  /** Everyone still going has voted. */
+  allVoted?: boolean;
+}
+
+/**
+ * A red dot for a spot everyone has voted on. It lands once, when the last
+ * vote comes in while you're looking; if it was already so, it's just there.
+ */
+function AllVoted({ done }: { done: boolean }) {
+  const [landed, setLanded] = useState(done);
+  if (!done) return null;
+  return (
+    <span
+      className={`all-voted${landed ? "" : " all-voted-now"}`}
+      onAnimationEnd={() => setLanded(true)}
+      data-testid="spot-all-voted"
+    >
+      All voted
+    </span>
+  );
 }
 
 /** Who's in on a spot, and under it who's skipping, when anyone is. */
-export function Score({ going, skipping, atLeast }: ScoreProps) {
+export function Score({ going, skipping, atLeast, allVoted }: ScoreProps) {
   const more = atLeast ? "+" : "";
   if (!going && !skipping) return <p className="score">No votes</p>;
   return (
@@ -250,6 +295,7 @@ export function Score({ going, skipping, atLeast }: ScoreProps) {
           {more} skipping
         </span>
       )}
+      {allVoted !== undefined && <AllVoted done={allVoted} />}
     </p>
   );
 }
@@ -257,7 +303,7 @@ export function Score({ going, skipping, atLeast }: ScoreProps) {
 export const initial = (name: string) => (Array.from(name.trim())[0] || "?").toUpperCase();
 
 interface CrewProps {
-  people: Array<{ name: string; here?: boolean; me?: boolean; out?: boolean }>;
+  people: Array<{ id?: string; name: string; here?: boolean; me?: boolean; out?: boolean }>;
   /** The visitor's own tile; an empty string shows the open seat. */
   you?: string;
 }
@@ -275,11 +321,12 @@ export function crewNames(people: Array<{ name: string }>): string[] {
   });
 }
 
-/** Everyone who's in, as a row of tall initials. People who are out come last. */
-export function Crew({ people: everyone, you }: CrewProps) {
-  const going = everyone.filter((p) => !p.out);
-  const people = [...going, ...everyone.filter((p) => p.out)];
-  const out = people.length - going.length;
+/**
+ * Everyone on the trip, as a row of tall initials. Someone who can't make it
+ * keeps their seat, shown empty, and fills it again when they're back.
+ */
+export function Crew({ people, you }: CrewProps) {
+  const out = people.filter((p) => p.out).length;
   const names = crewNames(people);
   const shown = people.length > MAX_TILES ? people.slice(0, MAX_TILES - 1) : people;
   const more = people.length - shown.length;
@@ -287,11 +334,11 @@ export function Crew({ people: everyone, you }: CrewProps) {
   return (
     <>
       <p className="crew-count" aria-live="polite">
-        {out > 0 && `${going.length} going, ${out} out`}
+        {out > 0 && `${people.length - out} going, ${out} out`}
       </p>
       <ul className="crew" aria-label="Who's in">
-        {shown.map(({ name, me, out: isOut }, i) => (
-          <li key={i} className={isOut ? "crew-out" : undefined}>
+        {shown.map(({ id, name, me, out: isOut }, i) => (
+          <li key={id ?? i} className={isOut ? "crew-out" : undefined}>
             <span className="crew-tile" aria-hidden="true">
               {initial(name)}
             </span>
@@ -341,7 +388,7 @@ export function RoomNotice({ title, body, action, testId, plain }: NoticeProps) 
   return (
     <div className="room room-notice" data-testid={testId}>
       <div className="stage-top">
-        <span className="room-wordmark">TripMate</span>
+        <TripMateLogo className="room-wordmark" />
         <ThemeToggle />
       </div>
       <div className={`notice-body${plain ? " notice-plain" : ""}`}>
@@ -358,7 +405,7 @@ export function RoomLoading({ label, testId }: { label: string; testId: string }
   return (
     <div className="room room-notice" data-testid={testId} role="status">
       <div className="stage-top">
-        <span className="room-wordmark">TripMate</span>
+        <TripMateLogo className="room-wordmark" />
       </div>
       <div className="notice-body">
         <p className="loading-label">{label}</p>

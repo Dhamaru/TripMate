@@ -41,6 +41,8 @@ export interface IBaseUser {
   googleConnected?: boolean;
   googleId?: string;
   mutedNotificationTypes?: string[];
+  /** When they said they're 18 or over and agreed to the terms and privacy policy. */
+  agreedAt?: Date;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -73,6 +75,7 @@ const userSchema = new Schema<IUser>(
     googleConnected: { type: Boolean, default: false },
     googleId: { type: String },
     mutedNotificationTypes: { type: [String], default: [] },
+    agreedAt: { type: Date },
   },
   {
     timestamps: true,
@@ -189,7 +192,6 @@ export interface IItineraryDay {
   date?: Date;
   activities: IItineraryActivity[];
   reasoning?: string; // Stage 5: Explainability
-  confidenceScore?: "high" | "medium" | "low"; // Stage 5: Reliability
 }
 export interface ICollaborator {
   userId: string;
@@ -463,7 +465,6 @@ export const insertTripSchema = z.object({
             )
             .default([]),
           reasoning: z.string().optional(),
-          confidenceScore: z.enum(["high", "medium", "low"]).optional(),
         })
         // Mirrors the activities catchall above — "Import My Plan" adds
         // day-level fields (departureReminder, dayBudget, weatherNote,

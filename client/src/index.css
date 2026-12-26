@@ -1,7 +1,15 @@
+/* Two fixed cuts, not one variable file: WebKit spaced the narrow cut but drew
+   the wide one, so the letters ran into each other. */
 @font-face {
   font-family: "League Gothic";
-  src: url("./assets/fonts/league-gothic.woff2") format("woff2");
-  font-stretch: 75% 100%;
+  src: url("./assets/fonts/league-gothic-100.woff2") format("woff2");
+  font-stretch: 100%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "League Gothic";
+  src: url("./assets/fonts/league-gothic-75.woff2") format("woff2");
+  font-stretch: 75%;
   font-display: swap;
 }
 @font-face {
@@ -133,6 +141,16 @@
   h5,
   h6 {
     font: 600 1.125rem/1.3 var(--sans);
+  }
+
+  /* One long word someone typed (a link, a made-up name) must wrap, not
+     stretch the whole page past the edge of a phone. */
+  :is(h1, h2, h3, h4, p, li, dt, dd, blockquote) {
+    overflow-wrap: anywhere;
+  }
+  button,
+  select {
+    overflow-wrap: normal;
   }
 
   a {
@@ -504,7 +522,7 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
 .map-failed {
   position: absolute;
   inset: auto 0.75rem 2.75rem;
-  z-index: 2;
+  z-index: 800; /* over the pins (Leaflet: 600), under its buttons (1000) */
   display: grid;
   gap: 0.5rem;
   justify-items: start;
@@ -591,6 +609,17 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
   min-height: 100dvh;
 }
 
+/* The mark and the name, in every header. */
+.logo-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+}
+.logo-small {
+  flex: none;
+  height: 1.2em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -599,4 +628,30 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* 18 or over, and the terms: asked before anyone new comes in. */
+.consent {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.consent label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+}
+.consent input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  accent-color: var(--text);
+}
+.consent a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.consent-error {
+  font-weight: 600;
 }

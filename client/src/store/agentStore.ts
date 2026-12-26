@@ -28,6 +28,8 @@ interface SSEMessage {
   error?: string;
 }
 
+const NO_ANSWER = "Atlas isn't answering right now. Wait a minute, then ask again.";
+
 // Raw EventSource plumbing for streamMessage below -- not axios-based, so
 // this doesn't shrink by switching off axios; it's its own thing because
 // SSE isn't a fetch/JSON call like the rest of this store's requests.
@@ -63,7 +65,7 @@ function streamAgentChat(
     stallTimer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      onError("Response timed out");
+      onError("Atlas took too long. Ask again.");
       es.close();
     }, STALL_TIMEOUT_MS);
   };
@@ -93,7 +95,7 @@ function streamAgentChat(
     if (parsed.type === "error") {
       settled = true;
       clearTimeout(stallTimer);
-      onError(parsed.error ?? "Stream error");
+      onError(NO_ANSWER);
       es.close();
     }
   };
@@ -101,7 +103,9 @@ function streamAgentChat(
     if (settled) return;
     settled = true;
     clearTimeout(stallTimer);
-    onError("Connection lost");
+    // The browser doesn't say why, so neither do we: a busy server, too many
+    // questions and a dropped line all look the same from here.
+    onError(navigator.onLine ? NO_ANSWER : "You're offline. Atlas needs a connection.");
     es.close();
   };
   return () => {
@@ -174,9 +178,7 @@ async function resolvePendingAction(
           ? {
               ...m,
               pendingConfirmation:
-                endpoint === "reject-action" || result?.success
-                  ? undefined
-                  : m.pendingConfirmation,
+                endpoint === "reject-action" || result?.success ? undefined : m.pendingConfirmation,
               content: m.content + note,
             }
           : m,
@@ -426,7 +428,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         (error) => {
           set((state) => ({
             messages: state.messages.map((m) =>
-              m.id === streamingId ? { ...m, content: `Error: ${error}`, isStreaming: false } : m,
+              m.id === streamingId ? { ...m, content: error, isStreaming: false } : m,
             ),
             isLoading: false,
             error,

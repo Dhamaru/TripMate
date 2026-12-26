@@ -16,7 +16,7 @@ const FAQS: { topic: Topic; q: string; a: string }[] = [
   {
     topic: "start",
     q: "How do I create a new trip?",
-    a: "On Home, tap New trip. Enter where you're going, your dates and budget, then write the plan yourself or let Atlas draft one you can edit.",
+    a: "On Home, type a place under Where to? and tap Plan it. Add your dates and budget, then write the plan yourself or let Atlas draft one you can edit.",
   },
   {
     topic: "start",

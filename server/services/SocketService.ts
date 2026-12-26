@@ -1,6 +1,6 @@
 import { Server as SocketIOServer, Socket } from "socket.io";
 import { Server as HTTPServer } from "http";
-import { log } from "../vite";
+import { log } from "../utils/log";
 import jwt from "jsonwebtoken";
 import { config } from "../config";
 import { isValidObjectId } from "mongoose";
@@ -84,6 +84,13 @@ export class SocketService {
           .select("revoked expiresAt")
           .lean();
         if (!session || session.revoked || session.expiresAt < new Date()) {
+          return next(new Error("UNAUTHORIZED"));
+        }
+        // Same rule as over HTTP: once a guest has an account, no guest token counts.
+        if (
+          decoded.isRoomGuest &&
+          !(await UserModel.exists({ _id: decoded.sub, isRoomGuest: true }))
+        ) {
           return next(new Error("UNAUTHORIZED"));
         }
         socket.userId = decoded.sub;

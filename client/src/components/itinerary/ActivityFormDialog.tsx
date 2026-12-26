@@ -23,7 +23,8 @@ interface ActivityFormDialogProps {
   onOpenChange: (open: boolean) => void;
   activity?: any; // Edit mode if activity is provided
   dayIndex: number;
-  onSave: (activity: any) => void;
+  /** Rejects when it didn't save, so the form can stay open. */
+  onSave: (activity: any) => Promise<void>;
   currency?: string;
   // Biases the location search toward this trip's city — searching for
   // "restaurants" while planning a Tokyo trip should surface Tokyo
@@ -138,13 +139,19 @@ export function ActivityFormDialog({
     isSearching,
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [saving, setSaving] = useState(false);
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.title.trim()) {
-      return;
+    if (!formData.title.trim() || saving) return;
+    setSaving(true);
+    try {
+      await onSave(formData);
+      onOpenChange(false);
+    } catch {
+      // The save already said why; keep what was typed.
+    } finally {
+      setSaving(false);
     }
-    onSave(formData);
-    onOpenChange(false);
   };
 
   return (
@@ -183,6 +190,7 @@ export function ActivityFormDialog({
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 placeholder="Sunset at Chapora Fort"
+                maxLength={120}
                 required
               />
             </Field>
@@ -204,6 +212,8 @@ export function ActivityFormDialog({
                   id="duration"
                   type="number"
                   inputMode="numeric"
+                  min={1}
+                  max={1440}
                   value={formData.duration_minutes}
                   onChange={(e) =>
                     setFormData({ ...formData, duration_minutes: parseInt(e.target.value) || 60 })
@@ -268,22 +278,38 @@ export function ActivityFormDialog({
             </Field>
 
             <div className="grid grid-cols-2 gap-3">
-              <Field id="cost" label={`Cost (${getCurrencySymbol(currency)})`}>
+              <Field
+                id="cost"
+                label={`Cost (${getCurrencySymbol(currency)})`}
+                hint={
+                  /^(hotel|travel|transport)$/.test(formData.type)
+                    ? "For everyone"
+                    : "For one person"
+                }
+              >
                 <Input
                   id="cost"
                   type="number"
                   inputMode="decimal"
+                  min={0}
+                  step="any"
                   value={formData.cost}
                   onChange={(e) =>
                     setFormData({ ...formData, cost: parseFloat(e.target.value) || 0 })
                   }
                 />
               </Field>
-              <Field id="entryFee" label={`Entry fee (${getCurrencySymbol(currency)})`}>
+              <Field
+                id="entryFee"
+                label={`Entry fee (${getCurrencySymbol(currency)})`}
+                hint="For one person"
+              >
                 <Input
                   id="entryFee"
                   type="number"
                   inputMode="decimal"
+                  min={0}
+                  step="any"
                   value={formData.entryFee}
                   onChange={(e) =>
                     setFormData({ ...formData, entryFee: parseFloat(e.target.value) || 0 })
@@ -305,8 +331,8 @@ export function ActivityFormDialog({
 
           {/* Outside the scrolling body so both stay in reach on short screens. */}
           <div className="flex shrink-0 gap-3 border-t border-border pt-4">
-            <Button type="submit" className="flex-1">
-              {activity ? "Save stop" : "Add stop"}
+            <Button type="submit" className="flex-1" disabled={saving}>
+              {saving ? "Saving" : activity ? "Save stop" : "Add stop"}
             </Button>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel

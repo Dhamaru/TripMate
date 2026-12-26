@@ -5,6 +5,7 @@
 
 import mongoose, { Schema } from "mongoose";
 import { config } from "../config";
+import { stoppableFetch, throwIfCancelled } from "./untilCancelled";
 
 interface IUsageCounter {
   _id: string; // "<scope>:<YYYY-MM-DD>"
@@ -61,6 +62,7 @@ export async function takeGoogleQuota(user?: QuotaUser): Promise<boolean> {
 
 /** fetch() for a billed Google URL: checks the daily quota and times out after 10s. */
 export async function googleFetch(url: string, user?: QuotaUser, init?: RequestInit) {
+  throwIfCancelled(); // before it counts against the quota
   if (!(await takeGoogleQuota(user))) return null;
-  return fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
+  return stoppableFetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
 }

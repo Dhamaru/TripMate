@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { requireConsent } from "../utils/consent";
 import { asyncHandler } from "../middleware/asyncHandler";
 import {
   UserModel,
@@ -17,10 +18,17 @@ import {
 import { AgentJob } from "../models/AgentJob";
 import { TripSuggestion } from "../models/TripSuggestion";
 import { UserMemoryModel } from "../services/UserMemoryService";
-import { BadRequestError, UnauthorizedError, NotFoundError, TooManyRequestsError } from "../errors";
+import {
+  BadRequestError,
+  ConflictError,
+  UnauthorizedError,
+  NotFoundError,
+  TooManyRequestsError,
+} from "../errors";
 import { hashPassword, comparePasswords } from "../auth";
 import { sendWelcomeNotification } from "../welcome";
 import { nanoid } from "nanoid";
+import { NAME_MAX } from "@shared/constants";
 import { config } from "../config";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
@@ -126,8 +134,19 @@ export async function renewRoomGuestSession(
   if (renewed.matchedCount) setAuthCookie(req, res, token, true);
 }
 
+/** Names go in greetings, avatars and trip lists, so they have to exist and fit. */
+function checkNames(names: { firstName?: unknown; lastName?: unknown }) {
+  for (const [key, value] of Object.entries({ first: names.firstName, last: names.lastName })) {
+    if (value === undefined || value === null) continue;
+    if (typeof value !== "string" || value.length > NAME_MAX)
+      throw new BadRequestError(`Keep your ${key} name under ${NAME_MAX} letters.`);
+  }
+}
+
 export const signup = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  const agreedAt = requireConsent(req.body);
   const { email, password, firstName, lastName } = req.body;
+  checkNames(req.body);
   const normalizedEmail = email.toLowerCase().trim();
 
   const existingUser = await UserModel.findOne({ email: normalizedEmail });
@@ -156,15 +175,26 @@ export const signup = asyncHandler(async (req: Request, res: Response, next: Nex
     });
   }
 
+  const account = {
+    email: normalizedEmail,
+    password: await hashPassword(password),
+    firstName,
+    lastName,
+    agreedAt,
+  };
+  // Only from the live session optionalAuth checked, never from the request body.
+  const guestId = (req.user as any)?.isRoomGuest ? String(req.user!._id) : null;
   let user;
   try {
-    user = await UserModel.create({
-      _id: nanoid(),
-      email: normalizedEmail,
-      password: await hashPassword(password),
-      firstName,
-      lastName,
-    });
+    // A room guest becomes the account in one write and keeps their id, so their
+    // trip place, votes and out status can't be lost or counted twice on the way.
+    user = guestId
+      ? await UserModel.findOneAndUpdate(
+          { _id: guestId, isRoomGuest: true },
+          { $set: { ...account, isGuest: false, isRoomGuest: false } },
+          { new: true },
+        )
+      : await UserModel.create({ _id: nanoid(), ...account });
   } catch (err: any) {
     // The findOne check above and this create() aren't atomic — two
     // concurrent signups with the same email can both pass the check.
@@ -174,6 +204,16 @@ export const signup = asyncHandler(async (req: Request, res: Response, next: Nex
     if (err?.code === 11000) throw new BadRequestError("User already exists");
     throw err;
   }
+  if (!user) throw new ConflictError("This guest already has an account. Reload the page.");
+  if (guestId) {
+    // The guest's session was good for a year and only ever needed a nickname.
+    // No guest token works from here on anyway, so a failed tidy-up mustn't
+    // stop them getting the session for the account they now have.
+    await SessionModel.updateMany({ userId: guestId }, { $set: { revoked: true } }).catch((e) =>
+      console.error("[auth] old guest sessions weren't revoked:", e),
+    );
+    socketService.disconnectUser(guestId);
+  }
 
   const token = await issueSession(req, user.id);
   setAuthCookie(req, res, token);
@@ -182,6 +222,7 @@ export const signup = asyncHandler(async (req: Request, res: Response, next: Nex
 });
 
 export const guestSignin = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  const agreedAt = requireConsent(req.body);
   const guestId = `guest_${nanoid()}`;
   const user = await UserModel.create({
     _id: guestId,
@@ -189,6 +230,7 @@ export const guestSignin = asyncHandler(async (req: Request, res: Response, next
     firstName: "Guest",
     lastName: "Traveler",
     isGuest: true,
+    agreedAt,
   });
 
   const token = await issueSession(req, user.id, { isGuest: true });
@@ -284,6 +326,13 @@ export const googleCallback = asyncHandler(
     const userId = user._id || user.id;
     if (!userId) return res.redirect(`${frontendBaseUrl}/signin?error=auth_failed`);
 
+    // They ticked the boxes on the way to Google; keep the first time they did.
+    if (res.locals.agreed)
+      await UserModel.updateOne(
+        { _id: userId, agreedAt: { $exists: false } },
+        { $set: { agreedAt: new Date() } },
+      );
+
     const token = await issueSession(req, userId);
     setAuthCookie(req, res, token);
     res.redirect(`${frontendBaseUrl}/app/home`);
@@ -356,6 +405,8 @@ export const updateProfile = asyncHandler(
     if (Object.keys(updates).length === 0) {
       throw new BadRequestError("No valid fields to update");
     }
+    checkNames(updates);
+    if (updates.firstName === "") throw new BadRequestError("Add your first name.");
 
     const user = await UserModel.findByIdAndUpdate(
       req.user!._id,

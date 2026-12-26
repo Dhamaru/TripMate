@@ -1,3 +1,4 @@
+import { withoutTicketNames } from "../../utils/ticketNames";
 import { z } from "zod";
 import { withRetries } from "./utils";
 
@@ -24,8 +25,8 @@ export const zTripPlan = z.object({
   // declared here to actually survive into what the client receives.
   travelLogistics: z
     .object({
-      toDestination: z.string().optional(),
-      gettingAround: z.string().optional(),
+      toDestination: z.string().transform(withoutTicketNames).optional(),
+      gettingAround: z.string().transform(withoutTicketNames).optional(),
     })
     .optional(),
   accommodationSuggestions: z
@@ -86,7 +87,6 @@ export const zTripPlan = z.object({
         )
         .min(1),
       reasoning: z.string().optional(),
-      confidenceScore: z.enum(["high", "medium", "low"]).optional(),
     }),
   ),
   packingList: z.array(z.string()).optional(),
@@ -95,7 +95,6 @@ export const zTripPlan = z.object({
   explainability: z
     .object({
       reasoning: z.string().optional(),
-      confidenceScore: z.number().optional(),
       degradedConstraints: z.array(z.string()).optional(),
       telemetry: z
         .object({
@@ -196,7 +195,6 @@ export class FormattingAgent {
         (dayPlan: any, i: number) => ({
           day: dayPlan.day || i + 1,
           reasoning: dayPlan.theme || dayPlan.reasoning || `Exploring Day ${i + 1}`,
-          confidenceScore: "high",
           activities: Array.isArray(dayPlan.activities)
             ? dayPlan.activities.map((act: any) => {
                 const mappedType = (act.type || "sightseeing").toLowerCase();
@@ -211,9 +209,9 @@ export class FormattingAgent {
                 ];
 
                 return {
-                  title: act.name || act.title || "Local Spot",
-                  placeName: act.name || act.placeName || "Local Spot",
-                  address: act.address || act.location || "Central, TBD",
+                  title: act.name || act.title || act.placeName || "",
+                  placeName: act.name || act.placeName || act.title || "",
+                  address: act.address || act.location || "",
                   type: validTypes.includes(mappedType) ? mappedType : "sightseeing",
                   entryFee: act.entryFee || 0,
                   cost: Number(act.cost) || Number(act.estimatedCost) || 0,
@@ -233,7 +231,6 @@ export class FormattingAgent {
       },
       explainability: {
         reasoning: reasoningParams.insight || "Optimized based on standard algorithms.",
-        confidenceScore: reasoningParams.confidence || 0.9,
         degradedConstraints: reasoningParams.degraded || [],
       },
       // A second `...rawDraft` used to sit here too -- last-write-wins meant
