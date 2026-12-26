@@ -45,7 +45,9 @@ npm run tauri icon ../icon-512.png
 The window opens on `index.html` ("Opening TripMate"). `lib.rs` then checks
 `plugins.updater.endpoints`: a newer signed build is downloaded, installed without asking,
 and the app starts again. Offline, slow (5 seconds to check, 60 to download) or up to date,
-it goes straight on to the live site. It only ever updates at launch, so nobody loses what
+it goes straight on to the live site. Links that open a new tab go to the default browser
+(`on_new_window` in `lib.rs`): without that the window drops them. So an outside link on the
+site needs `target="_blank"`, or it takes over the app's window, which has no back button. It only ever updates at launch, so nobody loses what
 they were doing.
 
 ## 4. Build a signed release
@@ -73,7 +75,7 @@ Into `client/public/download/`, then commit + push (Render redeploys):
 
 1. `TripMate_<ver>_x64-setup.exe` — the versioned installer the updater fetches
 2. `TripMate-Setup.exe` — copy of the same, the stable "download now" link
-3. `TripMate.apk` with the same version, signed with the same key as before
+3. `TripMate.apk`, only when Android changed: signed with the same key as before, and never a newer version than Windows
 4. `latest.json` — the update manifest, which the download page also shows (one line of `notes` per change):
 
 ```json

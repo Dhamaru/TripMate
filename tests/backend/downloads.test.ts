@@ -47,4 +47,16 @@ describe("app downloads", () => {
     fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(`"${version}"`, '"9.9.9"'));
     expect(problems(dir, pubkey).join()).toContain("TripMate_9.9.9_x64-setup.exe is missing");
   });
+
+  it("let Android stay on an older version, but not get ahead", () => {
+    const file = path.join(dir, "latest.json");
+    const latest = JSON.parse(fs.readFileSync(file, "utf8"));
+    const android = (v: string) => {
+      latest.android.version = v;
+      fs.writeFileSync(file, JSON.stringify(latest));
+      return problems(dir, pubkey);
+    };
+    expect(android("1.0.0")).toEqual([]);
+    expect(android("99.0.0")).toEqual([expect.stringContaining("Android is 99.0.0")]);
+  });
 });

@@ -53,8 +53,8 @@ export function problems(dir, pubkey) {
       wrong.push(`${file} is newer than latest.json (${latest.version})`);
   }
 
-  // The download page shows one version for both apps.
-  if (latest.android?.version !== latest.version)
+  // The page leads with the Windows version, so Android may be behind it but not ahead.
+  if (!latest.android?.version || newer(latest.android.version, latest.version ?? ""))
     wrong.push(`Android is ${latest.android?.version} but Windows is ${latest.version}`);
   if (!latest.notes || Number.isNaN(Date.parse(latest.pub_date)))
     wrong.push("latest.json needs notes and a release date for the download page");
