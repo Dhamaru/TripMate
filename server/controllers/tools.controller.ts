@@ -6,13 +6,12 @@ import { FUNERAL, HAND_PICKED_NAMES, handPicked } from "@shared/handPicked";
 import { CITY_PRICES } from "@shared/cityRates";
 import { isListedCity } from "@shared/tripCost";
 import { snapWikimediaThumb } from "@shared/wikimediaThumb";
-import { placePhoto } from "../services/tripPhoto";
 import { config } from "../config";
-import { BadRequestError, NotFoundError, TooManyRequestsError } from "../errors";
+import { BadRequestError, NotFoundError } from "../errors";
 import mongoose from "mongoose";
 import { AiUtilitiesService } from "../AiUtilitiesService";
 import { TripModel, UserModel } from "@shared/schema";
-import { googleFetch, takeGoogleQuota } from "../services/billedQuota";
+import { googleFetch } from "../services/billedQuota";
 import { whenClosed } from "../services/untilCancelled";
 import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
 
@@ -218,7 +217,7 @@ export const getTopDestinations = asyncHandler(
   },
 );
 
-const DESTINATION_IMAGE_ALLOWED_HOSTS = new Set(["maps.googleapis.com", "upload.wikimedia.org"]);
+const DESTINATION_IMAGE_ALLOWED_HOSTS = new Set(["upload.wikimedia.org"]);
 // Wikipedia's pageimages API answers with thumb.wikimedia.org (a separate CDN
 // host from upload.wikimedia.org) for the thumbnail size we request — live-
 // reported as "Host not allowed" 400s on the landing page for any destination
@@ -243,26 +242,12 @@ async function fallbackImageUrl(destination: string): Promise<string | null> {
     .then((r) => r.json())
     .catch(() => null);
   const page: any = j?.query?.pages && Object.values(j.query.pages)[0];
-  if (page?.thumbnail?.source && !FUNERAL.test(page.thumbnail.source)) return page.thumbnail.source;
-  // Disambiguation pages ("Manali", "Ise") have no image — ask Places.
-  if (!config.GOOGLE_API_KEY) return null;
-  const g = await googleFetch(
-    `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(title)}&key=${config.GOOGLE_API_KEY}`,
-  )
-    .then((r) => (r ? r.json() : null))
-    .catch(() => null);
-  // Places only — a bare "ise" otherwise matched a Bengaluru classroom.
-  const PLACE_TYPES = ["political", "natural_feature", "tourist_attraction", "colloquial_area"];
-  const ref = g?.results?.find(
-    (r: any) => r.photos?.[0] && r.types?.some((t: string) => PLACE_TYPES.includes(t)),
-  )?.photos[0].photo_reference;
-  return ref
-    ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=960&photo_reference=${encodeURIComponent(ref)}&key=${config.GOOGLE_API_KEY}`
-    : null;
+  const source = page?.thumbnail?.source;
+  return source && !FUNERAL.test(source) ? source : null;
 }
 
 // The landing page shows the same ~10 images to every visitor. Keeping the
-// bytes here means a reload doesn't re-download them (Google Photos is billed)
+// bytes here means a reload doesn't re-download them
 // or count against the per-visitor image limit (see the route).
 const DEST_IMAGE_TTL_MS = 24 * 60 * 60 * 1000;
 const DEST_IMAGE_FAIL_TTL_MS = 5 * 60 * 1000; // negative-cache: don't hammer upstream/rate-limit on repeated misses
@@ -326,35 +311,10 @@ export const getDestinationImage = asyncHandler(
     // TypeError - not an AppError, so the global error handler had no
     // statusCode to read and defaulted to 500 instead of a clean 400.
     //
-    // Acceptance-review follow-up (2026-09-11): that turned the 500 into a
-    // clean 400, but never made the image load — a Google-Places-sourced
-    // trip stores imageUrl as OUR OWN relative proxy path
-    // (`/api/v1/places/photo?ref=...`, see trips.controller.ts /
-    // places.routes.ts:148 — the point of that is keeping GOOGLE_API_KEY out
-    // of client-visible URLs), which is a perfectly valid stored value but
-    // isn't parseable as an absolute URL at all. That was 4 of 8 landing-page
-    // destinations. Reconstruct the real Google Photo URL directly for that
-    // shape instead of trying to treat it as absolute.
-    let target: URL;
-    if (rawUrl.startsWith("/api/v1/places/photo")) {
-      const params = new URLSearchParams(rawUrl.split("?")[1] || "");
-      const placeId = params.get("placeId");
-      if (placeId) {
-        const photo = await placePhoto(placeId, req.user as any);
-        if (!photo) throw new NotFoundError("No photo for this place");
-        res.setHeader("Content-Type", photo.type);
-        res.setHeader("Cache-Control", "public, max-age=3600");
-        res.send(photo.body);
-        return;
-      }
-      const ref = params.get("ref");
-      if (!ref) throw new BadRequestError("Stored image URL is malformed");
-      const w = Math.min(1600, Math.max(1, parseInt(params.get("w") || "400", 10) || 400));
-      if (!config.GOOGLE_API_KEY) throw new BadRequestError("Image provider not configured");
-      target = new URL(
-        `https://maps.googleapis.com/maps/api/place/photo?maxwidth=${w}&photo_reference=${encodeURIComponent(ref)}&key=${config.GOOGLE_API_KEY}`,
-      );
-    } else {
+    // A cover from Google is only for the trip's own page: this one shows
+    // Wikipedia's, which may be kept and costs nothing.
+    let target: URL | null = null;
+    if (!rawUrl.startsWith("/api/v1/places/photo")) {
       try {
         target = new URL(snapWikimediaThumb(rawUrl));
       } catch {
@@ -364,29 +324,13 @@ export const getDestinationImage = asyncHandler(
       if (!isAllowedImageHost(target.hostname)) throw new BadRequestError("Host not allowed");
     }
 
-    // Unlike the avatar proxy above, Google's Places Photo endpoint
-    // always answers with a 302 to its actual CDN URL — redirect:
-    // "error" (right for direct-served avatar CDNs) throws on that,
-    // live-confirmed as the cause of every Places-sourced image 500ing.
-    // These URLs come only from our own DB, not user input, so
-    // following the redirect isn't an SSRF risk the way it would be
-    // for an open proxy taking an arbitrary client-supplied URL.
     // Timeout: a hung upstream held the landing page's image request open
     // for minutes (live: the second of 8 cards never answered).
     // Only a definite "this image is gone" (a 4xx other than 429) may hide
-    // a destination; timeouts, quota refusals and network errors may clear.
+    // a destination; timeouts and network errors may clear.
     let definiteMiss = false;
     let softMiss = false;
-    let quotaDenied = false;
     const fetchImage = async (url: string): Promise<globalThis.Response | null> => {
-      if (
-        new URL(url).hostname === "maps.googleapis.com" &&
-        !(await takeGoogleQuota(req.user as any))
-      ) {
-        quotaDenied = true;
-        softMiss = true;
-        return null;
-      }
       try {
         const r = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(10_000) });
         if (r.ok && (r.headers.get("content-type") || "").startsWith("image/")) return r;
@@ -398,22 +342,15 @@ export const getDestinationImage = asyncHandler(
         return null;
       }
     };
-    // A stored cover can go stale (expired Google photo ref, retired
-    // Wikimedia size) — fall back to the destination's current Wikipedia
+    // A stored cover can go stale (a retired Wikimedia size) — fall back to the destination's current Wikipedia
     // image rather than a broken landing card.
     const response =
-      (await fetchImage(target.toString())) ??
+      (target && (await fetchImage(target.toString()))) ??
       (await fallbackImageUrl(destination).then((u) => (u ? fetchImage(u) : null)));
     if (!response) {
       if (definiteMiss && !softMiss) {
         brokenDestinationImages.add(destination.trim().toLowerCase());
         topDestinationsCache = null;
-      }
-      // Per-user/per-visitor daily quota, not an upstream failure: caching it
-      // globally would hide this destination's image from every OTHER visitor
-      // for minutes because one visitor ran out.
-      if (quotaDenied) {
-        throw new TooManyRequestsError("Image quota reached — try again later");
       }
       // Negative-cache failures so reloads don't burn the rate-limit budget or
       // hammer upstream. Short TTL for soft/transient misses, longer for definite.

@@ -14,6 +14,7 @@ import { server } from "../mocks/server";
 import { connectDB, closeDB } from "../helpers/db";
 import { createUser, createTrip } from "../helpers/factories";
 import { googlePhoto, placePhotoUrl, wikipediaPhoto } from "../../server/services/tripPhoto";
+import { dropStoredGoogleContent } from "../../server/migrations";
 import { bump, takeGoogleQuota, UsageCounterModel } from "../../server/services/billedQuota";
 import { config } from "../../server/config";
 
@@ -132,8 +133,10 @@ describe("Trip photos", () => {
   it("keeps only Google's place ID, and only for a place with a landscape photo", async () => {
     google();
     const photo = await googlePhoto("Qqzz Valley");
-    expect(photo).toEqual({ imageUrl: placePhotoUrl(PLACE), imageCaption: "Good one" });
-    expect(JSON.stringify(photo)).not.toMatch(/photo_reference|ref=/);
+    expect(photo).toEqual({ imageUrl: placePhotoUrl(PLACE) });
+    // The ID is remembered, so asking again costs nothing.
+    expect(await googlePhoto("qqzz valley ")).toEqual(photo);
+    expect(calls).toEqual(["textsearch"]);
   });
 
   it("passes over cremation grounds, whatever Google ranks first", async () => {
@@ -150,7 +153,18 @@ describe("Trip photos", () => {
         }),
       ),
     );
-    expect((await googlePhoto("Qqghat"))?.imageCaption).toBe("Assi Ghat");
+    expect((await googlePhoto("Qqghat"))?.imageUrl).toBe(placePhotoUrl("ChIJghat000003"));
+  });
+
+  it("doesn't take a refused search for a place without photos", async () => {
+    server.use(
+      http.get("https://maps.googleapis.com/maps/api/place/textsearch/json", () =>
+        HttpResponse.json({ status: "OVER_QUERY_LIMIT", results: [] }),
+      ),
+    );
+    expect(await googlePhoto("Qqrefused")).toBeNull();
+    google();
+    expect((await googlePhoto("Qqrefused"))?.imageUrl).toBe(placePhotoUrl(PLACE));
   });
 
   it("asks Google first, and Wikipedia once photos reach their daily limit", async () => {
@@ -179,22 +193,68 @@ describe("Trip photos", () => {
     await TripModel.deleteMany({ userId: s.body.user.id });
   });
 
-  it("serves a place's photo and credit for a trip's place only, and pays once", async () => {
+  it("serves a place's photo with its credit, for a trip's place only, and keeps no copy", async () => {
     google();
+    await UsageCounterModel.deleteMany({});
     const url = placePhotoUrl(PLACE);
     expect((await request(app).get(url)).status).toBe(404); // on no trip
     expect(calls).toEqual([]);
 
     await TripModel.create({ ...createTrip("u-photo"), destination: "Qqzz", imageUrl: url });
-    // A miss isn't remembered against a place that a trip picks up later.
-    const credit = await request(app).get(`${url}&credit=1`);
-    expect(credit.body).toMatchObject({
+    const view = await request(app).get(url);
+    expect(view.headers["cache-control"]).toBe("no-store");
+    expect(view.body).toMatchObject({
       author: "Ravi K",
       sourceUrl: "https://maps.google.com/maps/contrib/1",
+      src: `data:image/jpeg;base64,${Buffer.from("jpeg").toString("base64")}`,
     });
-    const image = await request(app).get(url);
-    expect(image.headers["content-type"]).toContain("image/jpeg");
     expect(calls).toEqual(["details", "photo:wide"]);
+    await request(app).get(url);
+    expect(calls).toHaveLength(4);
+  });
+
+  it("shows signed-out visitors Wikipedia's photo past the limit, and never pays for half a view", async () => {
+    google();
+    wiki();
+    await UsageCounterModel.deleteMany({});
+    await TripModel.create({ ...createTrip("u-cap"), imageUrl: placePhotoUrl("ChIJcapplace01") });
+    await bump("google:photos", config.GOOGLE_DAILY_PHOTO_MAX - 3);
+    const view = async () => (await request(app).get(placePhotoUrl("ChIJcapplace01"))).body;
+    expect((await view()).author).toBe("Ravi K");
+    for (let i = 0; i < 2; i++)
+      expect(await view()).toEqual({
+        author: "Asha & Co",
+        license: "CC BY-SA 4.0",
+        licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+        sourceUrl: "https://commons.wikimedia.org/wiki/File:Hampi.jpg",
+        src: "https://upload.wikimedia.org/thumb/1280px-Hampi.jpg",
+      });
+    expect(calls).toEqual(["details", "photo:wide"]);
+    await UsageCounterModel.deleteMany({});
+  });
+
+  it("clears Google's names and photo references from saved trips, once", async () => {
+    const credit = { author: "A", license: "CC0", sourceUrl: "https://commons.wikimedia.org/x" };
+    const add = (imageUrl: string) =>
+      TripModel.create({
+        ...createTrip("u-clean"),
+        imageUrl,
+        imageCaption: "Name",
+        imageCredit: credit,
+      });
+    const [byId, byRef, wikiTrip] = [
+      await add(placePhotoUrl("ChIJcleanplace1")),
+      await add("/api/v1/places/photo?ref=old&w=1200"),
+      await add("https://upload.wikimedia.org/x.jpg"),
+    ];
+    await dropStoredGoogleContent();
+    const now = async (t: any) => (await TripModel.findById(t.id).lean())!;
+    expect(await now(byId)).toMatchObject({ imageUrl: placePhotoUrl("ChIJcleanplace1") });
+    expect((await now(byId)).imageCaption).toBeUndefined();
+    expect((await now(byRef)).imageUrl).toBeUndefined();
+    expect((await now(byRef)).updatedAt).toEqual(byRef.updatedAt);
+    expect(await now(wikiTrip)).toMatchObject({ imageCaption: "Name", imageCredit: credit });
+    expect(await dropStoredGoogleContent()).toBe("removed 0 names and 0 photo references");
   });
 
   it("looks nothing up for a place we have our own photo of", async () => {
@@ -230,21 +290,9 @@ describe("Trip photos", () => {
     );
   });
 
-  it("won't look up an old photo reference for signed-out callers unless a trip uses it", async () => {
+  it("no longer looks anything up by photo reference", async () => {
     google();
-    const photo = (ref: string) => request(app).get("/api/v1/places/photo").query({ ref });
-    const s = await request(app).post("/api/v1/auth/signup").send(createUser());
-    await TripModel.create({
-      ...createTrip(s.body.user.id),
-      imageUrl: "/api/v1/places/photo?ref=saved.ref%2B1&w=1200",
-    });
-    expect((await photo("anything")).status).toBe(404);
-    expect((await photo("saved")).status).toBe(404);
-    expect((await photo("savedXref+1")).status).toBe(404);
+    expect((await request(app).get("/api/v1/places/photo?ref=anything")).status).toBe(404);
     expect(calls).toEqual([]);
-    expect((await photo("saved.ref+1")).status).toBe(200);
-    const mine = await photo("anything").set({ Authorization: `Bearer ${s.body.token}` });
-    expect(mine.status).toBe(200);
-    expect(calls).toEqual(["photo:saved.ref+1", "photo:anything"]);
   });
 });
