@@ -2,7 +2,9 @@ import { placeKey } from "../utils/placeKey";
 import { TEST_EMAIL_RE } from "../utils/testAccounts";
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
-import { FUNERAL, HAND_PICKED_NAMES } from "@shared/handPicked";
+import { FUNERAL, HAND_PICKED_NAMES, handPicked } from "@shared/handPicked";
+import { CITY_PRICES } from "@shared/cityRates";
+import { isListedCity } from "@shared/tripCost";
 import { snapWikimediaThumb } from "@shared/wikimediaThumb";
 import { placePhoto } from "../services/tripPhoto";
 import { config } from "../config";
@@ -188,7 +190,14 @@ async function buildTopDestinations() {
   const shown = usable.filter((r) => r.users.length >= 2);
 
   destinationImageUrls.clear();
-  const results = shown.slice(0, 10).map((r) => {
+  // A place in India leads, places abroad come next to it, then the rest of India.
+  const inIndia = (r: { _id: string; destination: string }) =>
+    !!handPicked(r.destination) ||
+    isListedCity(r.destination) ||
+    Object.keys(CITY_PRICES).some((city) => nearlySame(city, r._id));
+  const home = shown.filter(inIndia);
+  const abroad = shown.filter((r) => !inIndia(r));
+  const results = [...home.slice(0, 1), ...abroad, ...home.slice(1)].slice(0, 10).map((r) => {
     if (r.imageUrl && !FUNERAL.test(r.imageUrl))
       destinationImageUrls.set(r.destination.trim().toLowerCase(), r.imageUrl);
     return {
@@ -555,7 +564,10 @@ export const geocode = asyncHandler(async (req: Request, res: Response, next: Ne
     // since Nominatim's bare `name` field is just the short local name
     // with no region attached (live-reported: suggestion dropdown showing
     // "Hyderabad" three times with nothing to tell them apart).
-    const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(query)}&limit=5${viewboxParam}`;
+    // `first=in`: ask for more, so an Indian match further down can lead the list.
+    const indiaFirst = req.query.first === "in";
+    const limit = indiaFirst ? 15 : 5;
+    const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(query)}&limit=${limit}${viewboxParam}`;
     const response = await fetch(url, {
       headers: {
         "User-Agent": config.USER_AGENT,
@@ -566,9 +578,15 @@ export const geocode = asyncHandler(async (req: Request, res: Response, next: Ne
 
     const data = await response.json();
     if (Array.isArray(data) && data.length > 0) {
+      const places = dedupeByDisplayName(sortByDistanceIfBiased(data, biasLat, biasLon));
+      const isIndian = (p: any) => p.address?.country_code === "in";
       return res
         .status(200)
-        .json(dedupeByDisplayName(sortByDistanceIfBiased(data, biasLat, biasLon)));
+        .json(
+          indiaFirst
+            ? [...places.filter(isIndian), ...places.filter((p: any) => !isIndian(p))]
+            : places,
+        );
     }
     throw new Error("Nominatim returned no results");
   } catch (nominatimError: any) {

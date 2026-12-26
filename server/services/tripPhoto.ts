@@ -1,11 +1,12 @@
-// Photos for trips, best source first: hand-picked (in the client), Wikipedia,
-// Google, then the plain poster. Only landscape pictures big enough for a
+// Photos for trips, best source first: hand-picked (in the client), Google until
+// its daily limit, Wikipedia, then the plain poster. Only landscape pictures big enough for a
 // banner, and only ones we can credit.
 
+import mongoose from "mongoose";
 import { TripModel, type ImageCredit } from "@shared/schema";
 import { FUNERAL } from "@shared/handPicked";
 import { config } from "../config";
-import { googleFetch, type QuotaUser } from "./billedQuota";
+import { bump, googleFetch, type QuotaUser } from "./billedQuota";
 
 const MIN_WIDTH = 1200;
 const isBanner = (w?: number, h?: number) => !!w && !!h && w >= MIN_WIDTH && w > h;
@@ -102,6 +103,13 @@ const SEARCH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const PLACE_PHOTO = "/api/v1/places/photo?placeId=";
 export const placePhotoUrl = (placeId: string) => `${PLACE_PHOTO}${encodeURIComponent(placeId)}`;
 
+/** googleFetch() for photos, which stop first so that planning never runs out because of them. */
+async function photoFetch(url: string, user?: QuotaUser, init?: RequestInit) {
+  if (mongoose.connection.readyState !== 1) return null;
+  const used = await bump("google:photos").catch(() => Infinity);
+  return used > config.GOOGLE_DAILY_PHOTO_MAX ? null : googleFetch(url, user, init);
+}
+
 /** Places we have just chosen for someone signed in, whose trip may not be saved yet. */
 const chosen = new Set<string>();
 
@@ -109,11 +117,11 @@ const chosen = new Set<string>();
 export async function findPhoto(
   destination: string,
   user?: QuotaUser,
-  { skip = 0, skipWikipedia = false } = {},
+  { skip = 0, google = true } = {},
 ): Promise<TripPhoto | null> {
   return (
-    (skipWikipedia ? null : await wikipediaPhoto(destination).catch(() => null)) ??
-    (await googlePhoto(destination, skip, user))
+    (google ? await googlePhoto(destination, skip, user).catch(() => null) : null) ??
+    (await wikipediaPhoto(destination).catch(() => null))
   );
 }
 
@@ -136,7 +144,7 @@ export async function googlePhoto(
     const hit = searches.get(q.toLowerCase());
     let results = hit && Date.now() - hit.at < SEARCH_TTL_MS ? hit.results : null;
     if (!results) {
-      const res = await googleFetch(
+      const res = await photoFetch(
         `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(q)}&type=tourist_attraction&key=${key}`,
         user,
       );
@@ -195,14 +203,14 @@ export async function placePhoto(placeId: string, user?: QuotaUser): Promise<Pla
 
 async function load(placeId: string, user?: QuotaUser): Promise<PlacePhoto | null> {
   const key = config.GOOGLE_API_KEY;
-  const details = await googleFetch(
+  const details = await photoFetch(
     `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=photo&key=${key}`,
     user,
   );
   const list: any[] = (await details?.json())?.result?.photos ?? [];
   const pick = list.find((p) => isBanner(p.width, p.height));
   if (!pick?.photo_reference) return null;
-  const image = await googleFetch(
+  const image = await photoFetch(
     `https://maps.googleapis.com/maps/api/place/photo?maxwidth=1600&photo_reference=${encodeURIComponent(pick.photo_reference)}&key=${key}`,
     user,
     { redirect: "follow" },

@@ -93,9 +93,7 @@ export const createTrip = asyncHandler(async (req: Request, res: Response, next:
   countTripEvent("created", savedTrip.id, String(userId));
 
   // Background Image Fetch
-  setImmediate(() =>
-    fetchImageForTrip(savedTrip.id, savedTrip.destination, 0, false, req.user as any),
-  );
+  setImmediate(() => fetchImageForTrip(savedTrip.id, savedTrip.destination, 0, req.user as any));
   // Background coordinate backfill for AI-generated/imported activities
   // that never got geocoded — see backfillActivityCoords for why.
   setImmediate(() => backfillActivityCoords(savedTrip.id, savedTrip.destination));
@@ -407,9 +405,7 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
   );
   if (!trip) throw new ForbiddenError("Trip not found or insufficient permissions");
   if (placeChanged) {
-    setImmediate(() =>
-      fetchImageForTrip(String(trip.id), trip.destination, 0, false, req.user as any),
-    );
+    setImmediate(() => fetchImageForTrip(String(trip.id), trip.destination, 0, req.user as any));
   }
   if (trip.origin && trip.transitEstimate === undefined) {
     setImmediate(() => refreshTransitEstimate(String(trip.id)));
@@ -645,18 +641,7 @@ export const forceUpdateImage = asyncHandler(
     // fetchImageForTrip keeps the current photo unless it finds another.
     const previousImageUrl = trip.imageUrl;
     const randomOffset = Math.floor(Math.random() * 5);
-    // Wikipedia lookup is deterministic (same article, same thumbnail every
-    // time), so on a *refresh* — as opposed to the first-ever fetch for a
-    // trip with no image yet — skip it entirely, otherwise the "refresh"
-    // silently re-fetches the identical photo and the offset below never
-    // gets a chance to matter.
-    await fetchImageForTrip(
-      trip.id,
-      trip.destination,
-      randomOffset,
-      /* skipWikipedia */ !!trip.imageCredit,
-      req.user as any,
-    );
+    await fetchImageForTrip(trip.id, trip.destination, randomOffset, req.user as any);
 
     const updated = await TripModel.findById(trip.id);
     const imageChanged = !!updated?.imageUrl && updated.imageUrl !== previousImageUrl;
@@ -669,12 +654,11 @@ async function fetchImageForTrip(
   tripId: string,
   destination: string,
   skipCount: number = 0,
-  skipWikipedia: boolean = false,
   user?: QuotaUser,
 ) {
   try {
     if (!tripId || handPicked(destination)) return;
-    const photo = await findPhoto(destination, user, { skip: skipCount, skipWikipedia });
+    const photo = await findPhoto(destination, user, { skip: skipCount });
     if (!photo) return;
     const { imageCredit, ...image } = photo;
     // The destination may have changed while we looked.
