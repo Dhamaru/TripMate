@@ -53,7 +53,7 @@ describe("Home (Dashboard) Page", () => {
     expect(location.pathname + location.search).toBe("/app/planner?destination=Hampi");
   });
 
-  it("asks where to above the plan when there are trips, without the tiles", () => {
+  it("opens on the trip: the glance, then the plan, then a small new-trip form", () => {
     history.replaceState(null, "", "/app/home");
     vi.mocked(useTripStore).mockReturnValue({
       trips: [{ id: "t1", destination: "Goa", status: "planning", days: 2, itinerary: [] }],
@@ -64,6 +64,14 @@ describe("Home (Dashboard) Page", () => {
     show();
     expect(screen.getByRole("link", { name: "Open trip" })).toBeInTheDocument();
     expect(screen.queryByTestId("tile-Munnar")).toBeNull();
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
+      "Goa",
+      "At a glance",
+      "Day 1",
+      "New trip",
+    ]);
+    // Only the organiser can hand out the invite link.
+    expect(screen.queryByTestId("glance-invite")).toBeNull();
     fireEvent.change(screen.getByLabelText("Where to?"), { target: { value: "Hampi" } });
     fireEvent.click(screen.getByTestId("button-plan-it"));
     expect(location.pathname + location.search).toBe("/app/planner?destination=Hampi");

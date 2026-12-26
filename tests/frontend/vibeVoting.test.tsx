@@ -9,13 +9,7 @@ vi.mock("@/hooks/use-toast", () => ({
 describe("VibeVoting", () => {
   it("renders visible net vote count and highlights user's saved vote", () => {
     render(
-      <VibeVoting
-        tripId="t1"
-        dayIndex={0}
-        activityId="a1"
-        initialVotes={3}
-        initialMyVote={1}
-      />,
+      <VibeVoting tripId="t1" dayIndex={0} activityId="a1" initialVotes={3} initialMyVote={1} />,
     );
 
     expect(screen.getByTestId("vote-count-a1")).toHaveTextContent("3");

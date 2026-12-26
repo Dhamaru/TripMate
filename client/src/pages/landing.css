@@ -301,6 +301,24 @@
   font: 400 clamp(2.5rem, 9cqi, 5rem) / 1 var(--tall);
   text-align: left;
 }
+/* The first place leads, the others stand beside it. */
+.places li:first-child button {
+  font-size: clamp(5rem, 22cqi, 13rem);
+  line-height: 0.9;
+}
+@container (min-width: 900px) {
+  .places {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-auto-rows: min-content;
+    column-gap: 4rem;
+    align-items: end;
+  }
+  .places li:first-child {
+    grid-row: 1 / span 20;
+    align-self: start;
+  }
+}
 .places button:hover {
   text-decoration: underline;
   text-decoration-thickness: 3px;

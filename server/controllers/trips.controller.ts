@@ -28,10 +28,11 @@ import {
   refreshTransitEstimate,
 } from "../services/transitEstimate";
 import { googleFetch, type QuotaUser } from "../services/billedQuota";
-import { googlePhoto, wikipediaPhoto } from "../services/tripPhoto";
+import { findPhoto } from "../services/tripPhoto";
 import { handPicked } from "@shared/handPicked";
 import { countTripEvent } from "../services/dailyCounts";
 import { whenClosed } from "../services/untilCancelled";
+import { hearStages, stageStream } from "../services/draftStages";
 import { config } from "../config";
 import { insertTripSchema } from "@shared/schema";
 import { nanoid } from "nanoid";
@@ -92,9 +93,7 @@ export const createTrip = asyncHandler(async (req: Request, res: Response, next:
   countTripEvent("created", savedTrip.id, String(userId));
 
   // Background Image Fetch
-  setImmediate(() =>
-    fetchImageForTrip(savedTrip.id, savedTrip.destination, 0, false, req.user as any),
-  );
+  setImmediate(() => fetchImageForTrip(savedTrip.id, savedTrip.destination, 0, req.user as any));
   // Background coordinate backfill for AI-generated/imported activities
   // that never got geocoded — see backfillActivityCoords for why.
   setImmediate(() => backfillActivityCoords(savedTrip.id, savedTrip.destination));
@@ -406,9 +405,7 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
   );
   if (!trip) throw new ForbiddenError("Trip not found or insufficient permissions");
   if (placeChanged) {
-    setImmediate(() =>
-      fetchImageForTrip(String(trip.id), trip.destination, 0, false, req.user as any),
-    );
+    setImmediate(() => fetchImageForTrip(String(trip.id), trip.destination, 0, req.user as any));
   }
   if (trip.origin && trip.transitEstimate === undefined) {
     setImmediate(() => refreshTransitEstimate(String(trip.id)));
@@ -532,6 +529,7 @@ export const shareTrip = asyncHandler(async (req: Request, res: Response, next: 
 export const generateItinerary = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
     const closed = whenClosed(res);
+    const stream = req.body?.stages === true ? stageStream(res) : null;
     try {
       const aiService = new AiUtilitiesService();
       const {
@@ -576,12 +574,17 @@ export const generateItinerary = asyncHandler(
         fresh: fresh === true,
         anyway: anyway === true,
       };
-      const plan = await aiService.planTrip(request, closed);
-
-      res.json(plan);
+      if (stream) {
+        stream.tell("costs");
+        stream.finish(await hearStages(stream.tell, () => aiService.planTrip(request, closed)));
+      } else {
+        res.json(await aiService.planTrip(request, closed));
+      }
     } catch (error) {
       if (closed.aborted) return; // cancelled, so nobody is waiting for an answer
       console.error("[TripsController] generateItinerary Error:", error);
+      // Too late for an error status once stages have gone out: the missing plan says it.
+      if (res.headersSent) return void res.end();
       next(error);
     }
   },
@@ -638,18 +641,7 @@ export const forceUpdateImage = asyncHandler(
     // fetchImageForTrip keeps the current photo unless it finds another.
     const previousImageUrl = trip.imageUrl;
     const randomOffset = Math.floor(Math.random() * 5);
-    // Wikipedia lookup is deterministic (same article, same thumbnail every
-    // time), so on a *refresh* — as opposed to the first-ever fetch for a
-    // trip with no image yet — skip it entirely, otherwise the "refresh"
-    // silently re-fetches the identical photo and the offset below never
-    // gets a chance to matter.
-    await fetchImageForTrip(
-      trip.id,
-      trip.destination,
-      randomOffset,
-      /* skipWikipedia */ !!trip.imageCredit,
-      req.user as any,
-    );
+    await fetchImageForTrip(trip.id, trip.destination, randomOffset, req.user as any);
 
     const updated = await TripModel.findById(trip.id);
     const imageChanged = !!updated?.imageUrl && updated.imageUrl !== previousImageUrl;
@@ -662,14 +654,11 @@ async function fetchImageForTrip(
   tripId: string,
   destination: string,
   skipCount: number = 0,
-  skipWikipedia: boolean = false,
   user?: QuotaUser,
 ) {
   try {
     if (!tripId || handPicked(destination)) return;
-    const photo =
-      (skipWikipedia ? null : await wikipediaPhoto(destination).catch(() => null)) ??
-      (await googlePhoto(destination, skipCount, user));
+    const photo = await findPhoto(destination, user, { skip: skipCount });
     if (!photo) return;
     const { imageCredit, ...image } = photo;
     // The destination may have changed while we looked.

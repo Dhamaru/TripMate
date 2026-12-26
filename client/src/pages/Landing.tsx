@@ -273,7 +273,7 @@ function Lead() {
     const stop = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/v1/geocode?q=${encodeURIComponent(q)}`, {
+        const res = await fetch(`/api/v1/geocode?first=in&q=${encodeURIComponent(q)}`, {
           signal: stop.signal,
         });
         const found = res.ok ? await res.json() : [];
@@ -285,8 +285,12 @@ function Lead() {
             : String(p.display_name);
           return !seen.has(key) && seen.add(key);
         });
+        // One Indian place leads; the others don't push the rest of the world out.
+        const indian = places.filter((p: any) => p.address?.country_code === "in");
+        const abroad = places.filter((p: any) => !indian.includes(p));
+        const list = [...indian.slice(0, 1), ...abroad.slice(0, 3), ...indian.slice(1)];
         setSuggestions(
-          places.slice(0, 5).map((p: any, i: number) => ({
+          list.slice(0, 5).map((p: any, i: number) => ({
             id: String(p.place_id ?? i),
             name: p.name || p.display_name?.split(",")[0] || "",
             address: p.display_name?.split(",").slice(1).join(",").trim(),

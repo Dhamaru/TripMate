@@ -238,3 +238,27 @@
     aspect-ratio: 1;
   }
 }
+
+/* Home with a trip: the place is named, not shouted, so the glance starts high. */
+.room:has(.glance) .stage {
+  min-height: 38svh;
+  --name-h: min(24svh, 14rem);
+}
+@container room (max-width: 859.98px) {
+  .room:has(.glance) .stage-name {
+    font-size: min(var(--one), 6rem);
+  }
+}
+.glance .place-facts {
+  margin-top: 0.75rem;
+}
+.glance-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.side > .glance:first-child {
+  margin-top: 0;
+  border-top: 0;
+}

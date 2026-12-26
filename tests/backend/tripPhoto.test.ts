@@ -14,6 +14,8 @@ import { server } from "../mocks/server";
 import { connectDB, closeDB } from "../helpers/db";
 import { createUser, createTrip } from "../helpers/factories";
 import { googlePhoto, placePhotoUrl, wikipediaPhoto } from "../../server/services/tripPhoto";
+import { bump, takeGoogleQuota, UsageCounterModel } from "../../server/services/billedQuota";
+import { config } from "../../server/config";
 
 const meta = (over: any = {}) => ({
   Artist: { value: '<a href="//commons.wikimedia.org/wiki/User:Asha">Asha &amp; Co</a>' },
@@ -151,8 +153,9 @@ describe("Trip photos", () => {
     expect((await googlePhoto("Qqghat"))?.imageCaption).toBe("Assi Ghat");
   });
 
-  it("asks Google only when Wikipedia has no usable landscape photo", async () => {
+  it("asks Google first, and Wikipedia once photos reach their daily limit", async () => {
     google();
+    await UsageCounterModel.deleteMany({});
     const s = await request(app).post("/api/v1/auth/signup").send(createUser());
     const add = (destination: string) =>
       TripModel.create({ ...createTrip(s.body.user.id), destination });
@@ -164,12 +167,15 @@ describe("Trip photos", () => {
       ).body;
 
     wiki();
-    expect((await look((await add("Qqwiki")).id)).imageCredit.author).toBe("Asha & Co");
-    expect(calls).toEqual([]);
-
-    wiki({ width: 2600, height: 4000 });
-    expect((await look((await add("Qqtall")).id)).imageUrl).toBe(placePhotoUrl(PLACE));
+    expect((await look((await add("Qqfirst")).id)).imageUrl).toBe(placePhotoUrl(PLACE));
     expect(calls).toEqual(["textsearch"]);
+
+    // Planning goes on; only photos stop.
+    await bump("google:photos", config.GOOGLE_DAILY_PHOTO_MAX);
+    expect((await look((await add("Qqlater")).id)).imageCredit.author).toBe("Asha & Co");
+    expect(calls).toEqual(["textsearch"]);
+    expect(await takeGoogleQuota({ _id: "planner" })).toBe(true);
+    await UsageCounterModel.deleteMany({});
     await TripModel.deleteMany({ userId: s.body.user.id });
   });
 

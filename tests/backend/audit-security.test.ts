@@ -153,7 +153,7 @@ describe("audit fixes: landing showcase", () => {
     const wiki = "https://upload.wikimedia.org/x.jpg";
     await TripModel.create([
       { ...createTrip(owner), destination: "MANALI", imageUrl: wiki },
-      { ...createTrip(friend), destination: "Manali, India", imageUrl: wiki },
+      { ...createTrip(friend), destination: "MANALI", imageUrl: wiki },
       // Two spellings, one account each: together that is two accounts.
       { ...createTrip(owner), destination: "Visakhapatnam", imageUrl: wiki },
       { ...createTrip(friend), destination: "VISHAKAPATNAM", imageUrl: wiki },
@@ -165,6 +165,8 @@ describe("audit fixes: landing showcase", () => {
         destination: "Cheap visas here",
         imageUrl: "https://spam.example/a.png",
       },
+      { ...createTrip(owner), destination: "Tokyo", imageUrl: wiki },
+      { ...createTrip(friend), destination: "Tokyo, Japan", imageUrl: wiki },
     ]);
     const res = await request(app).get("/api/v1/public/top-destinations");
     const names = res.body.destinations.map((d: any) => d.destination);
@@ -172,5 +174,7 @@ describe("audit fixes: landing showcase", () => {
     expect(names.filter((n: string) => /vi(s|sh)akh?apatnam/i.test(n))).toHaveLength(1);
     expect(names).not.toContain("Cheap visas here");
     expect(names).not.toContain("Shillong");
+    // One Indian place leads, then places abroad.
+    expect(names[1]).toMatch(/^Tokyo/);
   });
 });

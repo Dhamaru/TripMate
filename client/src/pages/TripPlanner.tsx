@@ -5,7 +5,7 @@ import { safeParsePlan, isValidPlanLike } from "@/lib/planParser";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Still } from "@/components/page/PageParts";
-import { Room, SpotTime, Stage } from "@/components/room/RoomParts";
+import { DayName, Room, SpotTime, Stage } from "@/components/room/RoomParts";
 import { PlannerMap } from "@/components/planner/PlannerMap";
 import { Input } from "@/components/ui/input";
 import {
@@ -29,6 +29,12 @@ import { useUserLocation } from "@/hooks/useUserLocation";
 import { PlaceSearchDropdown, usePlaceSearchKeys } from "@/components/PlaceSearchDropdown";
 import { ImportPlanPreview } from "@/components/ImportPlanPreview";
 import { getCurrencySymbol } from "@/lib/currency";
+import { readDraft, STAGE_TEXT } from "@/lib/draftStream";
+import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
+import { usePlaceFacts } from "@/hooks/usePlaceFacts";
+import { PlaceFacts } from "@/components/trip/PlaceFacts";
+import type { DraftStage } from "@shared/draftStages";
+import type { Trip } from "@/types/api.types";
 import {
   applyCosts,
   checkBudget,
@@ -596,6 +602,7 @@ export default function TripPlanner() {
       dietaryPreferences: tripForm.dietaryPreferences,
       fresh: !!again,
       anyway: !!ask.anyway,
+      stages: true,
     };
 
     const send = (url: string) => apiRequest("POST", url, payload, undefined, signal);
@@ -605,7 +612,7 @@ export default function TripPlanner() {
     if (again) {
       // Only a real new draft may replace the one on screen: no quick stand-ins.
       const res = await send("/api/v1/trips/generate-itinerary");
-      const json = await res.json().catch(() => null);
+      const json = await readDraft(res, setStage).catch(() => null);
       if (!res.ok) throw new Error(`${res.status}: ${json?.error || ""}`);
       if (json?.error === "budget_too_low") return json;
       const standIn = json?.planner !== "main" && draft?.plan.planner === "main";
@@ -618,7 +625,7 @@ export default function TripPlanner() {
     try {
       const res = await send("/api/v1/trips/generate-itinerary");
       if (res.ok) {
-        const json = await res.json().catch(() => null);
+        const json = await readDraft(res, setStage).catch(() => null);
         const parsed = trySafeParse(json);
         if (parsed?.error === "budget_too_low") return parsed;
         if (parsed && isValidPlanLike(parsed)) return parsed;
@@ -776,6 +783,7 @@ export default function TripPlanner() {
     return applyCosts(devicePlan, costs);
   };
 
+  const [stage, setStage] = useState<DraftStage | null>(null);
   const cancelDraft = useRef<() => void>(() => {});
   useEffect(() => () => cancelDraft.current(), []);
 
@@ -784,6 +792,7 @@ export default function TripPlanner() {
       // Cancelling frees the page at once and drops the request, which stops the draft
       // on the server too.
       const stop = new AbortController();
+      setStage(null);
       cancelDraft.current = () => stop.abort();
       const cancelled = new Promise<never>((_, reject) =>
         stop.signal.addEventListener("abort", () => reject(new Error("cancelled"))),
@@ -939,6 +948,19 @@ export default function TripPlanner() {
     return () => clearTimeout(t);
   }, [drafting]);
 
+  // From the moment they ask, the place itself is on screen: photo and facts.
+  const asked = planTripMutation.variables?.ask.destination ?? "";
+  const { data: found } = useQuery<Pick<Trip, "imageUrl" | "imageCaption" | "imageCredit">>({
+    queryKey: ["trip-photo", asked],
+    queryFn: () =>
+      apiRequestJson("GET", `/api/v1/places/trip-photo?destination=${encodeURIComponent(asked)}`),
+    enabled: planning && needsPhoto({ destination: asked }),
+    retry: false,
+    staleTime: Infinity,
+  });
+  const image = useTripPhoto(asked, found);
+  const facts = usePlaceFacts(asked, planning);
+
   // The buttons are at the end of a long page: whenever the page swaps to a new
   // draft, the form, the wait or the budget notice, start from the top of it.
   const firstView = useRef(true);
@@ -973,6 +995,7 @@ export default function TripPlanner() {
         destination={place || "Where next?"}
         compact
         heading="h2"
+        image={asked && place === asked && (planning || showDraft) ? image : undefined}
         top={
           <PlannerMap
             place={place}
@@ -980,6 +1003,7 @@ export default function TripPlanner() {
             days={dayCount || 0}
             people={planMode === "ai" ? Number(groupSize) : 0}
             drafting={planning}
+            stage={stage}
             drafted={showDraft || (planMode === "import" && !!importPreview)}
           />
         }
@@ -1001,26 +1025,39 @@ export default function TripPlanner() {
 
       <div className="room-main side">
         <h1 ref={titleRef} className="side-title scroll-mt-24" data-testid="planner-title">
-          {showDraft && planMode === "ai" ? "Your draft plan" : "Plan a trip"}
-        </h1>
-        <p className="mt-3 max-w-[48ch]" data-testid="planner-description">
           {showDraft && planMode === "ai"
-            ? "Look it over, then save it at the end. You and your friends can change every stop afterwards."
-            : "Give the basics and Atlas drafts a day-by-day plan. You can change every stop afterwards."}
-        </p>
+            ? "Your draft plan"
+            : planning
+              ? "Drafting your trip"
+              : "Plan a trip"}
+        </h1>
+        {/* Nothing to choose while it is being drafted, so the news comes first. */}
+        {!planning && (
+          <>
+            <p className="mt-3 max-w-[48ch]" data-testid="planner-description">
+              {showDraft && planMode === "ai"
+                ? "Look it over, then save it at the end. You and your friends can change every stop afterwards."
+                : "Give the basics and Atlas drafts a day-by-day plan. You can change every stop afterwards."}
+            </p>
 
-        <div className="tabline mt-6" role="group" aria-label="How to start">
-          <button type="button" aria-pressed={planMode === "ai"} onClick={() => setPlanMode("ai")}>
-            Draft it for me
-          </button>
-          <button
-            type="button"
-            aria-pressed={planMode === "import"}
-            onClick={() => setPlanMode("import")}
-          >
-            I have a plan
-          </button>
-        </div>
+            <div className="tabline mt-6" role="group" aria-label="How to start">
+              <button
+                type="button"
+                aria-pressed={planMode === "ai"}
+                onClick={() => setPlanMode("ai")}
+              >
+                Draft it for me
+              </button>
+              <button
+                type="button"
+                aria-pressed={planMode === "import"}
+                onClick={() => setPlanMode("import")}
+              >
+                I have a plan
+              </button>
+            </div>
+          </>
+        )}
 
         {planMode === "import" && importPreview && (
           <ImportPlanPreview
@@ -1108,14 +1145,18 @@ export default function TripPlanner() {
         )}
 
         {planMode === "ai" && planning && (
-          <div data-testid="drafting">
-            <Still
-              label={
-                slow
-                  ? "Still working. Your details are safe, and you can cancel to change them."
-                  : `Drafting ${tripForm.days || "your"} ${Number(tripForm.days) === 1 ? "day" : "days"} in ${tripForm.destination}. This can take a minute.`
-              }
-            />
+          <div className="py-6" data-testid="drafting">
+            <p role="status" className="text-xl font-semibold" data-testid="draft-stage">
+              {stage
+                ? STAGE_TEXT[stage]
+                : `Drafting ${tripForm.days || "your"} ${Number(tripForm.days) === 1 ? "day" : "days"} in ${tripForm.destination}`}
+            </p>
+            <p className="mt-1 mb-6 text-muted-foreground">
+              {slow
+                ? "Still working. Your details are safe, and you can cancel to change them."
+                : "This can take a minute or two."}
+            </p>
+            <PlaceFacts facts={facts} />
           </div>
         )}
         {/* Straight inside the page column, so it can stay above the tab bar. */}
@@ -1378,7 +1419,7 @@ export default function TripPlanner() {
               plan.itinerary.map((d: any) => (
                 <section key={`day-${d.day}`} className="plan-day">
                   <header>
-                    <h2>Day {Number(d.day)}</h2>
+                    <DayName n={Number(d.day)} day={d} />
                   </header>
                   <ol>
                     {(Array.isArray(d.activities) ? d.activities : []).map((a: any, i: number) => (

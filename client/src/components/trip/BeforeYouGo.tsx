@@ -12,25 +12,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useCountryOf } from "@/hooks/useCountryOf";
+import { CURRENCY, weatherSource } from "@/hooks/usePlaceFacts";
 import { haversineMeters } from "@/lib/geo";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { apiRequestJson } from "@/lib/queryClient";
 import type { Trip } from "@/types/api.types";
 
-// Countries whose money the rate service covers. Anywhere else we say we don't know.
-const EURO = "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK";
-const CURRENCY: Record<string, string> = {
-  ...Object.fromEntries(EURO.split(" ").map((c) => [c, "EUR"])),
-  ...{ IN: "INR", US: "USD", GB: "GBP", JP: "JPY", CA: "CAD", AU: "AUD", CH: "CHF", CN: "CNY" },
-  ...{ SG: "SGD", TH: "THB", ID: "IDR", MY: "MYR" },
-};
 const PHRASES = ["How much is this?", "Where is the bus stop?", "I need a doctor"];
-
-/** Who measured this weather, or "" when the server could only estimate it. */
-export const weatherSource = (weather: any): string =>
-  ({ openweather: "OpenWeather", "fallback-route": "Open-Meteo" })[
-    (weather?.current && weather.source) as string
-  ] ?? "";
 
 /** The forecast for the days of the trip it reaches, or none. */
 export function tripForecast(trip: Trip, weather: any) {

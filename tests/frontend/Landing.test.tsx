@@ -74,7 +74,7 @@ describe("Landing", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url.endsWith("/geocode?q=Goa")
+        url.endsWith("&q=Goa")
           ? new Response(JSON.stringify([{ name: "Goa", display_name: "Goa, India" }]))
           : new Response("[]", { status: url.includes("/geocode") ? 500 : 200 }),
       ),
@@ -136,6 +136,38 @@ describe("Landing", () => {
     );
     await show();
     expect(screen.queryAllByText("Where people are going")).toHaveLength(times);
+  });
+
+  it("puts one Indian match first, with other countries under it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const at = (name: string, state: string, code: string) => ({
+      name,
+      display_name: `${name}, ${state}`,
+      address: { state, country: code, country_code: code },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.includes("/geocode")
+          ? new Response(
+              JSON.stringify([
+                at("Salem", "Oregon", "us"),
+                at("Salem", "Massachusetts", "us"),
+                at("Salem", "Tamil Nadu", "in"),
+                at("Salem", "Kerala", "in"),
+              ]),
+            )
+          : new Response("[]"),
+      ),
+    );
+    await show();
+    fireEvent.change(screen.getByTestId("input-destination"), { target: { value: "Salem" } });
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    const list = document.querySelector(".lead-places")!.textContent!;
+    const order = ["Tamil Nadu", "Oregon", "Massachusetts", "Kerala"].map((s) => list.indexOf(s));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(-1);
+    vi.useRealTimers();
   });
 
   it("tells a quick tap to keep holding", async () => {

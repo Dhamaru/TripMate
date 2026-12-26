@@ -77,6 +77,8 @@ const envSchema = z.object({
   GOOGLE_DAILY_USER_MAX: z.coerce.number().default(300),
   GOOGLE_DAILY_GUEST_MAX: z.coerce.number().default(40),
   GOOGLE_DAILY_GLOBAL_MAX: z.coerce.number().default(5000),
+  // Trip photos share the ceilings above with planning, so they stop long before it.
+  GOOGLE_DAILY_PHOTO_MAX: z.coerce.number().default(40),
 });
 
 const processEnv = {

@@ -1,0 +1,34 @@
+/* What our tools know about a place, side by side where there's room. */
+.place-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0 1.5rem;
+}
+.place-facts > div {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--edge);
+}
+.place-facts dt {
+  font-size: 0.9375rem;
+  color: var(--soft);
+}
+.place-facts dd {
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.place-facts dd + dd {
+  margin-top: 0.25rem;
+}
+.place-facts small {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+.place-facts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

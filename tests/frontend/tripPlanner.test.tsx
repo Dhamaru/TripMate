@@ -327,6 +327,42 @@ describe("while drafting", () => {
     expect(sent).toHaveLength(1); // and no backup was asked for
   });
 
+  it("shows the server's steps as they come, and the place meanwhile", async () => {
+    server.use(
+      http.get("*/api/v1/geocode", () =>
+        HttpResponse.json([{ address: { country_code: "in", state: "Gujarat" } }]),
+      ),
+    );
+    let step!: (line: object) => void;
+    let end!: () => void;
+    respond = (body) => {
+      const bytes = new TextEncoder();
+      const stream = new ReadableStream({
+        start(c) {
+          step = (line) => c.enqueue(bytes.encode(`${JSON.stringify(line)}\n`));
+          end = () => {
+            step({ plan: planFrom(body, "Streamed stop") });
+            c.close();
+          };
+        },
+      });
+      return new HttpResponse(stream, { headers: { "Content-Type": "application/x-ndjson" } });
+    };
+    start();
+    await waitFor(() => expect(step).toBeTruthy());
+    const said = () => screen.getByTestId("draft-stage").textContent;
+    expect(said()).toBe("Drafting 3 days in Vadodara");
+    step({ stage: "draft" });
+    await waitFor(() => expect(said()).toBe("Writing your days"));
+    await waitFor(() =>
+      expect(screen.getByTestId("place-facts").textContent).toContain("Gujarati"),
+    );
+    expect(screen.getByTestId("place-facts").textContent).toContain("112");
+    end();
+    expect(await screen.findByText("Streamed stop 1")).toBeTruthy();
+    expect(sent).toHaveLength(1);
+  });
+
   it("cancelling another draft keeps the one on screen", async () => {
     await drafted();
     respond = async (body) => {
