@@ -504,12 +504,12 @@ export function ItineraryManager({
     onSuccess: (data) => {
       setItinerary(data.itinerary);
       useTripStore.getState().fetchTrip(trip.id!);
-      toast({ title: "Activity added", description: "Activity has been added to your itinerary." });
+      toast({ title: "Stop added" });
     },
     onError: (error: any) => {
       toast({
-        title: "Error",
-        description: error?.message || "Failed to add activity.",
+        title: "Stop not added",
+        description: error?.message || "Try again in a moment.",
         variant: "destructive",
       });
     },
@@ -539,12 +539,12 @@ export function ItineraryManager({
     onSuccess: (data) => {
       setItinerary(data.itinerary);
       useTripStore.getState().fetchTrip(trip.id!);
-      toast({ title: "Activity updated", description: "Activity has been updated." });
+      toast({ title: "Stop saved" });
     },
     onError: (error: any) => {
       toast({
-        title: "Error",
-        description: error?.message || "Failed to update activity.",
+        title: "Stop not saved",
+        description: error?.message || "Try again in a moment.",
         variant: "destructive",
       });
     },
@@ -563,33 +563,31 @@ export function ItineraryManager({
     onSuccess: (data) => {
       setItinerary(data.itinerary);
       useTripStore.getState().fetchTrip(trip.id!);
-      toast({
-        title: "Activity deleted",
-        description: "Activity has been removed from your itinerary.",
-      });
+      toast({ title: "Stop deleted" });
     },
     onError: (error: any) => {
       toast({
-        title: "Error",
-        description: error?.message || "Failed to delete activity.",
+        title: "Stop not deleted",
+        description: error?.message || "Try again in a moment.",
         variant: "destructive",
       });
     },
   });
 
-  const handleSaveActivity = (activity: any) => {
+  // The form stays open, with what was typed, until this succeeds.
+  const handleSaveActivity = async (activity: any) => {
     if (!editingActivity) return;
 
     if (editingActivity.activity) {
       // Edit mode
-      updateActivityMutation.mutate({
+      await updateActivityMutation.mutateAsync({
         dayIndex: editingActivity.dayIndex,
         activityId: editingActivity.activity.id,
         updates: activity,
       });
     } else {
       // Add mode
-      addActivityMutation.mutate({
+      await addActivityMutation.mutateAsync({
         dayIndex: editingActivity.dayIndex,
         activity,
       });
@@ -622,8 +620,8 @@ export function ItineraryManager({
       // order that was never persisted.
       useTripStore.getState().fetchTrip(trip.id!);
       toast({
-        title: "Error",
-        description: e?.message || "Failed to save the reordered itinerary.",
+        title: "New order not saved",
+        description: e?.message || "Try again in a moment.",
         variant: "destructive",
       });
     }

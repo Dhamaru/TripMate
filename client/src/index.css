@@ -143,6 +143,16 @@
     font: 600 1.125rem/1.3 var(--sans);
   }
 
+  /* One long word someone typed (a link, a made-up name) must wrap, not
+     stretch the whole page past the edge of a phone. */
+  :is(h1, h2, h3, h4, p, li, dt, dd, blockquote) {
+    overflow-wrap: anywhere;
+  }
+  button,
+  select {
+    overflow-wrap: normal;
+  }
+
   a {
     color: inherit;
     text-decoration: none;

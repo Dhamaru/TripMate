@@ -4,7 +4,7 @@ import { Bell, Settings, X, CheckSquare, Square } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, apiRequestJson } from "@/lib/queryClient";
 import { useSocket } from "@/hooks/useSocket";
 import { showDesktopNotification } from "@/lib/push";
 import { useToast } from "@/hooks/use-toast";
@@ -287,16 +287,17 @@ export function NotificationBell() {
     setLoadingMore(true);
     try {
       const oldest = notifications[notifications.length - 1];
-      const res = await apiRequest(
+      const page = await apiRequestJson(
         "GET",
         `/api/v1/notifications?before=${encodeURIComponent(oldest.createdAt)}${filter === "unread" ? "&read=unread" : ""}`,
       );
-      const page = await res.json();
       queryClient.setQueryData(keyFor(filter), (prev: NotificationsPage | undefined) => ({
         ...(prev as NotificationsPage),
         notifications: [...(prev?.notifications ?? []), ...page.notifications],
         hasMore: page.hasMore,
       }));
+    } catch (e: any) {
+      toast({ title: "No more loaded", description: e?.message, variant: "destructive" });
     } finally {
       setLoadingMore(false);
     }

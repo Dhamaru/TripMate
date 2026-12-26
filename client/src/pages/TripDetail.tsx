@@ -614,8 +614,7 @@ export default function TripDetail() {
       fetchTrip(id);
       invalidateTrips();
       toast({
-        title: "Trip Updated",
-        description: "Your trip has been updated successfully.",
+        title: "Changes saved",
       });
       setIsEditing(false);
     },
@@ -626,30 +625,24 @@ export default function TripDetail() {
         } catch {}
       }
       toast({
-        title: "Error",
-        description: "Failed to update trip.",
+        title: "Changes not saved",
+        description: error.message || "Try again in a moment.",
         variant: "destructive",
       });
     },
   });
 
   const deleteTripMutation = useMutation({
-    mutationFn: async () => {
-      const response = await apiRequest("DELETE", `/api/v1/trips/${id}`);
-      return response;
-    },
+    mutationFn: () => apiRequestJson("DELETE", `/api/v1/trips/${id}`),
     onSuccess: () => {
       invalidateTrips();
-      toast({
-        title: "Trip Deleted",
-        description: "Your trip has been deleted.",
-      });
+      toast({ title: "Trip deleted" });
       setLocation("/app/home");
     },
     onError: () => {
       toast({
-        title: "Error",
-        description: "Failed to delete trip.",
+        title: "Trip not deleted",
+        description: "Try again in a moment.",
         variant: "destructive",
       });
     },
@@ -666,10 +659,14 @@ export default function TripDetail() {
     },
     onSuccess: () => {
       fetchTrip(id);
-      toast({ title: "Activity added", description: "Activity has been added to your itinerary." });
+      toast({ title: "Stop added" });
     },
     onError: () => {
-      toast({ title: "Error", description: "Failed to add activity.", variant: "destructive" });
+      toast({
+        title: "Stop not added",
+        description: "Try again in a moment.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -734,13 +731,14 @@ export default function TripDetail() {
     },
     onSuccess: () => {
       fetchTrip(id);
-      toast({
-        title: "Activity deleted",
-        description: "Activity has been removed from your itinerary.",
-      });
+      toast({ title: "Stop deleted" });
     },
     onError: () => {
-      toast({ title: "Error", description: "Failed to delete activity.", variant: "destructive" });
+      toast({
+        title: "Stop not deleted",
+        description: "Try again in a moment.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -820,8 +818,8 @@ export default function TripDetail() {
       tripForm.travelStyles.length === 0
     ) {
       toast({
-        title: "Missing Information",
-        description: "Please fill in all required fields.",
+        title: "Almost there",
+        description: "Add where you're going, how long for, how many of you and a travel style.",
         variant: "destructive",
       });
       return;
@@ -882,7 +880,7 @@ export default function TripDetail() {
       await trimItineraryMutation.mutateAsync(trimConfirm.newDays);
     } catch (error: any) {
       toast({
-        title: "Couldn't Trim Itinerary",
+        title: "Days not removed",
         description: error?.message || "The itinerary was not changed. Please try again.",
         variant: "destructive",
       });
@@ -893,7 +891,7 @@ export default function TripDetail() {
       await updateTripMutation.mutateAsync(trimConfirm.updates);
     } catch (error: any) {
       toast({
-        title: "Itinerary Trimmed, But Trip Not Fully Updated",
+        title: "Days removed, but the rest didn't save",
         description:
           "The extra days were removed, but saving the new day count failed. Please reopen Edit Trip and save again.",
         variant: "destructive",
@@ -910,17 +908,19 @@ export default function TripDetail() {
     if (!id) return;
     setShareLoading(true);
     try {
-      const res = await apiRequest("POST", `/api/v1/trips/${id}/share`, { isPublic });
-      const updated = await res.json();
-      setCurrentTrip(updated);
+      setCurrentTrip(await apiRequestJson("POST", `/api/v1/trips/${id}/share`, { isPublic }));
       toast({
         title: isPublic ? "Link created" : "Link disabled",
         description: isPublic
           ? "Anyone with the link can now view this trip (read-only)."
           : "The share link no longer works.",
       });
-    } catch (e) {
-      toast({ title: "Couldn't update sharing", variant: "destructive" });
+    } catch (e: any) {
+      toast({
+        title: "Sharing didn't change",
+        description: e?.message || "Try again in a moment.",
+        variant: "destructive",
+      });
     } finally {
       setShareLoading(false);
     }
@@ -1028,6 +1028,7 @@ export default function TripDetail() {
       const makeRequest = async () => {
         const response = await apiRequest("POST", `/api/v1/trips/${id}/ai-plan`, payload);
         const json = await response.json();
+        if (!response.ok) throw new Error(`${response.status}: ${json?.error || ""}`);
         logInfo("ai_plan_success", { tripId: id, destination });
         return json;
       };
@@ -1045,7 +1046,7 @@ export default function TripDetail() {
         activeToastId.current = null;
       } catch {}
       toast({
-        title: already ? "Plan Already Generated" : "AI Plan Generated",
+        title: already ? "You already have a plan" : "Your plan is ready",
         description: already
           ? "Your existing plan is shown below."
           : "Your plan has been added below.",
@@ -1065,7 +1066,7 @@ export default function TripDetail() {
       const msg = String((error as any)?.message || "");
       if (msg === "invalid_response_format") {
         const t = toast({
-          title: "Invalid Response",
+          title: "That plan didn't make sense",
           description: "The location data received was not in the expected format.",
           variant: "destructive",
         });
@@ -1076,7 +1077,7 @@ export default function TripDetail() {
         const desc =
           msg.split(":").slice(1).join(":").trim() ||
           "Invalid input. Please review the fields and try again.";
-        const t = toast({ title: "Invalid Input", description: desc, variant: "destructive" });
+        const t = toast({ title: "Check the details", description: desc, variant: "destructive" });
         activeToastId.current = t.id;
         return;
       }
@@ -1084,13 +1085,13 @@ export default function TripDetail() {
         const desc =
           msg.split(":").slice(1).join(":").trim() ||
           "Too many requests. Please wait a moment and try again.";
-        const t = toast({ title: "Rate Limited", description: desc, variant: "destructive" });
+        const t = toast({ title: "One moment", description: desc, variant: "destructive" });
         activeToastId.current = t.id;
         return;
       }
       const t = toast({
-        title: "Error",
-        description: msg || "Failed to generate plan.",
+        title: "No new plan this time",
+        description: msg || "Try again in a moment.",
         variant: "destructive",
       });
       activeToastId.current = t.id;
@@ -1396,7 +1397,10 @@ export default function TripDetail() {
           <form
             className="trip-form"
             data-testid="trip-edit-form"
-            onSubmit={(e) => e.preventDefault()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSave();
+            }}
           >
             <h2 className="side-title">Edit trip</h2>
             <div>
@@ -1448,6 +1452,7 @@ export default function TripDetail() {
                   id="trip-days"
                   type="number"
                   min="1"
+                  max="365"
                   value={tripForm.days}
                   onChange={(e) => setTripForm((prev) => ({ ...prev, days: e.target.value }))}
                   data-testid="input-edit-duration"
@@ -1459,6 +1464,8 @@ export default function TripDetail() {
                 <Input
                   id="trip-budget-inr"
                   type="number"
+                  min="0"
+                  step="any"
                   value={tripForm.budget}
                   onChange={(e) => setTripForm((prev) => ({ ...prev, budget: e.target.value }))}
                   data-testid="input-edit-budget"
@@ -1560,8 +1567,7 @@ export default function TripDetail() {
             </div>
             <div className="flex flex-wrap gap-3">
               <Button
-                type="button"
-                onClick={handleSave}
+                type="submit"
                 disabled={updateTripMutation.isPending}
                 className="flex-1"
                 data-testid="button-save-trip"

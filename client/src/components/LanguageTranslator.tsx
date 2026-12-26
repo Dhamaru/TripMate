@@ -108,7 +108,6 @@ export function LanguageTranslator() {
   } = useQuery<TranslationResult>({
     queryKey: ["/translate", fromLanguage, toLanguage, text],
     enabled: false,
-    networkMode: "always", // offline it must fail and say so, not wait in silence
     queryFn: ({ queryKey }) => {
       const [, from, to, inputRaw] = queryKey as [string, string, string, string];
       return runTranslate(String(inputRaw), String(from), String(to));
@@ -122,7 +121,6 @@ export function LanguageTranslator() {
   } = useQuery<TranslationResult>({
     queryKey: ["/translate-reply", toLanguage, fromLanguage, replyText],
     enabled: false,
-    networkMode: "always", // offline it must fail and say so, not wait in silence
     queryFn: ({ queryKey }) => {
       const [, from, to, inputRaw] = queryKey as [string, string, string, string];
       return runTranslate(String(inputRaw), String(from), String(to));

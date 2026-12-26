@@ -129,7 +129,6 @@ export function CurrencyConverter() {
     refetch,
   } = useQuery<Rate>({
     queryKey: ["/api/v1/currency", fromCurrency, toCurrency],
-    networkMode: "always",
     refetchOnMount: "always",
     refetchOnReconnect: "always",
     queryFn: async ({ queryKey }) => {
@@ -253,11 +252,7 @@ export function CurrencyConverter() {
               data-testid="input-budget"
             />
           </Field>
-          <p
-            className="mt-2 text-lg [overflow-wrap:anywhere]"
-            aria-live="polite"
-            data-testid="budget-result"
-          >
+          <p className="mt-2 text-lg" aria-live="polite" data-testid="budget-result">
             {budgetWorth ? (
               <>
                 Your whole budget is <strong>{budgetWorth}</strong>
