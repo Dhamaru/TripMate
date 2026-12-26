@@ -51,10 +51,12 @@ export interface Clause {
 export function LegalPage({
   title,
   updated,
+  intro,
   clauses,
 }: {
   title: string;
   updated: string;
+  intro?: string;
   clauses: Clause[];
 }) {
   return (
@@ -65,6 +67,7 @@ export function LegalPage({
           <p>Last updated {updated}</p>
         </header>
         <div className="legal">
+          {intro && <p className="mb-8">{intro}</p>}
           {clauses.map((c, i) => (
             <section key={c.title}>
               <h2>

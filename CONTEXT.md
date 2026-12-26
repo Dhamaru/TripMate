@@ -105,6 +105,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
+- 2026-12-26: Terms and Privacy hold the owner's text, on PR 31. Hold it: [CITY] in the terms and the listed mismatches with the code are open.
 - 2026-12-26: sign-up, Google, guest entry and nickname join need two ticks, 18 or over and agreement (`ConsentBoxes`, `server/utils/consent.ts`, kept as `agreedAt`). Existing accounts signing in by email aren't asked. Google carries the ticks in its state cookie.
 - **2026-12-25**: guest sign-up (see open issues). Gotcha: work out the page to return to before calling `signUp`, because `PublicRoute` redirects as soon as the user changes.
 - **2026-12-25**: guest room live bugs, vote screen and dropouts (see open issues). Gotcha: Playwright's `animations: "disabled"` jumps scroll-driven animations to their end, which makes the big destination name vanish from screenshots.
