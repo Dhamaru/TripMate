@@ -102,7 +102,9 @@ router.get("/trip-photo", requireAuth, placesPhotoLimiter, async (req, res) => {
     .slice(0, 128);
   if (!destination) return res.status(400).json({ error: "Missing destination" });
   if (handPicked(destination)) return res.json({}); // the app has its own
-  res.json((await findPhoto(destination, req.user as any).catch(() => null)) ?? {});
+  // google=0: Google's photo is over its limit for today, so what else is there?
+  const google = req.query.google !== "0";
+  res.json((await findPhoto(destination, req.user as any, { google }).catch(() => null)) ?? {});
 });
 
 // /search and /tourist-attractions each make a BILLED Google Places call.
