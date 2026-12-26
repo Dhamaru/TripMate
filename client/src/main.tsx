@@ -54,6 +54,21 @@ const updateSW = registerSW({
   } catch {}
 };
 
+// A page left open across an update asks for files that are gone. Load the new
+// version instead of showing a broken page; once a minute at most, so a file
+// that's really missing can't loop.
+window.addEventListener("vite:preloadError", (e) => {
+  try {
+    const last = Number(sessionStorage.getItem("tripmate-reloaded"));
+    if (!navigator.onLine || Date.now() - last < 60_000) return;
+    sessionStorage.setItem("tripmate-reloaded", String(Date.now()));
+  } catch {
+    return;
+  }
+  e.preventDefault();
+  location.reload();
+});
+
 window.addEventListener("error", (e) => e.error && logCrash(e.error));
 window.addEventListener("unhandledrejection", (e) => {
   if (e.reason instanceof Error) logCrash(e.reason);

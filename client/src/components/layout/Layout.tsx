@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { Book, ChevronDown, Compass, Grid2X2, Home, Moon, Sun, X } from "lucide-react";
-import { TripMateLogo } from "@/components/TripMateLogo";
+import { LogoLink } from "@/components/TripMateLogo";
 import { AtlasTriggerButton } from "@/components/agent/AtlasTriggerButton";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -101,9 +101,7 @@ export default function Layout({ children, bare }: LayoutProps) {
       {!bare && (
         <header className="shell-top">
           <div className="shell-bar">
-            <Link href="/app/home" className="shell-mark" aria-label="TripMate home">
-              <TripMateLogo className="font-display text-[1.75rem] leading-none" />
-            </Link>
+            <LogoLink className="font-display text-[1.75rem] leading-none" />
 
             <nav className="shell-links" aria-label="Main">
               {PAGES.map((p) => (

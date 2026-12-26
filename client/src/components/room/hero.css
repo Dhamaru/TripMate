@@ -117,12 +117,15 @@ html:has(.hero) {
 }
 .hero-mini,
 .hero-mark {
-  transition: opacity 160ms ease-out;
+  transition:
+    opacity 160ms ease-out,
+    visibility 160ms;
 }
 [data-named] .hero-mini {
   opacity: 1;
 }
 [data-named] .hero-mark {
+  visibility: hidden; /* the trip's name is there now: not a link to press */
   opacity: 0;
 }
 .hero-mini::before {
