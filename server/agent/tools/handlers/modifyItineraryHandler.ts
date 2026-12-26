@@ -226,7 +226,8 @@ export async function modifyItineraryHandler(
 
     // Auto-sort by time
     itinerary[dayIndex].activities.sort((a: any, b: any) => {
-      const parseTime = (t: string): number => {
+      const parseTime = (t?: string): number => {
+        if (!t) return 24 * 60; // no time set: after the stops that have one
         const match = t.match(/(\d+):(\d+)\s*(AM|PM)?/i);
         if (!match) return 0;
         let h = parseInt(match[1], 10);
