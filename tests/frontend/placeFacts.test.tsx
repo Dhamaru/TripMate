@@ -26,4 +26,20 @@ describe("place facts", () => {
     expect(screen.getByText(/dev borem korum/)).toBeTruthy();
     expect(screen.queryByText("Weather")).toBeNull();
   });
+
+  it("shows the budget instead of a currency you already use", () => {
+    const facts = { looking: false, country: "India", weather: "", language: null, sos: "112" };
+    const { rerender } = render(
+      <PlaceFacts
+        facts={{ ...facts, money: "INR, same as you", sameMoney: true }}
+        budget="₹7,000 left"
+      />,
+    );
+    expect(screen.queryByText(/same as you/)).toBeNull();
+    expect(screen.getByTestId("fact-budget").textContent).toBe("₹7,000 left");
+    rerender(
+      <PlaceFacts facts={{ ...facts, money: "1 EUR is 99 INR", sameMoney: false }} budget="₹9" />,
+    );
+    expect(screen.getByText("1 EUR is 99 INR")).toBeTruthy();
+  });
 });

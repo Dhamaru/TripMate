@@ -105,6 +105,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
+- 2026-12-26: Home has one red button, 'Copy invite link', beside the people. Facts are two by two with the language across; the budget sits there instead of a separate section. `client/src/lib/tripMoney.ts` works out what is left, and gives null while hotel or food has no figure. `plannedSpending` moved to `shared/planned.ts`.
 - 2026-12-26 (hand-picked places): eight more photos and WhatsApp cards: Mumbai, Delhi, Bengaluru, Chennai, Agra, Udaipur, Vijayawada, Visakhapatnam. With several places in a destination the first one named wins. Cards are fixed files made only from these Commons photos, never Google's.
 - 2026-12-26 (Google caching): Google's terms allow keeping a place ID and nothing else, so photos, names, photo references and search results are never stored. `GET /places/photo?placeId=` answers with JSON (credit plus the picture as a data URL), no-store, 2 calls a view against GOOGLE_DAILY_PHOTO_MAX. Past the limit it answers with Wikipedia's photo, signed out too. The landing page and Maps search use no Google photos. Still stored: coordinates on stops added from place search.
 - 2026-12-26: Terms and Privacy hold the owner's text, on PR 31. Matched to the code and naming who runs it; hold until the owner says merge.

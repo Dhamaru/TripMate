@@ -87,4 +87,23 @@ describe("Home (Dashboard) Page", () => {
     show();
     expect(screen.getByRole("heading", { name: /Dhamaru's trips/i })).toBeInTheDocument();
   });
+
+  it("gives the organiser one highlighted button, the invite link beside the people", () => {
+    vi.mocked(useAuthStore).mockImplementation(((pick?: (s: unknown) => unknown) => {
+      const state = { user: { id: "u1", firstName: "Asha" } };
+      return pick ? pick(state) : state;
+    }) as unknown as typeof useAuthStore);
+    vi.mocked(useTripStore).mockReturnValue({
+      trips: [
+        { id: "t1", userId: "u1", destination: "Goa", status: "planning", days: 2, itinerary: [] },
+      ],
+      isLoading: false,
+      error: null,
+      fetchTrips: vi.fn(),
+    } as unknown as ReturnType<typeof useTripStore>);
+    const { container } = show();
+    const red = container.querySelectorAll(".btn-main");
+    expect([...red].map((b) => b.textContent)).toEqual(["Copy invite link"]);
+    expect(red[0].closest("section")?.querySelector(".crew")).toBeTruthy();
+  });
 });

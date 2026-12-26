@@ -12,13 +12,11 @@ import {
   sortByTime,
   tripDates,
 } from "@/components/room/RoomParts";
-import { Glance } from "@/components/dashboard/Glance";
+import { Glance, InviteButton } from "@/components/dashboard/Glance";
 import { TripLine } from "@/components/dashboard/TripCard";
 import { PlaceForm, PlaceWall, WhereTo } from "@/components/dashboard/WhereTo";
 import { useCrew } from "@/hooks/useCrew";
 import { useToast } from "@/hooks/use-toast";
-import { getCurrencySymbol } from "@/lib/currency";
-import { splitByCurrency } from "@/lib/expenseTotals";
 import { useTripPhoto } from "@/lib/tripPhoto";
 import { logError } from "@/lib/logger";
 import { useAgentStore, useAuthStore, useTripStore } from "@/store";
@@ -60,34 +58,6 @@ function TripCrew({ trip }: { trip: Trip }) {
     isOwner: String((trip as any).userId) === String(user?.id),
   });
   return <Crew people={people} />;
-}
-
-function Money({ trip }: { trip: Trip }) {
-  const total = trip.totalBudget || trip.budget || 0;
-  if (!total) return null;
-  // Only expenses in the trip's currency count (see splitByCurrency).
-  const spent = splitByCurrency(trip.expenses as any, trip.currency).inTripCurrency;
-  const left = total - spent;
-  const money = (n: number) =>
-    `${getCurrencySymbol(trip.currency)}${Math.abs(n).toLocaleString("en-IN")}`;
-  return (
-    <section>
-      <div className="side-head">
-        <h2>
-          {money(left)} {left < 0 ? "over" : "left"}
-        </h2>
-        <Link href={`/app/trips/${trip.id}?tab=budget`} className="link">
-          Budget
-        </Link>
-      </div>
-      <div className="meter my-3" aria-hidden="true">
-        <span style={{ width: `${Math.min(100, Math.max(0, (spent / total) * 100))}%` }} />
-      </div>
-      <p className="text-muted-foreground">
-        {money(spent)} spent of {money(total)}
-      </p>
-    </section>
-  );
 }
 
 export default function Home() {
@@ -162,6 +132,7 @@ export default function Home() {
   const spots = sortByTime((day?.activities ?? []) as any[]);
   const others = trips.filter((t) => t.id !== trip.id).slice(0, 5);
   const when = countdown(trip);
+  const isOwner = !!user?.id && String(trip.userId) === String(user.id);
 
   return (
     <Room>
@@ -171,7 +142,7 @@ export default function Home() {
           <span>{tripDates(trip.days, trip.startDate, trip.endDate)}</span>
         </p>
         <div className="stage-actions">
-          <Link href={`/app/trips/${trip.id}`} className="btn btn-main">
+          <Link href={`/app/trips/${trip.id}`} className={isOwner ? "btn" : "btn btn-main"}>
             Open trip
           </Link>
           {!trip.startDate && (
@@ -183,10 +154,13 @@ export default function Home() {
       </Stage>
 
       <div className="room-main side">
-        <Glance trip={trip} isOwner={!!user?.id && String(trip.userId) === String(user.id)} />
+        <Glance trip={trip} />
 
-        <section>
-          <TripCrew trip={trip} />
+        <section className="crew-invite">
+          <div>
+            <TripCrew trip={trip} />
+          </div>
+          {isOwner && <InviteButton tripId={String(trip.id || trip._id)} />}
         </section>
 
         <section>
@@ -217,8 +191,6 @@ export default function Home() {
             {spots.length > 5 ? `See all ${spots.length} stops` : "See the whole plan"}
           </Link>
         </section>
-
-        <Money trip={trip} />
 
         <section>
           <button
@@ -257,7 +229,7 @@ export default function Home() {
         <section>
           <h2>New trip</h2>
           <div className="mt-2">
-            <PlaceForm label="Where to?" />
+            <PlaceForm label="Where to?" quiet />
           </div>
         </section>
       </div>
