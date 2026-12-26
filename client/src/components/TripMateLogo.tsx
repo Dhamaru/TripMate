@@ -1,3 +1,5 @@
+import { Link } from "wouter";
+
 import { useId } from "react";
 
 const OUTLINE = "M24 44 52 28 80 56 108 28 136 44V132L108 116 80 144 52 116 24 132z";
@@ -103,5 +105,20 @@ export function TripMateLogo({ className = "" }: { className?: string }) {
       <LogoSmall />
       TripMate
     </span>
+  );
+}
+
+/** Top left on every screen: opens the landing page, signed in or not. */
+export function LogoLink({ className = "room-wordmark" }: { className?: string }) {
+  return (
+    <Link
+      href="/"
+      className={`logo-link ${className}`}
+      aria-label="TripMate, back to the start"
+      data-testid="logo-link"
+      onClick={() => window.scrollTo({ top: 0, behavior: "instant" })}
+    >
+      <TripMateLogo />
+    </Link>
   );
 }

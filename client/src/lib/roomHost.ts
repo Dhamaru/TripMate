@@ -11,6 +11,14 @@ export function rememberHost(tripId: string, name?: string) {
   }
 }
 
+export function forgetHost(tripId: string) {
+  try {
+    localStorage.removeItem(key(tripId));
+  } catch {
+    /* private mode: nothing was kept */
+  }
+}
+
 export function recallHost(tripId: string): string {
   try {
     return localStorage.getItem(key(tripId)) || "";

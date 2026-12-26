@@ -502,6 +502,13 @@ html:not(.light) .stage-poster {
   color: var(--ground);
   font-weight: 600;
 }
+.room-guest,
+.room-guest span + span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
 .room-guest {
   padding: 0.75rem var(--pad, 1.25rem) 0;
   color: var(--soft);
