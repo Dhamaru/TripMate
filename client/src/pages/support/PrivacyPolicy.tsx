@@ -207,8 +207,9 @@ const CLAUSES: Clause[] = [
           If you try the app as a guest, we delete the guest and their trips after 30 days once
           they're signed out for good. If you join a trip room by nickname, we delete the nickname
           and votes about a week after the trip ends, or after 90 days without changes if the trip
-          has no dates, and never sooner than 30 days after you joined. If you create an account
-          while you're a guest, your place on the trip and your votes become part of it.
+          has no dates, and never sooner than 30 days after you joined. If you create an account or
+          sign in to yours while you're a guest, your place on the trip and your votes become part
+          of it.
         </p>
       </>
     ),

@@ -10,16 +10,20 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const { isAuthenticated, isLoading, user } = useAuthStore();
+  const { isAuthenticated, isLoading, user, guestEnded } = useAuthStore();
   const [path, setLocation] = useLocation();
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      // Come back here after signing in instead of always landing on Home.
+      // Come back here after signing in instead of always landing on Home. A trip
+      // guest has nothing to sign back in to, so they start fresh. Replaced, so
+      // Back doesn't bounce off this page again.
       const here = window.location.pathname + window.location.search;
-      setLocation(`/signin?returnTo=${encodeURIComponent(here)}`);
+      setLocation(guestEnded ? "/" : `/signin?returnTo=${encodeURIComponent(here)}`, {
+        replace: true,
+      });
     }
-  }, [isLoading, isAuthenticated, setLocation]);
+  }, [isLoading, isAuthenticated, guestEnded, setLocation]);
 
   if (isLoading) {
     return (

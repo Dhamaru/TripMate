@@ -1,4 +1,4 @@
-import { TripMateLogo } from "@/components/TripMateLogo";
+import { LogoLink, TripMateLogo } from "@/components/TripMateLogo";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { ThemeToggle } from "@/components/room/RoomParts";
@@ -32,9 +32,7 @@ export function PublicPage({ children }: { children: ReactNode }) {
   return (
     <div className="public">
       <header className="public-top">
-        <Link href="/" className="room-wordmark" aria-label="TripMate, back to the start">
-          <TripMateLogo />
-        </Link>
+        <LogoLink />
         <ThemeToggle />
       </header>
       <main className="page">{children}</main>
