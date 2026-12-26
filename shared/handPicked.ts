@@ -50,7 +50,7 @@ const ALSO: Record<string, HandPicked> = {
   visakapatnam: "visakhapatnam",
 };
 /** Ours are the famous ones; these words say a namesake is meant. */
-const ABROAD: readonly string[] = [
+export const ABROAD: readonly string[] = [
   "paris",
   "tokyo",
   "bali",

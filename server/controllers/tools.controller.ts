@@ -2,7 +2,7 @@ import { placeKey } from "../utils/placeKey";
 import { TEST_EMAIL_RE } from "../utils/testAccounts";
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
-import { FUNERAL, HAND_PICKED_NAMES, handPicked } from "@shared/handPicked";
+import { ABROAD, FUNERAL, HAND_PICKED_NAMES, handPicked } from "@shared/handPicked";
 import { CITY_PRICES } from "@shared/cityRates";
 import { isListedCity } from "@shared/tripCost";
 import { snapWikimediaThumb } from "@shared/wikimediaThumb";
@@ -190,10 +190,14 @@ async function buildTopDestinations() {
 
   destinationImageUrls.clear();
   // A place in India leads, places abroad come next to it, then the rest of India.
-  const inIndia = (r: { _id: string; destination: string }) =>
-    !!handPicked(r.destination) ||
-    isListedCity(r.destination) ||
-    Object.keys(CITY_PRICES).some((city) => nearlySame(city, r._id));
+  const inIndia = (r: { _id: string; destination: string }) => {
+    const ours = handPicked(r.destination);
+    if (ours) return !ABROAD.includes(ours);
+    return (
+      isListedCity(r.destination) ||
+      Object.keys(CITY_PRICES).some((city) => nearlySame(city, r._id))
+    );
+  };
   const home = shown.filter(inIndia);
   const abroad = shown.filter((r) => !inIndia(r));
   const results = [...home.slice(0, 1), ...abroad, ...home.slice(1)].slice(0, 10).map((r) => {
