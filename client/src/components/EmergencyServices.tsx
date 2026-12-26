@@ -1,15 +1,18 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { countryName, useCountryOf } from "@/hooks/useCountryOf";
+import { directionsUrl } from "@/lib/directions";
 import { apiRequest } from "@/lib/queryClient";
 import type { Trip } from "@/types/api.types";
 import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
 import "./tools.css";
 
-interface EmergencyService {
+const EmergencyMap = lazy(() => import("@/components/maps/EmergencyMap"));
+
+export interface EmergencyService {
   id: string;
   name: string;
   type: "hospital" | "police" | "embassy" | "fire" | "pharmacy";
@@ -145,16 +148,26 @@ export function EmergencyServices({
 
   const known = !/^current location$/i.test(locString);
   const handleShareLocation = async () => {
+    // Where you are this second, not where the page last looked or searched.
+    const now = await new Promise<{ lat: number; lon: number } | null>((done) => {
+      if (!navigator.geolocation) return done(null);
+      navigator.geolocation.getCurrentPosition(
+        (p) => done({ lat: p.coords.latitude, lon: p.coords.longitude }),
+        () => done(null),
+        { enableHighAccuracy: true, timeout: 3000, maximumAge: 5000 },
+      );
+    });
+    const spot = now ?? coords;
     // A call for help that doesn't say where is no use to anyone.
-    if (!coords && !known) {
+    if (!spot && !known) {
       toast({
         title: "We don't know where you are yet",
         description: "Tap Use my location, or search for the nearest place, then send it.",
       });
       return;
     }
-    const shareText = `Help! I need emergency assistance. ${known ? `My approximate location is ${locString}.` : "This is where I am."} Sent from TripMate.`;
-    const shareUrl = coords ? `https://www.google.com/maps?q=${coords.lat},${coords.lon}` : "";
+    const shareText = `Help! I need emergency assistance. ${now ? "This is where I am." : `My approximate location is ${known ? locString : "here"}.`} Sent from TripMate.`;
+    const shareUrl = spot ? `https://www.google.com/maps?q=${spot.lat},${spot.lon}` : "";
 
     if (navigator.share) {
       try {
@@ -187,11 +200,6 @@ export function EmergencyServices({
       return;
     }
     dial(service.phone.replace(/[^+\d]/g, ""), service.name);
-  };
-
-  const handleGetDirections = (service: EmergencyService) => {
-    const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${service.latitude},${service.longitude}&travelmode=driving`;
-    window.open(mapsUrl, "_blank");
   };
 
   const near = locString && known ? locString : "you";
@@ -258,37 +266,50 @@ export function EmergencyServices({
             We found nothing listed nearby. Call the number above.
           </p>
         ) : (
-          <ul className="rows near mt-2">
-            {servicesWithDistance.map((service) => (
-              <li key={service.id} data-testid={`emergency-service-${service.id}`}>
-                <div className="min-w-0">
-                  <h3>{service.name}</h3>
-                  <p>
-                    {service.type.charAt(0).toUpperCase() + service.type.slice(1)}
-                    {service.distance && `, ${service.distance} away`}
-                  </p>
-                  <p className="text-muted-foreground">{service.address}</p>
-                </div>
-                <div className="flex gap-2.5">
-                  <Button
-                    onClick={() => handleCallService(service)}
-                    variant="outline"
-                    className="flex-1"
-                  >
-                    Call
-                  </Button>
-                  <Button
-                    onClick={() => handleGetDirections(service)}
-                    disabled={service.latitude == null || service.longitude == null}
-                    variant="outline"
-                    className="flex-1"
-                  >
-                    Directions
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            {servicesWithDistance.some((s) => s.latitude != null) && (
+              <Suspense fallback={<Still label="Loading the map" />}>
+                <EmergencyMap here={coords} services={servicesWithDistance} />
+              </Suspense>
+            )}
+            <ul className="rows near mt-2">
+              {servicesWithDistance.map((service) => (
+                <li key={service.id} data-testid={`emergency-service-${service.id}`}>
+                  <div className="min-w-0">
+                    <h3>{service.name}</h3>
+                    <p>
+                      {service.type.charAt(0).toUpperCase() + service.type.slice(1)}
+                      {service.distance && `, ${service.distance} away`}
+                    </p>
+                    <p className="text-muted-foreground">{service.address}</p>
+                  </div>
+                  <div className="flex gap-2.5">
+                    <Button
+                      onClick={() => handleCallService(service)}
+                      variant="outline"
+                      className="flex-1"
+                    >
+                      Call
+                    </Button>
+                    {service.latitude != null && service.longitude != null ? (
+                      <a
+                        href={directionsUrl({ lat: service.latitude, lon: service.longitude })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn flex-1"
+                      >
+                        Directions
+                      </a>
+                    ) : (
+                      <Button disabled variant="outline" className="flex-1">
+                        Directions
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
     </div>

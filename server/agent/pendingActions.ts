@@ -263,6 +263,18 @@ export async function buildPendingSummary(
     );
   }
 
+  if (toolName === "modify_itinerary" && action === "move_activity") {
+    const dayIndex = Number(args.dayIndex);
+    const activity = (trip?.itinerary?.[dayIndex]?.activities || []).find(
+      (a: any) => a?.id === args.activityId || a?.title === args.activityId,
+    );
+    const also =
+      args.activity && activityChanges(activity, args.activity as Record<string, unknown>);
+    return oneLine(
+      `Move "${short(activity?.title)}" from Day ${dayIndex + 1} to Day ${Number(args.toDayIndex) + 1} of ${destination}${also ? `, and change ${also}` : ""}?`,
+    );
+  }
+
   if (toolName === "modify_itinerary" && action === "swap_activities") {
     const dayIndex = Number(args.dayIndex);
     const activity = (trip?.itinerary?.[dayIndex]?.activities || []).find(

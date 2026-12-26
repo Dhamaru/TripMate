@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addProtocol,
   GeolocateControl,
+  type GeoJSONSource,
   LngLatBounds,
   Map as MapView,
   Marker,
@@ -11,7 +12,23 @@ import {
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { pieceUrl, ZOOM, type SavedMap } from "@/lib/savedMaps";
+import { DayButtons, DayStops, type ShownDay } from "@/components/maps/DayPins";
+import { popupLine, reducedMotion } from "@/lib/mapPopup";
+import {
+  groupPins,
+  isPlaced,
+  openingDay,
+  PIN_HEIGHT,
+  pinFace,
+  pinName,
+  stopLine,
+  zoomAlone,
+  type MapStop,
+  type Pin,
+} from "@/lib/mapStops";
+import { pieceUrl, savedDays, ZOOM, type SavedMap } from "@/lib/savedMaps";
+import { dropPin } from "@/lib/offlineTiles";
+import "../maps.css";
 import "./savedMaps.css";
 
 setWorkerUrl(workerUrl);
@@ -28,10 +45,121 @@ addProtocol("saved", async ({ url, type }) => {
   return { data: type === "json" ? await found.json() : await found.arrayBuffer() };
 });
 
+const TILE = 512;
+const MAX_ZOOM = 18;
+/** A pin stands above and to the right of its spot; the zoom buttons are top left. */
+const ROOM = { top: 64, left: 72, right: 72, bottom: 40 };
+const at = (s: { lat: number; lon: number }): [number, number] => [s.lon, s.lat];
+const lineOf = (coordinates: [number, number][]) => ({
+  type: "Feature" as const,
+  properties: {},
+  geometry: { type: "LineString" as const, coordinates },
+});
+const around = (spots: { lat: number; lon: number }[]) =>
+  spots.reduce((b, s) => b.extend(at(s)), new LngLatBounds());
+
 /** A saved map. Reads only from the device, so it works with no signal. */
 export default function SavedMapView({ map: saved }: { map: SavedMap }) {
   const box = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<MapView | null>(null);
   const [state, setState] = useState<"opening" | "ready" | "gone" | "failed">("opening");
+  const days = useMemo(() => (saved.area ? [] : savedDays(saved)), [saved]);
+  const [day, setDay] = useState<ShownDay>(() => openingDay(days));
+  const placed = useMemo(
+    () =>
+      (day === "all" ? days.flatMap((d) => d.stops) : (days[day]?.stops ?? [])).filter(isPlaced),
+    [days, day],
+  );
+  const pinsRef = useRef<{ pin: Pin; marker: Marker }[]>([]);
+  const popupRef = useRef<Popup | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const everyDay = day === "all";
+
+  const pinOf = (key: string) =>
+    pinsRef.current.find(({ pin }) => pin.stops.some((s) => s.key === key));
+
+  const openStops = (stops: MapStop[]) => {
+    const view = viewRef.current;
+    const pin = stops[0] && pinOf(stops[0].key);
+    if (!view || !pin) return;
+    const words = document.createElement("div");
+    for (const s of stops) {
+      const item = document.createElement("div");
+      item.className = "map-stop";
+      item.append(popupLine("strong", s.name), popupLine("span", stopLine(s)));
+      words.append(item);
+    }
+    const popup = new Popup({ offset: [16, -PIN_HEIGHT], closeButton: false, anchor: "bottom" })
+      .setLngLat(pin.marker.getLngLat())
+      .setDOMContent(words);
+    popup.on("close", () => {
+      if (popupRef.current !== popup) return;
+      popupRef.current = null;
+      setPicked([]);
+    });
+    const old = popupRef.current;
+    popupRef.current = popup;
+    old?.remove();
+    popup.addTo(view);
+    setPicked(stops.map((s) => s.key));
+  };
+
+  const goToStop = (stop: MapStop) => {
+    const view = viewRef.current;
+    if (!view || !isPlaced(stop)) return;
+    const now = view.getZoom();
+    const zoom = zoomAlone(stop, placed, { zoom: now, max: MAX_ZOOM, tile: TILE, everyDay });
+    if (zoom === now && view.getBounds().contains(at(stop))) return openStops([stop]);
+    view.once("moveend", () => openStops([stop]));
+    view.easeTo({ center: at(stop), zoom, animate: !reducedMotion() });
+  };
+
+  const tapPin = (pin: Pin) => {
+    if (groupPins(pin.stops, { zoom: MAX_ZOOM, tile: TILE, everyDay }).length < 2)
+      return openStops(pin.stops);
+    viewRef.current?.fitBounds(around(pin.stops), { padding: ROOM, animate: !reducedMotion() });
+  };
+
+  const lightPins = () =>
+    pinsRef.current.forEach(({ pin, marker }) =>
+      marker.getElement().classList.toggle(
+        "is-picked",
+        pin.stops.some((s) => picked.includes(s.key)),
+      ),
+    );
+  const drawPins = () => {
+    const view = viewRef.current;
+    if (!view) return;
+    pinsRef.current.forEach(({ marker }) => marker.remove());
+    pinsRef.current = groupPins(placed, { zoom: view.getZoom(), tile: TILE, everyDay }).map(
+      (pin) => {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className = "map-pin-button";
+        el.setAttribute("aria-label", pinName(pin));
+        el.append(pinFace(pin));
+        el.onclick = (e) => {
+          // The map closes the pop-up on any tap that reaches it.
+          e.stopPropagation();
+          tapPin(pin);
+        };
+        const marker = new Marker({ element: el, anchor: "bottom-left" })
+          .setLngLat(at(pin))
+          .addTo(view);
+        return { pin, marker };
+      },
+    );
+    const popup = popupRef.current;
+    const open = picked[0] && pinOf(picked[0]);
+    if (popup && !open) popup.remove();
+    else if (popup && open) popup.setLngLat(open.marker.getLngLat());
+    lightPins();
+  };
+  // The map outlives a render, so its zoom listener asks for the latest.
+  const drawRef = useRef(drawPins);
+  drawRef.current = drawPins;
+  useEffect(lightPins, [picked]);
 
   useEffect(() => {
     let view: MapView | undefined;
@@ -42,15 +170,13 @@ export default function SavedMapView({ map: saved }: { map: SavedMap }) {
       // The browser clears saved files when the device runs out of room.
       if (!style) return setState("gone");
       open = saved.cache;
-      const bounds = new LngLatBounds();
-      saved.stops.forEach((s) => bounds.extend([s.lon, s.lat]));
       view = new MapView({
         container: box.current!,
         style: await style.json(),
-        bounds,
+        bounds: around(saved.stops),
         fitBoundsOptions: { padding: 56, maxZoom: 15 },
         minZoom: ZOOM.min,
-        maxZoom: 18,
+        maxZoom: MAX_ZOOM,
         dragRotate: false,
         pitchWithRotate: false,
         touchPitch: false,
@@ -60,26 +186,60 @@ export default function SavedMapView({ map: saved }: { map: SavedMap }) {
       view.addControl(new NavigationControl({ showCompass: false }), "top-left");
       // GPS needs no signal.
       view.addControl(new GeolocateControl({ trackUserLocation: true }), "top-left");
-      view.once("load", () => !left && setState("ready"));
-      saved.stops.forEach((s) => {
-        const pin = document.createElement("button");
-        pin.type = "button";
-        pin.className = "map-pin";
-        pin.textContent = String(s.day);
-        const what = `Day ${s.day}${s.time ? `, ${s.time}` : ""}: ${s.name}`;
-        pin.setAttribute("aria-label", what);
-        // setText, never HTML: the names were typed by people.
-        new Marker({ element: pin, anchor: "bottom-left" })
-          .setLngLat([s.lon, s.lat])
-          .setPopup(new Popup({ offset: 12, closeButton: false }).setText(what))
-          .addTo(view!);
+      if (saved.area)
+        for (const s of saved.stops) {
+          const pin = document.createElement("button");
+          pin.type = "button";
+          pin.className = "map-pin-area";
+          pin.innerHTML = dropPin("place");
+          pin.setAttribute("aria-label", s.name);
+          // setText, never HTML: the names were typed by people.
+          new Marker({ element: pin, anchor: "bottom" })
+            .setLngLat(at(s))
+            .setPopup(new Popup({ offset: 12, closeButton: false }).setText(s.name))
+            .addTo(view);
+        }
+      viewRef.current = view;
+      view.on("zoomend", () => drawRef.current());
+      view.once("load", () => {
+        if (left || !view) return;
+        // Dashed and straight: the order of the stops, not the road.
+        view.addSource("order", { type: "geojson", data: lineOf([]) });
+        view.addLayer({
+          id: "order-edge",
+          type: "line",
+          source: "order",
+          paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.9 },
+        });
+        view.addLayer({
+          id: "order",
+          type: "line",
+          source: "order",
+          paint: { "line-color": "#12100e", "line-width": 3, "line-dasharray": [2, 2.5] },
+        });
+        setState("ready");
       });
     })().catch(() => !left && setState("failed"));
     return () => {
       left = true;
+      viewRef.current = null;
       view?.remove();
     };
   }, [saved]);
+
+  const showDay = () => {
+    if (placed.length)
+      viewRef.current?.fitBounds(around(placed), { padding: ROOM, maxZoom: 15, animate: false });
+  };
+  useEffect(() => {
+    const view = viewRef.current;
+    if (state !== "ready" || !view || saved.area) return;
+    (view.getSource("order") as GeoJSONSource | undefined)?.setData(
+      lineOf(everyDay || placed.length < 2 ? [] : placed.map(at)),
+    );
+    showDay();
+    drawPins();
+  }, [state, placed, everyDay, saved.area]);
 
   if (state === "gone")
     return (
@@ -94,8 +254,40 @@ export default function SavedMapView({ map: saved }: { map: SavedMap }) {
       </p>
     );
   return (
-    <div className="saved-map" data-testid="saved-map" data-state={state}>
-      <div ref={box} className="h-full w-full" />
-    </div>
+    <>
+      {!saved.area && (
+        <DayButtons
+          days={days}
+          shown={day}
+          onPick={(d) => {
+            popupRef.current?.remove();
+            if (d === day) showDay();
+            else setDay(d);
+          }}
+        />
+      )}
+      <div
+        ref={frame}
+        className="saved-map map-frame mt-4"
+        data-testid="saved-map"
+        data-state={state}
+      >
+        <div ref={box} className="h-full w-full" />
+      </div>
+      {!saved.area && (
+        <DayStops
+          days={days}
+          shown={day}
+          picked={picked}
+          onPick={(stop) => {
+            frame.current?.scrollIntoView?.({
+              block: "nearest",
+              behavior: reducedMotion() ? "auto" : "smooth",
+            });
+            goToStop(stop);
+          }}
+        />
+      )}
+    </>
   );
 }

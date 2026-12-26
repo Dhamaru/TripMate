@@ -580,6 +580,7 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
 }
 .leaflet-popup-content .btn {
   margin: 0.5rem 0.5rem 0 0;
+  color: var(--text);
 }
 .leaflet-container a.leaflet-popup-close-button {
   width: 44px !important;
@@ -602,6 +603,19 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
   background: #12100e;
   color: #f6f0e6;
   font: 400 1.5rem/1 var(--tall);
+}
+/* D1, or several stops in one pin: more letters in the same height. */
+.map-pin-small {
+  font-size: 1.125rem;
+  white-space: nowrap;
+}
+/* The pin you tapped swaps its colours and gains a ring, so it isn't colour alone. */
+.is-picked .map-pin,
+[aria-current] > .map-pin {
+  border-color: #12100e;
+  background: #f6f0e6 !important;
+  color: #12100e;
+  outline: 3px solid #f6f0e6;
 }
 
 #root {

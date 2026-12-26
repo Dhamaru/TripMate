@@ -1,5 +1,5 @@
 // Modify Itinerary Handler — Surgical edits to trip itinerary
-// Supports: replace_day, add_activity, remove_activity, swap_activities
+// Supports: replace_day, add_activity, remove_activity, swap_activities, move_activity
 
 import type { ToolResult } from "../../types";
 import { TripModel } from "@shared/schema";
@@ -37,8 +37,7 @@ function normalizeActivityTitle(title: string): string {
 async function tryResolveCoords(act: any, destination: string, aiService?: any): Promise<void> {
   // Guard on both latitude/longitude field spellings — act.lat/act.lon is
   // the app's canonical name (ActivityFormDialog, TripMap, AI-generated
-  // activities all use it), but this function itself writes latitude/
-  // longitude. Only checking .latitude meant an activity that already had
+  // activities all use it). Only checking .latitude meant an activity that already had
   // real .lat/.lon (just not .latitude) got needlessly re-geocoded on every
   // edit — harmless to the data (both field pairs end up populated) but a
   // wasted geocode call each time (code-review finding, 2026-09-03).
@@ -48,8 +47,8 @@ async function tryResolveCoords(act: any, destination: string, aiService?: any):
   try {
     const coords = await aiService.resolveCoordinates(name, destination);
     if (coords) {
-      act.latitude = coords.lat;
-      act.longitude = coords.lon;
+      act.lat = coords.lat;
+      act.lon = coords.lon;
     }
   } catch {
     // best-effort — an activity with no coordinates just doesn't get a
@@ -59,6 +58,15 @@ async function tryResolveCoords(act: any, destination: string, aiService?: any):
 
 /** Atlas's own values, the way the rest of the app writes them. Changes the object it's given. */
 function tidy(act: any) {
+  // The map reads lat/lon first, so a new place under Atlas's names left the old pin where it was.
+  for (const [theirs, ours] of [
+    ["latitude", "lat"],
+    ["longitude", "lon"],
+  ]) {
+    if (act[theirs] == null) continue;
+    act[ours] ??= act[theirs];
+    delete act[theirs];
+  }
   if (act.title) act.title = normalizeActivityTitle(act.title);
   if (act.placeName) act.placeName = normalizeActivityTitle(act.placeName);
   // The same ticket sent in both fields would count twice in the budget.
@@ -74,6 +82,8 @@ const nameOf = (a: any) =>
   String(a?.title ?? "")
     .trim()
     .toLowerCase();
+
+const hasPlace = (a: any) => (a?.lat ?? a?.latitude) != null;
 
 /** A stop with Atlas's changes on it. What Atlas leaves out stays as it was, except when
  * it puts another place there: that must not keep the old one's price, address or map pin. */
@@ -97,8 +107,10 @@ export function editDay(stops: any[], next: any[]) {
 export async function modifyItineraryHandler(
   args: {
     tripId: string;
-    action: "replace_day" | "add_activity" | "remove_activity" | "swap_activities";
+    action:
+      "replace_day" | "add_activity" | "remove_activity" | "swap_activities" | "move_activity";
     dayIndex: number;
+    toDayIndex?: number;
     activityId?: string;
     activity?: any;
     activities?: any[];
@@ -159,15 +171,15 @@ export async function modifyItineraryHandler(
         }
 
         // Try to resolve coordinates for activities that lack them
+        const stops = itinerary[dayIndex].activities || [];
         for (const act of args.activities) {
-          await tryResolveCoords(act, doc.destination, deps?.aiService);
           tidy(act);
+          // A stop that's staying put keeps its pin; looking it up again could move it.
+          if (!hasPlace(editDay(stops, [act])[0]))
+            await tryResolveCoords(act, doc.destination, deps?.aiService);
         }
 
-        itinerary[dayIndex].activities = editDay(
-          itinerary[dayIndex].activities || [],
-          args.activities,
-        );
+        itinerary[dayIndex].activities = editDay(stops, args.activities);
         message = `Day ${dayIndex + 1} changed.`;
         break;
       }
@@ -241,11 +253,33 @@ export async function modifyItineraryHandler(
 
         // Not a copy: a place looked up in the dry run is kept for the real one.
         const act = args.activity;
-        await tryResolveCoords(act, doc.destination, deps?.aiService);
+        const stop = itinerary[dayIndex].activities[idx];
         tidy(act);
+        if (!hasPlace(editStop(stop, act)))
+          await tryResolveCoords(act, doc.destination, deps?.aiService);
 
-        itinerary[dayIndex].activities[idx] = editStop(itinerary[dayIndex].activities[idx], act);
+        itinerary[dayIndex].activities[idx] = editStop(stop, act);
         message = `Changed "${itinerary[dayIndex].activities[idx].title}" on Day ${dayIndex + 1}.`;
+        break;
+      }
+
+      case "move_activity": {
+        const to = args.toDayIndex;
+        const from = itinerary[dayIndex].activities;
+        const stop = from.find((a: any) => a.id === args.activityId || a.title === args.activityId);
+        const problem = !stop
+          ? `Activity "${args.activityId}" not found on Day ${dayIndex + 1}`
+          : to === undefined || to === dayIndex || !itinerary[to]
+            ? `toDayIndex must be another day of this trip, which has ${itinerary.length} days`
+            : "";
+        if (problem || to === undefined)
+          return { success: false, error: problem, durationMs: Date.now() - start };
+        if (args.activity) tidy(args.activity);
+        itinerary[dayIndex].activities = from.filter((a: any) => a !== stop);
+        (itinerary[to].activities ??= []).push(
+          args.activity ? editStop(stop, args.activity) : stop,
+        );
+        message = `Moved "${stop.title}" from Day ${dayIndex + 1} to Day ${to + 1}.`;
         break;
       }
 
@@ -258,19 +292,21 @@ export async function modifyItineraryHandler(
     }
 
     // Auto-sort by time
-    itinerary[dayIndex].activities.sort((a: any, b: any) => {
-      const parseTime = (t?: string): number => {
-        if (!t) return 24 * 60; // no time set: after the stops that have one
-        const match = t.match(/(\d+):(\d+)\s*(AM|PM)?/i);
-        if (!match) return 0;
-        let h = parseInt(match[1], 10);
-        const m = parseInt(match[2], 10);
-        if (match[3]?.toUpperCase() === "PM" && h !== 12) h += 12;
-        if (match[3]?.toUpperCase() === "AM" && h === 12) h = 0;
-        return h * 60 + m;
-      };
-      return parseTime(a.time) - parseTime(b.time);
-    });
+    itinerary[args.action === "move_activity" ? args.toDayIndex! : dayIndex].activities.sort(
+      (a: any, b: any) => {
+        const parseTime = (t?: string): number => {
+          if (!t) return 24 * 60; // no time set: after the stops that have one
+          const match = t.match(/(\d+):(\d+)\s*(AM|PM)?/i);
+          if (!match) return 0;
+          let h = parseInt(match[1], 10);
+          const m = parseInt(match[2], 10);
+          if (match[3]?.toUpperCase() === "PM" && h !== 12) h += 12;
+          if (match[3]?.toUpperCase() === "AM" && h === 12) h = 0;
+          return h * 60 + m;
+        };
+        return parseTime(a.time) - parseTime(b.time);
+      },
+    );
 
     // FEASIBILITY CHECK
     const evaluation = modeler.evaluatePlan(
