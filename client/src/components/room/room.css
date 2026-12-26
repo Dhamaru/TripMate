@@ -376,7 +376,7 @@ html:not(.light) .stage-poster {
   align-items: baseline;
   padding: 0.75rem 0;
 }
-.spot-line .spot-time {
+.spot-line .spot-time:not(.spot-time-none) {
   font-size: 2rem;
 }
 
@@ -755,7 +755,7 @@ html:not(.light) .stage-poster {
     column-gap: 0.5rem;
     padding: 1.5rem 0;
   }
-  .spot-time {
+  .spot-time:not(.spot-time-none) {
     font-size: 3.25rem;
   }
   .spot-actions {

@@ -28,7 +28,7 @@ import { usePlaceSuggestions, type PlaceSuggestion } from "@/hooks/usePlaceSugge
 import { useUserLocation } from "@/hooks/useUserLocation";
 import { PlaceSearchDropdown, usePlaceSearchKeys } from "@/components/PlaceSearchDropdown";
 import { ImportPlanPreview } from "@/components/ImportPlanPreview";
-import { getCurrencySymbol } from "@/lib/currency";
+import { useTripFx } from "@/hooks/useTripFx";
 import { readDraft, STAGE_TEXT } from "@/lib/draftStream";
 import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
 import { usePlaceFacts } from "@/hooks/usePlaceFacts";
@@ -149,6 +149,15 @@ const costInputsQuery = (t: Omit<Ask, "budget" | "styles" | "anyway">) => ({
 function formatMoney(amount: number, currency: string | undefined) {
   const fmt = CURRENCY_FORMAT[currency || "INR"] || CURRENCY_FORMAT.INR;
   return `${fmt.symbol}${Number(amount || 0).toLocaleString(fmt.locale)}`;
+}
+
+/** "8000-12000" as "₹8,000-₹12,000 (€80-€120)". */
+function priceRange(range: unknown, fx: ReturnType<typeof useTripFx>) {
+  const each = (show: (n: number) => string) =>
+    String(range).replace(/[₹€$£¥฿]?\s?(\d[\d,]*(?:\.\d+)?)/g, (_, n) =>
+      show(Number(n.replace(/,/g, ""))),
+    );
+  return each(fx.main) + (fx.rate && /\d/.test(String(range)) ? ` (${each(fx.beside)})` : "");
 }
 
 export default function TripPlanner() {
@@ -973,6 +982,10 @@ export default function TripPlanner() {
         document.querySelector('[data-testid="budget-too-low"]') ?? titleRef.current
       )?.scrollIntoView({ block: "start" });
   }, [draft, editing, tooLow, planning]);
+  const fx = useTripFx(
+    (planMode === "import" ? importPreview?.destination : draft?.ask.destination) ?? "",
+    planMode === "import" ? importForm.currency : draft?.ask.currency,
+  );
 
   if (authLoading) {
     return (
@@ -1062,6 +1075,7 @@ export default function TripPlanner() {
         {planMode === "import" && importPreview && (
           <ImportPlanPreview
             plan={importPreview}
+            money={fx.both}
             isCreating={createTripMutation.isPending}
             onConfirm={handleConfirmImportTrip}
             onCancel={handleCancelImportPreview}
@@ -1440,9 +1454,7 @@ export default function TripPlanner() {
                             </p>
                           )}
                           {Number(a.entryFee) > 0 && (
-                            <p className="spot-facts">
-                              Entry {formatMoney(a.entryFee, plan.currency)} each
-                            </p>
+                            <p className="spot-facts">Entry {fx.both(Number(a.entryFee))} each</p>
                           )}
                           {a.localFoodRecommendations?.length > 0 && (
                             <p className="spot-facts">
@@ -1535,8 +1547,7 @@ export default function TripPlanner() {
                       <p className="text-muted-foreground">
                         {[
                           stay.area,
-                          stay.priceRange &&
-                            `about ${getCurrencySymbol(plan.currency)}${stay.priceRange} a night`,
+                          stay.priceRange && `about ${priceRange(stay.priceRange, fx)} a night`,
                         ]
                           .filter(Boolean)
                           .join(", ")}
