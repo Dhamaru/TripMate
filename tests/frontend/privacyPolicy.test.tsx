@@ -28,8 +28,11 @@ const SERVICES: Record<string, string> = {
   "api.mymemory.translated.net": "MyMemory",
   "en.wikipedia.org": "Wikipedia",
   "commons.wikimedia.org": "Wikipedia",
-  "api.resend.com": "Resend",
 };
+
+// In the code but switched off: tried only if RESEND_API_KEY is set, and it
+// doesn't look set on the live site, whose emails all come from Brevo. Name it in the policy before ever setting that key.
+const UNUSED = ["api.resend.com"];
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((f) => {
@@ -57,11 +60,15 @@ describe("Privacy policy", () => {
 
     const { container } = render(<PrivacyPolicy />);
     for (const host of called) {
+      if (UNUSED.includes(host)) continue;
       expect(SERVICES, `${host} is called but not listed`).toHaveProperty([host]);
       expect(container.textContent).toContain(SERVICES[host]);
     }
     // Called through its own package, so there is no address in our code.
     expect(container.textContent).toContain("Sentry");
+    // Our mail server, set on the host (SMTP_HOST), so it isn't in the code either.
+    expect(container.textContent).toContain("Brevo delivers our emails");
+    expect(container.textContent).not.toContain("Resend");
     expect(container.textContent).not.toContain("OSRM");
   });
 });

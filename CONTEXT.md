@@ -108,6 +108,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
 - 2026-12-26: Trip money shows your own currency first and the other beside it, everywhere (`useTripFx`: `main`, `beside`, `both`), even when the trip is kept in local money, which is the planner's default abroad. Room and meal prices only exist for India, so a trip abroad has no stay or food estimate; "Where it goes" keeps those rows and says Not included. Its bars are shares of the total. Abroad, tickets and meals count once per traveller (`tripMoney`, third argument). Without calculated costs, stops now count under their own category instead of all under Activities.
+- 2026-12-26: Privacy policy names Brevo, not Resend: every live email checked (August to November 2026) came through Brevo (SMTP). Resend is still in `email.ts`, unused; name it in the policy before setting `RESEND_API_KEY`.
 - 2026-12-26: helpers behind `collaborate_with_agents` can only run the tools they were given (`BaseAgent.llmCall`). Before, a tool the model named by itself ran anyway.
 - 2026-12-26: Atlas asks before it changes a stop, a day or an expense, not only before removing. Known gap: a confirmation created by a helper behind `collaborate_with_agents` (`finalize_trip_plan`) never reaches the chat and expires.
 - 2026-12-26: a new trip stops at 365 days and 500 people, the same as an edited one (`DAYS_MAX`, `GROUP_MAX`).
