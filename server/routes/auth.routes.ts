@@ -50,6 +50,7 @@ router.post(
   signinIpLimiter,
   signinLimiter,
   validate(signInSchema),
+  optionalAuth,
   authController.signin,
 );
 router.post("/guest", guestLimiter, authController.guestSignin);
@@ -99,7 +100,9 @@ router.get("/google", optionalAuth, (req, res, next) => {
 });
 router.get(
   "/google/callback",
+  optionalAuth,
   (req, res, next) => {
+    res.locals.guestId = authController.tripGuestOf(req);
     if (!appConfig.GOOGLE_CLIENT_ID || !appConfig.GOOGLE_CLIENT_SECRET) {
       return res.redirect("/signin?error=google_not_configured");
     }

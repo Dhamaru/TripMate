@@ -83,16 +83,22 @@ describe("a guest creating an account", () => {
     expect(useAuthStore.getState().user?.isRoomGuest).toBeFalsy();
   });
 
-  it("asks for another email when that one is taken, and stays a guest", async () => {
+  it("offers to sign in when the email is taken, and stays a guest", async () => {
     taken = true;
     show("/signup?returnTo=/app/trips/t1");
     send();
-    expect(await screen.findByText(/already has an account\. Use another/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Sign in instead" })).toHaveAttribute(
+      "href",
+      "/signin?returnTo=/app/trips/t1",
+    );
     expect(useAuthStore.getState().user?.isRoomGuest).toBe(true);
   });
 
-  it("still keeps guests off the sign-in page", async () => {
+  it("lets them open the sign-in page, and sends people with an account home", async () => {
     show("/signin");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(window.location.pathname).toBe("/signin");
+    useAuthStore.setState({ user: { id: "u1", firstName: "Asha" } as any });
     await waitFor(() => expect(window.location.pathname).toBe("/app/home"));
   });
 });
