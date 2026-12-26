@@ -71,14 +71,19 @@ router.get("/providers", (_req, res) => {
   res.json({ google: !!(appConfig.GOOGLE_CLIENT_ID && appConfig.GOOGLE_CLIENT_SECRET) });
 });
 
-router.get("/google", (req, res, next) => {
+router.get("/google", optionalAuth, (req, res, next) => {
   if (!appConfig.GOOGLE_CLIENT_ID || !appConfig.GOOGLE_CLIENT_SECRET) {
     return res.redirect("/signin?error=google_not_configured");
   }
+  // Google makes the account on the way back, so the boxes are checked on the way
+  // out. Someone with an account is only connecting Google to their account.
+  const agreed = req.query.agreed === "1";
+  if (!agreed && (!req.user || (req.user as any).isGuest))
+    return res.redirect("/signin?error=consent");
   // OAuth `state` ties the callback to this browser (login CSRF: without it
   // an attacker could send a victim to the callback with the attacker's own
   // code and sign them into the attacker's account).
-  const state = crypto.randomBytes(16).toString("hex");
+  const state = `${crypto.randomBytes(16).toString("hex")}${agreed ? "-agreed" : ""}`;
   res.cookie(OAUTH_STATE_COOKIE, state, {
     httpOnly: true,
     sameSite: "lax",
@@ -103,6 +108,7 @@ router.get(
     if (!expected || req.query.state !== expected) {
       return res.redirect("/signin?error=auth_failed");
     }
+    res.locals.agreed = expected.endsWith("-agreed");
     // Was passport.authenticate("google", { failureRedirect:
     // "/signin?error=auth_failed" }) — passport's built-in failureRedirect
     // only ever looks at whether `user` came back truthy, so the specific

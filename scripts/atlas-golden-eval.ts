@@ -91,6 +91,8 @@ async function main() {
       email,
       password: "TestPass123!",
       confirmPassword: "TestPass123!",
+      over18: true,
+      agreed: true,
     }),
   });
   if (!signupRes.ok) {

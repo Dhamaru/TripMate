@@ -42,7 +42,9 @@ describe("dropping out of a trip", () => {
     return { id: r.body.user.id, auth: { Authorization: `Bearer ${r.body.token}` } };
   };
   const join = async (displayName: string): Promise<Person> => {
-    const r = await request(app).post(`/api/v1/trips/invite/${token}/join`).send({ displayName });
+    const r = await request(app)
+      .post(`/api/v1/trips/invite/${token}/join`)
+      .send({ displayName, over18: true, agreed: true });
     expect(r.status).toBe(200);
     const Cookie = ([] as string[]).concat(r.headers["set-cookie"] as any).join("; ");
     return { id: r.body.user.id, auth: { Cookie } };

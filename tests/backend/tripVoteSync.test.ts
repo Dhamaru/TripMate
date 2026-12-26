@@ -57,10 +57,10 @@ describe("Live Vote Sync (TDD Red Phase)", () => {
 
     const g1 = await request(app)
       .post(`/api/v1/trips/invite/${inv.body.inviteToken}/join`)
-      .send({ displayName: "Aarav" });
+      .send({ displayName: "Aarav", over18: true, agreed: true });
     const g2 = await request(app)
       .post(`/api/v1/trips/invite/${inv.body.inviteToken}/join`)
-      .send({ displayName: "Diya" });
+      .send({ displayName: "Diya", over18: true, agreed: true });
 
     // Extract session cookies for supertest requests
     const g1Cookie = g1.headers["set-cookie"]?.[0] || "";
@@ -91,9 +91,7 @@ describe("Live Vote Sync (TDD Red Phase)", () => {
     expect(ownerGet.body.itinerary[0].activities[0].myVote).toBe(1);
 
     // Reload for guest -> myVote === -1
-    const guestGet = await request(app)
-      .get(`/api/v1/trips/${tripId}`)
-      .set("Cookie", g1Cookie);
+    const guestGet = await request(app).get(`/api/v1/trips/${tripId}`).set("Cookie", g1Cookie);
     expect(guestGet.body.itinerary[0].activities[0].myVote).toBe(-1);
   });
 
@@ -138,7 +136,11 @@ describe("Live Vote Sync (TDD Red Phase)", () => {
       config.JWT_SECRET,
     );
 
-    const sock = connect(url, { auth: { token: g1Jwt }, transports: ["websocket"], reconnection: false });
+    const sock = connect(url, {
+      auth: { token: g1Jwt },
+      transports: ["websocket"],
+      reconnection: false,
+    });
     try {
       await once(sock, "connect");
       sock.emit("join-trip", { tripId, userName: "Aarav" });

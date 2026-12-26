@@ -48,14 +48,28 @@ export interface Clause {
   body: ReactNode;
 }
 
+/** Who runs TripMate and where to complain. The same words on both legal pages. */
+export const RunBy = () => (
+  <p>
+    TripMate is run by K Sai Dhamarunath and B Kumar Sai Naidu as individuals. Grievance officer: K
+    Sai Dhamarunath,{" "}
+    <a className="link" href="mailto:kasivasi2005@gmail.com">
+      kasivasi2005@gmail.com
+    </a>
+    . Email your complaint and we'll acknowledge it within 24 hours.
+  </p>
+);
+
 /** Numbered clauses at a reading width, with the title standing beside them. */
 export function LegalPage({
   title,
   updated,
+  intro,
   clauses,
 }: {
   title: string;
   updated: string;
+  intro?: string;
   clauses: Clause[];
 }) {
   return (
@@ -66,6 +80,7 @@ export function LegalPage({
           <p>Last updated {updated}</p>
         </header>
         <div className="legal">
+          {intro && <p className="mb-8">{intro}</p>}
           {clauses.map((c, i) => (
             <section key={c.title}>
               <h2>

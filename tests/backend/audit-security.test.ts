@@ -80,7 +80,7 @@ describe("audit fixes: auth and access", () => {
   });
 
   it("doesn't let guest accounts invite people", async () => {
-    const g = await request(app).post("/api/v1/auth/guest");
+    const g = await request(app).post("/api/v1/auth/guest").send({ over18: true, agreed: true });
     const auth = { Authorization: `Bearer ${g.body.token}` };
     const trip = await request(app)
       .post("/api/v1/trips")

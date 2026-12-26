@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { requireConsent } from "../utils/consent";
 import { asyncHandler } from "../middleware/asyncHandler";
 import {
   UserModel,
@@ -133,6 +134,7 @@ export async function renewRoomGuestSession(
 }
 
 export const signup = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  const agreedAt = requireConsent(req.body);
   const { email, password, firstName, lastName } = req.body;
   const normalizedEmail = email.toLowerCase().trim();
 
@@ -167,6 +169,7 @@ export const signup = asyncHandler(async (req: Request, res: Response, next: Nex
     password: await hashPassword(password),
     firstName,
     lastName,
+    agreedAt,
   };
   // Only from the live session optionalAuth checked, never from the request body.
   const guestId = (req.user as any)?.isRoomGuest ? String(req.user!._id) : null;
@@ -208,6 +211,7 @@ export const signup = asyncHandler(async (req: Request, res: Response, next: Nex
 });
 
 export const guestSignin = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  const agreedAt = requireConsent(req.body);
   const guestId = `guest_${nanoid()}`;
   const user = await UserModel.create({
     _id: guestId,
@@ -215,6 +219,7 @@ export const guestSignin = asyncHandler(async (req: Request, res: Response, next
     firstName: "Guest",
     lastName: "Traveler",
     isGuest: true,
+    agreedAt,
   });
 
   const token = await issueSession(req, user.id, { isGuest: true });
@@ -309,6 +314,13 @@ export const googleCallback = asyncHandler(
 
     const userId = user._id || user.id;
     if (!userId) return res.redirect(`${frontendBaseUrl}/signin?error=auth_failed`);
+
+    // They ticked the boxes on the way to Google; keep the first time they did.
+    if (res.locals.agreed)
+      await UserModel.updateOne(
+        { _id: userId, agreedAt: { $exists: false } },
+        { $set: { agreedAt: new Date() } },
+      );
 
     const token = await issueSession(req, userId);
     setAuthCookie(req, res, token);

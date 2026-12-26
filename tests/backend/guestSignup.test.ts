@@ -32,11 +32,15 @@ describe("a room guest creating an account", () => {
     password: "Secret123!",
     firstName: "Ravi",
     lastName: "Kumar",
+    over18: true,
+    agreed: true,
   });
   const signUp = (cookie: string, body: object = form()) =>
     request(app).post("/api/v1/auth/signup").set("Cookie", cookie).send(body);
   const join = async (displayName: string) => {
-    const r = await request(app).post(`/api/v1/trips/invite/${token}/join`).send({ displayName });
+    const r = await request(app)
+      .post(`/api/v1/trips/invite/${token}/join`)
+      .send({ displayName, over18: true, agreed: true });
     expect(r.status).toBe(200);
     return { id: r.body.user.id as string, cookie: cookieOf(r) };
   };
