@@ -1,7 +1,15 @@
+/* Two fixed cuts, not one variable file: WebKit spaced the narrow cut but drew
+   the wide one, so the letters ran into each other. */
 @font-face {
   font-family: "League Gothic";
-  src: url("./assets/fonts/league-gothic.woff2") format("woff2");
-  font-stretch: 75% 100%;
+  src: url("./assets/fonts/league-gothic-100.woff2") format("woff2");
+  font-stretch: 100%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "League Gothic";
+  src: url("./assets/fonts/league-gothic-75.woff2") format("woff2");
+  font-stretch: 75%;
   font-display: swap;
 }
 @font-face {

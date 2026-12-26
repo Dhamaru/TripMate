@@ -88,7 +88,7 @@ function HoldToClear({ onDone }: { onDone: () => void }) {
       <div className="chaos-photo" aria-hidden="true">
         <img src={photo.lg} alt="" style={{ objectPosition: photo.focus }} />
       </div>
-      <ul className="chat" aria-label="Example group chat">
+      <ul className="crowd-chat" aria-label="Example group chat">
         {CHAT.map(([who, text], n) => (
           <li
             key={n}
@@ -239,16 +239,26 @@ function DemoVote({ focus }: { focus: boolean }) {
   );
 }
 
+// The opening lightens once per page load, not each time you come back to it.
+let risen = false;
+
 /** Name a place and it takes over the headline, and the photo when we have one. */
 function Lead() {
   const [, navigate] = useLocation();
   const [destination, setDestination] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [open, setOpen] = useState(false);
+  const [dark, setDark] = useState(!risen);
+  const rise = () => {
+    risen = true;
+    setDark(false);
+  };
   // Free geocoder, not the signed-in place search: this page is public.
   useEffect(() => {
     const q = destination.trim();
-    if (!open || q.length < 3) return setSuggestions([]);
+    // Places for the older text go at once, so Enter can't pick one of them.
+    setSuggestions([]);
+    if (!open || q.length < 3) return;
     const stop = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -256,8 +266,16 @@ function Lead() {
           signal: stop.signal,
         });
         const found = res.ok ? await res.json() : [];
+        // One line per place: the city and its district are the same trip.
+        const seen = new Set<string>();
+        const places = (Array.isArray(found) ? found : []).filter((p: any) => {
+          const key = p.address
+            ? [p.name, p.address.state, p.address.country].join("|").toLowerCase()
+            : String(p.display_name);
+          return !seen.has(key) && seen.add(key);
+        });
         setSuggestions(
-          (Array.isArray(found) ? found : []).slice(0, 5).map((p: any, i: number) => ({
+          places.slice(0, 5).map((p: any, i: number) => ({
             id: String(p.place_id ?? i),
             name: p.name || p.display_name?.split(",")[0] || "",
             address: p.display_name?.split(",").slice(1).join(",").trim(),
@@ -293,7 +311,9 @@ function Lead() {
     <section className="lead lit">
       {photo && (
         <img
-          className="lead-photo"
+          className={`lead-photo${dark ? " lead-dark" : ""}`}
+          onLoad={rise}
+          onError={rise}
           src={photo.sm}
           srcSet={`${photo.sm} 1100w, ${photo.lg} 1600w`}
           sizes="100vw"
@@ -360,7 +380,7 @@ export default function Landing() {
   }, [isAuthenticated, isLoading, navigate]);
 
   // Places people really planned; the server leaves out guest and test
-  // accounts. If they don't load, the section doesn't show.
+  // accounts. Too few, or none loaded, and the section doesn't show.
   useEffect(() => {
     fetch("/api/v1/public/top-destinations")
       .then((r) => (r.ok ? r.json() : null))
@@ -417,7 +437,7 @@ export default function Landing() {
             </ul>
           </section>
 
-          {places.length > 0 && (
+          {places.length >= 4 && (
             <section>
               <h2>Where people are going</h2>
               <ul className="places">

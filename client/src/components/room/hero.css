@@ -15,6 +15,12 @@
 .hero-compact {
   --name-h: 14svh;
 }
+/* On a short phone the invite's name field and button still fit under it. */
+@media (max-height: 700px) {
+  .room:has(.join) > .hero {
+    --name-h: 21svh;
+  }
+}
 html:not(.light) .hero-poster {
   --ground: #f6f0e6;
   --text: #12100e;
@@ -364,6 +370,39 @@ html.light .room-sheet {
 .score-none .score-in {
   color: var(--soft);
 }
+.all-voted {
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text);
+}
+.all-voted::before {
+  content: "";
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.375rem;
+  border-radius: 50%;
+  background: var(--action);
+}
+/* Waits for "I'm in" to clear when the last vote was yours. The words don't wait. */
+@media (prefers-reduced-motion: no-preference) {
+  .all-voted-now::before {
+    animation: dot-lands 380ms cubic-bezier(0.3, 0, 0.6, 1) 1000ms backwards;
+  }
+}
+@keyframes dot-lands {
+  0% {
+    transform: translateY(-2.5rem) scale(1.4);
+    opacity: 0;
+  }
+  55% {
+    transform: none;
+    opacity: 1;
+  }
+  70% {
+    transform: scale(1.35, 0.65);
+  }
+}
 
 /* ── Overview ──────────────────────────── */
 .brief {
@@ -634,8 +673,14 @@ html:has(.trip-page) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: end;
-    gap: 3rem;
+    gap: 1.5rem 3rem;
     padding-block: 1.5rem;
+  }
+  .room-sheet .join .crew {
+    grid-area: 2 / 1;
+  }
+  .room-sheet .join-row {
+    grid-column: 2;
   }
   .room-sheet .join .crew li {
     flex: none;
@@ -674,15 +719,14 @@ html:has(.trip-page) {
     grid-area: 1 / 1;
     padding-block: 1rem 4rem;
   }
-  /* Two stuck blocks sharing the side column, one under the other. */
+  /* The vote box scrolls away and the bar takes over its button. If both stuck,
+     the end of the page would push one over the other. */
   .room-split .brief-vote,
   .room-split .brief {
-    position: sticky;
     grid-area: 1 / 2;
     align-self: start;
   }
   .room-split .brief-vote {
-    top: 64px;
     display: block;
     height: var(--prompt);
     padding-top: 2rem;
@@ -696,7 +740,8 @@ html:has(.trip-page) {
     margin-top: 1rem;
   }
   .room-split .brief {
-    top: calc(64px + var(--prompt));
+    position: sticky;
+    top: 64px;
     margin-top: var(--prompt);
     gap: 1.75rem;
     padding-block: 0.5rem 2rem;
@@ -726,11 +771,8 @@ html:has(.trip-page) {
   .trip-page .trip-tabs {
     top: 64px;
   }
-  .trip-page .room-split .brief-vote {
-    top: 116px;
-  }
   .trip-page .room-split .brief {
-    top: calc(116px + var(--prompt));
+    top: 116px;
   }
 }
 @container room (max-width: 599.98px) {

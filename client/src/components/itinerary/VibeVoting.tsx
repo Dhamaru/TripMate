@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { Score, fitLine } from "@/components/room/RoomParts";
-import { asVote, tally, type Vote } from "@/lib/votes";
+import { asVote, everyoneVoted, tally, type Vote } from "@/lib/votes";
 import { useAuthStore } from "@/store";
 import { apiRequestJson } from "../../lib/queryClient";
 import type { Trip } from "../../types/api.types";
@@ -22,6 +22,8 @@ interface Props {
   signals?: string[];
   /** They can't make it, so they don't vote. */
   out?: boolean;
+  /** How many people are still going. */
+  going?: number;
   /** The saved spot, so the rest of the page can count it. */
   onVoted?: (activity: any) => void;
   /** More buttons for the same row. */
@@ -38,6 +40,7 @@ export function VibeVoting({
   initialMyVote,
   signals,
   out,
+  going = 0,
   onVoted,
   children,
 }: Props) {
@@ -78,12 +81,15 @@ export function VibeVoting({
 
   const me = useAuthStore((state) => state.user?.firstName);
   const cheer = me ? `${me}'s in` : "You're in";
-  const votes = tally({ votes: initialVotes, vibeSignals: signals, myVote: initialMyVote }, mine);
+  const spot = { votes: initialVotes, vibeSignals: signals, myVote: initialMyVote };
 
   return (
     <>
       <div data-testid={`vote-count-${activityId}`} className="spot-score">
-        <Score {...votes} />
+        <Score
+          {...tally(spot, mine)}
+          allVoted={everyoneVoted(spot, mine, asVote(initialMyVote), going)}
+        />
       </div>
       <div className="spot-actions no-print" role="group" aria-label={`Vote on ${title}`}>
         <button

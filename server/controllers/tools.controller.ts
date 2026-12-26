@@ -1,3 +1,4 @@
+import { placeKey } from "../utils/placeKey";
 import { TEST_EMAIL_RE } from "../utils/testAccounts";
 import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
@@ -10,7 +11,8 @@ import mongoose from "mongoose";
 import { AiUtilitiesService } from "../AiUtilitiesService";
 import { TripModel, UserModel } from "@shared/schema";
 import { googleFetch, takeGoogleQuota } from "../services/billedQuota";
-import { COUNTRY_SOS } from "@shared/emergencyNumbers";
+import { whenClosed } from "../services/untilCancelled";
+import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 const startTime = Date.now();
 
@@ -162,7 +164,7 @@ async function buildTopDestinations() {
         destination: 1,
         imageUrl: 1,
         tripCount: 1,
-        userCount: { $size: "$users" },
+        users: 1,
       },
     },
   ]);
@@ -173,7 +175,7 @@ async function buildTopDestinations() {
     const same = merged.find((m) => nearlySame(m._id, r._id));
     if (same) {
       same.tripCount += r.tripCount;
-      same.userCount = Math.max(same.userCount, r.userCount);
+      same.users = [...new Set([...same.users, ...r.users].map(String))];
     } else merged.push({ ...r });
   }
   const usable = merged.filter(
@@ -182,10 +184,8 @@ async function buildTopDestinations() {
       !brokenDestinationImages.has(r.destination.trim().toLowerCase()),
   );
   // A place on the public page needs trips from two different accounts, so
-  // one account can't put its own text there. ponytail: while real data is
-  // still thin (<4 such places) single-account places are allowed again.
-  const shared = usable.filter((r) => r.userCount >= 2);
-  const shown = shared.length >= 4 ? shared : usable;
+  // one account can't put its own text, or its own plans, there.
+  const shown = usable.filter((r) => r.users.length >= 2);
 
   destinationImageUrls.clear();
   const results = shown.slice(0, 10).map((r) => {
@@ -496,10 +496,7 @@ function dedupeByDisplayName<T extends { display_name?: string; lat?: string; lo
 ): T[] {
   const seen = new Set<string>();
   return results.filter((r) => {
-    const key = String(r.display_name || "")
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, " ");
+    const key = placeKey(r.display_name);
     if (!key || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -571,7 +568,7 @@ export const geocode = asyncHandler(async (req: Request, res: Response, next: Ne
     if (Array.isArray(data) && data.length > 0) {
       return res
         .status(200)
-        .json(sortByDistanceIfBiased(dedupeByDisplayName(data), biasLat, biasLon));
+        .json(dedupeByDisplayName(sortByDistanceIfBiased(data, biasLat, biasLon)));
     }
     throw new Error("Nominatim returned no results");
   } catch (nominatimError: any) {
@@ -611,7 +608,7 @@ export const geocode = asyncHandler(async (req: Request, res: Response, next: Ne
     }));
     return res
       .status(200)
-      .json(sortByDistanceIfBiased(dedupeByDisplayName(mapped), biasLat, biasLon));
+      .json(dedupeByDisplayName(sortByDistanceIfBiased(mapped, biasLat, biasLon)));
   }
 });
 
@@ -798,7 +795,12 @@ export const getWeather = asyncHandler(async (req: Request, res: Response, next:
   res.json(result);
 });
 
-const DEFAULT_SOS = { police: "112", medical: "112", fire: "112", common: "112" };
+const DEFAULT_SOS = {
+  police: ANYWHERE_SOS,
+  medical: ANYWHERE_SOS,
+  fire: ANYWHERE_SOS,
+  common: ANYWHERE_SOS,
+};
 
 async function detectCountryCode(location: string): Promise<string> {
   try {
@@ -859,8 +861,13 @@ export const getEmergencyContacts = asyncHandler(
 );
 
 export const planTrip = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const result = await aiUtils.planTrip(req.body);
-  res.json(result);
+  const closed = whenClosed(res);
+  try {
+    res.json(await aiUtils.planTrip(req.body, closed));
+  } catch (error) {
+    // Cancelled: nobody is waiting for an answer.
+    if (!closed.aborted) throw error;
+  }
 });
 
 export const reverseGeocode = asyncHandler(
