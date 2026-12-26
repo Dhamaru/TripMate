@@ -26,7 +26,7 @@ interface ScrollHeroProps {
   destination?: string;
   /** A shorter opening on phones, when there's work to do right below it. */
   compact?: boolean;
-  /** Opens on plain near-black; the photo comes up behind the whole page on scroll. */
+  /** Stays near-black, never a poster, when the trip has no photo. */
   reveal?: boolean;
   /** Lines under the name. */
   children?: ReactNode;
@@ -43,7 +43,7 @@ interface ScrollHeroProps {
 
 /**
  * The name opens the page and scrolls away under the bar, which then carries it
- * in small. The photo stays fixed behind everything. All the moving parts are
+ * in small. The photo stays fixed behind it and fades out before the page below. All the moving parts are
  * CSS transitions on opacity and transform; the script only says where we are.
  */
 export function ScrollHero({

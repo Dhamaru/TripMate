@@ -105,6 +105,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
+- 2026-12-26: Details tab tips are cards (lib/tips.ts reads the AI's plain strings, components/trip/Tips.tsx). Tips naming tickets or passes are dropped by server/utils/ticketNames.ts, which also cleans a draft's travelLogistics. The hero photo now melts into a solid page; nothing sits behind .room-sheet. No written date exists outside AiUtilitiesService, so tips say when they were fetched.
 - 2026-12-26: Trip map shows one day at a time (map-day-N, map-day-all). stopsByDay() in lib/mapStops gives visit order; pins are numbered by order on a day and by day on All. Lines only on a chosen day.
 - 2026-12-26: trips abroad show two currencies (useTripFx, Frankfurter v1 then v2). tripMoney() is the one place budget maths lives; left is null while hotel or food has no figure. Own figures: costBreakdown.ownHotel/ownFood.
 - 2026-12-26: 'Where to?' and the landing page share `PlaceWall` (Goa big, then Jaipur, Bali, Tokyo, Paris, and eight more names). Seven cities abroad are hand-picked too; `handPicked()` skips namesakes such as Paris, Texas.

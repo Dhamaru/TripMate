@@ -1,3 +1,4 @@
+import { checkableTips } from "../utils/ticketNames";
 import { Request, Response, NextFunction } from "express";
 import crypto from "crypto";
 import { asyncHandler } from "../middleware/asyncHandler";
@@ -617,8 +618,12 @@ export const getHacks = asyncHandler(async (req: Request, res: Response, next: N
   if (!trip) throw new NotFoundError("Trip not found");
 
   const aiService = new AiUtilitiesService();
-  const result = await aiService.getTravelHacks(trip.destination, trip.travelStyle);
-  res.json(result);
+  const tips = await aiService.getTravelHacks(trip.destination, trip.travelStyle);
+  res.json({
+    // Tickets and passes come and go, and we can't check one is still sold.
+    ...checkableTips(tips),
+    fetchedAt: new Date().toISOString(),
+  });
 });
 
 export const getQuietPlaces = asyncHandler(

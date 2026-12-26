@@ -1,3 +1,4 @@
+import { withoutTicketNames } from "../../utils/ticketNames";
 import { z } from "zod";
 import { withRetries } from "./utils";
 
@@ -24,8 +25,8 @@ export const zTripPlan = z.object({
   // declared here to actually survive into what the client receives.
   travelLogistics: z
     .object({
-      toDestination: z.string().optional(),
-      gettingAround: z.string().optional(),
+      toDestination: z.string().transform(withoutTicketNames).optional(),
+      gettingAround: z.string().transform(withoutTicketNames).optional(),
     })
     .optional(),
   accommodationSuggestions: z

@@ -73,13 +73,13 @@ describe("guest room", () => {
     useAuthStore.setState({ user: { id: "u1", firstName: "Priya", isRoomGuest: true } as any });
   });
 
-  it("shows the organiser's credited photo, once they scroll", () => {
+  it("shows the organiser's photo with its credit", () => {
     const imageUrl = "https://upload.wikimedia.org/wikipedia/commons/ziro.jpg";
     const imageCredit = { author: "Tana", license: "CC BY 4.0", sourceUrl: "https://x.in" };
     renderRoom([], { imageUrl, imageCredit });
     expect(document.querySelector(".hero-back img")).toHaveAttribute("src", imageUrl);
     // Under the name, and again where the page ends.
-    expect(screen.getAllByText("Photo: Tana")).toHaveLength(2);
+    expect(screen.getAllByText("Photo: Tana")).toHaveLength(1);
     const hero = document.querySelector(".hero-reveal")!;
     expect(hero).not.toHaveAttribute("data-scrolled");
     window.scrollY = 40;

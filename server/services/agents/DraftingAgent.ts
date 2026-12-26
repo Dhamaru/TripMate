@@ -1,3 +1,4 @@
+import { NO_TICKET_NAMES } from "../../utils/ticketNames";
 import { withRetries, isQuotaError } from "./utils";
 
 export class DraftingAgent {
@@ -87,6 +88,8 @@ export class DraftingAgent {
           ? `TRAVEL LOGISTICS: also include a top-level "travelLogistics" object: { "toDestination": a short real sentence on how to get from ${constraints.origin} to ${constraints.destination}${constraints.travelMedium ? ` by ${constraints.travelMedium}` : ""} (realistic mode, rough duration/cost), "gettingAround": a short real sentence on how travelers actually get around WITHIN ${constraints.destination} day-to-day (e.g. metro/auto-rickshaws/rental scooters/ride-hailing apps — whichever is realistic there) }.`
           : `TRAVEL LOGISTICS: also include a top-level "travelLogistics" object: { "gettingAround": a short real sentence on how travelers actually get around WITHIN ${constraints.destination} day-to-day }.`
       }
+
+      TICKETS AND PASSES: ${NO_TICKET_NAMES}
 
       ACCOMMODATION: also include a top-level "accommodationSuggestions" array of 2-3 REAL, named places to stay in ${constraints.destination} that fit the ${constraints.limits ? "nightly limit" : "budget"} and travel style — each { "name": real hotel/guesthouse/homestay name, "area": the real neighborhood/area it's in, "priceRange": rough per-night cost in ${constraints.currency || "INR"}, "note": one line on why it fits (location, style, or value) }. Same rule as everywhere else in this prompt: a real, findable name, not "a nice hotel downtown".
 
