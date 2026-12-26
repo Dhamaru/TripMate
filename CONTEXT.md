@@ -108,6 +108,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
 - 2026-12-26: Atlas errors: `executeTool` never throws (a wrong trip id from the model used to end the chat after #44), a stop without a time no longer breaks edits, and an unclear change gets a question first. Search the server log for ATLAS_REPLY, ATLAS_TOOL_FAILED, ATLAS_MODEL_ERROR and ATLAS_STREAM_ERROR; `requestId` ties them together. A `dropped` outcome means the connection went, not Atlas.
+- 2026-12-26: Privacy policy names Brevo, not Resend: every live email checked (August to November 2026) came through Brevo (SMTP). Resend is still in `email.ts`, unused; name it in the policy before setting `RESEND_API_KEY`.
 - 2026-12-26: helpers behind `collaborate_with_agents` can only run the tools they were given (`BaseAgent.llmCall`). Before, a tool the model named by itself ran anyway.
 - 2026-12-26: Atlas asks before it changes a stop, a day or an expense, not only before removing. Known gap: a confirmation created by a helper behind `collaborate_with_agents` (`finalize_trip_plan`) never reaches the chat and expires.
 - 2026-12-26: a new trip stops at 365 days and 500 people, the same as an edited one (`DAYS_MAX`, `GROUP_MAX`).
