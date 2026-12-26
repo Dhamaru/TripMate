@@ -57,6 +57,43 @@ async function tryResolveCoords(act: any, destination: string, aiService?: any):
   }
 }
 
+/** Atlas's own values, the way the rest of the app writes them. Changes the object it's given. */
+function tidy(act: any) {
+  if (act.title) act.title = normalizeActivityTitle(act.title);
+  if (act.placeName) act.placeName = normalizeActivityTitle(act.placeName);
+  // The same ticket sent in both fields would count twice in the budget.
+  if (act.cost && act.cost === act.entryFee) act.cost = 0;
+  const time = String(act.time ?? "").match(/^(\d{1,2}):(\d{2})$/);
+  if (time && Number(time[1]) < 24) {
+    const hour = Number(time[1]);
+    act.time = `${hour % 12 || 12}:${time[2]} ${hour < 12 ? "AM" : "PM"}`;
+  }
+}
+
+const nameOf = (a: any) =>
+  String(a?.title ?? "")
+    .trim()
+    .toLowerCase();
+
+/** A stop with Atlas's changes on it. What Atlas leaves out stays as it was, except when
+ * it puts another place there: that must not keep the old one's price, address or map pin. */
+export function editStop(stop: any, changes: any) {
+  const [was, now] = [nameOf(stop), nameOf(changes)];
+  const elsewhere = now && !was.includes(now) && !now.includes(was);
+  const kept = elsewhere ? { time: stop.time, duration_minutes: stop.duration_minutes } : stop;
+  return { ...kept, ...changes, id: stop.id };
+}
+
+/** The new list for a day, each stop that was already there keeping what Atlas left out. */
+export function editDay(stops: any[], next: any[]) {
+  return next.map((act) => {
+    const stop =
+      stops.find((s) => act.id && s.id === act.id) ??
+      stops.find((s) => nameOf(act) && nameOf(s) === nameOf(act));
+    return stop ? editStop(stop, act) : { id: nanoid(8), ...act };
+  });
+}
+
 export async function modifyItineraryHandler(
   args: {
     tripId: string;
@@ -124,15 +161,14 @@ export async function modifyItineraryHandler(
         // Try to resolve coordinates for activities that lack them
         for (const act of args.activities) {
           await tryResolveCoords(act, doc.destination, deps?.aiService);
-          if (act.title) act.title = normalizeActivityTitle(act.title);
-          if (act.placeName) act.placeName = normalizeActivityTitle(act.placeName);
+          tidy(act);
         }
 
-        itinerary[dayIndex].activities = args.activities.map((act: any) => ({
-          id: act.id || nanoid(8),
-          ...act,
-        }));
-        message = `Day ${dayIndex + 1} itinerary completely replaced.`;
+        itinerary[dayIndex].activities = editDay(
+          itinerary[dayIndex].activities || [],
+          args.activities,
+        );
+        message = `Day ${dayIndex + 1} changed.`;
         break;
       }
 
@@ -147,8 +183,7 @@ export async function modifyItineraryHandler(
 
         const act = { ...args.activity };
         await tryResolveCoords(act, doc.destination, deps?.aiService);
-        if (act.title) act.title = normalizeActivityTitle(act.title);
-        if (act.placeName) act.placeName = normalizeActivityTitle(act.placeName);
+        tidy(act);
 
         const newActivity = {
           id: act.id || nanoid(8),
@@ -168,6 +203,9 @@ export async function modifyItineraryHandler(
           };
         }
         const initialCount = itinerary[dayIndex].activities.length;
+        const removed = itinerary[dayIndex].activities.find(
+          (a: any) => a.id === args.activityId || a.title === args.activityId,
+        );
         itinerary[dayIndex].activities = itinerary[dayIndex].activities.filter(
           (a: any) => a.id !== args.activityId && a.title !== args.activityId,
         );
@@ -178,7 +216,7 @@ export async function modifyItineraryHandler(
             durationMs: Date.now() - start,
           };
         }
-        message = `Removed activity "${args.activityId}" from Day ${dayIndex + 1}.`;
+        message = `Removed "${removed.title}" from Day ${dayIndex + 1}.`;
         break;
       }
 
@@ -204,15 +242,10 @@ export async function modifyItineraryHandler(
         // Not a copy: a place looked up in the dry run is kept for the real one.
         const act = args.activity;
         await tryResolveCoords(act, doc.destination, deps?.aiService);
-        if (act.title) act.title = normalizeActivityTitle(act.title);
-        if (act.placeName) act.placeName = normalizeActivityTitle(act.placeName);
+        tidy(act);
 
-        itinerary[dayIndex].activities[idx] = {
-          ...itinerary[dayIndex].activities[idx],
-          ...act,
-          id: itinerary[dayIndex].activities[idx].id,
-        };
-        message = `Updated activity "${args.activityId}" on Day ${dayIndex + 1}.`;
+        itinerary[dayIndex].activities[idx] = editStop(itinerary[dayIndex].activities[idx], act);
+        message = `Changed "${itinerary[dayIndex].activities[idx].title}" on Day ${dayIndex + 1}.`;
         break;
       }
 
@@ -226,7 +259,8 @@ export async function modifyItineraryHandler(
 
     // Auto-sort by time
     itinerary[dayIndex].activities.sort((a: any, b: any) => {
-      const parseTime = (t: string): number => {
+      const parseTime = (t?: string): number => {
+        if (!t) return 24 * 60; // no time set: after the stops that have one
         const match = t.match(/(\d+):(\d+)\s*(AM|PM)?/i);
         if (!match) return 0;
         let h = parseInt(match[1], 10);
