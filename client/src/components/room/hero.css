@@ -177,67 +177,37 @@ html:has(.hero) {
   margin-bottom: calc(0.14em * var(--rise));
 }
 
-/* ── Photo on scroll ───────────────────── */
-/* The page opens on near-black. Behind it, in order: a backing that scrolls with
-   the page, the fixed photo, then one veil from the top of the page to the end.
-   While the photo is clear the two match, so the page looks solid. */
-.hero-reveal {
-  --lit: 18 16 14;
-}
-.hero-reveal .hero-back {
-  background: none;
-}
-.hero-reveal .hero-back img {
-  opacity: 0;
-  transform: scale(1.06);
-  transition:
-    opacity 700ms ease-out,
-    transform 1100ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.hero-reveal[data-scrolled] .hero-back img {
-  opacity: 1;
-  transform: none;
-}
-.hero-reveal .hero-open::before,
-.hero-reveal .hero-open::after {
+/* ── Photo into page ───────────────────── */
+/* The photo belongs to the opening. It melts into the page's own colour before
+   the sheet starts, so everything below is read on a plain background. */
+.hero-open::after {
   content: "";
   position: absolute;
-  inset: -56px 0 0;
-}
-.hero-reveal .hero-open::before {
+  inset: auto 0 0;
   z-index: -1;
-  background: rgb(var(--lit) / 0.8);
-}
-.hero-reveal .hero-open::after {
-  z-index: -2;
-  background: rgb(var(--lit));
-}
-/* In light the page below is cream, so the near-black melts into it. The steps
-   ease in and out, so neither end of the fade shows as an edge. */
-html.light .hero-reveal {
-  --melt: 4.5rem;
-  --cream: color-mix(in srgb, var(--page) 84%, transparent);
-}
-html.light .hero-reveal .hero-open {
-  padding-bottom: calc(var(--melt) - 1rem);
-}
-html.light .hero-reveal .hero-open::before {
+  height: 3rem;
   background: linear-gradient(
-    rgb(var(--lit) / 0.8) calc(100% - var(--melt)),
-    color-mix(in srgb, rgb(var(--lit) / 0.8) 90%, var(--cream)) calc(100% - var(--melt) * 0.8),
-    color-mix(in srgb, rgb(var(--lit) / 0.8) 50%, var(--cream)) calc(100% - var(--melt) * 0.5),
-    color-mix(in srgb, rgb(var(--lit) / 0.8) 10%, var(--cream)) calc(100% - var(--melt) * 0.2),
-    var(--cream)
-  );
-}
-html.light .hero-reveal .hero-open::after {
-  background: linear-gradient(
-    rgb(var(--lit)) calc(100% - var(--melt)),
-    color-mix(in srgb, rgb(var(--lit)) 90%, var(--page)) calc(100% - var(--melt) * 0.8),
-    color-mix(in srgb, rgb(var(--lit)) 50%, var(--page)) calc(100% - var(--melt) * 0.5),
-    color-mix(in srgb, rgb(var(--lit)) 10%, var(--page)) calc(100% - var(--melt) * 0.2),
+    transparent,
+    color-mix(in srgb, var(--page) 10%, transparent) 20%,
+    color-mix(in srgb, var(--page) 50%, transparent) 50%,
+    color-mix(in srgb, var(--page) 90%, transparent) 80%,
     var(--page)
   );
+}
+.hero-poster .hero-open::after {
+  display: none;
+}
+/* In light the page is cream: the white words stay clear of the melt. */
+html.light .hero:not(.hero-poster) .hero-open {
+  padding-bottom: 2.75rem;
+}
+@media (max-height: 700px) {
+  html.light .room:has(.join) > .hero:not(.hero-poster) .hero-open {
+    padding-bottom: 1.25rem;
+  }
+  .room:has(.join) > .hero .hero-open::after {
+    height: 1.5rem;
+  }
 }
 /* The app's own header is part of the same near-black opening. */
 .shell:has(.hero-reveal) .shell-top {
@@ -262,16 +232,11 @@ html.light .shell:has(.hero-reveal) .shell-top {
   margin-top: 0;
 }
 /* The veil is enough for the credit here, so it needs no plate of its own. */
-.hero-reveal .stage-credit,
-.page-credit .stage-credit {
+.hero-reveal .stage-credit {
   margin: 0;
   padding: 0;
   background: none;
   color: inherit;
-}
-.page-credit {
-  padding: 0 var(--pad) 1rem;
-  color: var(--soft);
 }
 /* Once the opening is gone the bar wears the page's own colours, over a light blur. */
 .hero-reveal[data-stuck] .hero-bar {
@@ -293,12 +258,6 @@ html.light .shell:has(.hero-reveal) .shell-top {
   .hero-mark {
     transition: none;
   }
-  /* The photo is simply there, at rest. */
-  .hero-reveal .hero-back img {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
 }
 
 /* ── What sits over the backdrop ───────── */
@@ -309,8 +268,7 @@ html.light .shell:has(.hero-reveal) .shell-top {
   display: flow-root; /* keeps the strip's negative margin from moving the sheet */
   min-height: 60vh;
   overflow: clip;
-  /* As thin as small text allows: 4.5:1 even over a pure white or black photo. */
-  background: color-mix(in srgb, var(--ground) 80%, transparent);
+  background: var(--page);
 }
 /* Rows fade out just under the bar instead of being cut by it. The strip waits
    above the sheet, clipped, and slides into view as the sheet meets the bar. */
@@ -324,9 +282,6 @@ html.light .shell:has(.hero-reveal) .shell-top {
   margin-top: -2.25rem;
   background: linear-gradient(var(--page) 15%, transparent);
   pointer-events: none;
-}
-html.light .room-sheet {
-  background: color-mix(in srgb, var(--ground) 84%, transparent);
 }
 .room-sheet .join {
   gap: 0.75rem;
@@ -664,9 +619,7 @@ html:has(.trip-page) {
     height: 64px;
     padding-right: calc(var(--pad) - 0.75rem);
   }
-  .hero-open::before,
-  .hero-reveal .hero-open::before,
-  .hero-reveal .hero-open::after {
+  .hero-open::before {
     top: -64px;
   }
   .room-sheet .join {

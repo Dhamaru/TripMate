@@ -10,6 +10,7 @@ import { ItineraryManager } from "@/components/itinerary/ItineraryManager";
 import { CollaboratorManager } from "@/components/collaboration/CollaboratorManager";
 import { RecapPanel } from "@/components/journal/RecapPanel";
 import { usePresence } from "@/hooks/usePresence";
+import { Tips } from "@/components/trip/Tips";
 import { TripStatusBadge } from "@/components/trip/TripStatusBadge";
 import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
 import { BeforeYouGo } from "@/components/trip/BeforeYouGo";
@@ -29,7 +30,7 @@ import {
 import { Empty, Still } from "@/components/page/PageParts";
 import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
 import { MyStatus, OutNote } from "@/components/room/MyStatus";
-import { Crew, PhotoCredit, sortByTime, tripDates } from "@/components/room/RoomParts";
+import { Crew, sortByTime, tripDates } from "@/components/room/RoomParts";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import { asVote, isOut, tally } from "@/lib/votes";
 import { useCrew } from "@/hooks/useCrew";
@@ -1806,14 +1807,8 @@ export default function TripDetail() {
 
                 <section className="mt-10">
                   <h2>Good to know</h2>
-                  {hacks?.hacks?.length > 0 ? (
-                    <ul className="rows mt-2">
-                      {hacks.hacks.map((hack: string, i: number) => (
-                        <li key={i} className="py-3">
-                          {hack}
-                        </li>
-                      ))}
-                    </ul>
+                  {hacks?.hacks?.length > 0 || hacks?.economicalAlternatives?.length > 0 ? (
+                    <Tips tips={hacks} tripId={id!} destination={trip.destination} />
                   ) : (
                     <p className="mt-2 text-muted-foreground" aria-live="polite">
                       {hacksLoading
@@ -1824,18 +1819,6 @@ export default function TripDetail() {
                           ? "Tips aren't available right now. Try again later."
                           : "No tips for this trip yet."}
                     </p>
-                  )}
-                  {hacks?.economicalAlternatives?.length > 0 && (
-                    <>
-                      <h3 className="mt-6">Ways to spend less</h3>
-                      <ul className="rows">
-                        {hacks.economicalAlternatives.map((alt: string, i: number) => (
-                          <li key={i} className="py-3">
-                            {alt}
-                          </li>
-                        ))}
-                      </ul>
-                    </>
                   )}
                 </section>
 
@@ -1918,11 +1901,6 @@ export default function TripDetail() {
               </section>
             )}
           </>
-        )}
-        {image.photo && (
-          <footer className="page-credit no-print">
-            <PhotoCredit photo={image.photo} />
-          </footer>
         )}
       </div>
 

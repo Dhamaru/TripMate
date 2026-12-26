@@ -1,5 +1,6 @@
 // Atlas Agent — Tool Executor (switch dispatch with logging)
 
+import { checkableTips } from "../../utils/ticketNames";
 import type { ToolResult, AgentContext } from "../types";
 import {
   weatherHandler,
@@ -29,11 +30,7 @@ import {
 import OpenAI from "openai";
 import { parseToolArgs } from "./toolSchemas";
 import { getMasterOrchestrator } from "../multiAgent/MasterOrchestrator";
-import {
-  buildPendingSummary,
-  createPendingAction,
-  gatedActionForCall,
-} from "../pendingActions";
+import { buildPendingSummary, createPendingAction, gatedActionForCall } from "../pendingActions";
 import { requireTripAccessAsync } from "./rbac";
 
 export interface ExecutorDeps {
@@ -206,22 +203,36 @@ export async function dispatchTool(
         break;
 
       case "translate_text":
-        result = await translateHandler(args as { text: string; sourceLang?: string; targetLang: string });
+        result = await translateHandler(
+          args as { text: string; sourceLang?: string; targetLang: string },
+        );
         break;
 
       case "search_places":
-        result = await placesHandler(args as { query: string; category?: string; location?: string; maxResults?: number }, { aiService: deps.aiService });
+        result = await placesHandler(
+          args as { query: string; category?: string; location?: string; maxResults?: number },
+          { aiService: deps.aiService },
+        );
         break;
 
       case "get_emergency_info":
-        result = await emergencyHandler(args as { destination: string; infoType?: string }, { aiService: deps.aiService });
+        result = await emergencyHandler(args as { destination: string; infoType?: string }, {
+          aiService: deps.aiService,
+        });
         break;
 
       case "get_travel_hacks": {
         const hackStart = Date.now();
         try {
-          const hacks = await deps.aiService.getTravelHacks((args as { destination: string }).destination, (args as { travelStyle?: string }).travelStyle);
-          result = { success: true, data: hacks, durationMs: Date.now() - hackStart };
+          const hacks = await deps.aiService.getTravelHacks(
+            (args as { destination: string }).destination,
+            (args as { travelStyle?: string }).travelStyle,
+          );
+          result = {
+            success: true,
+            data: checkableTips(hacks),
+            durationMs: Date.now() - hackStart,
+          };
         } catch (err: any) {
           result = {
             success: false,
@@ -243,7 +254,10 @@ export async function dispatchTool(
       case "augment_journal": {
         const augStart = Date.now();
         try {
-          const augmented = await deps.aiService.augmentJournalEntry((args as { content: string }).content, (args as { destination?: string }).destination);
+          const augmented = await deps.aiService.augmentJournalEntry(
+            (args as { content: string }).content,
+            (args as { destination?: string }).destination,
+          );
           result = { success: true, data: augmented, durationMs: Date.now() - augStart };
         } catch (err: any) {
           result = {
@@ -256,7 +270,10 @@ export async function dispatchTool(
       }
 
       case "get_budget_breakdown":
-        result = await budgetHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId }, { aiService: deps.aiService });
+        result = await budgetHandler(
+          { ...(args as any), tripId: (args as any).tripId || context.tripId },
+          { aiService: deps.aiService },
+        );
         break;
 
       case "list_trips":
@@ -266,15 +283,25 @@ export async function dispatchTool(
         break;
 
       case "get_trip_details":
-        result = await tripHandler({ tripId: (args as any).tripId || context.tripId || "", action: "get" }, context.userId || "");
+        result = await tripHandler(
+          { tripId: (args as any).tripId || context.tripId || "", action: "get" },
+          context.userId || "",
+        );
         break;
 
       case "finalize_trip_plan":
-        result = await tripPlannerHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId || "" }, context.userId || "");
+        result = await tripPlannerHandler(
+          { ...(args as any), tripId: (args as any).tripId || context.tripId || "" },
+          context.userId || "",
+        );
         break;
 
       case "modify_itinerary":
-        result = await modifyItineraryHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId || "" }, context.userId || "", { aiService: deps.aiService, TripModel: deps.TripModel });
+        result = await modifyItineraryHandler(
+          { ...(args as any), tripId: (args as any).tripId || context.tripId || "" },
+          context.userId || "",
+          { aiService: deps.aiService, TripModel: deps.TripModel },
+        );
         break;
 
       case "get_user_preferences":
@@ -285,19 +312,31 @@ export async function dispatchTool(
         break;
 
       case "manage_packing_list":
-        result = await packingListToolHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId }, context.userId || "");
+        result = await packingListToolHandler(
+          { ...(args as any), tripId: (args as any).tripId || context.tripId },
+          context.userId || "",
+        );
         break;
 
       case "create_journal_entry":
-        result = await journalToolHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId }, context.userId || "");
+        result = await journalToolHandler(
+          { ...(args as any), tripId: (args as any).tripId || context.tripId },
+          context.userId || "",
+        );
         break;
 
       case "manage_expense":
-        result = await expenseToolHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId || "" }, context.userId || "");
+        result = await expenseToolHandler(
+          { ...(args as any), tripId: (args as any).tripId || context.tripId || "" },
+          context.userId || "",
+        );
         break;
 
       case "manage_collaborator":
-        result = await collaboratorToolHandler({ ...(args as any), tripId: (args as any).tripId || context.tripId || "" }, context.userId || "");
+        result = await collaboratorToolHandler(
+          { ...(args as any), tripId: (args as any).tripId || context.tripId || "" },
+          context.userId || "",
+        );
         break;
 
       case "collaborate_with_agents": {

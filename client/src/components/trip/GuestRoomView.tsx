@@ -5,7 +5,6 @@ import { MyStatus, OutNote } from "@/components/room/MyStatus";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
   Crew,
-  PhotoCredit,
   Score,
   SpotTime,
   dayDate,
@@ -294,11 +293,6 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
             <MyStatus tripId={tripId} out={out} />
           </TripBrief>
         </div>
-        {image.photo && (
-          <footer className="page-credit">
-            <PhotoCredit photo={image.photo} />
-          </footer>
-        )}
         <p className="sr-only" aria-live="polite">
           {said}
         </p>

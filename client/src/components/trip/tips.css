@@ -1,0 +1,63 @@
+.tips {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.tip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 1rem 1rem 0.25rem;
+  border: 1px solid var(--hair);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.tip h4,
+.tip dd {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.tip-price {
+  margin-top: 0.25rem;
+}
+.tip-note {
+  color: var(--soft);
+}
+.tip summary,
+.tip-report {
+  width: fit-content;
+  min-height: 44px;
+  color: var(--soft);
+  line-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.tip-report {
+  margin-top: auto;
+}
+p.tip-report {
+  text-decoration: none;
+  cursor: auto;
+}
+.tip-swap {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+.tip-swap[data-one] {
+  grid-template-columns: 1fr;
+}
+.tip-swap dt {
+  color: var(--soft);
+}
+.tip-swap > div + div {
+  padding-left: 1rem;
+  border-left: 1px solid var(--hair);
+}
+@media (min-width: 900px) {
+  .tips {
+    grid-template-columns: 1fr 1fr;
+  }
+}
