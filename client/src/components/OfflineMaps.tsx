@@ -20,18 +20,31 @@ import {
   saveBlobToDevice,
 } from "@/lib/offlineTiles";
 import { directionsUrl } from "@/lib/directions";
+import { ConfirmRemove } from "@/components/maps/ConfirmRemove";
+import { LiveDirections } from "@/components/maps/LiveDirections";
+import { PlaceBox } from "@/components/maps/PlaceBox";
 import { useFollowMe } from "@/hooks/useFollowMe";
+import { useLiveDirections } from "@/hooks/useLiveDirections";
+import { useTripDestinationCoords } from "@/hooks/useTripDestinationCoords";
 import {
   goTo,
   markerIcon,
+  pinPlace,
   popupDirections,
   popupLine,
+  popupRemove,
+  popupsInSheet,
+  reducedMotion,
   setDark,
   setTiles,
+  type MapPictures,
+  type FoundPlace,
   type MapStyle,
 } from "@/lib/leafletMap";
 import { apiRequest } from "@/lib/queryClient";
 import { useUserLocation } from "@/hooks/useUserLocation";
+import { useQuery } from "@tanstack/react-query";
+import type { Trip } from "@shared/schema";
 import L from "leaflet";
 
 const REGION_RADIUS_DEG = 0.05; // ~5.5km — matches the padding used in openOfflineMap's bounds
@@ -113,16 +126,17 @@ export function OfflineMaps() {
   const [searchQuery, setSearchQuery] = useState("");
   const { theme } = useTheme();
   const [darkMode, setDarkMode] = useState(theme === "dark");
-  // "topo" (OpenTopoMap, offline-downloadable) vs "street" (Esri, online
+  // "topo" (OpenTopoMap, offline-downloadable) vs "street" (OpenFreeMap, online
   // only -- see STREET_TILE_URL's comment above). Forced back to "topo"
   // whenever an offline region is entered, below.
-  const [mapStyle, setMapStyle] = useState<MapStyle>("topo");
+  const [mapStyle, setMapStyle] = useState<MapStyle>("street");
   const mapStyleMountedRef = useRef(false);
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
+  const [removingPin, setRemovingPin] = useState<CustomPin | null>(null);
   const [pendingPinCenter, setPendingPinCenter] = useState<{ lat: number; lng: number } | null>(
     null,
   );
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const tileLayerRef = useRef<MapPictures | null>(null);
   const { watchTiles, notice: tilesNotice } = useMapTilesNotice();
   const [offlineModeRegion, setOfflineModeRegion] = useState<MapRegion | null>(null);
 
@@ -183,6 +197,7 @@ export function OfflineMaps() {
     map.setMinZoom(2);
     map.setView([20, 0], 2);
     setOfflineModeRegion(null);
+    setMapStyle("street");
   }
 
   // Custom Pins State — backed by the server (userId-scoped) so pins sync
@@ -342,18 +357,8 @@ export function OfflineMaps() {
   const [total, setTotal] = useState(0);
 
   // Directions
-  const [selectedPlace, setSelectedPlace] = useState<{
-    lat: number;
-    lon: number;
-    name: string;
-  } | null>(null);
+  const [selectedPlace, setSelectedPlace] = useState<FoundPlace | null>(null);
   const [navDestInput, setNavDestInput] = useState("");
-  const [navDestSuggestions, setNavDestSuggestions] = useState<
-    Array<{ lat: number; lon: number; display_name: string }>
-  >([]);
-  const [navDestLoading, setNavDestLoading] = useState(false);
-  const [showNavDestSuggestions, setShowNavDestSuggestions] = useState(false);
-  const navDestDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Filters
   const [filters, setFilters] = useState({
     food: true,
@@ -466,12 +471,7 @@ export function OfflineMaps() {
         popupEl.appendChild(document.createElement("br"));
         popupEl.appendChild(document.createTextNode(pin.note));
       }
-      popupEl.appendChild(document.createElement("br"));
-      const deleteBtn = document.createElement("button");
-      deleteBtn.textContent = "Delete";
-      deleteBtn.className = "btn btn-sm";
-      deleteBtn.addEventListener("click", () => handleDeletePin(pin.id));
-      popupEl.appendChild(deleteBtn);
+      popupEl.append(popupRemove("Remove pin", () => setRemovingPin(pin)));
 
       pinMarkersRef.current.push(
         L.marker([pin.lat, pin.lng], { icon: markerIcon("pin"), title: pin.name })
@@ -506,6 +506,7 @@ export function OfflineMaps() {
     }).setView([20, 0], 2);
 
     map.attributionControl.setPrefix(false);
+    popupsInSheet(map);
     makeTileLayer(map);
 
     mapInstanceRef.current = map;
@@ -574,57 +575,22 @@ export function OfflineMaps() {
     makeTileLayer(map);
   }, [mapStyle]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const fetchNavDestSuggestions = (query: string) => {
-    if (navDestDebounceRef.current) clearTimeout(navDestDebounceRef.current);
-    if (query.trim().length < 3) {
-      setNavDestSuggestions([]);
-      setShowNavDestSuggestions(false);
-      return;
-    }
-    navDestDebounceRef.current = setTimeout(async () => {
-      try {
-        setNavDestLoading(true);
-        // For a "where do I want to go" navigation search, bias results
-        // toward the user's actual location — otherwise a common chain name
-        // like "D-Mart" or "Domino's" returns branches from anywhere in the
-        // country in no particular order, no more useful than the nearest
-        // one. The map starts at the user's location.
-        const bias = mapInstanceRef.current?.getCenter();
-        const biasParam = bias ? `&lat=${bias.lat}&lon=${bias.lng}` : "";
-        const r = await fetch(`/api/v1/geocode?q=${encodeURIComponent(query.trim())}${biasParam}`);
-        const data = await r.json();
-        setNavDestSuggestions(Array.isArray(data) ? data : []);
-        setShowNavDestSuggestions(true);
-      } catch {
-        setNavDestSuggestions([]);
-      } finally {
-        setNavDestLoading(false);
-      }
-    }, 350);
-  };
-
-  const selectNavDestSuggestion = (place: { lat: number; lon: number; display_name: string }) => {
-    const name = place.display_name?.split(",")[0] || place.display_name;
-    const lat = Number(place.lat);
-    const lon = Number(place.lon);
-    setSelectedPlace({ lat, lon, name });
-    setArea({ lat, lon, name });
-    setNavDestInput(name);
-    setShowNavDestSuggestions(false);
-    setNavDestSuggestions([]);
-
+  const pickPlace = (place: FoundPlace) => {
+    setSelectedPlace(place);
+    setArea(place);
     const map = mapInstanceRef.current;
-    if (map) {
-      if (markerRef.current) markerRef.current.remove();
-      markerRef.current = L.marker([lat, lon], { icon: markerIcon("place") })
-        .addTo(map)
-        .bindPopup(popupLine("strong", name), CLEAR_OF_BUTTONS);
-      goTo(map, [lat, lon], 14, markerRef.current);
-    }
-    return { lat, lon, name };
+    if (!map) return;
+    markerRef.current?.remove();
+    markerRef.current = pinPlace(
+      map,
+      place,
+      CLEAR_OF_BUTTONS,
+      () => [], // the form has the buttons
+      setSelectedPlace, // where the pin was dragged to
+    );
+    goTo(map, [place.lat, place.lon], place.rough ? 17 : 14, markerRef.current);
   };
 
-  /** Google Maps does the turns; it knows traffic and works while you drive. */
   const openDirections = () => {
     const typed = navDestInput.trim();
     if (!typed) return document.getElementById("maps-to")?.focus();
@@ -633,6 +599,29 @@ export function OfflineMaps() {
   };
 
   const follow = useFollowMe(mapInstanceRef);
+  const live = useLiveDirections(mapInstanceRef, follow);
+  // Pop-ups are built once and outlive a render.
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const startDirections = () => {
+    const typed = navDestInput.trim();
+    if (selectedPlace && typed === selectedPlace.name) return live.start(selectedPlace);
+    document.getElementById("maps-to")?.focus();
+    if (typed) toast({ title: "Pick a place from the list first" });
+  };
+
+  // With location off, look around the trip you're on, or the next one.
+  const { data: trips } = useQuery<Trip[]>({
+    queryKey: ["/api/v1/trips"],
+    enabled: searchBiasLocation === null,
+  });
+  const nextTrip = Array.isArray(trips)
+    ? (trips.find((t) => t.status === "active") ??
+      trips
+        .filter((t) => t.endDate && new Date(t.endDate).getTime() > Date.now())
+        .sort((a, b) => +new Date(a.startDate ?? 0) - +new Date(b.startDate ?? 0))[0])
+    : undefined;
+  const tripCoords = useTripDestinationCoords(nextTrip?.destination);
 
   // --- Existing Fetch/Utility Logic (Briefly retained/adapted) --- //
   function parsePlaceItem(it: any): PlaceResult | null {
@@ -771,8 +760,8 @@ export function OfflineMaps() {
     for (const p of placesResults) {
       const popup = document.createElement("div");
       popup.append(popupLine("strong", p.name));
-      if (p.address) popup.append(popupLine("span", p.address));
-      popup.append(popupDirections(p));
+      if (p.address) popup.append(popupLine("small", p.address));
+      popup.append(popupDirections(p, () => liveRef.current.start(p)));
       resultPins.current.set(
         p.id,
         L.marker([p.lat, p.lon], { icon: markerIcon("place"), title: p.name })
@@ -930,6 +919,16 @@ export function OfflineMaps() {
     ["sights", "Sights"],
   ] as const;
 
+  const styleButton = !offlineModeRegion && (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => setMapStyle(mapStyle === "street" ? "topo" : "street")}
+    >
+      {mapStyle === "street" ? "Terrain" : "Streets"}
+    </Button>
+  );
+
   return (
     <div className="maps">
       <div className="maps-view" data-testid="offline-map-display">
@@ -945,15 +944,7 @@ export function OfflineMaps() {
           <Button size="sm" variant="outline" aria-pressed={follow.on} onClick={follow.toggle}>
             {follow.on ? "Stop following" : "Find me"}
           </Button>
-          {!offlineModeRegion && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setMapStyle(mapStyle === "street" ? "topo" : "street")}
-            >
-              {mapStyle === "street" ? "Terrain" : "Streets"}
-            </Button>
-          )}
+          {styleButton}
           <Button size="sm" variant="outline" onClick={() => setDarkMode(!darkMode)}>
             {darkMode ? "Light map" : "Dark map"}
           </Button>
@@ -961,6 +952,18 @@ export function OfflineMaps() {
       </div>
 
       <div className="maps-panel">
+        <LiveDirections live={live} mapRef={mapInstanceRef}>
+          <Button size="sm" variant="outline" onClick={follow.centre}>
+            Centre on me
+          </Button>
+          {styleButton}
+        </LiveDirections>
+        <ConfirmRemove
+          name={removingPin?.name}
+          from="your saved pins"
+          onKeep={() => setRemovingPin(null)}
+          onRemove={() => removingPin && void handleDeletePin(removingPin.id)}
+        />
         <PageHead title="Maps" />
         {offlineModeRegion && (
           <div className="maps-offline">
@@ -1063,39 +1066,28 @@ export function OfflineMaps() {
               className="grid gap-3"
               onSubmit={(e) => {
                 e.preventDefault();
-                openDirections();
+                startDirections();
               }}
             >
               <Field id="maps-to" label="Where to?">
-                <Input
+                <PlaceBox
                   id="maps-to"
-                  autoComplete="off"
-                  placeholder="City or place"
+                  placeholder="Fort Aguada, or 12 Church Road"
+                  near={follow.coords ?? searchBiasLocation ?? tripCoords}
                   value={navDestInput}
-                  onChange={(e) => {
-                    setNavDestInput(e.target.value);
-                    fetchNavDestSuggestions(e.target.value);
-                  }}
-                  onFocus={() => navDestSuggestions.length > 0 && setShowNavDestSuggestions(true)}
+                  onChange={setNavDestInput}
+                  onPick={pickPlace}
                 />
               </Field>
-              {navDestLoading && <p role="status">Searching</p>}
-              {showNavDestSuggestions && !navDestLoading && navDestSuggestions.length > 0 && (
-                <ul className="maps-guesses" aria-label="Places">
-                  {navDestSuggestions.map((s, i) => (
-                    <li key={i}>
-                      <button type="button" onClick={() => selectNavDestSuggestion(s)}>
-                        {s.display_name}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div>
-                <Button type="submit">Open in Google Maps</Button>
+              <div className="flex flex-wrap gap-2.5">
+                <Button type="submit">Start directions</Button>
+                <Button type="button" variant="outline" onClick={openDirections}>
+                  Open in Google Maps
+                </Button>
               </div>
               <p className="text-muted-foreground">
-                Directions open in Google Maps, in a new tab or its app.
+                Driving directions from where you are, on this map. Google Maps also has walking,
+                transport and traffic.
               </p>
             </form>
           </section>

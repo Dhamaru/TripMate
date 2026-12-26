@@ -14,6 +14,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { DayButtons, DayStops, type ShownDay } from "@/components/maps/DayPins";
 import { popupLine, reducedMotion } from "@/lib/mapPopup";
+import { clearOfSheet, onPhone, openSheet } from "@/lib/mapSheet";
 import {
   groupPins,
   isPlaced,
@@ -72,7 +73,8 @@ export default function SavedMapView({ map: saved }: { map: SavedMap }) {
     [days, day],
   );
   const pinsRef = useRef<{ pin: Pin; marker: Marker }[]>([]);
-  const popupRef = useRef<Popup | null>(null);
+  /** The open pop-up, or the panel that stands in for it on a phone. */
+  const popupRef = useRef<{ remove(): void; setLngLat?: Popup["setLngLat"] } | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const everyDay = day === "all";
 
@@ -89,6 +91,19 @@ export default function SavedMapView({ map: saved }: { map: SavedMap }) {
       item.className = "map-stop";
       item.append(popupLine("strong", s.name), popupLine("span", stopLine(s)));
       words.append(item);
+    }
+    if (onPhone()) {
+      const close = openSheet(words, () => {
+        if (popupRef.current !== sheet) return;
+        popupRef.current = null;
+        setPicked([]);
+      });
+      const sheet = { remove: close };
+      popupRef.current = sheet;
+      setPicked(stops.map((s) => s.key));
+      const move = clearOfSheet(view.getContainer(), view.project(pin.marker.getLngLat()));
+      if (move) view.panBy([move.x, move.y], { animate: move.animate });
+      return;
     }
     const popup = new Popup({ offset: [16, -PIN_HEIGHT], closeButton: false, anchor: "bottom" })
       .setLngLat(pin.marker.getLngLat())
@@ -153,7 +168,7 @@ export default function SavedMapView({ map: saved }: { map: SavedMap }) {
     const popup = popupRef.current;
     const open = picked[0] && pinOf(picked[0]);
     if (popup && !open) popup.remove();
-    else if (popup && open) popup.setLngLat(open.marker.getLngLat());
+    else if (popup && open) popup.setLngLat?.(open.marker.getLngLat());
     lightPins();
   };
   // The map outlives a render, so its zoom listener asks for the latest.
@@ -222,6 +237,7 @@ export default function SavedMapView({ map: saved }: { map: SavedMap }) {
     })().catch(() => !left && setState("failed"));
     return () => {
       left = true;
+      popupRef.current?.remove();
       viewRef.current = null;
       view?.remove();
     };
@@ -282,7 +298,8 @@ export default function SavedMapView({ map: saved }: { map: SavedMap }) {
           onPick={(stop) => {
             frame.current?.scrollIntoView?.({
               block: "nearest",
-              behavior: reducedMotion() ? "auto" : "smooth",
+              // The panel is placed from where the map is, so it has to be there already.
+              behavior: reducedMotion() || onPhone() ? "instant" : "smooth",
             });
             goToStop(stop);
           }}

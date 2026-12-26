@@ -564,6 +564,7 @@ GEMINI_API_KEY       Powers every AI call in the app (Atlas, trip planning,
                       plain Cloud Console key
 GOOGLE_API_KEY       Places / Maps / Cloud Translation
 OPENWEATHER_API_KEY  Weather API
+ORS_API_KEY          Live directions and place suggestions (openrouteservice)
 GOOGLE_CLIENT_ID     OAuth
 GOOGLE_CLIENT_SECRET OAuth
 RESEND_API_KEY       Email (tried first)
