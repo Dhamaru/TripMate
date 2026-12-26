@@ -271,6 +271,14 @@ export interface ITrip extends Document {
   inviteToken?: string;
   inviteEnabled?: boolean;
   inviteExpiresAt?: Date;
+  left?: Array<{
+    id: string;
+    userId: string;
+    name: string;
+    guest: boolean;
+    token: string;
+    at: Date;
+  }>;
   counted?: { shared?: boolean; voted?: boolean; guestVoted?: boolean };
   createdAt: Date;
   updatedAt: Date;
@@ -372,6 +380,23 @@ const tripSchema = new Schema<ITrip>(
     inviteToken: { type: String, unique: true, sparse: true },
     inviteEnabled: { type: Boolean, default: false },
     inviteExpiresAt: { type: Date },
+    // Who left, and by which link they can't come back (server/services/leftTrip.ts).
+    // Only the organiser is ever told.
+    left: {
+      type: [
+        {
+          _id: false,
+          id: String,
+          userId: String,
+          name: String,
+          guest: Boolean,
+          token: String,
+          at: Date,
+        },
+      ],
+      select: false,
+      default: undefined,
+    },
     // Steps already in the daily totals (server/services/dailyCounts.ts), so a
     // trip counts once. Never sent to the browser.
     counted: {

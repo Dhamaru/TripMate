@@ -105,6 +105,9 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         const before = get().user ?? readRememberedUser();
         clearUserCaches(Boolean(get().user));
         if (before?.isRoomGuest) void forgetDevice().catch(() => {});
+        // On a fresh load nobody is in memory yet, so nothing changes below to
+        // clear this: a later visit offline would open as whoever it was.
+        forgetRememberedUser();
         set({
           user: null,
           isAuthenticated: false,
@@ -157,6 +160,14 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
 
 const REMEMBERED_USER_KEY = "tripmate-last-user";
 
+function forgetRememberedUser() {
+  try {
+    localStorage.removeItem(REMEMBERED_USER_KEY);
+  } catch {
+    /* storage unavailable: nothing was kept */
+  }
+}
+
 function readRememberedUser(): AuthUser | null {
   try {
     const raw = localStorage.getItem(REMEMBERED_USER_KEY);
@@ -172,7 +183,7 @@ useAuthStore.subscribe((state, prev) => {
   if (state.user === prev.user) return;
   try {
     if (state.user) localStorage.setItem(REMEMBERED_USER_KEY, JSON.stringify(state.user));
-    else localStorage.removeItem(REMEMBERED_USER_KEY);
+    else forgetRememberedUser();
   } catch {
     /* storage unavailable: offline cold start just won't be signed in */
   }
