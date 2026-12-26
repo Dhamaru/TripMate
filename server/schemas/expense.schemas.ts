@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MONEY_MAX } from "@shared/constants";
 
 // ISO 4217 code. Anything else (free text like "rupees" on older expenses) is
 // dropped so the trip's own currency applies, instead of failing the save.
@@ -12,7 +13,7 @@ export const addExpenseSchema = z.object({
     id: z.string().min(1, "Trip ID is required"),
   }),
   body: z.object({
-    amount: z.number().positive(),
+    amount: z.number().positive().max(MONEY_MAX, "That amount is too big."),
     currency,
     category: z.enum(["Accommodation", "Food", "Transport", "Activities", "Shopping", "Other"]),
     description: z.string().optional(),
@@ -26,7 +27,7 @@ export const updateExpenseSchema = z.object({
     expenseId: z.string().min(1, "Expense ID is required"),
   }),
   body: z.object({
-    amount: z.number().positive().optional(),
+    amount: z.number().positive().max(MONEY_MAX, "That amount is too big.").optional(),
     currency,
     category: z
       .enum(["Accommodation", "Food", "Transport", "Activities", "Shopping", "Other"])

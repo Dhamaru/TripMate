@@ -14,6 +14,7 @@ import { useAuthStore } from "@/store";
 import { ApiRequestError } from "@/lib/queryClient";
 import { afterAuth } from "@/lib/afterAuth";
 import { Link, useLocation } from "wouter";
+import { NAME_MAX } from "@shared/constants";
 
 const SignUpSchema = z.object({
   firstName: z.string().trim().min(1, "Add your first name."),
@@ -122,6 +123,7 @@ export default function SignUpPage() {
               aria-describedby={wrong.firstName && "firstName-error"}
               name="firstName"
               autoComplete="given-name"
+              maxLength={NAME_MAX}
               value={formData.firstName}
               onChange={handleChange}
               required
@@ -134,6 +136,7 @@ export default function SignUpPage() {
               aria-describedby={wrong.lastName && "lastName-error"}
               name="lastName"
               autoComplete="family-name"
+              maxLength={NAME_MAX}
               value={formData.lastName}
               onChange={handleChange}
               required

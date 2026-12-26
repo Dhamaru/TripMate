@@ -21,6 +21,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
 import { useTripStore } from "@/store";
 import { Pencil } from "lucide-react";
+import { MONEY_MAX } from "@shared/constants";
 import { useToast } from "@/hooks/use-toast";
 
 interface BudgetTrackerProps {
@@ -105,10 +106,10 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       });
       return;
     }
-    if (Number(newExpense.amount) <= 0) {
+    if (!(newExpense.amount > 0 && newExpense.amount <= MONEY_MAX)) {
       toast({
         title: "Check the amount",
-        description: "It has to be more than zero.",
+        description: newExpense.amount > 0 ? "It's too big." : "It has to be more than zero.",
         variant: "destructive",
       });
       return;
@@ -163,10 +164,10 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   const handleSaveEdit = async () => {
     if (!editingId) return;
     if (!editExpense.amount || !editExpense.description) return;
-    if (Number(editExpense.amount) <= 0) {
+    if (!(editExpense.amount > 0 && editExpense.amount <= MONEY_MAX)) {
       toast({
         title: "Check the amount",
-        description: "It has to be more than zero.",
+        description: editExpense.amount > 0 ? "It's too big." : "It has to be more than zero.",
         variant: "destructive",
       });
       return;

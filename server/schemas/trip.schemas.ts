@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MONEY_MAX } from "@shared/constants";
 
 // This only re-declared the handful of fields the very first version of
 // trip creation had. Every field the client has added since (AI-generated
@@ -47,7 +48,7 @@ export const createTripSchema = z.object({
       .min(1)
       .optional(),
     transportMode: z.string().optional(),
-    budget: z.coerce.number().min(0).optional(),
+    budget: z.coerce.number().min(0).max(MONEY_MAX, "That budget is too big.").optional(),
     currency: z.string().default("INR"),
     startDate: z.coerce.date().optional(),
     endDate: z.coerce.date().optional(),
@@ -105,7 +106,7 @@ export const updateTripSchema = z.object({
       origin: z.string().max(200),
       destination: z.string().min(1).max(200),
       currency: z.string().max(10),
-      budget: z.coerce.number().min(0),
+      budget: z.coerce.number().min(0).max(MONEY_MAX, "That budget is too big."),
       days: z.coerce.number().int().min(1).max(365),
       groupSize: z.coerce.number().int().min(1).max(500),
       travelStyle: z.string().max(50),
@@ -159,7 +160,7 @@ export const parseScheduleSchema = z.object({
           message: "Start date can't be in the past.",
         }),
       groupSize: z.coerce.number().int().min(1, "Group size must be at least 1."),
-      budget: z.coerce.number().min(0).optional(),
+      budget: z.coerce.number().min(0).max(MONEY_MAX, "That budget is too big.").optional(),
       currency: z.string().max(3).optional(),
     })
     .superRefine((data, ctx) => {
