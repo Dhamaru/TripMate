@@ -15,4 +15,8 @@ it.each([
   );
   expect(container.textContent).not.toContain("[CITY]");
   expect(container.textContent).not.toMatch(/\*\*|\]\(|^#/m);
+  // The installed app has no Back button to return from an outside page.
+  const outside = [...container.querySelectorAll<HTMLAnchorElement>('a[href^="http"]')];
+  expect(outside.length).toBeGreaterThan(0);
+  expect(outside.every((a) => a.target === "_blank")).toBe(true);
 });

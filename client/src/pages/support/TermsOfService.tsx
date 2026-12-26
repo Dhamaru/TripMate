@@ -98,15 +98,30 @@ const CLAUSES: Clause[] = [
         <p>
           TripMate uses Google Maps features and content, such as place search and photos. By using
           TripMate you are also bound by the{" "}
-          <a className="link" href="https://maps.google.com/help/terms_maps/">
+          <a
+            className="link"
+            href="https://maps.google.com/help/terms_maps/"
+            target="_blank"
+            rel="noreferrer"
+          >
             Google Maps/Google Earth Additional Terms of Service
           </a>{" "}
           and{" "}
-          <a className="link" href="https://policies.google.com/terms">
+          <a
+            className="link"
+            href="https://policies.google.com/terms"
+            target="_blank"
+            rel="noreferrer"
+          >
             Google's Terms of Service
           </a>
           . Google's handling of data is covered by the{" "}
-          <a className="link" href="https://policies.google.com/privacy">
+          <a
+            className="link"
+            href="https://policies.google.com/privacy"
+            target="_blank"
+            rel="noreferrer"
+          >
             Google Privacy Policy
           </a>
           . Photos and maps from others belong to their owners and are credited where shown.
