@@ -56,4 +56,42 @@ describe("offline cold start", () => {
     expect(useAuthStore.getState().user?.id).toBe("u1");
     online.mockRestore();
   });
+
+  describe("on Wi-Fi that leads nowhere", () => {
+    const remember = () => {
+      useAuthStore.setState({ user: null });
+      useAuthStore.setState({ user: { id: "u1", firstName: "Qa" } as any });
+      useAuthStore.setState({ isAuthenticated: false, isLoading: true });
+    };
+
+    it("opens at once when nothing answers", async () => {
+      remember();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          throw new TypeError("Failed to fetch");
+        }),
+      );
+      await useAuthStore.getState().checkSession();
+      expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: true, isLoading: false });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens after 4 seconds when the request hangs, then believes the server", async () => {
+      vi.useFakeTimers();
+      remember();
+      let answer!: (r: Response) => void;
+      vi.stubGlobal("caches", { delete: vi.fn().mockResolvedValue(true) });
+      vi.stubGlobal("fetch", () => new Promise<Response>((r) => (answer = r)));
+      const checking = useAuthStore.getState().checkSession();
+      await vi.advanceTimersByTimeAsync(3900);
+      expect(useAuthStore.getState().isLoading).toBe(true);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: true, isLoading: false });
+      answer(new Response("{}", { status: 401 }));
+      await checking;
+      expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: false, user: null });
+      vi.useRealTimers();
+    });
+  });
 });
