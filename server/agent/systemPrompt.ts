@@ -2,10 +2,9 @@ import { NO_TICKET_NAMES } from "../utils/ticketNames";
 import type { AgentContext } from "./types";
 
 // In Gemini, this is passed as systemInstruction to GenerativeModel constructor
-// Usage: model = genAI.getGenerativeModel({ model: 'gemini-1.5-pro', systemInstruction: buildSystemPrompt(context) })
-export function buildSystemPrompt(context: AgentContext): string {
+// Usage: model = genAI.getGenerativeModel({ model: 'gemini-1.5-pro', systemInstruction: buildSystemPrompt(context, today) })
+export function buildSystemPrompt(context: AgentContext, today: string): string {
   const userName = context.userName || "Traveler";
-  const today = new Date().toISOString().slice(0, 10);
 
   const tripBlock = context.tripId
     ? `

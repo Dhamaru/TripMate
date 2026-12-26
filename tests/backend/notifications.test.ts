@@ -29,7 +29,13 @@ import {
 import { app } from "../../server/index";
 import { runReminderSweep } from "../../server/scheduler";
 import { deliver, sendHeldPushes } from "../../server/push";
-import { isDaytime, localClock, tripZone, zoneFor } from "../../server/services/tripClock";
+import {
+  isDaytime,
+  localClock,
+  todayFor,
+  tripZone,
+  zoneFor,
+} from "../../server/services/tripClock";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
 import { createUser, createTrip } from "../helpers/factories";
 
@@ -420,5 +426,14 @@ describe("trip notifications", () => {
       expect(sent()).toEqual([]);
       expect(await NotificationModel.countDocuments({ pushHeld: true })).toBe(0);
     });
+  });
+
+  it("tells Atlas the date where the person is, not the server's", async () => {
+    // Already the 27th in India, still the 26th in London and New York.
+    const now = new Date("2026-12-26T20:20:00Z");
+    expect(await todayFor(owner.id, now)).toBe("2026-12-27");
+    await UserModel.updateOne({ _id: owner.id }, { timeZone: "America/New_York" });
+    expect(await todayFor(owner.id, now)).toBe("2026-12-26");
+    expect(await todayFor("not-an-id", now)).toBe("2026-12-27");
   });
 });

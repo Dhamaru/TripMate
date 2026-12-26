@@ -42,6 +42,16 @@ export async function ownZone(trip: ZonedTrip, userId: string): Promise<string> 
   return person?.timeZone ?? (await tripZone(trip));
 }
 
+/** Today's date where someone's device is, as YYYY-MM-DD. India's until it has said. */
+export async function todayFor(userId: string, now = new Date()): Promise<string> {
+  const person = await UserModel.findById(userId)
+    .select("timeZone")
+    .lean()
+    .catch(() => null);
+  const { day } = localClock(person?.timeZone ?? FALLBACK, now);
+  return new Date(day).toISOString().slice(0, 10);
+}
+
 /** The time zone to reach someone by about this trip, now. */
 export async function zoneFor(trip: ZonedTrip, userId: string, now: Date): Promise<string> {
   if (trip.startDate) {
