@@ -18,6 +18,7 @@ import {
   SessionModel,
 } from "@shared/schema";
 import { deleteUserData } from "./services/deleteUserData";
+import { replaceOldStopCoords } from "./services/stopCoords";
 import { keptGuestIds } from "./services/guestKeeping";
 import { normalizeCurrency } from "@shared/currency";
 import { notifyTripParticipants } from "./notifications";
@@ -323,6 +324,11 @@ export function startScheduler(): void {
   cron.schedule("15 * * * *", sweep);
   cron.schedule("45 3 * * *", () =>
     purgeOldGuests().catch((e) => console.error("[scheduler] guest purge failed:", e)),
+  );
+  cron.schedule("50 3 * * *", () =>
+    replaceOldStopCoords()
+      .then((n) => console.log(`[scheduler] stop coordinates: ${JSON.stringify(n)}`))
+      .catch((e) => console.error("[scheduler] stop coordinates failed:", e)),
   );
   setTimeout(sweep, 60_000).unref?.();
 }
