@@ -32,6 +32,7 @@ import { parseToolArgs } from "./toolSchemas";
 import { getMasterOrchestrator } from "../multiAgent/MasterOrchestrator";
 import { buildPendingSummary, createPendingAction, gatedActionForCall } from "../pendingActions";
 import { requireTripAccessAsync } from "./rbac";
+import logger from "../../logger";
 
 export interface ExecutorDeps {
   openai: OpenAI | null;
@@ -80,6 +81,7 @@ export interface ExecutorDeps {
   };
 }
 
+/** Runs a tool call from the model. Never throws: one bad call must not end the chat. */
 export async function executeTool(
   name: string,
   argsJson: string,
@@ -87,6 +89,35 @@ export async function executeTool(
   deps: ExecutorDeps,
 ): Promise<ToolResult> {
   const start = Date.now();
+  const failed = (error: unknown, stack?: string) =>
+    logger.warn("ATLAS_TOOL_FAILED", {
+      requestId: context.requestId,
+      tool: name,
+      error: String(error).slice(0, 300),
+      stack,
+    });
+  try {
+    const result = await checkAndRunTool(name, argsJson, context, deps, start);
+    if (!result.success && !(result.data as any)?.requiresConfirmation) failed(result.error);
+    return result;
+  } catch (err: any) {
+    failed(err?.message ?? err, err?.stack);
+    // A made-up trip id fails as a cast error: to the person it's a trip that isn't there.
+    const error =
+      err?.name === "CastError"
+        ? "Trip not found or access denied"
+        : "Something went wrong with this step. Nothing was changed.";
+    return { success: false, error, durationMs: Date.now() - start };
+  }
+}
+
+async function checkAndRunTool(
+  name: string,
+  argsJson: string,
+  context: AgentContext,
+  deps: ExecutorDeps,
+  start: number,
+): Promise<ToolResult> {
   let args: Record<string, unknown>;
 
   try {

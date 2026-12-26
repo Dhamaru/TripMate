@@ -17,6 +17,9 @@ import {
 } from "../agent/pendingActions";
 import { requireTripAccessAsync } from "../agent/tools/rbac";
 import { TripModel } from "@shared/schema";
+import logger from "../logger";
+import { reportError } from "../services/errorReporting";
+import type { AgentResponse } from "../agent/types";
 
 function isRealTripId(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -47,7 +50,24 @@ const emptyOpenai = config.GEMINI_API_KEY
   : null;
 const aiService = new AiUtilitiesService();
 
+/** One line per question to Atlas: how it went and how long it took, never what was said. */
+function logReply(
+  req: Request,
+  start: number,
+  outcome: AgentResponse["outcome"] | "dropped" | "crashed",
+  result?: AgentResponse,
+) {
+  logger.info("ATLAS_REPLY", {
+    requestId: req.requestId,
+    outcome,
+    durationMs: Date.now() - start,
+    tools: result?.toolsUsed,
+    confirmations: result?.pendingConfirmations?.length,
+  });
+}
+
 export const chat = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  const start = Date.now();
   const { tripId, message, context: clientContext } = req.body;
   const userId = req.user?._id || req.user?.id;
   if (!userId) throw new UnauthorizedError();
@@ -81,6 +101,7 @@ export const chat = asyncHandler(async (req: Request, res: Response, next: NextF
         ...safeClientContext,
         userId,
         tripId: actualTripId,
+        requestId: req.requestId,
       },
       conversationHistory: history,
       conversationKey,
@@ -108,10 +129,12 @@ export const chat = asyncHandler(async (req: Request, res: Response, next: NextF
     );
   }
 
+  logReply(req, start, result.outcome, result);
   res.json({ ...result, conversationId: conversationKey });
 });
 
 export const stream = async (req: Request, res: Response, next: NextFunction) => {
+  const start = Date.now();
   try {
     const { tripId, message, context: clientContext } = req.query;
     const userId = req.user?._id || req.user?.id;
@@ -155,6 +178,10 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
     res.setHeader("X-Accel-Buffering", "no");
     req.socket.setNoDelay(true);
     res.flushHeaders();
+    // The phone locked, the signal went, or the person closed the chat.
+    res.on("close", () => {
+      if (!res.writableEnded) logReply(req, start, "dropped");
+    });
 
     if (currentPage && !contextObj.currentPage) contextObj.currentPage = currentPage;
     if (tripIdStr && !contextObj.currentTripId) contextObj.currentTripId = tripIdStr;
@@ -186,6 +213,7 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
           ...safeContextObj,
           userId,
           tripId: tripIdStr,
+          requestId: req.requestId,
         },
         conversationHistory: history,
         conversationKey,
@@ -237,9 +265,18 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
       })}\n\n`,
     );
 
+    if (!res.closed) logReply(req, start, result.outcome, result);
     res.end();
-  } catch (error) {
-    console.error("[Agent:Controller] Stream error:", error);
+  } catch (error: any) {
+    // Nothing sent yet: a normal error response, logged by the error handler.
+    if (!res.headersSent) return next(error);
+    logger.error("ATLAS_STREAM_ERROR", {
+      requestId: req.requestId,
+      error: String(error?.message ?? error).slice(0, 300),
+      stack: error?.stack,
+    });
+    reportError(error, req.originalUrl);
+    logReply(req, start, "crashed");
     res.write(`data: ${JSON.stringify({ type: "error", error: "Internal stream error" })}\n\n`);
     res.end();
   }
