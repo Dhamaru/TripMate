@@ -106,7 +106,11 @@ export async function notifyTripParticipants(
   trip: TripParticipants,
   actorUserId: string,
   notif: TripNews,
-  { forFriends, alsoSkip }: { forFriends?: Partial<TripNews> | null; alsoSkip?: string } = {},
+  {
+    forFriends,
+    alsoSkip,
+    only,
+  }: { forFriends?: Partial<TripNews> | null; alsoSkip?: string; only?: string } = {},
 ) {
   const people = (trip.collaborators ?? []).filter((c) => !(c.out && GROUP_NEWS.has(notif.type)));
   const friends = new Set(
@@ -128,6 +132,7 @@ export async function notifyTripParticipants(
 
   await Promise.all(
     [...everyone].map((userId) => {
+      if (only && userId !== only) return null;
       if (!friends.has(userId)) return notifyUser({ ...notif, userId });
       if (forFriends === null || !FRIEND_NOTIFICATION_TYPES.includes(notif.type)) return null;
       return notifyUser({ ...notif, ...forFriends, userId });

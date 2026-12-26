@@ -29,7 +29,7 @@ import {
 import { app } from "../../server/index";
 import { runReminderSweep } from "../../server/scheduler";
 import { deliver, sendHeldPushes } from "../../server/push";
-import { isDaytime, localClock, tripZone } from "../../server/services/tripClock";
+import { isDaytime, localClock, tripZone, zoneFor } from "../../server/services/tripClock";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
 import { createUser, createTrip } from "../helpers/factories";
 
@@ -200,6 +200,65 @@ describe("trip notifications", () => {
     expect(await notes(owner)).toEqual([]);
     await runReminderSweep(new Date("2027-03-10T15:00:00Z")); // 10am there
     expect((await notes(owner)).map((n) => n.title)).toEqual(["Your trip is tomorrow"]);
+  });
+
+  it("goes by each person's own clock before the trip, and the destination's from day 1", async () => {
+    const lives = (who: Person, timeZone: string) =>
+      UserModel.updateOne({ _id: who.id }, { $set: { timeZone } });
+    const titles = async (p: Person) => (await notes(p, "trip-reminder")).map((n) => n.title);
+    await zone("America/New_York");
+    await lives(owner, "Asia/Kolkata");
+    await lives(editor, "America/New_York");
+    await starts(1);
+
+    await runReminderSweep(NOON); // 12:00 in India, 1:30am in New York
+    expect(await titles(owner)).toEqual(["Your trip is tomorrow"]);
+    expect(await titles(editor)).toEqual([]);
+    const late = new Date("2027-03-10T15:00:00Z"); // 8:30pm in India, 10am in New York
+    await runReminderSweep(late);
+    await runReminderSweep(late);
+    expect(await titles(owner)).toHaveLength(1);
+    expect(await titles(editor)).toEqual(["Your trip is tomorrow"]);
+
+    // The start day has come in India, but not yet where they're going.
+    await runReminderSweep(new Date("2027-03-11T04:00:00Z"));
+    expect(await titles(owner)).toHaveLength(1);
+    await runReminderSweep(new Date("2027-03-11T15:00:00Z"));
+    for (const p of [owner, editor])
+      expect((await titles(p)).at(-1)).toBe("Your trip starts today");
+  });
+
+  it("doesn't repeat a reminder everyone had before this", async () => {
+    await starts(3, { remindersSent: ["T-3"] });
+    await runReminderSweep(NOON);
+    expect(await notes(owner, "trip-reminder")).toEqual([]);
+  });
+
+  it("picks the clock by the trip's dates, and theirs again afterwards", async () => {
+    await UserModel.updateOne({ _id: owner.id }, { $set: { timeZone: "Asia/Kolkata" } });
+    const clock = async (days: number) => {
+      const startDate = from(days);
+      const t = { _id: trip, destination: "Goa", timeZone: { place: "Goa", name: "Asia/Tokyo" } };
+      return zoneFor({ ...t, startDate, days: 3 }, owner.id, NOON);
+    };
+    expect(await clock(1)).toBe("Asia/Kolkata");
+    expect(await clock(0)).toBe("Asia/Tokyo");
+    expect(await clock(-2)).toBe("Asia/Tokyo");
+    expect(await clock(-3)).toBe("Asia/Kolkata");
+  });
+
+  it("keeps the time zone a device reports, ignores nonsense, and shows it to nobody", async () => {
+    const zoneOf = async (who: Person) =>
+      (await UserModel.findById(who.id).select("+timeZone").lean())?.timeZone;
+    const open = (who: Person, tz: string) =>
+      request(app).get("/api/v1/auth/profile").set(who.auth).set("X-Time-Zone", tz);
+    expect((await open(ravi, "Europe/Paris")).status).toBe(200);
+    expect(await zoneOf(ravi)).toBe("Europe/Paris");
+    expect((await open(ravi, "Mars/Olympus")).status).toBe(200);
+    expect(await zoneOf(ravi)).toBe("Europe/Paris");
+    for (const url of [`/api/v1/trips/${trip}`, `/api/v1/trips/${trip}/collaborators`]) {
+      expect((await request(app).get(url).set(owner.auth)).text).not.toContain("Europe/Paris");
+    }
   });
 
   it("looks the time zone up once, by a stop's location, and again for a new destination", async () => {

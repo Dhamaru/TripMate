@@ -1,6 +1,7 @@
-// What time it is where a trip goes. Notifications about a trip reach phones from
-// 8am to 8pm there, and "tomorrow" means tomorrow there.
-import { TripModel } from "@shared/schema";
+// Whose clock a notification goes by. Before a trip each person's own, from day 1
+// the destination's, and their own again once it's over. Phones hear from us from
+// 8am to 8pm on that clock, and "tomorrow" means tomorrow on it.
+import { TripModel, UserModel } from "@shared/schema";
 
 // Used when the lookup fails, and tried again next time.
 const FALLBACK = "Asia/Kolkata";
@@ -10,7 +11,46 @@ type ZonedTrip = {
   destination: string;
   itinerary?: any;
   timeZone?: { place: string; name: string } | null;
+  startDate?: Date | string | null;
+  days?: number;
 };
+
+const DAY_MS = 86_400_000;
+
+/** Days from `today` (midnight UTC, like a trip's own dates) until a date. */
+export const daysUntil = (date: Date | string, today: number) =>
+  Math.floor(new Date(date).getTime() / DAY_MS) - today / DAY_MS;
+
+/** Keeps the time zone someone's device says it's in, if it's a real one. */
+export async function keepZone(userId: string, zone?: string) {
+  if (!zone || zone.length > 64) return;
+  try {
+    localClock(zone, new Date());
+  } catch {
+    return;
+  }
+  await UserModel.updateOne(
+    { _id: userId, timeZone: { $ne: zone } },
+    { $set: { timeZone: zone } },
+    { timestamps: false },
+  );
+}
+
+/** Their own time zone, or the destination's if their device hasn't said. */
+export async function ownZone(trip: ZonedTrip, userId: string): Promise<string> {
+  const person = await UserModel.findById(userId).select("timeZone").lean();
+  return person?.timeZone ?? (await tripZone(trip));
+}
+
+/** The time zone to reach someone by about this trip, now. */
+export async function zoneFor(trip: ZonedTrip, userId: string, now: Date): Promise<string> {
+  if (trip.startDate) {
+    const there = await tripZone(trip);
+    const started = -daysUntil(trip.startDate, localClock(there, now).day);
+    if (started >= 0 && started < (trip.days || 1)) return there;
+  }
+  return ownZone(trip, userId);
+}
 
 /** Where the trip's first stop with a location is, as "lat,lon". */
 export function firstSpot(trip: { itinerary?: any }): string | null {

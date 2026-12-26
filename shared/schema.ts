@@ -41,6 +41,7 @@ export interface IBaseUser {
   googleConnected?: boolean;
   googleId?: string;
   mutedNotificationTypes?: string[];
+  timeZone?: string;
   /** When they said they're 18 or over and agreed to the terms and privacy policy. */
   agreedAt?: Date;
   createdAt?: Date;
@@ -75,6 +76,8 @@ const userSchema = new Schema<IUser>(
     googleConnected: { type: Boolean, default: false },
     googleId: { type: String },
     mutedNotificationTypes: { type: [String], default: [] },
+    // As their device last said, for when to notify them. Never shown to others.
+    timeZone: { type: String, select: false },
     agreedAt: { type: Date },
   },
   {

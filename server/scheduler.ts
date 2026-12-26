@@ -22,14 +22,17 @@ import { keptGuestIds } from "./services/guestKeeping";
 import { normalizeCurrency } from "@shared/currency";
 import { notifyTripParticipants } from "./notifications";
 import { sendHeldPushes } from "./push";
-import { firstSpot, isDaytime, localClock, tripZone } from "./services/tripClock";
+import {
+  daysUntil,
+  firstSpot,
+  isDaytime,
+  localClock,
+  ownZone,
+  tripZone,
+} from "./services/tripClock";
 import { weatherHandler } from "./agent/tools/handlers/weatherHandler";
 
 const DAY_MS = 86_400_000;
-
-/** Days from today at the destination until a trip's own date. */
-const daysUntil = (date: Date, today: number) =>
-  Math.floor(new Date(date).getTime() / DAY_MS) - today / DAY_MS;
 
 // Real numbers, not a generic "check your list" — how many of a trip's
 // packing items are actually checked off right now.
@@ -169,8 +172,11 @@ export async function runReminderSweep(now = new Date()): Promise<void> {
     message: string,
     link?: string,
     forFriends: ForFriends = {},
+    only?: string,
   ) => {
-    if (trip.remindersSent?.includes(key)) return;
+    // Sent to everyone at once, before reminders went by each person's own clock.
+    const all = only ? key.replace(`:${only}`, "") : key;
+    if (trip.remindersSent?.some((k) => k === key || k === all)) return;
     // Claim the reminder first, atomically: the sweep now runs hourly and on
     // boot, and two overlapping runs must not both notify.
     const claimed = await TripModel.findOneAndUpdate(
@@ -190,7 +196,7 @@ export async function runReminderSweep(now = new Date()): Promise<void> {
         link: link ?? `/app/trips/${String(trip._id)}`,
         tripId: String(trip._id),
       },
-      { forFriends },
+      { forFriends, only },
     );
     sent++;
   };
@@ -198,10 +204,28 @@ export async function runReminderSweep(now = new Date()): Promise<void> {
   for (const trip of trips) {
     if (!trip.startDate) continue;
     const zone = await tripZone(trip as any);
-    if (!isDaytime(zone, now)) continue;
     const d = daysUntil(trip.startDate, localClock(zone, now).day);
 
-    // ── Pre-trip / start milestones ──────────────────────────────────
+    // ── Pre-trip: each person by their own clock ─────────────────────
+    if (d > 0) {
+      const people = [trip.userId, ...(trip.collaborators ?? []).map((c) => c.userId)];
+      for (const id of new Set(people.map(String))) {
+        const theirs = await ownZone(trip as any, id);
+        if (!isDaytime(theirs, now)) continue;
+        const left = daysUntil(trip.startDate, localClock(theirs, now).day);
+        const m = left > 0 && MILESTONES.find((x) => x.days === left);
+        if (!m) continue;
+        const key = `${m.key}:${id}`;
+        if (trip.remindersSent?.some((k) => k === key || k === m.key)) continue;
+        const friends = m.forFriends?.(trip);
+        const forFriends = friends ? { message: friends } : {};
+        await fire(trip, key, m.title, await m.message(trip), undefined, forFriends, id);
+      }
+      continue;
+    }
+
+    // ── From day 1: the destination's clock ──────────────────────────
+    if (!isDaytime(zone, now)) continue;
     const milestone = MILESTONES.find((m) => m.days === d);
     if (milestone) {
       if (trip.remindersSent?.includes(milestone.key)) continue;
@@ -216,8 +240,6 @@ export async function runReminderSweep(now = new Date()): Promise<void> {
       );
       continue;
     }
-
-    if (d >= 0) continue; // still more than a week out, or between milestones — nothing to do yet
 
     // ── In progress / after the trip ─────────────────────────────────
     const dayOfTrip = -d; // 0 = start day (handled above), 1 = second day, ...
@@ -335,7 +357,7 @@ export async function purgeOldGuests(): Promise<number> {
 }
 
 export function startScheduler(): void {
-  // Both wait for daytime at each trip's destination themselves.
+  // Both wait for daytime themselves (services/tripClock.ts).
   const sweep = () => {
     runReminderSweep().catch((e) => console.error("[scheduler] reminder sweep failed:", e));
     sendHeldPushes().catch((e) => console.error("[scheduler] held notifications failed:", e));

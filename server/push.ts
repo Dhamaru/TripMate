@@ -15,7 +15,7 @@ import {
   onNotificationCreated,
   type INotification,
 } from "@shared/schema";
-import { isDaytime, tripZone } from "./services/tripClock";
+import { isDaytime, zoneFor } from "./services/tripClock";
 
 const enabled = Boolean(config.VAPID_PUBLIC_KEY && config.VAPID_PRIVATE_KEY);
 
@@ -67,14 +67,14 @@ export async function sendPushToUser(
   );
 }
 
-const TRIP_FIELDS = "destination itinerary timeZone userId collaborators.userId";
+const TRIP_FIELDS = "destination startDate days itinerary timeZone userId collaborators.userId";
 
-/** News about a trip waits for daytime at the destination; the bell has it at once. */
+/** News about a trip waits for daytime (zoneFor says where); the bell has it at once. */
 export async function deliver(doc: INotification, now = new Date()) {
   if (!enabled || !(await PushSubscriptionModel.exists({ userId: doc.userId }))) return;
   if (doc.tripId) {
     const trip = await TripModel.findById(doc.tripId).select(TRIP_FIELDS).lean();
-    if (trip && !isDaytime(await tripZone(trip as any), now)) {
+    if (trip && !isDaytime(await zoneFor(trip as any, doc.userId, now), now)) {
       await NotificationModel.updateOne({ _id: doc._id }, { $set: { pushHeld: true } });
       return;
     }
@@ -93,7 +93,7 @@ export async function sendHeldPushes(now = new Date()) {
   for (const group of groups.values()) {
     const { userId, tripId } = group[0];
     const trip = await TripModel.findById(tripId).select(TRIP_FIELDS).lean();
-    if (trip && !isDaytime(await tripZone(trip as any), now)) continue;
+    if (trip && !isDaytime(await zoneFor(trip as any, userId, now), now)) continue;
     // Claimed before sending, so two overlapping runs can't both send.
     const ids = group.map((n) => n._id);
     const claimed = await NotificationModel.updateMany(

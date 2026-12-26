@@ -33,7 +33,10 @@ export function NotifyPrompt() {
     <section className="notify-ask" aria-labelledby="notify-ask" data-testid="notify-ask">
       <div>
         <h2 id="notify-ask">Want a nudge about this trip?</h2>
-        <p>Reminders before you go, and when friends vote or join. Between 8am and 8pm there.</p>
+        <p>
+          Reminders before you go, and when friends vote or join. Between 8am and 8pm your time, or
+          local time once the trip starts.
+        </p>
         {problem && (
           <p className="room-error" role="alert">
             {problem}

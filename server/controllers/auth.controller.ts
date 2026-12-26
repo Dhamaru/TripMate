@@ -1,3 +1,4 @@
+import { keepZone } from "../services/tripClock";
 import { rememberHere } from "../services/leftTrip";
 import { Request, Response, NextFunction } from "express";
 import { requireConsent } from "../utils/consent";
@@ -427,6 +428,7 @@ export const getProfile = asyncHandler(async (req: Request, res: Response, next:
   }
   const user = await storage.getUser(userId);
   if (!user) return res.status(404).json({ message: "User not found" });
+  await keepZone(String(userId), req.get("x-time-zone"));
   res.json(user);
 });
 

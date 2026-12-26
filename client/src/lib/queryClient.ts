@@ -82,6 +82,9 @@ export async function apiRequest(
   signal?: AbortSignal,
 ): Promise<Response> {
   const headers: Record<string, string> = {};
+  // Reminders before a trip come by day where this person is.
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zone) headers["X-Time-Zone"] = zone;
 
   let body: string | FormData | undefined;
   if (data instanceof FormData) {
