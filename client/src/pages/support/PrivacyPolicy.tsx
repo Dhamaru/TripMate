@@ -47,6 +47,11 @@ const CLAUSES: Clause[] = [
           For each sign-in we keep your IP address and browser type, so you can see and end your own
           sessions. A cookie keeps you signed in. We don't use advertising or tracking cookies.
         </p>
+        <p>
+          When you join a trip from an invite link, a second cookie holds a code for up to a year.
+          It holds no name or trip. If you leave or are removed, it lets us tell that this browser
+          was on the trip, so that link stays closed until the organiser allows you back.
+        </p>
         <p>We keep the date and time you confirmed you are 18 or older and agreed to our terms.</p>
         <p>
           Atlas can keep a short memory of how you travel, to suit its plans to you: your pace,

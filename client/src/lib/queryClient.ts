@@ -224,6 +224,7 @@ export const inviteQuery = <T = unknown>(token: string) => ({
     if (!res.ok) {
       const err: any = new Error(res.statusText || "Failed to load invite");
       err.status = res.status;
+      err.left = (await res.text().catch(() => "")).includes('"LEFT_TRIP"');
       throw err;
     }
     return res.json();

@@ -86,6 +86,12 @@ export async function moveGuest(guestId: string, accountId: string): Promise<str
       };
     });
   }
+  // Trips they left as this guest, they left as this account too.
+  await TripModel.updateMany(
+    { "left.userId": guestId },
+    { $set: { "left.$[l].userId": accountId } },
+    { arrayFilters: [{ "l.userId": guestId }], timestamps: false },
+  );
   return ids;
 }
 

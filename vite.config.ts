@@ -7,13 +7,12 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: "autoUpdate",
+      // Registered by client/src/lib/appUpdate.ts, which picks the moment to update.
+      injectRegister: false,
       // Switched from the auto-generated service worker (generateSW) to a
       // hand-written one (injectManifest) so it can carry real `push` /
       // `notificationclick` listeners for web-push notifications —
       // generateSW's workbox config has no hook for custom event handlers.
-      // Registration (main.tsx's registerSW/updateSW, the "Check for
-      // updates" button) is unchanged — that API is identical either way.
       strategies: "injectManifest",
       srcDir: "src",
       filename: "sw.ts",

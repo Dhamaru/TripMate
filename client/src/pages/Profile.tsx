@@ -91,7 +91,6 @@ export default function Profile() {
   });
 
   const [isExporting, setIsExporting] = useState<boolean>(false);
-  const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
   const [pushEnabled, setPushEnabled] = useState<boolean>(false);
   const [pushBusy, setPushBusy] = useState<boolean>(false);
   const pushSupported = useMemo(() => isPushSupported(), []);
@@ -428,21 +427,6 @@ export default function Profile() {
       setIsExporting(false);
     }
   };
-  const getLatestVersion = async () => {
-    setIsCheckingUpdate(true);
-    try {
-      const regs = (await navigator.serviceWorker?.getRegistrations()) ?? [];
-      await Promise.all(regs.map((r) => r.unregister()));
-      if (window.caches) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
-      }
-    } catch {
-      /* still reload — a plain reload alone often picks up the new build */
-    }
-    toast({ title: "Getting the latest version" });
-    setTimeout(() => window.location.reload(), 500);
-  };
   const disconnectGoogle = async () => {
     try {
       const res = await apiRequest("POST", "/api/v1/auth/google/disconnect");
@@ -733,14 +717,6 @@ export default function Profile() {
                   />
                 </Setting>
               )}
-              <Setting
-                title="Looks out of date?"
-                body="Clears what's saved and loads the latest version."
-              >
-                <Button variant="outline" disabled={isCheckingUpdate} onClick={getLatestVersion}>
-                  {isCheckingUpdate ? "Updating" : "Get the latest"}
-                </Button>
-              </Setting>
               <Setting
                 title="Your data"
                 body="Trips, journal, packing lists and account details in one file."
