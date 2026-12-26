@@ -4,26 +4,31 @@ import { useTheme } from "@/components/layout/ThemeProvider";
 import { Empty } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useMapTilesNotice } from "@/components/MapTilesNotice";
-import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NamePromptDialog } from "@/components/ui/NamePromptDialog";
 import { Slider } from "@/components/ui/slider";
+import { LiveDirections } from "@/components/maps/LiveDirections";
+import { PlaceBox } from "@/components/maps/PlaceBox";
 import { useFollowMe } from "@/hooks/useFollowMe";
+import { useLiveDirections, type Destination } from "@/hooks/useLiveDirections";
+import { startsWithNumber } from "@/hooks/useNearbyPlaces";
+import { useUserLocation } from "@/hooks/useUserLocation";
 import {
   goTo,
   markerIcon,
+  pinPlace,
   popupButton,
   popupDirections,
   popupLine,
   reducedMotion,
   setDark,
   setTiles,
+  type FoundPlace,
   type MapStyle,
 } from "@/lib/leafletMap";
 import { nextAvailableTime, parseTimeToMinutes } from "@/lib/time";
-import { directionsUrl } from "@/lib/directions";
 import {
   groupPins,
   isPlaced,
@@ -138,6 +143,23 @@ export function TripMap({
   const { watchTiles, notice: tilesNotice } = useMapTilesNotice();
   const [mapStyle, setMapStyle] = useState<MapStyle>("topo");
   const follow = useFollowMe(mapInstanceRef);
+  const live = useLiveDirections(mapInstanceRef, follow);
+  // Pop-ups are built once and outlive a render.
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const directTo = (place: Destination) => {
+    liveRef.current.start(place);
+    frameRef.current?.scrollIntoView?.({
+      block: "start",
+      behavior: reducedMotion() ? "auto" : "smooth",
+    });
+  };
+  const going = !!live.to;
+  useEffect(() => void mapInstanceRef.current?.invalidateSize({ animate: false }), [going]);
+  const [find, setFind] = useState("");
+  // Asked for only once you go to search, not for opening the map.
+  const [searching, setSearching] = useState(false);
+  const here = useUserLocation(searching);
   const pathLayerRef = useRef<L.LayerGroup | null>(null);
   const days = useMemo(() => mapDays(itinerary, startDate), [itinerary, startDate]);
   // One day at a time: today's on a trip under way, otherwise the first.
@@ -387,7 +409,8 @@ export function TripMap({
       const item = document.createElement("div");
       item.className = "map-stop";
       item.append(popupLine("strong", name), popupLine("span", stopLine(stop)));
-      if (lat !== null && lon !== null) item.append(popupDirections({ lat, lon }));
+      if (lat !== null && lon !== null)
+        item.append(popupDirections({ lat, lon }, () => directTo({ lat, lon, name })));
       if (onViewInItinerary && id)
         item.append(popupButton("See in plan", () => onViewRef.current?.(id)));
       if (onDeleteActivity)
@@ -606,7 +629,7 @@ export function TripMap({
   }, [focusTarget, coords, day]);
 
   // The chosen day's line; "All" has pins only. Straight and dashed on purpose:
-  // it shows the order of the stops, not the road. Directions open in Google Maps.
+  // it shows the order of the stops, not the road. Live directions draw a solid one.
   useEffect(() => {
     const layer = pathLayerRef.current;
     if (!layer) return;
@@ -618,6 +641,30 @@ export function TripMap({
     L.polyline(line, { color: "#ffffff", weight: 7, opacity: 0.9 }).addTo(layer);
     L.polyline(line, { color: ROUTE_INK, weight: 3, dashArray: "6, 8" }).addTo(layer);
   }, [day, placed, coords]);
+
+  const showFound = (place: FoundPlace) => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    searchMarkerRef.current?.remove();
+    const marker = pinPlace(
+      map,
+      place,
+      CLEAR_OF_BUTTONS,
+      (at) => [
+        popupDirections(at, () => directTo(at)),
+        !!onAddActivity &&
+          popupButton("Add to trip", () => {
+            const address = [at.name, at.address].filter(Boolean).join(", ");
+            setPendingAddSpot({ ...at, address, marker });
+            setAddSpotDialogOpen(true);
+          }),
+      ],
+      // Already on the way there: go to where the pin is now.
+      (at) => liveRef.current.to?.name === at.name && liveRef.current.start(at),
+    );
+    searchMarkerRef.current = marker;
+    goTo(map, [place.lat, place.lon], place.rough ? 17 : 15, marker);
+  };
 
   const findPlace = async (q: string) => {
     try {
@@ -632,36 +679,13 @@ export function TripMap({
         });
         return;
       }
-      const map = mapInstanceRef.current;
-      if (!map) return;
       const { display_name: displayName } = data[0];
       // Nominatim returns strings; the activity API requires numbers.
       const lat = Number(data[0].lat);
       const lon = Number(data[0].lon);
       // The first part of the address is what identifies the pin; the rest goes under it.
-      const shortName = (displayName || q).split(",")[0].trim();
-      const rest = (displayName || "").split(",").slice(1).join(",").trim();
-
-      // Built with textContent: the name comes from a third party.
-      const popup = document.createElement("div");
-      popup.append(popupLine("strong", shortName));
-      if (rest) popup.append(popupLine("span", rest));
-      searchMarkerRef.current?.remove();
-      const marker = L.marker([lat, lon], { icon: markerIcon("place"), title: shortName }).addTo(
-        map,
-      );
-      popup.append(popupDirections({ lat, lon }));
-      if (onAddActivity) {
-        popup.append(
-          popupButton("Add to trip", () => {
-            setPendingAddSpot({ lat, lon, name: shortName, address: displayName || q, marker });
-            setAddSpotDialogOpen(true);
-          }),
-        );
-      }
-      marker.bindPopup(popup, CLEAR_OF_BUTTONS);
-      goTo(map, [lat, lon], 15, marker);
-      searchMarkerRef.current = marker;
+      const [name, ...rest] = (displayName || q).split(",").map((s: string) => s.trim());
+      showFound({ lat, lon, name, address: rest.join(", "), rough: startsWithNumber(q) });
     } catch (err) {
       console.error(err);
       toast({
@@ -687,11 +711,18 @@ export function TripMap({
         className="flex gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          const q = String(new FormData(e.currentTarget).get("place") ?? "").trim();
-          if (q) void findPlace(q);
+          if (find.trim()) void findPlace(find.trim());
         }}
       >
-        <Input name="place" aria-label="Find a place on the map" placeholder="Find a place" />
+        <PlaceBox
+          label="Find a place on the map"
+          placeholder="Find a place"
+          near={follow.coords ?? here ?? coords}
+          value={find}
+          onChange={setFind}
+          onPick={showFound}
+          onFocus={() => setSearching(true)}
+        />
         <Button type="submit" variant="outline">
           Find
         </Button>
@@ -711,7 +742,8 @@ export function TripMap({
 
       <div
         ref={frameRef}
-        className="map-frame relative isolate mt-4 h-[58svh] min-h-[320px] overflow-hidden rounded border-2 border-input"
+        // Shorter while directions run, so the next turn is on screen under it.
+        className={`map-frame relative isolate mt-4 overflow-hidden rounded border-2 border-input ${going ? "h-[40svh] min-h-[240px]" : "h-[58svh] min-h-[320px]"}`}
       >
         <div ref={mapContainerRef} className="relative z-0 h-full w-full" />
         {!coords && (
@@ -725,11 +757,11 @@ export function TripMap({
             <button
               type="button"
               className="btn btn-sm"
-              aria-pressed={follow.on}
-              onClick={follow.toggle}
+              aria-pressed={live.to ? undefined : follow.on}
+              onClick={live.to ? follow.centre : follow.toggle}
               data-testid="map-find-me"
             >
-              {follow.on ? "Stop following" : "Find me"}
+              {live.to ? "Centre on me" : follow.on ? "Stop following" : "Find me"}
             </button>
             <button
               type="button"
@@ -752,6 +784,8 @@ export function TripMap({
           </div>
         )}
       </div>
+
+      <LiveDirections live={live} />
 
       <DayStops
         days={days}
@@ -780,14 +814,14 @@ export function TripMap({
           Crowds
         </button>
         {nextActivity && (
-          <a
+          <button
+            type="button"
             className="btn btn-sm"
-            href={directionsUrl(nextActivity)}
-            target="_blank"
-            rel="noreferrer"
+            onClick={() => directTo({ ...nextActivity, name: nextActivity.label })}
+            data-testid="map-next-stop"
           >
             Directions to {nextActivity.label}
-          </a>
+          </button>
         )}
         <Popover>
           <PopoverTrigger asChild>

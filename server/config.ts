@@ -27,6 +27,9 @@ const envSchema = z.object({
   FRONTEND_URL: z.string().optional(),
   BACKEND_URL: z.string().optional(),
   OPENWEATHER_API_KEY: z.string().optional(),
+  // Live directions and place suggestions (services/openRouteService.ts). Unset:
+  // both say so, and Google Maps links still work.
+  ORS_API_KEY: z.string().trim().optional(),
   SMTP_HOST: z.string().optional(),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),

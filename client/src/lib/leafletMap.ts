@@ -78,10 +78,19 @@ export function popupButton(label: string, onClick: () => void) {
   return el;
 }
 
-export function popupDirections(to: { lat: number; lon: number }) {
+/** `start` begins them here on the map; without it, Google Maps is the only way. */
+export function popupDirections(to: { lat: number; lon: number }, start?: () => void) {
+  const google = popupGoogleMaps(to, start ? "Open in Google Maps" : "Directions");
+  if (!start) return google;
+  const both = document.createDocumentFragment();
+  both.append(popupButton("Directions", start), google);
+  return both;
+}
+
+function popupGoogleMaps(to: { lat: number; lon: number }, label: string) {
   const el = document.createElement("a");
   el.className = "btn btn-sm";
-  el.textContent = "Directions";
+  el.textContent = label;
   el.href = directionsUrl(to);
   el.target = "_blank";
   el.rel = "noopener noreferrer";
@@ -98,4 +107,47 @@ export function goTo(
   if (marker) map.once("moveend", () => void marker.openPopup());
   if (reducedMotion()) map.setView(at, zoom, { animate: false });
   else map.flyTo(at, zoom, { duration: 1.1 });
+}
+
+export interface FoundPlace {
+  lat: number;
+  lon: number;
+  name: string;
+  address: string;
+  /** A door number or street: the pin can be dragged to the right spot. */
+  rough: boolean;
+}
+
+/** The pin of a place someone looked up: its name, the address under it, and what you can do. */
+export function pinPlace(
+  map: L.Map,
+  place: FoundPlace,
+  options: L.PopupOptions,
+  buttons: (at: FoundPlace) => (Node | false | undefined)[],
+  onMoved?: (at: FoundPlace) => void,
+) {
+  const at = { ...place };
+  const marker = L.marker([at.lat, at.lon], {
+    icon: markerIcon("place"),
+    title: at.name,
+    draggable: at.rough,
+    autoPan: true,
+  }).addTo(map);
+  const popup = () => {
+    const el = document.createElement("div");
+    el.append(popupLine("strong", at.name));
+    if (at.address) el.append(popupLine("small", at.address));
+    if (at.rough) el.append(popupLine("span", "Not the right door? Drag the pin to it."));
+    el.append(...buttons({ ...at }).filter((b): b is Node => !!b));
+    return el;
+  };
+  marker.bindPopup(popup(), options);
+  marker.on("dragend", () => {
+    const { lat, lng } = marker.getLatLng();
+    Object.assign(at, { lat, lon: lng });
+    // The buttons go to where the pin is now.
+    marker.setPopupContent(popup()).openPopup();
+    onMoved?.({ ...at });
+  });
+  return marker;
 }

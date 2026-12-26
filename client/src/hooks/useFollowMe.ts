@@ -54,5 +54,17 @@ export function useFollowMe(mapRef: RefObject<L.Map | null>) {
     return () => clearTimeout(t);
   }, [error, toast]);
 
-  return { on, toggle: () => setOn(!on), coords };
+  return {
+    on,
+    toggle: () => setOn(!on),
+    turn: setOn,
+    coords,
+    /** Has the map been dragged off you since the last start or Centre on me? */
+    dragged,
+    centre: () => {
+      const map = mapRef.current;
+      dragged.current = false;
+      if (map && coords) goTo(map, [coords.lat, coords.lon], Math.max(map.getZoom(), 16));
+    },
+  };
 }

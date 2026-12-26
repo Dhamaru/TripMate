@@ -50,13 +50,14 @@ function resolveLocation(): Promise<Coords | null> {
  * The user's current coordinates, resolved once per page load and shared
  * across every consumer. Returns `undefined` while resolving, `null` if
  * geolocation is unavailable/denied/timed out, or real coordinates.
- * Never throws and never prompts more than once.
+ * Never throws and never prompts more than once. Pass false to not ask yet.
  */
-export function useUserLocation(): Coords | null | undefined {
+export function useUserLocation(enabled = true): Coords | null | undefined {
   const [coords, setCoords] = useState<Coords | null | undefined>(cachedLocation);
 
   useEffect(() => {
-    if (cachedLocation !== undefined) return;
+    if (!enabled) return;
+    if (cachedLocation !== undefined) return setCoords(cachedLocation);
     let cancelled = false;
     resolveLocation().then((result) => {
       if (!cancelled) setCoords(result);
@@ -64,7 +65,7 @@ export function useUserLocation(): Coords | null | undefined {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [enabled]);
 
   return coords;
 }

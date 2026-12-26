@@ -62,6 +62,26 @@ export const apiProxyLimiter = rateLimit({
   handler: (req, res) => res.status(429).json(rateLimitResponse(60)),
 });
 
+// openrouteservice gives the whole app 40 routes a minute and 2,000 a day, and 100
+// and 3,000 place lookups, so no one person may use them up. Counted per account,
+// a minute and a day at a time.
+const orsLimiters = (aMinute: number, aDay: number) =>
+  [
+    [60, aMinute],
+    [24 * 60 * 60, aDay],
+  ].map(([seconds, max]) =>
+    rateLimit({
+      windowMs: seconds * 1000,
+      max: testMultiplier(max),
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req) => String(req.user?._id || ipKeyGenerator(req.ip || "unknown")),
+      handler: (req, res) => res.status(429).json(rateLimitResponse(seconds)),
+    }),
+  );
+export const routeLimiters = orsLimiters(8, 200);
+export const placeTypingLimiters = orsLimiters(30, 400);
+
 // Auth limiters. These used to be one shared bucket of 5 requests per 15
 // minutes per IP covering signup, signin, guest and password reset, with
 // successful requests counted too: signing up, signing out and mistyping
