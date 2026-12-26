@@ -34,9 +34,11 @@
 }
 .maps-tools .btn {
   padding-inline: 0.75rem;
+}
+.maps-tools .btn:not([aria-pressed="true"]) {
   background: var(--ground);
 }
-.maps-tools .btn:hover {
+.maps-tools .btn:not([aria-pressed="true"]):hover {
   background: var(--raise);
 }
 .maps-cross {
@@ -65,6 +67,16 @@
   gap: 1rem;
   margin-top: 1rem;
   font-weight: 600;
+}
+.maps-area {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--hair);
+}
+.maps-area h2 {
+  font: 400 1.75rem/1 var(--tall);
 }
 .maps-section {
   display: grid;
@@ -122,22 +134,39 @@
 .maps-guesses button:hover {
   background: var(--raise);
 }
+/* You are here: blue, which nothing else on these maps is. */
 .map-dot {
   display: block;
+  box-sizing: border-box;
   width: 24px;
   height: 24px;
-  border: 3px solid #f6f0e6;
-  border-radius: 4px 4px 4px 0;
-  background: #12100e;
-  box-shadow: 0 0 0 2px #12100e;
-}
-.map-dot-me {
+  border: 4px solid #fff;
   border-radius: 50%;
+  background: #1a66d9;
+  box-shadow:
+    0 0 0 1px #12100e,
+    0 0 0 9px rgb(26 102 217 / 0.28);
 }
-.map-dot-place {
-  background: #f6f0e6;
-  border-color: #12100e;
-  box-shadow: 0 0 0 2px #f6f0e6;
+/* The outline is what shows on a dark map, the fill on a light one. */
+.map-drop {
+  display: block;
+  width: 32px;
+  height: 42px;
+  fill: #12100e;
+  stroke: #f6f0e6;
+  stroke-width: 2.5px;
+}
+.map-drop circle {
+  fill: #f6f0e6;
+  stroke: none;
+}
+/* The place you just looked up, apart from pins you keep. */
+.map-drop-place {
+  fill: #f6f0e6;
+  stroke: #12100e;
+}
+.map-drop-place circle {
+  fill: #12100e;
 }
 @media (min-width: 768px) {
   .maps {
@@ -155,4 +184,68 @@
   .maps-panel .page-head h1 {
     font-size: 4rem;
   }
+}
+/* The days above a trip's map, and its stops below. */
+.map-day-button {
+  flex: none;
+  flex-direction: column;
+  gap: 0;
+  padding-block: 0.375rem;
+  line-height: 1.2;
+}
+.map-day-button small {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-top: 1rem;
+}
+.map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.map-list {
+  margin-top: 0.75rem;
+}
+.map-list li + li {
+  border-top: 1px solid var(--hair);
+}
+.map-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0.625rem;
+  border-left: 5px solid transparent;
+  text-align: left;
+}
+.map-list button:not(:disabled):hover {
+  background: var(--raise);
+}
+.map-list button[aria-current] {
+  border-left-color: var(--text);
+  background: var(--raise);
+}
+.map-list .map-pin {
+  flex: none;
+}
+.map-list button > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.map-list :is(strong, small) {
+  display: block;
+}
+.map-list small {
+  color: var(--soft);
+  font-size: 1rem;
+}
+/* Scrolled to from the list below it: stop short of the header. */
+.map-frame {
+  scroll-margin: calc(var(--bar) + 1rem) 0 6rem;
 }

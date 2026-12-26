@@ -240,17 +240,24 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
     function: {
       name: "modify_itinerary",
       description:
-        "Change an existing itinerary. swap_activities changes ONE stop (its price, time or name, or puts another place there): send only the fields that change, e.g. activity: {cost: 50}. add_activity and remove_activity add or remove one. replace_day is only for a whole new day. cost is what it costs, entryFee is a ticket: change the one the stop already has. Everything except add_activity needs user confirmation first.",
+        "Change an existing itinerary. swap_activities changes ONE stop (its price, time or name, or puts another place there): send only the fields that change, e.g. activity: {cost: 50}. add_activity and remove_activity add or remove one. move_activity moves one from dayIndex to toDayIndex, keeping everything about it; add activity: {time} only to change its time too. replace_day is only for a whole new day. cost is what it costs, entryFee is a ticket: change the one the stop already has. Everything except add_activity needs user confirmation first.",
       parameters: {
         type: "object",
         properties: {
           tripId: { type: "string" },
           action: {
             type: "string",
-            enum: ["replace_day", "add_activity", "remove_activity", "swap_activities"],
+            enum: [
+              "replace_day",
+              "add_activity",
+              "remove_activity",
+              "swap_activities",
+              "move_activity",
+            ],
           },
           dayIndex: { type: "integer", description: "0-based" },
-          activityId: { type: "string", description: "Which stop to remove or change" },
+          toDayIndex: { type: "integer", description: "0-based day to move to, for move_activity" },
+          activityId: { type: "string", description: "Which stop to remove, change or move" },
           activity: {
             type: "object",
             description: "The new stop, or only the fields to change",

@@ -45,7 +45,7 @@ export default function DownloadedMaps() {
             <SavedMapView key={shown.cache} map={shown} />
           </Suspense>
           <p className="mt-3 text-muted-foreground">
-            {shown.name}. The number on each pin is the day.
+            {shown.name}.
             {shown.trimmed && " Street detail stops short at the edges, to stay within 50 MB."}
           </p>
         </section>
@@ -55,13 +55,19 @@ export default function DownloadedMaps() {
         <Empty
           title="No maps yet"
           action={
-            <Link href="/app/trips" className="btn">
-              Your trips
-            </Link>
+            <span className="flex flex-wrap gap-2.5">
+              <Link href="/app/maps" className="btn">
+                Find a place
+              </Link>
+              <Link href="/app/trips" className="btn">
+                Your trips
+              </Link>
+            </span>
           }
           testId="no-saved-maps"
         >
-          Open a trip, go to its Map tab and choose Download for offline.
+          Find a place in Maps and choose Download this area, or open a trip's Map tab and choose
+          Download for offline.
         </Empty>
       ) : (
         <ul className="rows mt-6 max-w-2xl" data-testid="saved-maps">

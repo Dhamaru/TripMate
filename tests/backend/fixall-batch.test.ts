@@ -248,8 +248,8 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
       "userXYZ",
       { TripModel: TM as any, aiService: { resolveCoordinates: rc } },
     );
-    expect(captured[0].latitude).toBe(26.9124);
-    expect(captured[0].longitude).toBe(75.7873);
+    expect(captured[0].lat).toBe(26.9124);
+    expect(captured[0].lon).toBe(75.7873);
   });
 
   it("geocoding failure does NOT fail the handler (best-effort, silently caught)", async () => {

@@ -24,7 +24,9 @@ interface ActivityFormDialogProps {
   activity?: any; // Edit mode if activity is provided
   dayIndex: number;
   /** Rejects when it didn't save, so the form can stay open. */
-  onSave: (activity: any) => Promise<void>;
+  onSave: (activity: any, toDayIndex?: number) => Promise<void>;
+  /** How many days there are to move an existing stop between. */
+  dayCount?: number;
   currency?: string;
   // Biases the location search toward this trip's city — searching for
   // "restaurants" while planning a Tokyo trip should surface Tokyo
@@ -40,6 +42,7 @@ export function ActivityFormDialog({
   onOpenChange,
   activity,
   dayIndex,
+  dayCount = 1,
   onSave,
   currency,
   destination,
@@ -54,13 +57,14 @@ export function ActivityFormDialog({
     cost: 0,
     entryFee: 0,
     duration_minutes: 60,
-    lat: undefined as number | undefined,
-    lon: undefined as number | undefined,
+    lat: undefined as number | null | undefined,
+    lon: undefined as number | null | undefined,
     from: "",
     to: "",
     notes: "",
   });
 
+  const [toDay, setToDay] = useState(dayIndex);
   const [searchTerm, setSearchTerm] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const biasCoords = useTripDestinationCoords(destination);
@@ -71,18 +75,19 @@ export function ActivityFormDialog({
 
   // Pre-fill form if editing
   useEffect(() => {
+    setToDay(dayIndex);
     if (activity) {
       setFormData({
         title: activity.title || "",
-        time: activity.time || "09:00 AM",
+        time: activity.time || "", // none stays none
         placeName: activity.placeName || "",
         address: activity.address || "",
         type: activity.type || "sightseeing",
         cost: activity.cost || 0,
         entryFee: activity.entryFee || 0,
         duration_minutes: activity.duration_minutes || 60,
-        lat: activity.lat,
-        lon: activity.lon,
+        lat: activity.lat ?? activity.latitude,
+        lon: activity.lon ?? activity.lng ?? activity.longitude,
         from: activity.from || "",
         to: activity.to || "",
         notes: activity.notes || "",
@@ -108,7 +113,7 @@ export function ActivityFormDialog({
       setSearchTerm("");
     }
     setShowSuggestions(false);
-  }, [activity, open, defaultTime]);
+  }, [activity, open, defaultTime, dayIndex]);
 
   const handleSearch = (val: string) => {
     setSearchTerm(val);
@@ -123,8 +128,9 @@ export function ActivityFormDialog({
       ...prev,
       placeName: name,
       address: addr,
-      lat: place.location?.lat,
-      lon: place.location?.lng,
+      // null, not missing: a missing one leaves the last place's pin on the map.
+      lat: place.location?.lat ?? null,
+      lon: place.location?.lng ?? null,
       title: prev.title || `Visit ${name}`,
     }));
 
@@ -145,7 +151,7 @@ export function ActivityFormDialog({
     if (!formData.title.trim() || saving) return;
     setSaving(true);
     try {
-      await onSave(formData);
+      await onSave(formData, activity ? toDay : undefined);
       onOpenChange(false);
     } catch {
       // The save already said why; keep what was typed.
@@ -221,6 +227,23 @@ export function ActivityFormDialog({
                 />
               </Field>
             </div>
+
+            {activity && dayCount > 1 && (
+              <Field id="day" label="Day">
+                <Select value={String(toDay)} onValueChange={(v) => setToDay(Number(v))}>
+                  <SelectTrigger id="day" data-testid="select-activity-day">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Array.from({ length: dayCount }, (_, i) => (
+                      <SelectItem key={i} value={String(i)}>
+                        Day {i + 1}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
 
             <Field id="type" label="Kind of stop">
               <Select

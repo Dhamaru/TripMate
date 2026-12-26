@@ -7,6 +7,14 @@
 export const TILE_CACHE_NAME = "map-tiles-offline";
 export const RUNTIME_TILE_CACHE = "map-tiles-cache";
 
+/** Dark maps are the light tiles inverted. The contrast is what keeps small labels readable. */
+export const DARK_TILE_FILTER =
+  "invert(1) hue-rotate(180deg) saturate(0.3) brightness(1.15) contrast(1.25)";
+
+/** The pin for one place. Its tip is the spot. `kind` is ours, never user text: it lands in HTML. */
+export const dropPin = (kind: "place" | "pin") =>
+  `<svg class="map-drop map-drop-${kind}" viewBox="0 0 32 42" aria-hidden="true"><path d="M16 40C16 40 30 25 30 15.5A14 14 0 0 0 2 15.5C2 25 16 40 16 40Z"/><circle cx="16" cy="15.5" r="5"/></svg>`;
+
 /** A downloaded tile from either cache. */
 export async function matchTile(url: string): Promise<Response | undefined> {
   return (
