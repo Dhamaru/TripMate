@@ -71,6 +71,17 @@ afterEach(() => vi.unstubAllGlobals());
 
 const save = () => useSavedMaps.getState().download({ id: "t1", name: "Goa", stops: GOA });
 
+/** Part way through: told by the store, since a fast machine finishes between two looks. */
+const underWay = () =>
+  new Promise<void>((resolve) => {
+    const stop = useSavedMaps.subscribe(({ busy }) => {
+      if ((busy?.done ?? 0) > 3) {
+        stop();
+        resolve();
+      }
+    });
+  });
+
 describe("which tiles a map needs", () => {
   it("covers every stop, wide view first", () => {
     const tiles = planTiles(GOA);
@@ -142,7 +153,7 @@ describe("downloading", () => {
 
   it("leaves nothing behind when cancelled", async () => {
     const going = save();
-    await vi.waitFor(() => expect(useSavedMaps.getState().busy?.done).toBeGreaterThan(3));
+    await underWay();
     useSavedMaps.getState().cancel();
     expect(await going).toBe(false);
     expect(store.size).toBe(0);
@@ -167,7 +178,7 @@ describe("downloading", () => {
   it("goes when the person signs out, even half way", async () => {
     await save();
     const going = save();
-    await vi.waitFor(() => expect(useSavedMaps.getState().busy?.done).toBeGreaterThan(3));
+    await underWay();
     await forgetSavedMaps();
     await going;
     expect(store.size).toBe(0);
