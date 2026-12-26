@@ -46,7 +46,7 @@ async function makeTrip(fields: Record<string, unknown> = {}) {
 async function join(trip: any, name = "Rohan") {
   const res = await request(app)
     .post(`/api/v1/trips/invite/${trip.inviteToken}/join`)
-    .send({ displayName: name });
+    .send({ displayName: name, over18: true, agreed: true });
   expect(res.status).toBe(200);
   return { id: res.body.user.id as string, cookie: cookieOf(res)! };
 }
@@ -194,7 +194,7 @@ describe("keeping room guests", () => {
     const again = await request(app)
       .post(`${url}/join`)
       .set("Cookie", guest.cookie)
-      .send({ displayName: "Rohan" });
+      .send({ displayName: "Rohan", over18: true, agreed: true });
     expect(again.status).toBe(200);
     expect(again.body.user.id).not.toBe(guest.id);
     // Still a guest: the dead cookie opens nothing else.
@@ -211,7 +211,10 @@ describe("keeping room guests", () => {
     const back = await request(app).post(url).set("Cookie", guest.cookie).send({});
     expect(back.status).toBe(200);
     expect(back.body.tripId).toBe(trip.id);
-    expect((await request(app).post(url).send({ displayName: "New" })).status).toBe(410);
+    expect(
+      (await request(app).post(url).send({ displayName: "New", over18: true, agreed: true }))
+        .status,
+    ).toBe(410);
   });
 
   it("takes a deleted account's votes off every trip and leaves the others' alone", async () => {

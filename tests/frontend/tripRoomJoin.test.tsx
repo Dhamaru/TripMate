@@ -212,6 +212,7 @@ describe("Everybody's in", () => {
   };
   const tap = async () => {
     fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Ravi" } });
+    for (const box of ["consent-age", "consent-terms"]) fireEvent.click(screen.getByTestId(box));
     fireEvent.click(screen.getByTestId("button-join-room"));
   };
   const status = () => screen.getByTestId("everybodys-in");

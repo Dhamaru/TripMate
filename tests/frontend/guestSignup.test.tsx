@@ -30,6 +30,7 @@ const send = () => {
   fill(/last name/i, "Kumar");
   fill(/^email/i, "ravi@example.com");
   fill(/password, 6/i, "Secret123!");
+  for (const box of ["consent-age", "consent-terms"]) fireEvent.click(screen.getByTestId(box));
   fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 };
 

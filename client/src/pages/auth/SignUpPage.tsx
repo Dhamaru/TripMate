@@ -6,6 +6,7 @@ import {
   PasswordInput,
   SubmitButton,
 } from "@/components/layout/AuthLayout";
+import { ConsentBoxes, useConsent } from "@/components/page/ConsentBoxes";
 import { Field } from "@/components/page/PageParts";
 import { Input } from "@/components/ui/input";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -35,6 +36,7 @@ export default function SignUpPage() {
   const { signUp, user } = useAuthStore();
   const guest = user?.isRoomGuest ? user.firstName || "" : undefined;
   const [, navigate] = useLocation();
+  const consent = useConsent();
 
   const online = useOnlineStatus();
   useEffect(() => {
@@ -63,6 +65,7 @@ export default function SignUpPage() {
       return;
     }
 
+    if (!consent.check()) return;
     setIsLoading(true);
 
     try {
@@ -99,15 +102,16 @@ export default function SignUpPage() {
           Your trip and your votes come with you. Friends will see the name you use here.
         </p>
       ) : (
-        <>
-          <p>
-            Already have one?{" "}
-            <Link href={`/signin${window.location.search}`} className="link">
-              Sign in
-            </Link>
-          </p>
-          <GoogleButton>Sign up with Google</GoogleButton>
-        </>
+        <p>
+          Already have one?{" "}
+          <Link href={`/signin${window.location.search}`} className="link">
+            Sign in
+          </Link>
+        </p>
+      )}
+      <ConsentBoxes {...consent.props} />
+      {guest === undefined && (
+        <GoogleButton mayGo={consent.check}>Sign up with Google</GoogleButton>
       )}
       <form onSubmit={handleSubmit} noValidate>
         <div className="grid grid-cols-2 gap-3">
@@ -167,19 +171,6 @@ export default function SignUpPage() {
           Create account
         </SubmitButton>
       </form>
-      <div className="auth-more">
-        <p className="text-muted-foreground">
-          By creating an account you agree to our{" "}
-          <Link href="/terms" className="underline underline-offset-4">
-            terms
-          </Link>{" "}
-          and{" "}
-          <Link href="/privacy" className="underline underline-offset-4">
-            privacy policy
-          </Link>
-          .
-        </p>
-      </div>
     </>
   );
 }

@@ -6,6 +6,7 @@ import {
   PasswordInput,
   SubmitButton,
 } from "@/components/layout/AuthLayout";
+import { ConsentBoxes, useConsent } from "@/components/page/ConsentBoxes";
 import { Field } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +32,7 @@ export default function SignInPage() {
   const [isLoading, setIsLoading] = useState(false);
   const { signIn, isAuthenticated, guestSignIn } = useAuthStore();
   const [, navigate] = useLocation();
+  const consent = useConsent();
 
   const afterSignIn = afterAuth();
 
@@ -50,6 +52,7 @@ export default function SignInPage() {
       setError("Google sign-in isn't available right now. Use your email instead.");
     else if (err === "google_link_password_exists")
       setError("This email already has a password. Sign in with that instead.");
+    else if (err === "consent") setError("Tick both boxes, then continue with Google.");
     else if (err === "auth_failed") setError("Google sign-in didn't go through. Try again.");
   }, []);
 
@@ -84,6 +87,7 @@ export default function SignInPage() {
   };
 
   const handleGuestLogin = async () => {
+    if (!consent.check()) return;
     setIsLoading(true);
     setGuestError("");
     try {
@@ -104,7 +108,8 @@ export default function SignInPage() {
           Create an account
         </Link>
       </p>
-      <GoogleButton>Continue with Google</GoogleButton>
+      <ConsentBoxes {...consent.props} hint="Only needed to continue with Google or as a guest:" />
+      <GoogleButton mayGo={consent.check}>Continue with Google</GoogleButton>
       <form onSubmit={handleSubmit}>
         <Field id="email" label="Email">
           <Input

@@ -114,7 +114,14 @@ export function SubmitButton({
 }
 
 /** Google first, then the form. Gone if the server says Google sign-in isn't set up. */
-export function GoogleButton({ children }: { children: ReactNode }) {
+export function GoogleButton({
+  children,
+  mayGo,
+}: {
+  children: ReactNode;
+  /** Asked on click: have they ticked the boxes? */
+  mayGo: () => boolean;
+}) {
   const { data: providers } = useQuery({
     queryKey: ["/api/v1/auth/providers"],
     queryFn: async () => {
@@ -128,7 +135,8 @@ export function GoogleButton({ children }: { children: ReactNode }) {
   return (
     <div className="auth-google">
       <a
-        href={online ? "/api/v1/auth/google" : undefined}
+        href={online ? "/api/v1/auth/google?agreed=1" : undefined}
+        onClick={(e) => !mayGo() && e.preventDefault()}
         aria-disabled={!online || undefined}
         className="btn w-full"
       >

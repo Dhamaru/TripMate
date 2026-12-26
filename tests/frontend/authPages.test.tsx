@@ -105,6 +105,7 @@ describe("Sign up", () => {
     type("Last name", "Rao");
     type("Email", "asha@example.com");
     type(/^Password/, password);
+    for (const box of ["consent-age", "consent-terms"]) fireEvent.click(screen.getByTestId(box));
   };
 
   it("asks for the password once, and can show it", async () => {
@@ -117,8 +118,24 @@ describe("Sign up", () => {
     submit();
     await waitFor(() => expect(navigate).toHaveBeenCalled());
     expect(sent).toEqual([
-      { email: "asha@example.com", password: "GoaDemo1", firstName: "Asha", lastName: "Rao" },
+      {
+        email: "asha@example.com",
+        password: "GoaDemo1",
+        firstName: "Asha",
+        lastName: "Rao",
+        over18: true,
+        agreed: true,
+      },
     ]);
+  });
+
+  it("makes no account until both boxes are ticked", async () => {
+    open(<SignUpPage />, () => json(201, {}));
+    fill();
+    fireEvent.click(screen.getByTestId("consent-age"));
+    submit();
+    expect(await screen.findByText("Tick both boxes to go on.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
   });
 
   it("points at the field that's wrong and sends nothing", () => {
