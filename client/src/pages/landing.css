@@ -14,7 +14,7 @@
   padding: 0 0.625rem 0 1.25rem;
   color: var(--text);
 }
-.land-top > span {
+.land-top > span:last-child {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -63,6 +63,10 @@
 .lead-body {
   width: 100%;
   padding: 1.5rem 1.25rem 0.25rem;
+}
+.lead-logo {
+  width: clamp(6.5rem, 30vw, 11rem);
+  margin-bottom: 0.75rem;
 }
 .land .lead h1 {
   overflow: hidden;
@@ -254,6 +258,25 @@
 }
 .land-more > section + section {
   border-top: 1px solid var(--hair);
+}
+.highs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 2rem 3rem;
+  margin-top: 2rem;
+}
+.highs svg {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-bottom: 0.5rem;
+  color: var(--action);
+}
+.land .highs h3 {
+  font: 400 2.25rem/1 var(--tall);
+}
+.highs p {
+  max-width: 34ch;
+  margin-top: 0.375rem;
 }
 .tools p {
   max-width: 40ch;

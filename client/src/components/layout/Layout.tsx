@@ -102,7 +102,7 @@ export default function Layout({ children, bare }: LayoutProps) {
         <header className="shell-top">
           <div className="shell-bar">
             <Link href="/app/home" className="shell-mark" aria-label="TripMate home">
-              <TripMateLogo />
+              <TripMateLogo className="font-display text-[1.75rem] leading-none" />
             </Link>
 
             <nav className="shell-links" aria-label="Main">

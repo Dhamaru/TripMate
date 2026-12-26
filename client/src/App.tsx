@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect } from "react";
 import AppRoutes from "@/components/AppRoutes";
+import { Opening } from "@/components/page/Opening";
 import { useAuthStore } from "./store";
 import { useLocation } from "wouter";
 
@@ -22,6 +23,7 @@ function App() {
 
   return (
     <div id="main">
+      <Opening />
       <AppRoutes />
       <Suspense fallback={null}>{showAtlas && <AgentOverlayPanel />}</Suspense>
     </div>

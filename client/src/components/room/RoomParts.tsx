@@ -4,6 +4,7 @@ import { useTheme } from "@/components/layout/ThemeProvider";
 import type { TripPhoto } from "@/lib/tripPhoto";
 import { destinationPhoto, type DestinationPhoto } from "@/lib/destinationPhoto";
 import { parseTimeToMinutes } from "@/lib/time";
+import { TripMateLogo } from "@/components/TripMateLogo";
 import "./room.css";
 
 /** Full-page frame for the Trip Room screens. */
@@ -163,7 +164,7 @@ export function Stage({
       <div className="stage-top">
         {top === undefined ? (
           <>
-            <span className="room-wordmark">TripMate</span>
+            <TripMateLogo className="room-wordmark" />
             <ThemeToggle />
           </>
         ) : (
@@ -387,7 +388,7 @@ export function RoomNotice({ title, body, action, testId, plain }: NoticeProps) 
   return (
     <div className="room room-notice" data-testid={testId}>
       <div className="stage-top">
-        <span className="room-wordmark">TripMate</span>
+        <TripMateLogo className="room-wordmark" />
         <ThemeToggle />
       </div>
       <div className={`notice-body${plain ? " notice-plain" : ""}`}>
@@ -404,7 +405,7 @@ export function RoomLoading({ label, testId }: { label: string; testId: string }
   return (
     <div className="room room-notice" data-testid={testId} role="status">
       <div className="stage-top">
-        <span className="room-wordmark">TripMate</span>
+        <TripMateLogo className="room-wordmark" />
       </div>
       <div className="notice-body">
         <p className="loading-label">{label}</p>
