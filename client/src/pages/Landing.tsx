@@ -1,3 +1,5 @@
+import { LogoFull, TripMateLogo } from "@/components/TripMateLogo";
+import { CloudSun, Coins, Languages, Link2, Luggage, NotebookPen, Phone } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { Field } from "@/components/page/PageParts";
@@ -22,15 +24,25 @@ const CHAT = [
   ["Kabir", "hello??"],
 ];
 
+const HIGHLIGHTS = [
+  [
+    Link2,
+    "Join by link, then vote",
+    "Friends pick a nickname, no account, and vote on every stop.",
+  ],
+  [NotebookPen, "A journal", "Photos and notes by day, with a recap at the end."],
+  [Coins, "Currency", "Convert a price before you pay it."],
+  [CloudSun, "Weather", "What it's like there, and the days ahead."],
+  [Languages, "Phrases", "Hello and thank you, or any line you need, in another language."],
+  [Phone, "Emergency numbers", "Who to call, and hospitals near you."],
+  [Luggage, "Packing", "A list that checks the weather. Tick things off as they go in the bag."],
+] as const;
+
 const TOOLS = [
   ["A plan for every day", "Build it yourself or let Atlas draft it, then move stops around."],
-  ["Share it, or don't", "Add family or friends and choose who can edit. Or keep it to yourself."],
   ["One budget", "Log what you pay and see what's left."],
-  ["A packing list that checks the weather", "Tick things off as they go in the bag."],
+  ["Share it, or don't", "Add family or friends and choose who can edit. Or keep it to yourself."],
   ["Atlas, when you're stuck", "Ask it to change a day, check the weather or go over the budget."],
-  ["Prices and phrases", "Convert a price, or put a phrase into another language."],
-  ["Emergency numbers", "Who to call, and hospitals near you."],
-  ["A journal", "Photos and notes by day, with a recap at the end."],
 ];
 
 const ASK = "Where to next?";
@@ -261,7 +273,7 @@ function Lead() {
     const stop = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/v1/geocode?q=${encodeURIComponent(q)}`, {
+        const res = await fetch(`/api/v1/geocode?first=in&q=${encodeURIComponent(q)}`, {
           signal: stop.signal,
         });
         const found = res.ok ? await res.json() : [];
@@ -273,8 +285,12 @@ function Lead() {
             : String(p.display_name);
           return !seen.has(key) && seen.add(key);
         });
+        // One Indian place leads; the others don't push the rest of the world out.
+        const indian = places.filter((p: any) => p.address?.country_code === "in");
+        const abroad = places.filter((p: any) => !indian.includes(p));
+        const list = [...indian.slice(0, 1), ...abroad.slice(0, 3), ...indian.slice(1)];
         setSuggestions(
-          places.slice(0, 5).map((p: any, i: number) => ({
+          list.slice(0, 5).map((p: any, i: number) => ({
             id: String(p.place_id ?? i),
             name: p.name || p.display_name?.split(",")[0] || "",
             address: p.display_name?.split(",").slice(1).join(",").trim(),
@@ -321,6 +337,7 @@ function Lead() {
         />
       )}
       <div className="lead-body">
+        <LogoFull className="lead-logo" />
         <h1
           data-testid="hero-title"
           style={{ "--fit": `${size}cqi`, fontStretch: stretch } as CSSProperties}
@@ -389,7 +406,7 @@ export default function Landing() {
   return (
     <div className="land">
       <header className="land-top lit">
-        <span className="room-wordmark">TripMate</span>
+        <TripMateLogo className="room-wordmark" />
         <span>
           <Link href="/signin" className="link">
             Sign in
@@ -424,7 +441,16 @@ export default function Landing() {
           </section>
 
           <section>
-            <h2 data-testid="features-title">And the rest of the trip</h2>
+            <h2 data-testid="features-title">One place for the whole trip</h2>
+            <ul className="highs" data-testid="highlights">
+              {HIGHLIGHTS.map(([Icon, title, body]) => (
+                <li key={title}>
+                  <Icon aria-hidden="true" />
+                  <h3>{title}</h3>
+                  <p>{body}</p>
+                </li>
+              ))}
+            </ul>
             <ul className="tools">
               {TOOLS.map(([title, body]) => (
                 <li key={title}>

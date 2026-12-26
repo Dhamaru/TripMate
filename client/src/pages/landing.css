@@ -14,7 +14,7 @@
   padding: 0 0.625rem 0 1.25rem;
   color: var(--text);
 }
-.land-top > span {
+.land-top > span:last-child {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -63,6 +63,10 @@
 .lead-body {
   width: 100%;
   padding: 1.5rem 1.25rem 0.25rem;
+}
+.lead-logo {
+  width: clamp(6.5rem, 30vw, 11rem);
+  margin-bottom: 0.75rem;
 }
 .land .lead h1 {
   overflow: hidden;
@@ -255,6 +259,25 @@
 .land-more > section + section {
   border-top: 1px solid var(--hair);
 }
+.highs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 2rem 3rem;
+  margin-top: 2rem;
+}
+.highs svg {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-bottom: 0.5rem;
+  color: var(--action);
+}
+.land .highs h3 {
+  font: 400 2.25rem/1 var(--tall);
+}
+.highs p {
+  max-width: 34ch;
+  margin-top: 0.375rem;
+}
 .tools p {
   max-width: 40ch;
   color: var(--soft);
@@ -277,6 +300,24 @@
   min-height: 48px;
   font: 400 clamp(2.5rem, 9cqi, 5rem) / 1 var(--tall);
   text-align: left;
+}
+/* The first place leads, the others stand beside it. */
+.places li:first-child button {
+  font-size: clamp(5rem, 22cqi, 13rem);
+  line-height: 0.9;
+}
+@container (min-width: 900px) {
+  .places {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-auto-rows: min-content;
+    column-gap: 4rem;
+    align-items: end;
+  }
+  .places li:first-child {
+    grid-row: 1 / span 20;
+    align-self: start;
+  }
 }
 .places button:hover {
   text-decoration: underline;

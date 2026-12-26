@@ -599,6 +599,17 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
   min-height: 100dvh;
 }
 
+/* The mark and the name, in every header. */
+.logo-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+}
+.logo-small {
+  flex: none;
+  height: 1.2em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

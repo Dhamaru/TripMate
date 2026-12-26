@@ -575,10 +575,7 @@ export function OfflineMaps() {
           }
           setMapReady(true);
         },
-        (err) => {
-          console.error("Auto-locate failed, falling back to downloaded regions", err);
-          fallbackToDownloaded();
-        },
+        fallbackToDownloaded, // Saying no to location is a choice, not an error.
         { enableHighAccuracy: true, timeout: 5000 },
       );
     } else {

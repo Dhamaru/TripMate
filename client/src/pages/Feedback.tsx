@@ -46,12 +46,14 @@ const MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024; // 5MB, matches the server's multer
 
 export default function Feedback() {
   const { user } = useAuth() as any;
+  // A guest's address is made up, so a reply to it would go nowhere.
+  const email = user?.isGuest ? "" : user?.email || "";
   const [form, setForm] = useState({
     type: "feedback",
     category: "",
     subject: "",
     description: "",
-    email: user?.email || "",
+    email,
     tripId: "",
   });
 
@@ -156,7 +158,7 @@ export default function Feedback() {
           category: "",
           subject: "",
           description: "",
-          email: user?.email || "",
+          email,
           tripId: "",
         });
         setAttachments([]);

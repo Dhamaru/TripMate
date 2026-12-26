@@ -64,6 +64,20 @@ describe("Trip photo", () => {
     expect(screen.getByText("Photo: Ravi")).toBeInTheDocument();
   });
 
+  it("shows Wikipedia's meanwhile when Google's is over its limit", async () => {
+    const asked: string[] = [];
+    globalThis.fetch = vi.fn(async (url: string) => {
+      asked.push(url);
+      return url.includes("trip-photo")
+        ? new Response(JSON.stringify({ imageUrl: wiki, imageCredit: credit }))
+        : new Response("", { status: 404 });
+    }) as any;
+    show({ destination: "Hampi", imageUrl: place });
+    await waitFor(() => expect(photo()).toHaveAttribute("src", wiki));
+    expect(screen.getByText("Photo: Asha")).toBeInTheDocument();
+    expect(asked.at(-1)).toContain("google=0");
+  });
+
   it("never shows a photo it can't credit, or one from somewhere else", () => {
     show({ destination: "Hampi", imageUrl: wiki });
     show({ destination: "Hampi", imageUrl: "/api/v1/places/photo?ref=old" });
