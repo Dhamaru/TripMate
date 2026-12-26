@@ -22,10 +22,10 @@ export function useTripPhoto(destination?: string, image?: TripImage) {
   const [failed, setFailed] = useState("");
   const ours = destinationPhoto(destination);
   const place = ours ? "" : placeUrl(image);
-  // Google's terms don't let us store who took it, so ask each time.
-  const { data: byGoogle, isError: noGoogle } = useQuery<ImageCredit>({
-    queryKey: ["place-photo-credit", place],
-    queryFn: () => apiRequestJson("GET", `${place}&credit=1`),
+  // The picture and who took it, for this page only: Google's terms allow no stored copy.
+  const { data: byGoogle, isError: noGoogle } = useQuery<ImageCredit & { src: string }>({
+    queryKey: ["place-photo", place],
+    queryFn: () => apiRequestJson("GET", place),
     enabled: Boolean(place),
     retry: false,
     staleTime: Infinity,
@@ -46,16 +46,17 @@ export function useTripPhoto(destination?: string, image?: TripImage) {
   });
   const shown = spare?.imageUrl ? spare : image;
   const url = shown?.imageUrl ?? "";
+  const { src = url, ...google } = (placeUrl(shown) && byGoogle) || {};
   const credit = placeUrl(shown)
-    ? byGoogle
+    ? byGoogle && (google as ImageCredit)
     : /^https:\/\/[a-z.]*\.wikimedia\.org\//.test(url)
       ? shown?.imageCredit
       : undefined;
   const found =
     credit && url !== failed && !FUNERAL.test(url)
       ? {
-          sm: url,
-          lg: url,
+          sm: src,
+          lg: src,
           alt: shown?.imageCaption || destination || "",
           focus: "50% 50%",
           // Any sky, even a white one, still leaves 4.5:1 for the words on it.

@@ -29,9 +29,17 @@ describe("Trip photo", () => {
   beforeEach(() => {
     globalThis.fetch = vi.fn(
       async () =>
-        new Response(JSON.stringify({ ...credit, author: "Ravi", license: "Google Maps" }), {
-          headers: { "Content-Type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({
+            ...credit,
+            author: "Ravi",
+            license: "Google Maps",
+            src: "data:image/jpeg;base64,AA",
+          }),
+          {
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
     ) as any;
   });
 
@@ -57,11 +65,12 @@ describe("Trip photo", () => {
     expect(photo()).toBeNull();
   });
 
-  it("asks who took Google's photo before showing it", async () => {
+  it("gets Google's photo and who took it in one request", async () => {
     show({ destination: "Hampi", imageUrl: place });
     expect(photo()).toBeNull();
-    await waitFor(() => expect(photo()).toHaveAttribute("src", place));
+    await waitFor(() => expect(photo()).toHaveAttribute("src", "data:image/jpeg;base64,AA"));
     expect(screen.getByText("Photo: Ravi")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1); // each request is paid for
   });
 
   it("shows Wikipedia's meanwhile when Google's is over its limit", async () => {

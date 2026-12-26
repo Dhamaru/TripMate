@@ -666,7 +666,7 @@ async function fetchImageForTrip(
       { _id: tripId, destination },
       {
         $set: imageCredit ? photo : image,
-        ...(imageCredit ? {} : { $unset: { imageCredit: "" } }),
+        ...(imageCredit ? {} : { $unset: { imageCaption: "", imageCredit: "" } }),
       },
       { new: true, timestamps: false },
     );
@@ -777,13 +777,6 @@ function mapGooglePlace(p: any, _key: string, category?: string) {
     name: p.name,
     address: p.formatted_address,
     rating: p.rating,
-    // Was embedding the raw GOOGLE_API_KEY directly in every photo URL
-    // handed to the client (live-confirmed in production) — same class
-    // of leak already fixed on /places/search, just missed here. Route
-    // through the same same-origin proxy instead.
-    photos: (p.photos || [])
-      .slice(0, 3)
-      .map((photo: any) => `/api/v1/places/photo?ref=${encodeURIComponent(photo.photo_reference)}`),
     location: p.geometry?.location
       ? { lat: p.geometry.location.lat, lng: p.geometry.location.lng }
       : undefined,

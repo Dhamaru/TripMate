@@ -143,9 +143,27 @@ export async function fixWikimediaThumbWidths(): Promise<string> {
   return `rewrote ${ops.length} of ${trips.length} Wikimedia trip images`;
 }
 
+// Google's terms let us keep a place's ID, not its name or a photo reference.
+// Trips keep their place photo; covers saved as a reference are looked up again
+// the next time the trip is opened.
+export async function dropStoredGoogleContent(): Promise<string> {
+  const names = await TripModel.updateMany(
+    { imageUrl: /^\/api\/v1\/places\/photo\?placeId=/, imageCaption: { $exists: true } },
+    { $unset: { imageCaption: "" } },
+    { timestamps: false },
+  );
+  const refs = await TripModel.updateMany(
+    { imageUrl: /^\/api\/v1\/places\/photo\?(?!placeId=)|^https:\/\/maps\.googleapis\.com\// },
+    { $unset: { imageUrl: "", imageCaption: "", imageCredit: "" } },
+    { timestamps: false },
+  );
+  return `removed ${names.modifiedCount} names and ${refs.modifiedCount} photo references`;
+}
+
 export async function runStartupMigrations() {
   await runOnce("2026-09-11-notify-legacy-journal-photos", notifyLegacyJournalPhotoUsers);
   await runOnce("2026-09-11-broadcast-fix-announcement", broadcastFixAnnouncement);
   await runOnce("2026-09-11-notify-founders", notifyFounders);
   await runOnce("2026-10-15-fix-wikimedia-thumb-widths", fixWikimediaThumbWidths);
+  await runOnce("2026-12-26-drop-stored-google-content", dropStoredGoogleContent);
 }
