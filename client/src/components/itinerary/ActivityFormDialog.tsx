@@ -116,12 +116,11 @@ export function ActivityFormDialog({
 
   const selectPlace = (place: PlaceSuggestion) => {
     const name = place.name || place.display_name?.split(",")[0] || "";
-    const addr = place.display_name || "";
 
     setFormData((prev) => ({
       ...prev,
       placeName: name,
-      address: addr,
+      address: "", // Google's terms don't let us keep theirs
       lat: place.location?.lat,
       lon: place.location?.lng,
       title: prev.title || `Visit ${name}`,
@@ -262,7 +261,7 @@ export function ActivityFormDialog({
                 id="address"
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                placeholder="Fills in when you pick a place"
+                placeholder="If you want to note it"
                 rows={2}
               />
             </Field>

@@ -683,7 +683,6 @@ export default function TripDetail() {
       activity: {
         title: place.name || place.title || "Untitled place",
         placeName: place.name || place.title,
-        address: place.address,
         type,
         lat: place.location?.lat,
         lon: place.location?.lng,
