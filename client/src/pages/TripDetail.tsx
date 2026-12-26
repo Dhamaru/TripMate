@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { DownloadMap } from "@/components/maps/DownloadMap";
 import { apiRequest, apiRequestJson, invalidateTrips } from "@/lib/queryClient";
 import { haversineMeters } from "@/lib/geo";
 import { z } from "zod";
@@ -1679,6 +1680,11 @@ export default function TripDetail() {
                     onViewInItinerary={handleViewInItinerary}
                     focusTarget={mapFocusTarget}
                     tripStatus={trip.status}
+                  />
+                  <DownloadMap
+                    tripId={String(trip.id)}
+                    name={trip.destination}
+                    itinerary={trip.itinerary}
                   />
                 </Suspense>
               </TabsContent>

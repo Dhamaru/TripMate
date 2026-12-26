@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "wouter";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { Field, PageHead } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
@@ -1173,6 +1174,9 @@ export function OfflineMaps() {
 
         {activeTab === "saved" && (
           <section className="maps-section">
+            <Link href="/app/maps/downloaded" className="link" data-testid="link-downloaded-maps">
+              Downloaded maps
+            </Link>
             {(CAN_DOWNLOAD || mapRegions.length > 0) && <h2>Offline maps</h2>}
             {CAN_DOWNLOAD && mapRegions.length === 0 && (
               <p className="text-muted-foreground">

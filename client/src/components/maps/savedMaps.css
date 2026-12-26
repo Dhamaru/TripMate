@@ -1,0 +1,30 @@
+.saved-map {
+  position: relative;
+  isolation: isolate;
+  height: 62svh;
+  min-height: 20rem;
+  overflow: hidden;
+  border: 2px solid var(--edge);
+  border-radius: 4px;
+}
+.saved-map .maplibregl-map {
+  font: inherit;
+}
+html.dark .saved-map .maplibregl-canvas {
+  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.5);
+}
+.saved-map .maplibregl-ctrl-group button {
+  width: 44px;
+  height: 44px;
+}
+.saved-map .maplibregl-popup-content {
+  max-width: 15rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 4px;
+  color: #12100e;
+  overflow-wrap: anywhere;
+}
+.saved-map .maplibregl-ctrl-attrib,
+.saved-map .maplibregl-ctrl-attrib a {
+  color: #12100e;
+}

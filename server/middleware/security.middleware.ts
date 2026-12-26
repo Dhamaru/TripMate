@@ -38,6 +38,7 @@ const devCsp = {
     "https://*.basemaps.cartocdn.com",
     "https://api.maptiler.com",
     "https://tile.openstreetmap.org",
+    "https://tiles.openfreemap.org",
     "wss:",
     "ws:",
   ],
@@ -81,6 +82,7 @@ const prodCsp = {
     "https://*.basemaps.cartocdn.com",
     "https://api.maptiler.com",
     "https://tile.openstreetmap.org",
+    "https://tiles.openfreemap.org",
     // Socket.io to this app only (was any wss: host).
     ...(config.FRONTEND_URL ? [config.FRONTEND_URL.replace(/^http/, "ws")] : ["wss:"]),
   ],
