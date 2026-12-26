@@ -492,7 +492,7 @@ Collaborative writes use atomic `$push`/`$pull`/`$set` rather than `.save()`, so
 
 ### Notifications
 
-In-app notifications, web push (VAPID) and email (Resend, then SMTP) are delivered from `notifications.ts`, `push.ts` and `email.ts`. `scheduler.ts` runs once a day at 09:00 for pre-trip reminders, in-trip digests and post-trip prompts, using `trip.remindersSent` to avoid repeats.
+In-app notifications, web push (VAPID) and email (SMTP through Brevo on the live site; Resend first if `RESEND_API_KEY` is set, which needs the privacy policy changed too) are delivered from `notifications.ts`, `push.ts` and `email.ts`. `scheduler.ts` runs once a day at 09:00 for pre-trip reminders, in-trip digests and post-trip prompts, using `trip.remindersSent` to avoid repeats.
 
 ---
 
