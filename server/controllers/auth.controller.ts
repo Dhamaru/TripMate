@@ -192,7 +192,7 @@ export const signup = asyncHandler(async (req: Request, res: Response, next: Nex
       ? await UserModel.findOneAndUpdate(
           { _id: guestId, isRoomGuest: true },
           { $set: { ...account, isGuest: false, isRoomGuest: false } },
-          { new: true },
+          { returnDocument: "after" },
         )
       : await UserModel.create({ _id: nanoid(), ...account });
   } catch (err: any) {
