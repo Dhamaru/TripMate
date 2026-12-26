@@ -94,7 +94,7 @@ self.addEventListener("push", (event: PushEvent) => {
     self.registration.showNotification(title, {
       body: data.body || "",
       icon: "/pwa-192x192.png",
-      badge: "/pwa-192x192.png",
+      badge: "/icon-notification-512.png",
       data: { url: data.url || "/" },
     }),
   );
