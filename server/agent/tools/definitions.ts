@@ -240,7 +240,7 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
     function: {
       name: "modify_itinerary",
       description:
-        "Surgically modify an existing itinerary: replace a day, add/remove/swap an activity. Everything except add_activity needs user confirmation first.",
+        "Change an existing itinerary. swap_activities changes ONE stop (its price, time or name, or puts another place there): send only the fields that change, e.g. activity: {cost: 50}. add_activity and remove_activity add or remove one. replace_day is only for a whole new day. cost is what it costs, entryFee is a ticket: change the one the stop already has. Everything except add_activity needs user confirmation first.",
       parameters: {
         type: "object",
         properties: {
@@ -250,10 +250,10 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
             enum: ["replace_day", "add_activity", "remove_activity", "swap_activities"],
           },
           dayIndex: { type: "integer", description: "0-based" },
-          activityId: { type: "string", description: "For remove/swap" },
+          activityId: { type: "string", description: "Which stop to remove or change" },
           activity: {
             type: "object",
-            description: "New activity to add or replace with",
+            description: "The new stop, or only the fields to change",
             properties: {
               time: { type: "string" },
               title: { type: "string" },
@@ -265,6 +265,7 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
               notes: { type: "string" },
               description: { type: "string" },
               cost: { type: "number" },
+              entryFee: { type: "number" },
               latitude: { type: "number" },
               longitude: { type: "number" },
               id: { type: "string" },
@@ -287,6 +288,7 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
                 notes: { type: "string" },
                 description: { type: "string" },
                 cost: { type: "number" },
+                entryFee: { type: "number" },
                 latitude: { type: "number" },
                 longitude: { type: "number" },
                 id: { type: "string" },
