@@ -6,6 +6,7 @@ import request from "supertest";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { TripModel, UserModel } from "@shared/schema";
 import { app } from "../../server/index";
+import { collaboratorToolHandler } from "../../server/agent/tools/handlers/collaboratorToolHandler";
 import { deleteUserData } from "../../server/services/deleteUserData";
 import { serveStatic } from "../../server/vite";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
@@ -158,6 +159,38 @@ describe("coming back by the link you left with", () => {
     await UserModel.deleteOne({ _id: ravi.id });
     const kept = await TripModel.findById(id).select("left").lean();
     expect(JSON.stringify(kept!.left)).not.toMatch(new RegExp(`${ravi.id}|Ravi`));
+    await shut(ravi, token);
+  });
+
+  it("is shut for people the organiser removes, until they're allowed back", async () => {
+    const { owner, token, id } = await seed();
+    const guest = request.agent(app);
+    const guestId = (await join(guest, token)).body.user.id;
+    const ravi = await account("Meera");
+    await join(ravi, token);
+    for (const who of [guestId, ravi.id])
+      expect((await owner.delete(`${API}/trips/${id}/collaborators/${who}`)).status).toBe(200);
+    await shut(guest, token);
+    // Their visit ends, and it's still the same browser.
+    expect((await guest.get(`${API}/auth/profile`)).status).toBe(401);
+    await shut(guest, token);
+    await shut(ravi, token);
+    await ravi.post(`${API}/auth/signout`);
+    await shut(ravi, token);
+
+    const list = (await owner.get(`${API}/trips/${id}/left`)).body;
+    expect(list.map((l: any) => l.name)).toEqual(["Ravi", "Meera"]);
+    await owner.delete(`${API}/trips/${id}/left/${list[0].id}`);
+    expect((await join(guest, token)).status).toBe(200);
+    await shut(ravi, token);
+  });
+
+  it("is shut for someone Atlas removed for the organiser", async () => {
+    const { owner, token, id } = await seed();
+    const ravi = await account("Ravi");
+    await join(ravi, token);
+    const args = { tripId: id, action: "remove" as const, collaboratorId: ravi.id };
+    expect((await collaboratorToolHandler(args, owner.id)).success).toBe(true);
     await shut(ravi, token);
   });
 

@@ -1,13 +1,13 @@
+import { createHash } from "crypto";
 import type { Request, Response } from "express";
-import { nanoid } from "nanoid";
 import { TripModel, UserModel } from "@shared/schema";
 import { config } from "../config";
 
 /**
- * Someone who leaves a trip can't come back through the link they left with,
- * unless the organiser allows it. An account is known by its id. A nickname guest
- * has nothing left to be known by, so their browser keeps a random id instead: it
- * says nothing about them or the trip, and only matches the record made here.
+ * Someone who leaves a trip, or is taken off it, can't come back through the link
+ * it had then, unless the organiser allows it. An account is known by its id. A
+ * nickname guest has nothing left to be known by, so their browser keeps a code
+ * instead: it says nothing about them or the trip, and only matches the record.
  */
 const COOKIE = "left_trips";
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
@@ -17,21 +17,33 @@ const idsOf = (req: Request): string[] =>
     .split(".")
     .filter((id) => /^[\w-]{21}$/.test(id));
 
-/** The change that records someone leaving, for the same write that takes them off the trip. */
-export async function leaving(req: Request, res: Response, trip: any, userId: string) {
-  if (!trip.inviteToken) return {};
-  const user = await UserModel.findById(userId).select("firstName isRoomGuest").lean();
-  const id = nanoid();
+/** Always the same for one person, and says nothing about who they are. */
+const markOf = (userId: string) =>
+  createHash("sha256").update(`left:${userId}`).digest("base64url").slice(0, 21);
+
+/**
+ * Lets this browser be recognised later. Done on joining, because someone the
+ * organiser removes isn't there to be handed anything when it happens.
+ */
+export function rememberHere(req: Request, res: Response, userId: string) {
+  const mark = markOf(userId);
+  const others = idsOf(req).filter((id) => id !== mark);
   const isLocal = req.hostname === "localhost" || req.hostname === "127.0.0.1";
-  res.cookie(COOKIE, [...idsOf(req), id].slice(-40).join("."), {
+  res.cookie(COOKIE, [...others, mark].slice(-40).join("."), {
     httpOnly: true,
     secure: config.NODE_ENV === "production" && !isLocal,
     sameSite: "lax",
     maxAge: YEAR_MS,
     path: "/",
   });
+}
+
+/** Closes the link for someone, in the same write that takes them off the trip. */
+export async function closeLink(trip: any, userId: string) {
+  if (!trip.inviteToken) return {};
+  const user = await UserModel.findById(userId).select("firstName isRoomGuest").lean();
   const entry = {
-    id,
+    id: markOf(userId),
     userId,
     name: user?.firstName || "Guest",
     guest: Boolean((user as any)?.isRoomGuest),
@@ -41,7 +53,7 @@ export async function leaving(req: Request, res: Response, trip: any, userId: st
   return { $push: { left: { $each: [entry], $slice: -200 } } };
 }
 
-/** Did this visitor leave through the link the trip has now? `trip` needs `+left`. */
+/** Is the link the trip has now closed to this visitor? `trip` needs `+left`. */
 export function hasLeft(req: Request, trip: any): boolean {
   const user = req.user as any;
   const uid = user ? String(user._id ?? user.id) : "";

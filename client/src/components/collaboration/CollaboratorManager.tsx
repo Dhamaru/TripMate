@@ -242,7 +242,7 @@ export function CollaboratorManager({
             <p className="mb-3 mt-1">
               They lose access now and their votes come off.
               {linkIsLive &&
-                " The current invite link still lets them rejoin. Reset it to keep them out; friends who haven't joined yet will need the new link."}
+                " The invite link stops working for them, unless you allow them back. A nickname guest could still open it in another browser: reset the link to rule that out. Friends who haven't joined yet will then need the new one."}
             </p>
             <div className="flex flex-wrap gap-2">
               {linkIsLive && (
@@ -438,7 +438,7 @@ export function CollaboratorManager({
 
         {isOwner && !!left?.length && (
           <div data-testid="left-trip">
-            <h3>Left the trip</h3>
+            <h3>Left or removed</h3>
             <p className="text-muted-foreground">The invite link doesn't work for them.</p>
             <ul className="rows">
               {left.map((l) => (

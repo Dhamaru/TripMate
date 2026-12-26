@@ -5,7 +5,7 @@ import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
 import { sendCollaboratorInviteEmail } from "../email";
 import { notifyUser } from "../notifications";
-import { leaving as recordLeaving } from "../services/leftTrip";
+import { closeLink, rememberHere } from "../services/leftTrip";
 import { removeVotes, setMemberOut } from "../services/removeVotes";
 import {
   shouldSanitizeTripForUser,
@@ -193,10 +193,11 @@ export const removeCollaborator = asyncHandler(
       { _id: tripId, "collaborators.userId": targetCollaboratorId },
       {
         $pull: { collaborators: { userId: targetCollaboratorId } },
-        ...(leaving ? await recordLeaving(req, res, trip, targetCollaboratorId) : {}),
+        ...(await closeLink(trip, targetCollaboratorId)),
       },
     );
     if (!removed) throw new NotFoundError("That person isn't on this trip");
+    if (leaving) rememberHere(req, res, targetCollaboratorId);
     await removeVotes(targetCollaboratorId, tripId);
     const updatedTrip = await TripModel.findById(tripId);
     if (!updatedTrip) throw new NotFoundError("Trip not found or access denied");
@@ -229,7 +230,7 @@ export const removeCollaborator = asyncHandler(
   },
 );
 
-/** People who left and can't come back by the link in use now. Organiser only. */
+/** People who left or were removed, and can't come back by the link in use now. Organiser only. */
 export const getLeft = asyncHandler(async (req: Request, res: Response) => {
   const trip = await TripModel.findOne({ _id: req.params.id, userId: req.user?._id })
     .select("inviteToken collaborators.userId left")
@@ -238,7 +239,12 @@ export const getLeft = asyncHandler(async (req: Request, res: Response) => {
   const on = (trip.collaborators ?? []).map((c: any) => String(c.userId));
   res.json(
     (trip.left ?? [])
-      .filter((l: any) => l.token === trip.inviteToken && !on.includes(l.userId))
+      .filter(
+        (l: any, i: number, all: any[]) =>
+          l.token === trip.inviteToken &&
+          !on.includes(l.userId) &&
+          all.findLastIndex((x) => x.id === l.id) === i, // left more than once
+      )
       .map((l: any) => ({ id: l.id, name: l.name, at: l.at })),
   );
 });

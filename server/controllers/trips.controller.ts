@@ -1,4 +1,4 @@
-import { hasLeft } from "../services/leftTrip";
+import { hasLeft, rememberHere } from "../services/leftTrip";
 import { checkableTips } from "../utils/ticketNames";
 import { Request, Response, NextFunction } from "express";
 import crypto from "crypto";
@@ -1080,12 +1080,14 @@ export const joinByInvite = asyncHandler(
       }
       const result = await pending;
       if (result.cookieToken) setAuthCookie(req, res, result.cookieToken, true);
+      if (result.status === 200) rememberHere(req, res, String(result.body.user.id));
       res.status(result.status).json(result.body);
       return;
     }
 
     const result = await executeJoinByInvite(req, inviteToken, existingUid);
     if (result.cookieToken) setAuthCookie(req, res, result.cookieToken, true);
+    if (result.status === 200) rememberHere(req, res, String(result.body.user.id));
     res.status(result.status).json(result.body);
   },
 );

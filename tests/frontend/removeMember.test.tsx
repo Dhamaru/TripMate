@@ -44,10 +44,10 @@ describe("removing a member", () => {
     useAuthStore.setState({ user: { id: "o1", firstName: "Asha" } as any });
   });
 
-  it("warns that the old link still works, and does nothing until confirmed", async () => {
+  it("says what happens to the link, and does nothing until confirmed", async () => {
     await openRemove();
     expect(screen.getByTestId("remove-member")).toHaveTextContent(
-      "The current invite link still lets them rejoin",
+      "The invite link stops working for them, unless you allow them back",
     );
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByTestId("remove-member")).not.toBeInTheDocument();
