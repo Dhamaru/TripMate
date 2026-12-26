@@ -1,3 +1,4 @@
+import { normalizeCurrency } from "@shared/currency";
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 // Map (Leaflet) and budget load only when their tab is opened.
@@ -1453,7 +1454,7 @@ export default function TripDetail() {
                 />
               </div>
               <div>
-                <Label htmlFor="trip-budget-inr">Budget (INR)</Label>
+                <Label htmlFor="trip-budget-inr">Budget ({normalizeCurrency(trip.currency)})</Label>
                 <Input
                   id="trip-budget-inr"
                   type="number"

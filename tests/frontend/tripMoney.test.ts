@@ -41,4 +41,22 @@ describe("tripMoney", () => {
     };
     expect(tripMoney(trip({ costBreakdown }))).toMatchObject({ total: 660, left: 340 });
   });
+
+  it("takes your own hotel and food figures, and 0 is one of them", () => {
+    const own = trip({ costBreakdown: { ownHotel: 300, ownFood: 0 } });
+    expect(tripMoney(own)).toMatchObject({ total: 300, left: 700, missing: [] });
+    // Paying the hotel uses up the figure instead of adding to it.
+    own.expenses = [paid("Accommodation", 120)];
+    expect(tripMoney(own).total).toBe(300);
+    // A priced lunch is part of the food figure.
+    own.costBreakdown.ownFood = 90;
+    own.itinerary = [{ activities: [lunch] }];
+    expect(tripMoney(own).total).toBe(390);
+  });
+
+  it("counts an expense in the other currency only when there's a rate", () => {
+    const t = trip({ expenses: [{ category: "Food", amount: 9000, currency: "INR" }] });
+    expect(tripMoney(t, { INR: 0.01 })).toMatchObject({ paid: 90, other: {} });
+    expect(tripMoney(t)).toMatchObject({ paid: 0, other: { INR: 9000 } });
+  });
 });

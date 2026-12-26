@@ -1,12 +1,14 @@
-import { plannedSpending } from "@shared/tripCost";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
-import { splitByCurrency, formatOther } from "@/lib/expenseTotals";
+import { formatOther } from "@/lib/expenseTotals";
+import { notIncluded, tripMoney } from "@/lib/tripMoney";
+import { useTripFx } from "@/hooks/useTripFx";
 import type { Trip } from "@/types/api.types";
 import { type IExpense } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/page/PageParts";
-import { getCurrencySymbol } from "@/lib/currency";
+import { formatMoney, getCurrencySymbol } from "@/lib/currency";
+import { normalizeCurrency } from "@shared/currency";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -34,7 +36,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   const [isAdding, setIsAdding] = useState(false);
   const [newExpense, setNewExpense] = useState<Partial<IExpense>>({
     amount: 0,
-    currency: trip.currency || "INR",
+    currency: normalizeCurrency(trip.currency),
     category: "Food",
     description: "",
   });
@@ -48,33 +50,13 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
     enabled: !!trip.id,
   });
 
-  // Calculate itinerary costs — the Add Activity form shows "Est. Cost"
-  // and "Entry Fee" as two separate, always-visible fields with no
-  // indication one doesn't count toward the trip total; only summing
-  // `cost` silently dropped whatever a user entered under Entry Fee.
-  let itineraryCost = 0;
-  if (Array.isArray(trip.itinerary)) {
-    trip.itinerary.forEach((day: any) => {
-      if (Array.isArray(day.activities)) {
-        day.activities.forEach((act: any) => {
-          itineraryCost += (Number(act.cost) || 0) + (Number(act.entryFee) || 0);
-        });
-      }
-    });
-  }
-
-  // Only expenses in the trip's currency are added up; others are listed below the total.
-  const { inTripCurrency: manualSpent, other: otherCurrencies } = splitByCurrency(
-    expenses,
-    trip.currency,
-  );
-  // Round trip from the trip's origin, estimated by the server; 0/unset = none.
-  const transit = Number(trip.transitEstimate || 0);
-  // Trips drafted with calculated costs also count the stay, food and so on.
-  const planned = plannedSpending(trip, expenses);
-  const totalSpent = planned ? planned.total : manualSpent + itineraryCost + transit;
+  const fx = useTripFx(trip.destination, trip.currency);
+  // Expenses in the trip's other currency count at today's rate; the rest are listed.
+  const spending = tripMoney(trip, fx.rates);
+  const { budget, transit, byCategory, missing, left } = spending;
+  const manualSpent = spending.paid;
+  const totalSpent = spending.total;
   const plannedCost = totalSpent - manualSpent;
-  const budget = trip.budget || 0;
   const remaining = budget - totalSpent;
 
   // "Spent" previously meant this whole total unconditionally — a user who
@@ -94,26 +76,11 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
         : "Spent:";
 
   // One bar per category; planned stops count under Activities.
-  const chartData = CATEGORIES.map((cat) => {
-    if (planned) return { name: cat, value: planned.byCategory[cat] };
-    let value = splitByCurrency(
-      expenses.filter((e) => e.category === cat),
-      trip.currency,
-    ).inTripCurrency;
-
-    // If the category is Activities, include the AI itinerary cost
-    if (cat === "Activities" && itineraryCost > 0) {
-      value += itineraryCost;
-    }
-
-    return { name: cat, value };
-  }).filter((d) => d.value > 0);
-
-  if (transit > 0) {
-    chartData.push({ name: "Getting there and back", value: transit });
-  }
-
-  if (planned?.buffer) chartData.push({ name: "10% buffer", value: planned.buffer });
+  const chartData = CATEGORIES.map((name) => ({ name, value: byCategory[name] })).filter(
+    (d) => d.value > 0,
+  );
+  if (transit > 0) chartData.push({ name: "Getting there and back", value: transit });
+  if (spending.buffer) chartData.push({ name: "10% buffer", value: spending.buffer });
 
   // Travelers who log their real tickets don't want the estimate counted too.
   const removeTransit = async () => {
@@ -164,7 +131,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       setIsAdding(false);
       setNewExpense({
         amount: 0,
-        currency: trip.currency || "INR",
+        currency: normalizeCurrency(trip.currency),
         category: "Food",
         description: "",
       });
@@ -243,8 +210,8 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
     }
   };
 
-  const money = (n: number, currency = trip.currency) =>
-    `${getCurrencySymbol(currency)}${Math.abs(Math.round(n)).toLocaleString("en-IN")}`;
+  const money = (n: number) => formatMoney(Math.round(n), fx.own);
+  const both = (n: number) => [money(n), fx.also(n)].filter(Boolean).join(", ");
   const over = budget > 0 && remaining < 0;
   const biggest = Math.max(...chartData.map((d) => d.value), 1);
 
@@ -254,26 +221,58 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
         <h2 className="h-tall">
           {budget === 0
             ? `${money(totalSpent)} so far`
-            : `${money(remaining)} ${over ? "over budget" : "left"}`}
+            : left === null
+              ? `${money(budget)} budget`
+              : `${money(remaining)} ${over ? "over budget" : "left"}`}
         </h2>
-        {budget > 0 && (
+        {fx.also(1) && (
+          <p className="text-lg" data-testid="budget-both">
+            {fx.also(budget === 0 ? totalSpent : left === null ? budget : Math.abs(remaining))}
+          </p>
+        )}
+        {budget > 0 && left !== null && (
           <div className="meter my-4" aria-hidden="true">
             <span style={{ width: `${Math.min((totalSpent / budget) * 100, 100)}%` }} />
           </div>
         )}
         <p>
-          {spentLabel} {money(totalSpent)}
-          {budget > 0 ? ` of ${money(budget)}.` : ". Set a budget to see what's left."}
+          {spentLabel} {both(totalSpent)}
+          {left === null
+            ? "."
+            : budget > 0
+              ? ` of ${money(budget)}.`
+              : ". Set a budget to see what's left."}
         </p>
-        {planned && (
+        {missing.length > 0 && (
+          <p className="mt-2 font-semibold" data-testid="not-included">
+            {notIncluded(missing)}, so this isn't the whole cost of the trip.
+          </p>
+        )}
+        {canEdit &&
+          (missing.length > 0 ||
+            spending.own.hotel !== undefined ||
+            spending.own.food !== undefined) && (
+            <OwnFigures trip={trip} own={spending.own} symbol={getCurrencySymbol(fx.own)} />
+          )}
+        {fx.line && (
+          <p className="mt-2 text-muted-foreground" data-testid="budget-rate">
+            {fx.line}
+          </p>
+        )}
+        {fx.failed && (
+          <p className="mt-2 text-muted-foreground" role="status">
+            Today's {fx.other} rate didn't load, so amounts show in {fx.own} only.
+          </p>
+        )}
+        {spending.planned && (
           <p className="mt-2 text-muted-foreground">
             Stay, food and local transport are estimates. Once you've paid more than the estimate,
             we count what you paid.
           </p>
         )}
-        {Object.keys(otherCurrencies).length > 0 && (
+        {Object.keys(spending.other).length > 0 && (
           <p className="mt-2 text-muted-foreground" data-testid="other-currency-expenses">
-            Not counted: {formatOther(otherCurrencies)} in other currencies.
+            Not counted: {formatOther(spending.other)} in other currencies.
           </p>
         )}
         {transit > 0 && (
@@ -362,6 +361,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
           <ExpenseFields
             id="expense"
             value={newExpense}
+            fx={fx}
             onChange={setNewExpense}
             onSave={handleAdd}
             onCancel={() => setIsAdding(false)}
@@ -379,6 +379,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                 <ExpenseFields
                   id="expense-edit"
                   value={editExpense}
+                  fx={fx}
                   onChange={setEditExpense}
                   onSave={handleSaveEdit}
                   onCancel={cancelEdit}
@@ -394,8 +395,18 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                       `, ${new Date(expense.date).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}`}
                   </p>
                 </div>
-                <span className="num text-3xl">
-                  {money(Number(expense.amount), expense.currency)}
+                <span className="text-right">
+                  <span className="num text-3xl">
+                    {formatMoney(
+                      Number(expense.amount),
+                      normalizeCurrency(expense.currency, fx.own),
+                    )}
+                  </span>
+                  {fx.rate > 0 && (
+                    <small className="block text-muted-foreground">
+                      {fx.also(Number(expense.amount), normalizeCurrency(expense.currency, fx.own))}
+                    </small>
+                  )}
                 </span>
                 {canEdit && (
                   <div className="flex">
@@ -423,15 +434,97 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   );
 }
 
+interface OwnFiguresProps {
+  trip: Trip;
+  own: { hotel?: number; food?: number };
+  symbol: string;
+}
+
+/** Hotel and food for the whole trip, when we have no prices to estimate from. */
+function OwnFigures({ trip, own, symbol }: OwnFiguresProps) {
+  const { toast } = useToast();
+  const has = own.hotel !== undefined || own.food !== undefined;
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const save = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const costBreakdown: Record<string, unknown> = { ...(trip as any).costBreakdown };
+    for (const key of ["ownHotel", "ownFood"]) {
+      const typed = String(form.get(key) ?? "").trim();
+      if (typed) costBreakdown[key] = Number(typed);
+      else delete costBreakdown[key];
+    }
+    setSaving(true);
+    try {
+      const res = await apiRequest("PUT", `/api/v1/trips/${trip.id}`, { costBreakdown });
+      if (!res.ok) throw new Error();
+      await useTripStore.getState().fetchTrip(trip.id!);
+      setOpen(false);
+    } catch {
+      toast({
+        title: "Those figures didn't save",
+        description: "Check your connection and try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (!open)
+    return (
+      <Button
+        variant="outline"
+        className="mt-3"
+        onClick={() => setOpen(true)}
+        data-testid="button-own-figures"
+      >
+        {has ? "Change your hotel and food figures" : "Add your own figures"}
+      </Button>
+    );
+  return (
+    <form className="mt-3 grid gap-4" onSubmit={save} data-testid="own-figures">
+      <p>For everyone, for the whole trip. Put 0 if it's free, or leave it empty.</p>
+      <div className="trip-form-pair">
+        {(["Hotel", "Food"] as const).map((name) => (
+          <Field key={name} id={`own-${name}`} label={`${name} (${symbol})`}>
+            <Input
+              id={`own-${name}`}
+              name={`own${name}`}
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="1000000000"
+              step="any"
+              defaultValue={own[name === "Hotel" ? "hotel" : "food"]}
+            />
+          </Field>
+        ))}
+      </div>
+      <div className="flex gap-3">
+        <Button type="submit" variant="secondary" disabled={saving}>
+          {saving ? "Saving" : "Save figures"}
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 interface ExpenseFieldsProps {
   id: string;
   value: Partial<IExpense>;
+  fx: ReturnType<typeof useTripFx>;
   onChange: (next: Partial<IExpense>) => void;
   onSave: () => void;
   onCancel: () => void;
 }
 
-function ExpenseFields({ id, value, onChange, onSave, onCancel }: ExpenseFieldsProps) {
+function ExpenseFields({ id, value, fx, onChange, onSave, onCancel }: ExpenseFieldsProps) {
+  const currency = normalizeCurrency(value.currency, fx.own);
+  const choices = [...new Set([fx.own, fx.other, currency])].filter(Boolean);
   return (
     <form
       className="grid gap-4 py-5"
@@ -449,8 +542,27 @@ function ExpenseFields({ id, value, onChange, onSave, onCancel }: ExpenseFieldsP
           placeholder="Lunch, taxi, tickets"
         />
       </Field>
+      {choices.length > 1 && (
+        <fieldset>
+          <legend className="mb-2 font-semibold">Paid in</legend>
+          <div className="flex flex-wrap gap-2">
+            {choices.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className="btn"
+                aria-pressed={c === currency}
+                onClick={() => onChange({ ...value, currency: c })}
+                data-testid={`${id}-in-${c}`}
+              >
+                {getCurrencySymbol(c) === c ? c : `${getCurrencySymbol(c)} ${c}`}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <div className="trip-form-pair">
-        <Field id={`${id}-amount`} label={`Amount (${getCurrencySymbol(value.currency)})`}>
+        <Field id={`${id}-amount`} label={`Amount (${getCurrencySymbol(currency)})`}>
           <Input
             id={`${id}-amount`}
             type="number"
@@ -460,6 +572,11 @@ function ExpenseFields({ id, value, onChange, onSave, onCancel }: ExpenseFieldsP
             value={value.amount || ""}
             onChange={(e) => onChange({ ...value, amount: Number(e.target.value) })}
           />
+          {Number(value.amount) > 0 && fx.also(Number(value.amount), currency) && (
+            <small className="mt-1 block text-muted-foreground" aria-live="polite">
+              {fx.also(Number(value.amount), currency)}
+            </small>
+          )}
         </Field>
         <Field id={`${id}-category`} label="Category">
           <Select

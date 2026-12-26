@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { COUNTRY_SOS } from "@shared/emergencyNumbers";
 import { localLanguage } from "@shared/localPhrases";
 import { useCountryOf } from "@/hooks/useCountryOf";
+import { rateText } from "@/lib/currency";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { apiRequestJson } from "@/lib/queryClient";
 
@@ -10,7 +11,10 @@ const EURO = "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK";
 export const CURRENCY: Record<string, string> = {
   ...Object.fromEntries(EURO.split(" ").map((c) => [c, "EUR"])),
   ...{ IN: "INR", US: "USD", GB: "GBP", JP: "JPY", CA: "CAD", AU: "AUD", CH: "CHF", CN: "CNY" },
-  ...{ SG: "SGD", TH: "THB", ID: "IDR", MY: "MYR" },
+  ...{ SG: "SGD", TH: "THB", ID: "IDR", MY: "MYR", AE: "AED", LK: "LKR", NP: "NPR", MV: "MVR" },
+  ...{ VN: "VND", KR: "KRW", HK: "HKD", PH: "PHP", TR: "TRY", SA: "SAR", QA: "QAR", EG: "EGP" },
+  ...{ NZ: "NZD", ZA: "ZAR", KE: "KES", BR: "BRL", MX: "MXN", SE: "SEK", NO: "NOK", DK: "DKK" },
+  ...{ PL: "PLN", CZ: "CZK", HU: "HUF", RO: "RON", IS: "ISK", IL: "ILS" },
 };
 
 /** Who measured this weather, or "" when the server could only estimate it. */
@@ -52,7 +56,7 @@ export function usePlaceFacts(place: string, enabled = true) {
       : money === home
         ? `${money}, same as you`
         : rate?.rate
-          ? `1 ${money} is ${rate.rate} ${home}`
+          ? rateText(rate.rate, money, home)
           : money,
     weather: live
       ? `${Math.round(live.temperature)}°C, ${String(live.condition).toLowerCase()} now`

@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { useCountryOf } from "@/hooks/useCountryOf";
 import { CURRENCY, weatherSource } from "@/hooks/usePlaceFacts";
+import { rateText } from "@/lib/currency";
 import { haversineMeters } from "@/lib/geo";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { apiRequestJson } from "@/lib/queryClient";
@@ -135,7 +136,7 @@ export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
           </div>
         )}
         <ul>
-          <Item title="Money" source="European Central Bank, through Frankfurter">
+          <Item title="Money" source="Frankfurter, from central bank rates">
             <p data-testid="ready-money">
               {looking ||
                 (!money
@@ -143,7 +144,7 @@ export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
                   : money === home
                     ? `${country} uses ${money}, same as you. Nothing to exchange.`
                     : rate?.rate
-                      ? `1 ${money} is ${rate.rate} ${home} today.`
+                      ? `${rateText(rate.rate, money, home)}.`
                       : rating
                         ? "Getting the rate"
                         : `${country} uses ${money}. Today's rate didn't load.`)}
