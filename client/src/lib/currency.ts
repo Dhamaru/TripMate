@@ -22,7 +22,8 @@ export function getCurrencySymbol(currency?: string): string {
 
 /** "₹1,200", "€12.50" or "AED 40". Small amounts keep their cents. */
 export function formatMoney(amount: number, currency = "INR"): string {
-  const n = Math.abs(amount);
+  // To the cent first: a converted 63.9999 is "€64", not "€64.00".
+  const n = Math.round(Math.abs(amount) * 100) / 100;
   const symbol = getCurrencySymbol(currency);
   const text = n.toLocaleString(currency === "INR" ? "en-IN" : "en-US", {
     minimumFractionDigits: n < 100 && !Number.isInteger(n) ? 2 : 0,

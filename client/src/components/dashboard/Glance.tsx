@@ -4,7 +4,6 @@ import { PlaceFacts } from "@/components/trip/PlaceFacts";
 import { usePlaceFacts } from "@/hooks/usePlaceFacts";
 import { useTripFx } from "@/hooks/useTripFx";
 import { useToast } from "@/hooks/use-toast";
-import { formatMoney } from "@/lib/currency";
 import { apiRequestJson } from "@/lib/queryClient";
 import { notIncluded, tripMoney } from "@/lib/tripMoney";
 import type { PackingList } from "@shared/schema";
@@ -21,8 +20,7 @@ export function Glance({ trip }: { trip: Trip }) {
   const packed = items.filter((i) => i.packed).length;
 
   const fx = useTripFx(trip.destination, trip.currency);
-  const { budget, total, left, missing } = tripMoney(trip, fx.rates);
-  const money = (n: number) => formatMoney(Math.round(n), fx.own);
+  const { budget, total, left, missing } = tripMoney(trip, fx.rates, fx.abroad);
 
   return (
     <section className="glance" data-testid="glance">
@@ -33,12 +31,12 @@ export function Glance({ trip }: { trip: Trip }) {
           budget > 0 && (
             <>
               <Link href={`/app/trips/${id}?tab=budget`}>
-                {left === null ? money(budget) : `${money(left)} ${left < 0 ? "over" : "left"}`}
+                {left === null ? fx.main(budget) : `${fx.main(left)} ${left < 0 ? "over" : "left"}`}
               </Link>
-              {fx.also(1) && <small>{fx.also(left === null ? budget : Math.abs(left))}</small>}
+              {fx.rate > 0 && <small>{fx.beside(left ?? budget)}</small>}
               <small>
-                {money(total)} planned or paid
-                {left === null ? `. ${notIncluded(missing)}` : ` of ${money(budget)}`}
+                {fx.both(total)} planned or paid
+                {left === null ? `. ${notIncluded(missing)}` : ` of ${fx.both(budget)}`}
               </small>
             </>
           )
