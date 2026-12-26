@@ -373,7 +373,7 @@ export function NotificationBell() {
         )}
 
         {settingsOpen && (
-          <div className="border-t border-border px-5 py-4">
+          <div className="min-h-0 overflow-y-auto border-t border-border px-5 py-4">
             <p className="mb-1 font-semibold">Notify me about</p>
             <NotificationKinds />
           </div>
