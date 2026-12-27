@@ -1,20 +1,26 @@
 import { Link } from "wouter";
+import { PageHead } from "@/components/page/PageParts";
+import { WithMenu } from "@/components/page/PublicPage";
 import { RoomNotice } from "@/components/room/RoomParts";
-import { useAuth } from "@/hooks/useAuth";
+
+const TITLE = "Wrong turn";
+const BODY = "This page doesn't exist, or it has moved.";
 
 export default function NotFound() {
-  const { isAuthenticated } = useAuth();
+  const back = (href: string) => (
+    <Link href={href} className="btn btn-main">
+      Back to TripMate
+    </Link>
+  );
   return (
-    <RoomNotice
-      plain
-      testId="not-found"
-      title="Wrong turn"
-      body="This page doesn't exist, or it has moved."
-      action={
-        <Link href={isAuthenticated ? "/app/home" : "/"} className="btn btn-main">
-          Back to TripMate
-        </Link>
-      }
-    />
+    <WithMenu
+      visitor={<RoomNotice plain testId="not-found" title={TITLE} body={BODY} action={back("/")} />}
+    >
+      <div data-testid="not-found">
+        <PageHead title={TITLE} actions={back("/app/home")}>
+          {BODY}
+        </PageHead>
+      </div>
+    </WithMenu>
   );
 }

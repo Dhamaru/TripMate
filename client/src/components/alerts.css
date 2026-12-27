@@ -45,3 +45,22 @@
   cursor: pointer;
   font-weight: 600;
 }
+/* The whole panel scrolls as one: with a list inside it scrolling by itself, a short
+   phone had no room left for the list. */
+.bell-panel {
+  max-height: min(34rem, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bell-top,
+.bell-end {
+  position: sticky;
+  z-index: 1;
+  background: hsl(var(--popover));
+}
+.bell-top {
+  top: 0;
+}
+.bell-end {
+  bottom: 0;
+}

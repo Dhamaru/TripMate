@@ -1,7 +1,9 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { LogoSmall } from "@/components/TripMateLogo";
 import { Label } from "@/components/ui/label";
+import { useIsFetching } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
+import { queryClient } from "@/lib/queryClient";
 import "./parts.css";
 
 interface PageHeadProps {
@@ -108,6 +110,9 @@ export function Failed({ what, onRetry, testId = "part-failed" }: FailedProps) {
 let since = 0;
 let left = -1000;
 
+const SLOW_MS = 10_000;
+const WAITING = { type: "active", fetchStatus: "fetching" } as const;
+
 /**
  * The one sign that something is on its way: the logo, and nothing at all for the
  * first 300ms. `small` sits inside a list, a panel or a map.
@@ -124,6 +129,19 @@ export function Still({ label, small }: { label: string; small?: boolean }) {
     },
     [],
   );
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), Math.max(0, SLOW_MS + start));
+    return () => clearTimeout(timer);
+  }, [start]);
+  // One part of a page: ask again for just that, so nothing typed beside it is lost.
+  const waiting = useIsFetching(WAITING, queryClient) > 0;
+  const retry = async () => {
+    if (!small || !waiting) return window.location.reload();
+    // A request that hangs has to be dropped first, or asking again waits for it too.
+    await queryClient.cancelQueries(WAITING);
+    await queryClient.refetchQueries({ type: "active", predicate: (q) => !q.state.data });
+  };
   return (
     <div
       className={small ? "still still-small" : "still"}
@@ -133,7 +151,19 @@ export function Still({ label, small }: { label: string; small?: boolean }) {
     >
       <LogoSmall />
       <span className="sr-only">{label}</span>
-      {!small && <p aria-hidden="true">Still going. Your connection may be slow.</p>}
+      {late && (
+        <div className="still-late" data-testid="still-late">
+          <p>This is taking longer than usual. Your connection may be slow.</p>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void retry()}
+            data-testid="button-still-retry"
+          >
+            Retry
+          </button>
+        </div>
+      )}
     </div>
   );
 }

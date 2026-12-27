@@ -1,5 +1,7 @@
 import { LogoLink, TripMateLogo } from "@/components/TripMateLogo";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
+import { Still } from "@/components/page/PageParts";
+import { useAuthStore } from "@/store";
 import { Link } from "wouter";
 import { ThemeToggle } from "@/components/room/RoomParts";
 import "./public.css";
@@ -27,8 +29,34 @@ export function PublicFooter({ children }: { children?: ReactNode }) {
   );
 }
 
-/** Frame for help, contact and the legal pages, signed in or not. */
+// Only people who are signed in need the menu, so nobody else downloads it.
+const AppLayout = lazy(() => import("@/components/layout/Layout"));
+
+/** The app's own menu around a page that's also open to visitors. */
+export function WithMenu({ children, visitor }: { children: ReactNode; visitor: ReactNode }) {
+  const signedIn = useAuthStore((s) => s.isAuthenticated && !(s.user as any)?.isRoomGuest);
+  if (!signedIn) return visitor;
+  return (
+    <Suspense fallback={<Still label="Opening TripMate" />}>
+      <AppLayout>{children}</AppLayout>
+    </Suspense>
+  );
+}
+
+/** Frame for help, contact and the legal pages. Signed in, the menu stays. */
 export function PublicPage({ children }: { children: ReactNode }) {
+  const inside = (
+    <>
+      {children}
+      <div className="mt-12">
+        <PublicFooter />
+      </div>
+    </>
+  );
+  return <WithMenu visitor={<Frame>{children}</Frame>}>{inside}</WithMenu>;
+}
+
+function Frame({ children }: { children: ReactNode }) {
   return (
     <div className="public">
       <header className="public-top">

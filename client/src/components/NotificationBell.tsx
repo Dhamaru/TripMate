@@ -367,9 +367,9 @@ export function NotificationBell() {
       <PopoverContent
         align="end"
         collisionPadding={8}
-        className="flex max-h-[min(34rem,calc(100dvh-9rem))] w-[min(26rem,calc(100vw-1rem))] flex-col overflow-hidden p-0"
+        className="bell-panel w-[min(26rem,calc(100vw-1rem))] p-0"
       >
-        <div className="flex items-center justify-between pl-5 pr-2 pt-3">
+        <div className="bell-top flex items-center justify-between pl-5 pr-2 pt-3">
           <h2 className="text-[2.25rem]">Notifications</h2>
           <button
             type="button"
@@ -400,7 +400,7 @@ export function NotificationBell() {
         )}
 
         {settingsOpen && (
-          <div className="min-h-0 overflow-y-auto border-t border-border px-5 py-4">
+          <div className="border-t border-border px-5 py-4">
             <DeviceAlerts />
             <p className="mb-1 mt-4 font-semibold">Notify me about</p>
             <NotificationKinds />
@@ -416,7 +416,7 @@ export function NotificationBell() {
           </div>
         )}
 
-        <div className={`rows flex-1 overflow-y-auto ${settingsOpen ? "hidden" : ""}`}>
+        <div className={`rows ${settingsOpen ? "hidden" : ""}`}>
           {isError && !data ? (
             <div role="alert" className="px-5 py-10">
               <p>Your notifications didn't load.</p>
@@ -511,7 +511,7 @@ export function NotificationBell() {
         </div>
 
         {notifications.length > 0 && !settingsOpen && (
-          <div className="flex flex-wrap items-center gap-1 border-t border-border px-2 py-1">
+          <div className="bell-end flex flex-wrap items-center gap-1 border-t border-border px-2 py-1">
             {selectMode ? (
               <button
                 type="button"

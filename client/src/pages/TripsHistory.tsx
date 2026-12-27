@@ -172,7 +172,7 @@ export default function TripsHistory() {
             action={
               !filtering ? (
                 <Link href="/app/planner" className="btn btn-main btn-lg">
-                  Plan a trip
+                  New trip
                 </Link>
               ) : (
                 <Button
