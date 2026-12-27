@@ -31,12 +31,12 @@ const FAQS: { topic: Topic; q: string; a: string }[] = [
   {
     topic: "offline",
     q: "Can I use TripMate offline?",
-    a: "Partly. A trip you've opened online stays readable on that phone for 7 days. Voting, editing and maps need a connection.",
+    a: "Partly. A trip you've opened online stays readable on that phone for 7 days. Maps you download open without signal too. Voting, editing, search and directions need a connection.",
   },
   {
     topic: "offline",
-    q: "Where are the maps I downloaded?",
-    a: "In Maps, under Saved. They still open without signal. New downloads are paused for now.",
+    q: "How do I keep a map for when there's no signal?",
+    a: "While you're online, search for a place in Maps and tap Download this area, or open a trip's Map tab and tap Download for offline. Find them again in Maps, under Saved maps.",
   },
   {
     topic: "sharing",

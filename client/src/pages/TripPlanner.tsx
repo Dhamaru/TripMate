@@ -48,13 +48,7 @@ import {
   type CostInputs,
   type PlanCost,
 } from "@shared/tripCost";
-
-const travelStyles = [
-  { id: "adventure", name: "Adventure", caption: "Trails and thrills" },
-  { id: "relaxed", name: "Relaxed", caption: "Slow and easy" },
-  { id: "cultural", name: "Cultural", caption: "Sights and stories" },
-  { id: "culinary", name: "Food", caption: "Eat everything" },
-];
+import { TRIP_STYLES } from "@shared/tripStyles";
 
 const guessDefaultCurrency = guessHomeCurrency;
 
@@ -275,9 +269,7 @@ export default function TripPlanner() {
   // itinerary generator blends all of them into the plan instead of only
   // ever seeing the first one picked.
   function styleNamesPhrase(ids: string[]): string {
-    const names = ids
-      .map((id) => travelStyles.find((s) => s.id === id)?.id)
-      .filter((n): n is string => !!n);
+    const names = ids.filter((id) => TRIP_STYLES.some((s) => s.id === id));
     if (names.length === 0) return "mixed";
     if (names.length === 1) return names[0];
     return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -390,7 +382,7 @@ export default function TripPlanner() {
     const destination = params.get("destination");
     const style = params.get("style");
     if (destination) setTripForm((prev) => ({ ...prev, destination }));
-    if (style && travelStyles.some((s) => s.id === style)) setSelectedStyles([style]);
+    if (style && TRIP_STYLES.some((s) => s.id === style)) setSelectedStyles([style]);
   }, []);
 
   // Redirect if not authenticated
@@ -1360,9 +1352,7 @@ export default function TripPlanner() {
             </div>
 
             <fieldset id="plan-style">
-              <legend className="mb-1.5 font-semibold">
-                What kind of trip? Pick any that fit.
-              </legend>
+              <legend className="mb-1.5 font-semibold">Trip style. Pick any that fit.</legend>
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
@@ -1374,7 +1364,7 @@ export default function TripPlanner() {
                   <strong>Mixed</strong>
                   <span>{selectedStyles.length ? "A bit of everything" : "Suggested"}</span>
                 </button>
-                {travelStyles.map((style) => (
+                {TRIP_STYLES.map((style) => (
                   <button
                     key={style.id}
                     type="button"

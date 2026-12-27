@@ -1,56 +1,155 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Download TripMate</title>
-<link rel="icon" href="/apple-touch-icon.png" />
-<style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 2rem; padding: 2rem;
-    font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-    background: #0d2b2b; color: #e8e6df; text-align: center;
-  }
-  h1 { font-size: 1.6rem; margin: 0; }
-  p { margin: 0; opacity: .75; }
-  .row { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; }
-  a.btn {
-    display: flex; flex-direction: column; align-items: center; gap: .35rem;
-    min-width: 190px; padding: 1.25rem 1.5rem;
-    background: #12403c; border: 1px solid #1f5c54; border-radius: 14px;
-    color: #e8e6df; text-decoration: none; font-weight: 600;
-    transition: background .15s, transform .15s;
-  }
-  a.btn:hover { background: #1a544d; transform: translateY(-2px); }
-  a.btn span { font-weight: 400; font-size: .8rem; opacity: .7; }
-  .note { max-width: 34rem; font-size: .85rem; opacity: .6; }
-  a.plain { color: #7fd8c8; }
-</style>
-</head>
-<body>
-  <div>
-    <h1>Download TripMate</h1>
-    <p>Or just use it in the browser: <a class="plain" href="/app/home">open TripMate</a></p>
-  </div>
-  <div class="row">
-    <a class="btn" href="/download/TripMate-Setup.exe" download>
-      Windows
-      <span>.exe installer &middot; 64-bit</span>
-    </a>
-    <a class="btn" href="/download/TripMate.apk" download>
-      Android
-      <span>.apk &middot; sideload</span>
-    </a>
-  </div>
-  <p class="note">
-    Windows: first launch shows an "unknown publisher" warning &mdash; click
-    <b>More info &rarr; Run anyway</b>. Android: enable <b>Install unknown apps</b> for your
-    browser when prompted. Both are thin wrappers around the live site &mdash; they always
-    load the latest version, nothing to update.
-  </p>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Download TripMate</title>
+    <link rel="icon" href="/apple-touch-icon.png" />
+    <!-- The app's own colours and letters (client/src/index.css). This page works without the app. -->
+    <style>
+      @font-face {
+        font-family: "League Gothic";
+        src: url("/download/fonts/league-gothic-75.woff2") format("woff2");
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Anek Latin";
+        src: url("/download/fonts/anek-latin.woff2") format("woff2");
+        font-weight: 400 700;
+        font-display: swap;
+      }
+      :root {
+        color-scheme: light dark;
+        --ground: #f6f0e6;
+        --text: #12100e;
+        --soft: #5b534b;
+        --hair: #ddd3c5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ground: #12100e;
+          --text: #f6f0e6;
+          --soft: #b8afa4;
+          --hair: #2d2824;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        max-width: 46rem;
+        margin: 0 auto;
+        padding: 0 1.25rem 4rem;
+        background: var(--ground);
+        color: var(--text);
+        font:
+          400 1.0625rem/1.45 "Anek Latin",
+          system-ui,
+          sans-serif;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        min-height: 72px;
+        border-bottom: 1px solid var(--hair);
+      }
+      header a {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        min-height: 48px;
+        font:
+          400 1.75rem/1 "League Gothic",
+          Impact,
+          sans-serif;
+        text-decoration: none;
+      }
+      header img {
+        width: 32px;
+        height: 32px;
+        border-radius: 4px;
+      }
+      h1,
+      h2 {
+        margin: 0;
+        font:
+          400 clamp(3.5rem, 12vw, 5rem) / 0.9 "League Gothic",
+          Impact,
+          sans-serif;
+      }
+      h1 {
+        margin-top: 2.5rem;
+      }
+      h2 {
+        margin-top: 2.5rem;
+        font-size: 2rem;
+      }
+      p {
+        max-width: 60ch;
+        margin: 0.75rem 0 0;
+      }
+      .soft {
+        color: var(--soft);
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 4px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--text);
+        outline-offset: 3px;
+      }
+      .get {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+        gap: 0.75rem;
+        margin-top: 2rem;
+      }
+      .get a {
+        padding: 1rem 1.25rem;
+        border-radius: 4px;
+        background: #cf1d17;
+        color: #fff;
+        font-size: 1.25rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .get a:hover {
+        background: #a81410;
+      }
+      .get span {
+        display: block;
+        font-size: 1rem;
+        font-weight: 400;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="/"><img src="/apple-touch-icon.png" alt="" />TripMate</a>
+    </header>
+    <main>
+      <h1>Get the app</h1>
+      <p class="soft">
+        Or use it in the browser, with nothing to install: <a href="/app/home">open TripMate</a>.
+      </p>
+      <div class="get">
+        <a href="/download/TripMate-Setup.exe" download data-testid="get-windows">
+          Windows <span>Installer, 64-bit</span>
+        </a>
+        <a href="/download/TripMate.apk" download data-testid="get-android">
+          Android <span>APK file</span>
+        </a>
+      </div>
+      <h2>On Windows</h2>
+      <p>
+        The first time, Windows may warn about an unknown publisher, because the installer has no
+        paid certificate. If you downloaded it from this page and want to go on, choose
+        <b>More info</b>, then <b>Run anyway</b>.
+      </p>
+      <h2>On Android</h2>
+      <p>Your phone will ask you to allow installs from your browser before it opens the file.</p>
+      <p class="soft">Both apps open the live site, so what's inside is always up to date.</p>
+    </main>
+  </body>
 </html>

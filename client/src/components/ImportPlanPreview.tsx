@@ -1,4 +1,5 @@
 import { Empty } from "@/components/page/PageParts";
+import { tripStyleName } from "@shared/tripStyles";
 import { Button } from "@/components/ui/button";
 import { SpotTime, sortByTime } from "@/components/room/RoomParts";
 
@@ -82,8 +83,8 @@ export function ImportPlanPreview({
         {[
           plan?.destination,
           `${count} ${count === 1 ? "day" : "days"}`,
-          plan?.tripStyle,
-          BRACKET[plan?.budgetBracket] ?? "Mid-range",
+          `${tripStyleName({ travelStyle: plan?.tripStyle })} trip`,
+          BRACKET[plan?.budgetBracket],
         ]
           .filter(Boolean)
           .join(", ")}

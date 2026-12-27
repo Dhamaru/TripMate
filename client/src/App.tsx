@@ -59,8 +59,8 @@ function App() {
   return (
     <div id="main">
       <Opening />
-      <AppRoutes />
       <UpdateBar />
+      <AppRoutes />
       <AskFirst />
       <Suspense fallback={null}>{showAtlas && <AgentOverlayPanel />}</Suspense>
     </div>

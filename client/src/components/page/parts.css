@@ -22,9 +22,12 @@
 .still-small .logo-small {
   height: 2rem;
 }
-.still > p {
-  color: var(--soft);
-  animation: still-in 200ms ease-out calc(var(--t) + 9700ms) both;
+.still-late {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  max-width: 34ch;
+  text-align: center;
 }
 .still :is(path, circle) {
   transform-box: fill-box;

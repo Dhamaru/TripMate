@@ -1,3 +1,4 @@
+import { tripStyleName } from "@shared/tripStyles";
 import { Empty } from "@/components/page/PageParts";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
@@ -87,7 +88,7 @@ export default function PublicTripPage() {
           {tripDates(trip.days, trip.startDate, trip.endDate)}
           <span>
             {group}
-            {trip.travelStyle ? `, ${trip.travelStyle.toLowerCase()}` : ""}
+            {trip.travelStyle ? `, ${tripStyleName(trip).toLowerCase()} trip` : ""}
           </span>
         </p>
       </Stage>

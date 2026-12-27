@@ -275,8 +275,8 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
   }
   .btn:disabled {
     cursor: not-allowed;
-    background: none;
-    border: 2px dashed var(--edge);
+    background: var(--raise);
+    border: 2px solid var(--hair);
     color: var(--soft);
   }
   .link {

@@ -21,6 +21,7 @@ import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
 import { BeforeYouGo } from "@/components/trip/BeforeYouGo";
 import { weatherSource } from "@/hooks/usePlaceFacts";
 import { notIncluded, tripMoney } from "@/lib/tripMoney";
+import { TRIP_STYLES, tripStyleName } from "@shared/tripStyles";
 import { fetchWeather, keptSince } from "@/lib/weather";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { NotifyPrompt } from "@/components/trip/NotifyPrompt";
@@ -81,13 +82,6 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-
-const travelStyles = [
-  { id: "adventure", name: "Adventure" },
-  { id: "relaxed", name: "Relaxed" },
-  { id: "cultural", name: "Cultural" },
-  { id: "culinary", name: "Food" },
-];
 
 // Throws on a failed search (rate-limited, upstream error) so the empty-state can tell "search failed" from a genuine zero-result search.
 async function fetchPlaces(q: string) {
@@ -835,7 +829,7 @@ export default function TripDetail() {
     ) {
       toast({
         title: "Almost there",
-        description: "Add where you're going, how long for, how many of you and a travel style.",
+        description: "Add where you're going, how long for, how many of you and a trip style.",
         variant: "destructive",
       });
       return;
@@ -1179,9 +1173,6 @@ export default function TripDetail() {
     return <GuestRoomView trip={trip} presenceMembers={presenceMembers} />;
   }
 
-  const styles = (trip as any).travelStyles?.length
-    ? (trip as any).travelStyles.join(", ")
-    : String(trip.travelStyle || "").replace("-", " ");
   // The Budget tab's own sums, so the two can't disagree.
   const money = tripMoney(trip, fx.rates, fx.abroad);
   const facts: Array<[string, string]> = [
@@ -1200,7 +1191,7 @@ export default function TripDetail() {
         : "Nothing priced yet",
     ],
     ["Spent", fx.both(money.paid)],
-    ["Style", styles],
+    ["Trip style", tripStyleName(trip as any)],
     ["Getting there", trip.transportMode || ""],
     ["From", trip.origin || ""],
     [
@@ -1552,9 +1543,9 @@ export default function TripDetail() {
               </div>
             </div>
             <fieldset>
-              <legend className="mb-2 font-semibold">Travel style, pick as many as fit</legend>
+              <legend className="mb-2 font-semibold">Trip style. Pick any that fit.</legend>
               <div className="flex flex-wrap gap-2">
-                {travelStyles.map((style) => {
+                {TRIP_STYLES.map((style) => {
                   const selected = tripForm.travelStyles.includes(style.id);
                   return (
                     <button

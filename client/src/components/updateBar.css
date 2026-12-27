@@ -1,15 +1,10 @@
-/* Above the tab bar, under Atlas (50) and notices (100). */
+/* On top of the page, in its own space: over the page it hid whatever was under it. */
 .update-bar {
-  position: fixed;
-  inset: auto 0.75rem calc(var(--toast-clear, 0px) + 0.75rem);
-  z-index: 45;
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  max-width: 24rem;
-  padding: 0.5rem 0.5rem 0.5rem 1rem;
-  border: 2px solid var(--edge);
-  border-radius: 4px;
+  padding: 0.25rem 0.5rem 0.25rem 1.25rem;
+  border-bottom: 2px solid var(--edge);
   background: var(--ground);
   color: var(--text);
 }

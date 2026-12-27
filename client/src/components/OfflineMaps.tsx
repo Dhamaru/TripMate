@@ -981,8 +981,7 @@ export function OfflineMaps() {
             </Button>
           </div>
         )}
-        <DownloadArea place={area} />
-        <div className="tabline mt-6" role="group" aria-label="Maps">
+        <div className="tabline mt-4" role="group" aria-label="Maps">
           {(
             [
               ["explore", "Search"],
@@ -1218,6 +1217,7 @@ export function OfflineMaps() {
             </ul>
           </section>
         )}
+        <DownloadArea place={area} />
       </div>
 
       <NamePromptDialog
