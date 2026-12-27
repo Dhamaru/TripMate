@@ -1,7 +1,9 @@
 import React from "react";
+import { Still } from "@/components/page/PageParts";
+import { recover } from "@/lib/appUpdate";
 import { logCrash } from "@/lib/logger";
 
-type ErrorBoundaryState = { hasError: boolean; error?: Error };
+type ErrorBoundaryState = { hasError: boolean; recovering?: boolean; error?: Error };
 
 export default class ErrorBoundary extends React.Component<
   React.PropsWithChildren<{}>,
@@ -13,21 +15,30 @@ export default class ErrorBoundary extends React.Component<
   }
 
   static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error };
+    return { hasError: true, recovering: true, error };
   }
 
   componentDidCatch(error: any, info: any) {
     logCrash(error, String(info?.componentStack || ""));
     console.error("ErrorBoundary caught error:", error, info);
+    // Often an update: a file that's gone, or an old page with new answers.
+    void recover().then((reloading) => reloading || this.setState({ recovering: false }));
   }
 
   render() {
+    if (this.state.recovering) {
+      return (
+        <div className="page">
+          <Still label="Getting the latest version" />
+        </div>
+      );
+    }
     if (this.state.hasError) {
       return (
         <div className="page">
           <div className="empty">
             <h1>This page stopped working</h1>
-            <p>Try again. If it keeps happening, go back to the start.</p>
+            <p>Reloading gets the latest version. You stay signed in, and your saved maps stay.</p>
             {import.meta.env.DEV && (
               <details className="mb-5 max-h-40 overflow-auto bg-muted p-3 text-sm">
                 <summary>Error details</summary>
@@ -37,15 +48,13 @@ export default class ErrorBoundary extends React.Component<
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
-                onClick={() =>
-                  // A page file that failed to load stays failed until the page is opened again.
-                  /import|preload|chunk/i.test(this.state.error?.message ?? "")
-                    ? window.location.reload()
-                    : this.setState({ hasError: false, error: undefined })
-                }
+                onClick={() => {
+                  this.setState({ recovering: true });
+                  void recover(true);
+                }}
                 className="btn btn-main"
               >
-                Try again
+                Reload app
               </button>
               <a href="/" className="btn">
                 Go to the start

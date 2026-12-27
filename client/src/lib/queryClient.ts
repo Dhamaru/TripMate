@@ -60,6 +60,18 @@ function noteUnauthorized(res: Response) {
   window.dispatchEvent(new Event("tripmate:unauthorized"));
 }
 
+/** Tells lib/appUpdate.ts which version the server is on, and whether it turned this down. */
+function noteVersion(res: Response) {
+  const version = res.headers?.get("X-App-Version");
+  if (!version) return;
+  const failed = !res.ok && ![401, 403, 409, 429].includes(res.status);
+  window.dispatchEvent(new CustomEvent("tripmate:version", { detail: { version, failed } }));
+}
+
+let writing = 0;
+/** Something is being sent that a reload would cut off. */
+export const isWriting = () => writing > 0;
+
 const CSRF_COOKIE = "XSRF-TOKEN";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -111,6 +123,8 @@ export async function apiRequest(
   // Not AbortSignal.any(): iPhones before iOS 17.4 don't have it.
   if (signal?.aborted) controller.abort();
   signal?.addEventListener("abort", () => controller.abort(), { once: true });
+  const writes = !SAFE_METHODS.has(method.toUpperCase());
+  if (writes) writing++;
   try {
     const res = await fetch(url, {
       method,
@@ -121,6 +135,7 @@ export async function apiRequest(
       signal: controller.signal,
     });
     noteUnauthorized(res);
+    noteVersion(res);
     return res;
   } catch (e: any) {
     // "signal is aborted without reason" / "Failed to fetch" reached toasts.
@@ -133,6 +148,7 @@ export async function apiRequest(
     throw err;
   } finally {
     clearTimeout(timeoutId);
+    if (writes) writing--;
   }
 }
 
@@ -183,6 +199,7 @@ export const getQueryFn: <T>(options: { on401: UnauthorizedBehavior }) => QueryF
     });
 
     noteUnauthorized(res);
+    noteVersion(res);
     if (unauthorizedBehavior === "returnNull" && res.status === 401) {
       return null;
     }

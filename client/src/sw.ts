@@ -42,6 +42,7 @@ self.addEventListener("message", (event) => {
         ),
       );
       if (answers.every(Boolean)) await self.skipWaiting();
+      else event.ports[0]?.postMessage("busy");
     })(),
   );
 });
