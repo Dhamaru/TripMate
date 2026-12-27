@@ -351,6 +351,23 @@ describe("Packing", () => {
     expect(saved).toEqual([]);
   });
 
+  it("doesn't add your documents a second time from a template", async () => {
+    const doc = { name: "PAN Card", quantity: 1, is_mandatory: true };
+    server.use(
+      http.get("*/api/v1/packing-lists/templates", () =>
+        HttpResponse.json([
+          { id: "t", name: "Beach", items: [doc, { name: "Towel", quantity: 1 }] },
+        ]),
+      ),
+    );
+    await open();
+    fireEvent.keyDown(screen.getByRole("button", { name: "More" }), { key: "Enter" });
+    fireEvent.click(await screen.findByText("Templates"));
+    fireEvent.click(await screen.findByRole("button", { name: "Use" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use template" }));
+    await waitFor(() => expect(screen.getByTestId("packed-count")).toHaveTextContent("0 of 6"));
+  });
+
   it("opens the group of an item you add and scrolls to it, past a search or filter", async () => {
     await open();
     expect(screen.getByRole("button", { name: /^Misc/ })).toHaveAttribute("aria-expanded", "false");
