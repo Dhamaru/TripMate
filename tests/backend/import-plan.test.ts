@@ -132,8 +132,11 @@ describe("Import My Plan — parse-schedule endpoint", () => {
     // Both the model and its fallback are stand-ins: nothing here calls a paid one.
     const answer = JSON.stringify(CANNED_PARSED);
     const input = { scheduleText: VALID_SCHEDULE, groupSize: 4 };
+    const EACH =
+      "Price for one person. For a hotel or travel, the price for everyone. If the text gives a total for the group, divide it by the group size.";
+    const IMPORTER = `${EACH} Use 0 if unknown.`;
 
-    it("tells the importer and Atlas the same thing", async () => {
+    it("tells the importer and Atlas, and Atlas to leave out a price it doesn't know", async () => {
       const service = new AiUtilitiesService();
       const ask = vi.spyOn(service as any, "generateWithGemini").mockResolvedValue(answer);
       await service.parseSchedule(input);
@@ -141,15 +144,15 @@ describe("Import My Plan — parse-schedule endpoint", () => {
       expect(ask.mock.calls[0][0]).toContain("Group: 4");
       // It can ask again, so every question has to say it.
       for (const [, system] of ask.mock.calls)
-        expect(system).toContain(`- cost and entryFee: ${PRICE}`);
+        expect(system).toContain(`- cost and entryFee: ${IMPORTER}`);
 
       expect(PRICE).toBe(
-        "Price for one person. For a hotel or travel, the price for everyone. If the text gives a total for the group, divide it by the group size. Use 0 if unknown.",
+        `${EACH} Send this only when setting or changing the price. Leave it out if unknown. 0 means free.`,
       );
       const tools = JSON.stringify(TRIPMATE_TOOLS);
       for (const field of ["cost", "entryFee"])
         expect(tools).toContain(`"${field}":{"type":"number","description":"${PRICE}"}`);
-      expect(tools).not.toContain("What it costs");
+      expect(tools).not.toContain("Use 0 if unknown");
     });
 
     it("tells the second model too, when the first one fails", async () => {
@@ -159,7 +162,7 @@ describe("Import My Plan — parse-schedule endpoint", () => {
       service.openai = { chat: { completions: { create } } };
       await service.parseSchedule(input);
       expect(create).toHaveBeenCalledTimes(1);
-      expect(JSON.stringify(create.mock.calls[0])).toContain(PRICE);
+      expect(JSON.stringify(create.mock.calls[0])).toContain(IMPORTER);
     });
 
     it("doesn't reuse a plan read under the old instructions", async () => {

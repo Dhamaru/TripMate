@@ -12,9 +12,10 @@ import type { ChatCompletionTool } from "openai/resources/chat/completions";
 /**
  * OpenAI format tool definitions
  */
-// The pasted-plan prompt says the same, because `tripMoney` multiplies by the group.
+// The pasted-plan prompt starts the same, because `tripMoney` multiplies by the group. It
+// ends with "Use 0 if unknown": there every stop is new, but here a 0 would clear a price.
 export const PRICE =
-  "Price for one person. For a hotel or travel, the price for everyone. If the text gives a total for the group, divide it by the group size. Use 0 if unknown.";
+  "Price for one person. For a hotel or travel, the price for everyone. If the text gives a total for the group, divide it by the group size. Send this only when setting or changing the price. Leave it out if unknown. 0 means free.";
 
 const STOP = {
   type: "object",
