@@ -21,7 +21,8 @@ describe("styles a browser can't be asked about here", () => {
   it("styles each class on its own in one stylesheet only", () => {
     const owners: Record<string, Set<string>> = {};
     for (const file of readdirSync("client/src", { recursive: true }) as string[]) {
-      if (!file.endsWith(".css")) continue;
+      // phone.css is there to override the others, and is loaded from the start.
+      if (!file.endsWith(".css") || file === "phone.css") continue;
       const screen = css(file).split("@media print")[0];
       for (const [, names] of screen.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{/g))
         for (const name of names.split(",")) {
@@ -31,6 +32,21 @@ describe("styles a browser can't be asked about here", () => {
     }
     expect(Object.keys(owners).length).toBeGreaterThan(100);
     expect(Object.entries(owners).filter(([, files]) => files.size > 1)).toEqual([]);
+  });
+
+  it("keeps the phone text sizes to phones, readable, and scaled with the phone's own setting", () => {
+    const sheet = css("phone.css")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .trim();
+    expect(sheet.match(/@media/g)).toHaveLength(1);
+    expect(sheet).toMatch(/^@media \(max-width: 639\.98px\) \{[\s\S]*\n\}$/);
+    expect(sheet.split("\n}").length).toBe(2); // nothing after the block
+    const sizes = [...sheet.matchAll(/(?:font-size:|font:|--\w+: \d+)[^;]*?([\d.]+)(rem|px)/g)];
+    expect(sizes.length).toBeGreaterThan(5);
+    for (const [, n, unit] of sizes) {
+      expect(unit).toBe("rem");
+      expect(Number(n) * 16).toBeGreaterThanOrEqual(13);
+    }
   });
 
   it("sticks the brief beside the plan but not the vote box above it", () => {
