@@ -24,13 +24,22 @@ function isSafeId(value: unknown): value is string {
   return /^[A-Za-z0-9_-]{1,128}$/.test(trimmed);
 }
 
+/**
+ * "Continue with Google" gives an account its email address as its id (server/auth.ts),
+ * so a person's id may hold what a trip's never does. It's only ever compared, or
+ * matched as a plain string.
+ */
+export function isSafeUserId(value: unknown): value is string {
+  return typeof value === "string" && /^(?!\$)[A-Za-z0-9._%+'@-]{1,320}$/.test(value.trim());
+}
+
 export function assertSafeId(value: unknown, fieldName: string): string {
   if (!isSafeId(value)) throw new Error(`Invalid ${fieldName}`);
   return value.trim();
 }
 
 export function getTripRoleForUser(trip: any, userId: string): TripRole | null {
-  if (!trip || !isSafeId(userId)) return null;
+  if (!trip || !isSafeUserId(userId)) return null;
   const uid = userId.trim();
   if (trip.userId === uid) return "owner";
   if (Array.isArray(trip.collaborators) && trip.collaborators.some((c: any) => c?.userId === uid && c?.role === "editor")) return "editor";
@@ -58,7 +67,7 @@ export async function requireTripAccessAsync(
   minRole: TripRole = "viewer",
   tripModel: any = TripModel,
 ): Promise<TripAccessResult | null> {
-  if (!isSafeId(userId) || !isSafeId(tripId)) return null;
+  if (!isSafeUserId(userId) || !isSafeId(tripId)) return null;
   const trip = await tripModel.findOne({ _id: tripId.trim() });
   if (!trip) return null;
   return checkTripAccessFromDoc(trip, userId, minRole);

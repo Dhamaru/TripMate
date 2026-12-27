@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSafeUserId } from "./rbac";
 
 // Reject Mongo operators / prototype pollution keys in any object payload.
 const mongoOperatorKey = /^\$|\./;
@@ -221,7 +222,8 @@ export const manageCollaboratorArgsSchema = noUnknownKeys({
   action: z.enum(["add", "remove"]),
   email: safeEmail.optional(),
   role: safeRole.optional(),
-  collaboratorId: safeIdSchema.optional(),
+  // A person's id, which for a Google account is their email address.
+  collaboratorId: z.string().trim().refine(isSafeUserId, "Invalid id").optional(),
 });
 
 export const collaborateWithAgentsArgsSchema = noUnknownKeys({
