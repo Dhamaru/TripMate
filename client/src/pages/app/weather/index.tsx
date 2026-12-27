@@ -1,6 +1,6 @@
 import { ToolAbout } from "@/components/page/ToolAbout";
 import { useEffect, useRef, useState } from "react";
-import { Field, PageHead } from "@/components/page/PageParts";
+import { Field, PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WeatherWidget } from "@/components/WeatherWidget";
@@ -374,11 +374,13 @@ export default function WeatherPage() {
               </Button>
             </div>
           </form>
-          <p role="status" className="text-muted-foreground">
-            {loading
-              ? "Finding the place"
-              : message || (place ? place : "Search for a place to start.")}
-          </p>
+          {loading ? (
+            <Still small label="Finding the place" />
+          ) : (
+            <p role="status" className="text-muted-foreground">
+              {message || place || "Search for a place to start."}
+            </p>
+          )}
         </div>
         {/* Nothing until there's a place: with location blocked this sat on
             its loading state forever. */}
