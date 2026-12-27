@@ -110,6 +110,19 @@
   color: var(--soft);
   text-decoration: line-through;
 }
+/* On a phone the name gets a line of its own, so you can read what you rename. */
+@media (max-width: 479.98px) {
+  .pack-item-edit {
+    flex-wrap: wrap;
+    padding-block: 0.375rem;
+  }
+  .pack-item-edit :is(.pack-rename, .pack-name) {
+    flex-basis: calc(100% - 6.5rem);
+  }
+  .pack-item-edit .pack-quantity {
+    margin-left: auto;
+  }
+}
 .pack-tick-only {
   flex: none;
   margin-right: 0.625rem;
