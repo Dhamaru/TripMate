@@ -13,7 +13,10 @@ vi.mock("@/lib/streetMap", async () => {
       gl.made++;
       if (gl.real) return gl.real();
       const layer = Leaflet.layerGroup() as any;
-      layer.getMaplibreMap = () => ({ on: (n: string, f: () => void) => void (gl.on[n] = f) });
+      layer.getMaplibreMap = () => ({
+        on: (n: string, f: () => void) => void (gl.on[n] = f),
+        getStyle: () => ({ layers: [] }),
+      });
       return layer;
     },
   };

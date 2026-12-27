@@ -29,6 +29,8 @@ import {
 } from "@/lib/mapStops";
 import { pieceUrl, savedDays, ZOOM, type SavedMap } from "@/lib/savedMaps";
 import { dropPin } from "@/lib/offlineTiles";
+import { roadsFor } from "@/lib/darkRoads";
+import { useTheme } from "@/components/layout/ThemeProvider";
 import "../maps.css";
 import "./savedMaps.css";
 
@@ -64,6 +66,7 @@ export default function SavedMapView({ map: saved }: { map: SavedMap }) {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const viewRef = useRef<MapView | null>(null);
+  const { theme } = useTheme();
   const [state, setState] = useState<"opening" | "ready" | "gone" | "failed">("opening");
   const days = useMemo(() => (saved.area ? [] : savedDays(saved)), [saved]);
   const [day, setDay] = useState<ShownDay>(() => openingDay(days));
@@ -242,6 +245,10 @@ export default function SavedMapView({ map: saved }: { map: SavedMap }) {
       view?.remove();
     };
   }, [saved]);
+
+  useEffect(() => {
+    if (state === "ready" && viewRef.current) roadsFor(viewRef.current, theme === "dark");
+  }, [state, theme]);
 
   const showDay = () => {
     if (placed.length)

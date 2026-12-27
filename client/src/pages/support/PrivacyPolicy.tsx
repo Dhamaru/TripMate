@@ -58,9 +58,9 @@ const CLAUSES: Clause[] = [
         </p>
         <p>We keep the date and time you confirmed you are 18 or older and agreed to our terms.</p>
         <p>
-          Atlas can keep a short memory of how you travel, to suit its plans to you: your pace,
-          travel style, how much budget matters, food needs, favourite kinds of places, and how many
-          trips you have planned.
+          Atlas can keep a short memory of how you travel, to suit its plans to you: your pace, trip
+          style, how much budget matters, food needs, favourite kinds of places, and how many trips
+          you have planned.
         </p>
         <p>
           Your browser keeps copies of trips you open for up to a week, so they work offline. They

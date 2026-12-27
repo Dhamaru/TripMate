@@ -3,6 +3,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "@/components/maps.css";
 import { DARK_TILE_FILTER, dropPin } from "@/lib/offlineTiles";
+import { roadsFor } from "@/lib/darkRoads";
 import { directionsUrl } from "@/lib/directions";
 import { popupLine, reducedMotion } from "@/lib/mapPopup";
 import { clearOfSheet, onPhone, openSheet } from "@/lib/mapSheet";
@@ -61,7 +62,11 @@ function streetLayer(): MapPictures {
       drawn = streets(STYLES.street.attribution);
       layer.addLayer(drawn);
       const view = drawn.getMaplibreMap();
-      view.on("load", () => layer.fire("tileload"));
+      view.on("load", () => {
+        layer.fire("tileload");
+        drawn._ready = true;
+        darkRoads((layer as any)._map);
+      });
       view.on("error", failed);
     } catch {
       // Without WebGL it stops half on the map, where it breaks every later move.
@@ -94,6 +99,14 @@ export function setTiles(
 export function setDark(map: L.Map, dark: boolean) {
   const pane = map.getPane("tilePane");
   if (pane) pane.style.filter = dark ? DARK_TILE_FILTER : "";
+  darkRoads(map);
+}
+
+function darkRoads(map?: L.Map) {
+  const dark = !!map?.getPane("tilePane")?.style.filter;
+  map?.eachLayer((l: any) => {
+    if (l._ready) roadsFor(l.getMaplibreMap(), dark);
+  });
 }
 
 /** `kind` is ours, never user text: it lands in HTML. */

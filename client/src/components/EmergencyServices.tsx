@@ -47,6 +47,12 @@ export function countryInName(place: string): string {
   return Object.keys(COUNTRY_SOS).find((code) => countryName(code) === (said ?? last)) ?? "";
 }
 
+/** "Moghalrajpuram" out of "12-3, Moghalrajpuram, Vijayawada, Andhra Pradesh, 520010, India". */
+export function shortPlace(place: string): string {
+  const parts = place.split(",").map((s) => s.trim());
+  return parts.find((s) => /\p{L}{3}/u.test(s)) ?? parts[0] ?? place;
+}
+
 /** The trip you're on, or else the next one. */
 export function tripAhead(trips: Trip[] = [], today = new Date().toISOString().slice(0, 10)) {
   const last = (t: Trip) => String(t.endDate || t.startDate || "").slice(0, 10);
@@ -230,7 +236,8 @@ export function EmergencyServices({
     dial(service.phone.replace(/[^+\d]/g, ""), service.name);
   };
 
-  const near = locString && known ? locString : "you";
+  // The heading is for a glance: the full address is under the search box.
+  const near = known ? shortPlace(locString) : "you";
   const failed: EmergencyService["type"][] = isError
     ? ["hospital", "police"]
     : (data?.failed ?? []);
