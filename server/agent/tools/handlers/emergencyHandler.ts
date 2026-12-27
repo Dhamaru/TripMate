@@ -1,45 +1,44 @@
-// Emergency Handler — REUSES existing AiUtilitiesService.emergency()
-// Does NOT duplicate Gemini API calls
-
 import type { ToolResult } from "../../types";
+import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
+import { findNearbyHelp } from "../../../services/nearbyHelp";
 
-/**
- * Emergency handler that delegates to the existing AiUtilitiesService.
- * Accepts the service instance at call time to avoid circular dependency.
- */
+/** National numbers plus nearby help, saying which lookups failed. */
 export async function emergencyHandler(
   args: { destination: string; infoType?: string },
-  deps: { aiService: { emergency: (location: string) => Promise<unknown> } },
+  find = findNearbyHelp,
 ): Promise<ToolResult> {
   const start = Date.now();
+  const took = () => Date.now() - start;
   try {
     const destination = (args.destination || "").trim();
-    const infoType = args.infoType || "all";
-
     if (!destination) {
-      return { success: false, error: "Destination is required", durationMs: Date.now() - start };
+      return { success: false, error: "Destination is required", durationMs: took() };
     }
-
-    // Delegate to existing AiUtilitiesService.emergency() — no duplication
-    const result = await deps.aiService.emergency(destination);
-
-    // Filter by infoType if not 'all'
-    let filtered = result;
-    if (infoType !== "all" && Array.isArray(result)) {
-      filtered = (result as Array<{ type?: string }>).filter(
-        // infoType options are plural ("hospitals", "embassies"); item types are singular.
-        (item) =>
-          item.type?.toLowerCase() ===
-          infoType.toLowerCase().replace(/ies$/, "y").replace(/s$/, ""),
-      );
-    }
-
-    return { success: true, data: filtered, durationMs: Date.now() - start };
+    const { services, failed, countryCode } = await find(destination);
+    // infoType options are plural ("hospitals", "embassies"); kinds are singular.
+    const kind = (args.infoType || "all").toLowerCase().replace(/ies$/, "y").replace(/s$/, "");
+    const wanted = (type: string) => kind === "all" || type === kind;
+    const missing = failed.filter(wanted);
+    const numbers = COUNTRY_SOS[countryCode];
+    return {
+      success: true,
+      data: {
+        numbers: numbers
+          ? { police: numbers.police, ambulance: numbers.medical, fire: numbers.fire }
+          : { anyMobile: ANYWHERE_SOS, note: "This country's own numbers aren't known here." },
+        nearby: services.filter((s) => wanted(s.type)),
+        ...(missing.length && {
+          couldNotLookUp: missing,
+          note: "These lookups failed. Say so; never say there are none nearby.",
+        }),
+      },
+      durationMs: took(),
+    };
   } catch (err: unknown) {
     return {
       success: false,
       error: err instanceof Error ? err.message : "Emergency info fetch failed",
-      durationMs: Date.now() - start,
+      durationMs: took(),
     };
   }
 }
