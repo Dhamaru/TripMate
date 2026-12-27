@@ -67,6 +67,7 @@ export const zTripPlan = z.object({
               "museum",
               "temple",
               "park",
+              "hotel",
             ]),
             entryFee: z.number(),
             cost: z.number().optional(),
@@ -197,7 +198,13 @@ export class FormattingAgent {
           reasoning: dayPlan.theme || dayPlan.reasoning || `Exploring Day ${i + 1}`,
           activities: Array.isArray(dayPlan.activities)
             ? dayPlan.activities.map((act: any) => {
-                const mappedType = (act.type || "sightseeing").toLowerCase();
+                const given = (act.type || "sightseeing").toLowerCase();
+                // One name for a place to stay, or it falls through to "sightseeing".
+                const mappedType = /^(accommodation|stay|lodging|resort|hostel|check-?in)$/.test(
+                  given,
+                )
+                  ? "hotel"
+                  : given;
                 const validTypes = [
                   "sightseeing",
                   "restaurant",
@@ -206,6 +213,7 @@ export class FormattingAgent {
                   "museum",
                   "temple",
                   "park",
+                  "hotel",
                 ];
 
                 return {

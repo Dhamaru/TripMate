@@ -1,6 +1,6 @@
 /* The hero is a lit screen in both themes, like the stage. It has no box of
    its own, so the bar can stay stuck for the whole page.
-   `data-scrolled`: off the top. `data-named`: the name is under the bar.
+   `data-scrolled`: off the top. `data-top`: the bar is stuck there. `data-named`: the name is under the bar.
    `data-stuck`: the whole opening is. */
 .hero {
   --ground: #12100e;
@@ -54,6 +54,30 @@ html:has(.hero) {
   height: 100%;
   object-fit: cover;
 }
+/* A short opening shows the whole photo, not just its sky. On wide screens the photo
+   runs down both sides of the page, so there it stays full height. */
+@media (max-width: 1199.98px) {
+  .hero-reveal :is(.hero-back, .hero-fill img) {
+    height: min(100lvh, max(20rem, 68vw));
+  }
+}
+/* Two layers of dark. `--veil` is always there and is all the words need; this one
+   lifts gently on the first scroll. Nothing ever shows the photo at full. */
+.hero-back::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #12100e;
+  opacity: 0.4;
+  transition: opacity 900ms ease-out;
+}
+[data-scrolled] .hero-back::after {
+  opacity: 0;
+}
+/* Small lines on a white sky keep 4.5:1 under the same veil. */
+.hero-photo {
+  --soft: #ece4d8;
+}
 
 /* ── Bar ───────────────────────────────── */
 .hero-bar {
@@ -79,14 +103,31 @@ html:has(.hero) {
   opacity: 0;
   transition: opacity 120ms ease-out;
 }
-.hero-fill::after {
+/* Lines up with the fixed photo behind it, since the bar is stuck to the top. */
+.hero-fill:has(img) {
+  overflow: hidden;
+}
+.hero-fill img {
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  max-width: none;
+  object-fit: cover;
+}
+.hero-fill:has(img)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(18 16 14 / var(--veil));
+}
+.hero-fill:not(:has(img))::after {
   content: "";
   position: absolute;
   inset: 100% 0 auto;
   height: 1rem;
   background: linear-gradient(var(--ground), transparent);
 }
-[data-scrolled] .hero-fill {
+[data-top] .hero-fill {
   opacity: 1;
 }
 .hero-lead {
@@ -144,10 +185,9 @@ html:has(.hero) {
   position: absolute;
   inset: -56px 0 0;
   z-index: -1;
-  /* An even veil, so the name is as readable at the top as at the bottom. It
-     scrolls away with the name: the plan below sits on the photo itself. */
-  background:
-    linear-gradient(to top, rgb(18 16 14 / 0.75), transparent 45%), rgb(18 16 14 / var(--veil));
+  /* An even veil, so the name is as readable at the top as at the bottom, and
+     nothing dark gathers above the fade below. */
+  background: rgb(18 16 14 / var(--veil));
 }
 .hero-poster .hero-open {
   padding-bottom: 1.25rem;
@@ -181,36 +221,32 @@ html:has(.hero) {
 }
 
 /* ── Photo into page ───────────────────── */
-/* The photo belongs to the opening. It melts into the page's own colour before
-   the sheet starts, so everything below is read on a plain background. */
+/* The photo belongs to the opening. It goes dark before the sheet starts, and in
+   light the sheet then begins on a clean edge: cream over a photo is only haze. */
 .hero-open::after {
+  --melt: var(--page);
   content: "";
   position: absolute;
   inset: auto 0 0;
   z-index: -1;
-  height: 3rem;
+  height: 5rem;
+  /* Smoothstep: flat at both ends, so no edge shows where it starts. */
   background: linear-gradient(
     transparent,
-    color-mix(in srgb, var(--page) 10%, transparent) 20%,
-    color-mix(in srgb, var(--page) 50%, transparent) 50%,
-    color-mix(in srgb, var(--page) 90%, transparent) 80%,
-    var(--page)
+    color-mix(in srgb, var(--melt) 16%, transparent) 25%,
+    color-mix(in srgb, var(--melt) 50%, transparent) 50%,
+    color-mix(in srgb, var(--melt) 84%, transparent) 75%,
+    var(--melt)
   );
+}
+html.light .hero-open::after {
+  --melt: var(--ground);
 }
 .hero-poster .hero-open::after {
   display: none;
 }
-/* In light the page is cream: the white words stay clear of the melt. */
 html.light .hero:not(.hero-poster) .hero-open {
-  padding-bottom: 2.75rem;
-}
-@media (max-height: 700px) {
-  html.light .room:has(.join) > .hero:not(.hero-poster) .hero-open {
-    padding-bottom: 1.25rem;
-  }
-  .room:has(.join) > .hero .hero-open::after {
-    height: 1.5rem;
-  }
+  padding-bottom: 1.25rem;
 }
 /* The app's own header is part of the same near-black opening. */
 .shell:has(.hero-reveal) .shell-top {
@@ -241,21 +277,18 @@ html.light .shell:has(.hero-reveal) .shell-top {
   background: none;
   color: inherit;
 }
-/* Once the opening is gone the bar wears the page's own colours, over a light blur. */
-.hero-reveal[data-stuck] .hero-bar {
+/* Once the opening is gone the bar keeps the photo, or wears the page's own colours. */
+.hero-reveal[data-stuck]:not(.hero-photo) .hero-bar {
   --ground: var(--page);
   --text: var(--page-text);
   --soft: var(--page-soft);
   --edge: var(--page-edge);
 }
-.hero-reveal[data-stuck] .hero-fill {
-  background: color-mix(in srgb, var(--ground) 90%, transparent);
-  backdrop-filter: blur(12px);
-}
 .hero[data-stuck] .hero-fill::after {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
+  .hero-back::after,
   .hero-fill,
   .hero-mini,
   .hero-mark {
@@ -460,8 +493,9 @@ html.light .shell:has(.hero-reveal) .shell-top {
 .shell:has(.hero) .shell-top {
   position: static;
 }
+/* The bar and the tabs, and a little air, so nothing lands half under them. */
 html:has(.trip-page) {
-  scroll-padding-top: 7rem;
+  scroll-padding-top: 8.25rem;
 }
 /* Short enough that the first stop's vote buttons fit an 844px phone. */
 .trip-page .hero {
@@ -570,8 +604,7 @@ html:has(.trip-page) {
   background: none;
 }
 .trip-page .trip-tabs[data-stuck] {
-  background: color-mix(in srgb, var(--ground) 90%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--page); /* solid: half a word behind the tabs reads as a mistake */
 }
 /* On these pages nothing divides the opening, the tabs and the plan. */
 .room:has(> .hero-reveal) .room-sheet::before {
@@ -604,7 +637,47 @@ html:has(.trip-page) {
   }
 }
 
+.trip-page .room-sheet {
+  min-height: 100svh; /* a short tab doesn't throw you back to the top */
+}
+/* Where a new tab starts when you're already further down: right under the bar. */
+.tabs-top {
+  scroll-margin-top: -4.75rem;
+}
+.trip-tab > .tab-note {
+  margin: -0.75rem 0 1.25rem;
+}
+.tab-note {
+  max-width: 46ch;
+  color: var(--soft);
+}
+:is(.room-split, .trip-solo) > .tab-note {
+  padding: 0.75rem var(--pad) 0;
+}
+
 /* ── Wide ──────────────────────────────── */
+/* Room to spare: the page is a plain column and the photo stays at both sides. */
+@container room (min-width: 1200px) {
+  .hero-photo ~ .room-sheet {
+    background: linear-gradient(
+      to right,
+      rgb(18 16 14 / 0.5) calc(var(--pad) - 3rem),
+      var(--page) calc(var(--pad) - 3rem) calc(100% - var(--pad) + 3rem),
+      rgb(18 16 14 / 0.5) calc(100% - var(--pad) + 3rem)
+    );
+  }
+  /* The photo runs on beside the page, so the page simply starts. */
+  .hero-photo .hero-open::after {
+    display: none;
+  }
+  .hero-photo .hero-open {
+    padding-bottom: 1.5rem;
+  }
+  .trip-page .hero-photo ~ .room-sheet .trip-tabs {
+    margin-inline: calc(var(--pad) - 3rem);
+    padding-inline: 3rem;
+  }
+}
 @container room (min-width: 860px) {
   .hero-bar,
   .hero-open,

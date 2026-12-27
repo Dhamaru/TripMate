@@ -1,3 +1,4 @@
+import { ToolAbout } from "@/components/page/ToolAbout";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Field, PageHead, Still } from "@/components/page/PageParts";
@@ -174,6 +175,7 @@ export function LanguageTranslator() {
   return (
     <div data-testid="language-translator">
       <PageHead title="Translate" />
+      <ToolAbout tool="translate" />
       <div className="mt-6 grid max-w-xl gap-6">
         <div className="swap">
           <LanguageSelect

@@ -1,5 +1,6 @@
 // Task 15 — Recap panel component
 
+import { Still } from "@/components/page/PageParts";
 import { useState, useMemo } from "react";
 import { apiRequestJson } from "../../lib/queryClient";
 import { RecapCard } from "./RecapCard";
@@ -59,7 +60,7 @@ export function RecapPanel({
         </button>
       )}
 
-      {state === "loading" && <p role="status">Atlas is writing your recap</p>}
+      {state === "loading" && <Still small label="Atlas is writing your recap" />}
 
       {state === "done" && recap && <RecapCard recap={recap} destination={destination} />}
 

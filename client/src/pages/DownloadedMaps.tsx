@@ -54,16 +54,12 @@ export default function DownloadedMaps() {
 
       {maps.length === 0 && !busy ? (
         <Empty
+          trail
           title="No maps yet"
           action={
-            <span className="flex flex-wrap gap-2.5">
-              <Link href="/app/maps" className="btn">
-                Find a place
-              </Link>
-              <Link href="/app/trips" className="btn">
-                Your trips
-              </Link>
-            </span>
+            <Link href="/app/maps" className="btn btn-main">
+              Find a place
+            </Link>
           }
           testId="no-saved-maps"
         >

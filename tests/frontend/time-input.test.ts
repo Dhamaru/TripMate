@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { sortByTime } from "@/components/room/RoomParts";
 import { toInputTime, fromInputTime, nextAvailableTime } from "@/lib/time";
 
 // <input type="time"> needs 24h "HH:MM"; activities store "hh:mm AM/PM".
@@ -32,5 +33,33 @@ describe("default time for a new activity", () => {
 
   it("never wraps past the end of the day", () => {
     expect(nextAvailableTime([{ time: "11:00 PM", duration_minutes: 120 }])).toBe("11:00 PM");
+  });
+});
+
+describe("stops in time order", () => {
+  it("reads every way a plan writes a time, and leaves the saved ones alone", () => {
+    const day = [
+      "7:30pm",
+      "Any day",
+      "Evening",
+      "9.15 a.m.",
+      "12:30 PM",
+      "13:00",
+      "",
+      "Morning",
+    ].map((time) => ({ time }));
+    const before = JSON.stringify(day);
+    expect(sortByTime(day).map((a) => a.time)).toEqual([
+      "Morning",
+      "9.15 a.m.",
+      "12:30 PM",
+      "13:00",
+      "Evening",
+      "7:30pm",
+      "Any day",
+      "",
+    ]);
+    expect(JSON.stringify(day)).toBe(before);
+    expect(toInputTime("Morning")).toBe("");
   });
 });

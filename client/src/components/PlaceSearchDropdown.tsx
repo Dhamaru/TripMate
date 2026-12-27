@@ -1,3 +1,4 @@
+import { Still } from "@/components/page/PageParts";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { PlaceSuggestion } from "@/hooks/usePlaceSuggestions";
 
@@ -84,7 +85,7 @@ export function PlaceSearchDropdown({
       className={`rows absolute left-0 right-0 z-50 mt-1 max-h-[50svh] overflow-y-auto rounded border-2 border-input bg-popover text-popover-foreground ${className ?? ""}`}
     >
       {isLoading && suggestions.length === 0 ? (
-        <p className="px-4 py-3 text-muted-foreground">Looking for places</p>
+        <Still small label="Looking for places" />
       ) : (
         suggestions.map((place, i) => (
           <button

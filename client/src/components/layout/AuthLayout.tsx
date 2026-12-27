@@ -2,7 +2,6 @@ import { LogoLink } from "@/components/TripMateLogo";
 import { forwardRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { LoaderCircle } from "lucide-react";
 import { Room, Stage, ThemeToggle, tripDates } from "@/components/room/RoomParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -105,7 +104,6 @@ export function SubmitButton({
         </p>
       )}
       <Button type="submit" size="lg" disabled={busy || !online} data-testid="auth-submit">
-        {busy && <LoaderCircle aria-hidden size={20} className="motion-safe:animate-spin" />}
         {busy ? busyText : children}
       </Button>
     </>

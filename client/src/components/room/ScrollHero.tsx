@@ -1,5 +1,5 @@
 import { LogoLink } from "@/components/TripMateLogo";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { TripPhoto } from "@/lib/tripPhoto";
 import { destinationPhoto } from "@/lib/destinationPhoto";
 import { PhotoCredit, ThemeToggle, fitLine } from "./RoomParts";
@@ -65,8 +65,14 @@ export function ScrollHero({
   const tall = poster ? Math.min(2, Math.max(1, 44 / size)) : 1;
 
   const [scrolled, setScrolled] = useState(false);
+  // The bar has reached the top, so its slice of the photo lines up with the photo.
+  const [atTop, setAtTop] = useState(false);
+  const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const look = () => setScrolled(window.scrollY > 8);
+    const look = () => {
+      setScrolled(window.scrollY > 8);
+      setAtTop(window.scrollY > 8 && (bar.current?.getBoundingClientRect().top ?? 1) <= 0);
+    };
     look();
     window.addEventListener("scroll", look, { passive: true });
     return () => window.removeEventListener("scroll", look);
@@ -76,8 +82,9 @@ export function ScrollHero({
 
   return (
     <div
-      className={`hero${poster ? " hero-poster" : ""}${compact ? " hero-compact" : ""}${reveal ? " hero-reveal" : ""}${/[gjpqy]/.test(place || "") ? " hero-low" : ""}`}
+      className={`hero${poster ? " hero-poster" : ""}${photo ? " hero-photo" : ""}${compact ? " hero-compact" : ""}${reveal ? " hero-reveal" : ""}${/[gjpqy]/.test(place || "") ? " hero-low" : ""}`}
       data-scrolled={scrolled || undefined}
+      data-top={atTop || undefined}
       data-named={named || undefined}
       data-stuck={stuck || undefined}
       style={
@@ -104,8 +111,13 @@ export function ScrollHero({
           )}
         </div>
       )}
-      <div className="hero-bar">
-        <span className="hero-fill" />
+      <div className="hero-bar" ref={bar}>
+        <span className="hero-fill">
+          {/* The same slice of the photo, so it stays in view while you read. */}
+          {photo && (
+            <img src={photo.sm} alt="" style={{ objectPosition: photo.focus }} aria-hidden="true" />
+          )}
+        </span>
         {lead}
         <span className="hero-slot">
           {!inApp && <LogoLink className="room-wordmark hero-mark" />}

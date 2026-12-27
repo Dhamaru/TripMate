@@ -353,7 +353,7 @@ describe("while drafting", () => {
     const said = () => screen.getByTestId("draft-stage").textContent;
     expect(said()).toBe("Drafting 3 days in Vadodara");
     step({ stage: "draft" });
-    await waitFor(() => expect(said()).toBe("Writing your days"));
+    await waitFor(() => expect(said()).toBe("Writing your 3 days in Vadodara"));
     await waitFor(() =>
       expect(screen.getByTestId("place-facts").textContent).toContain("Gujarati"),
     );

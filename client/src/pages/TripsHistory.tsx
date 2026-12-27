@@ -100,9 +100,11 @@ export default function TripsHistory() {
         <PageHead
           title="Your trips"
           actions={
-            <Link href="/app/planner" className="btn btn-main">
-              New trip
-            </Link>
+            trips?.length ? (
+              <Link href="/app/planner" className="btn btn-main">
+                New trip
+              </Link>
+            ) : undefined
           }
         />
         {tools && (
@@ -151,7 +153,7 @@ export default function TripsHistory() {
 
       <div>
         {tripsLoading ? (
-          <Still label="Loading your trips" />
+          <Still label="Opening your trips" />
         ) : error && !isUnauthorizedError(error as any) ? (
           <Empty
             title="Your trips didn't load"
@@ -165,6 +167,7 @@ export default function TripsHistory() {
           </Empty>
         ) : filteredTrips.length === 0 ? (
           <Empty
+            trail={!filtering}
             title={filtering ? "No trip matches" : "No trips yet"}
             action={
               !filtering ? (

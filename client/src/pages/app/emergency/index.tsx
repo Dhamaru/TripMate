@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Field } from "@/components/page/PageParts";
+import { Field, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmergencyServices } from "@/components/EmergencyServices";
@@ -307,9 +307,13 @@ export default function EmergencyPage() {
             <strong>Follow me as I travel</strong>
             <span>Keeps the nearest hospitals and police up to date.</span>
           </button>
-          <p role="status" className="text-muted-foreground">
-            {loading ? "Finding you" : message || (coords ? displayName : "")}
-          </p>
+          {loading ? (
+            <Still small label="Finding you" />
+          ) : (
+            <p role="status" className="text-muted-foreground">
+              {message || (coords ? displayName : "")}
+            </p>
+          )}
         </form>
       </EmergencyServices>
     </div>

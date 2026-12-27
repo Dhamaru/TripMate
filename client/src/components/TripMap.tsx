@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import L from "leaflet";
 import { useTheme } from "@/components/layout/ThemeProvider";
-import { Empty } from "@/components/page/PageParts";
+import { Empty, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useMapTilesNotice } from "@/components/MapTilesNotice";
 import { apiRequest } from "@/lib/queryClient";
@@ -754,9 +754,13 @@ export function TripMap({
       >
         <div ref={mapContainerRef} className="relative z-0 h-full w-full" />
         {!coords && (
-          <p className="absolute inset-0 grid place-items-center bg-muted" role="status">
-            {loading ? "Loading the map" : "We couldn't place this on the map"}
-          </p>
+          <div className="absolute inset-0 grid place-items-center bg-muted" role="status">
+            {loading ? (
+              <Still small label="Opening the map" />
+            ) : (
+              "We couldn't place this on the map"
+            )}
+          </div>
         )}
         {coords && tilesNotice}
         {coords && (

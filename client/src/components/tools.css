@@ -174,3 +174,35 @@
     gap: 4rem;
   }
 }
+
+/* What a tool is for (ToolAbout.tsx). */
+.tool-about {
+  max-width: 40rem;
+  margin-top: 0.5rem;
+  color: var(--soft);
+}
+.tool-about summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.tool-about summary::after {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.tool-about[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.tool-about ul {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0 0 0.5rem 1.125rem;
+  list-style: disc;
+}

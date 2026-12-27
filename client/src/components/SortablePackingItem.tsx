@@ -7,10 +7,11 @@ interface SortablePackingItemProps {
   item: IPackingListItem;
   /** Shows the handle, quantity and remove controls. */
   editing: boolean;
-  onToggle: () => void;
+  onToggle: (row: Element) => void;
   onDelete: () => void;
   onQuantity: (quantity: number) => void;
   onMove: (by: -1 | 1) => void;
+  onRename: (name: string) => void;
 }
 
 export function SortablePackingItem({
@@ -20,13 +21,19 @@ export function SortablePackingItem({
   onDelete,
   onQuantity,
   onMove,
+  onRename,
 }: SortablePackingItemProps) {
   const controls = useDragControls();
   const quantity = item.quantity || 1;
   const why = item.weatherDriven ? "for the weather" : item.activityDriven ? "for your plans" : "";
 
   return (
-    <Reorder.Item value={item} dragListener={false} dragControls={controls} className="pack-item">
+    <Reorder.Item
+      value={item}
+      dragListener={false}
+      dragControls={controls}
+      className={editing ? "pack-item pack-item-edit" : "pack-item"}
+    >
       {editing && (
         <button
           type="button"
@@ -46,21 +53,47 @@ export function SortablePackingItem({
         type="button"
         role="checkbox"
         aria-checked={item.packed}
-        className="pack-tick"
-        onClick={onToggle}
+        aria-label={editing ? item.name : undefined}
+        className={editing ? "pack-tick pack-tick-only" : "pack-tick"}
+        onClick={(e) => onToggle(e.currentTarget)}
       >
         <span className="pack-box" aria-hidden="true">
           {item.packed && <Check size={20} strokeWidth={3} />}
         </span>
-        <span className="pack-name">
-          {item.name}
-          {(why || (!editing && quantity > 1)) && (
-            <small>
-              {[!editing && quantity > 1 && `${quantity} of them`, why].filter(Boolean).join(", ")}
-            </small>
-          )}
-        </span>
+        {!editing && (
+          <span className="pack-name">
+            {item.name}
+            {(why || quantity > 1) && (
+              <small>
+                {[quantity > 1 && `${quantity} of them`, why].filter(Boolean).join(", ")}
+              </small>
+            )}
+          </span>
+        )}
       </button>
+      {editing &&
+        (item.is_mandatory ? (
+          <span className="pack-name flex-1">{item.name}</span>
+        ) : (
+          <input
+            className="pack-rename"
+            aria-label={`Rename ${item.name}`}
+            defaultValue={item.name}
+            maxLength={100}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") {
+                e.currentTarget.value = item.name;
+                e.currentTarget.blur();
+              }
+            }}
+            onBlur={(e) => {
+              const name = e.currentTarget.value.trim();
+              if (name && name !== item.name) onRename(name);
+              else e.currentTarget.value = item.name;
+            }}
+          />
+        ))}
       {editing && (
         <>
           <QuantityControl quantity={quantity} onChange={onQuantity} label={item.name} />

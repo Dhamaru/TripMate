@@ -1,3 +1,4 @@
+import { Still } from "@/components/page/PageParts";
 import { forgetTrip } from "@/lib/forgetTrip";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -367,7 +368,7 @@ export function CollaboratorManager({
         <div>
           <h3>{isOwner ? "On this trip with you" : "On this trip"}</h3>
           {isLoading ? (
-            <p className="py-3 text-muted-foreground">Loading who's in</p>
+            <Still small label="Finding who's in" />
           ) : !collaborators?.length ? (
             <p className="py-3 text-muted-foreground">No one yet. Send the link to get started.</p>
           ) : (

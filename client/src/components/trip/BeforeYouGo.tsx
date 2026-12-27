@@ -1,3 +1,4 @@
+import { sortByTime } from "@/components/room/RoomParts";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
@@ -39,7 +40,7 @@ const FAR_KM = 25;
 export function areasByDay(trip: Trip) {
   let last: { day: number; lat: number; lon: number } | null = null;
   return (trip.itinerary || []).flatMap((d, i) => {
-    const stops = (d.activities || []) as any[];
+    const stops = sortByTime((d.activities || []) as any[]);
     if (!stops.length) return [];
     const day = i + 1;
     // Some stops carry their own title as the place, which isn't an area.

@@ -109,7 +109,7 @@ export default function Home() {
           <PageHead title={isLoading || error ? title : "Where to?"} />
           <div>
             {isLoading ? (
-              <Still label="Loading your trips" />
+              <Still label="Opening your trips" />
             ) : error ? (
               <Empty
                 title="Your trips didn't load"

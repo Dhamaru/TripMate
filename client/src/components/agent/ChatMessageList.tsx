@@ -1,4 +1,5 @@
 // Task 7 — Chat message list with auto-scroll
+import { Empty, Still } from "@/components/page/PageParts";
 import { useEffect, useRef, useState } from "react";
 import { useAgentStore } from "../../store";
 import { ToolCallBadge } from "./ToolCallBadge";
@@ -37,7 +38,7 @@ export function ChatMessageList() {
   const hasPendingConfirmation = messages.some((m) => m.pendingConfirmations?.length);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (messages.length) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
 
   const lastMessage = messages[messages.length - 1];
@@ -68,17 +69,16 @@ export function ChatMessageList() {
       aria-label="Conversation"
     >
       {isHistoryLoading && messages.length === 0 && (
-        <p className="text-muted-foreground">Opening your conversation</p>
+        <Still small label="Opening your conversation" />
       )}
       {!isHistoryLoading && messages.length === 0 && (
         <div className="chat-start">
-          <p className="h-tall">What do you want to sort out?</p>
-          <p className="mt-2 text-muted-foreground">
+          <Empty trail title="What do you want to sort out?">
             {context.currentTripId
-              ? "Atlas can see this trip's plan, budget and packing list."
-              : "Open a trip first and Atlas can work with its plan, budget and packing list."}
-          </p>
-          <ul className="rows mt-5">
+              ? "No messages yet. Atlas can see this trip's plan, budget and packing list."
+              : "No messages yet. Open a trip first and Atlas can work with its plan, budget and packing list."}
+          </Empty>
+          <ul className="rows">
             {(context.currentTripId ? TRIP_STARTERS : GENERIC_STARTERS).map((s) => (
               <li key={s}>
                 <button

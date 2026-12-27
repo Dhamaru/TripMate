@@ -1,3 +1,4 @@
+import { Still } from "@/components/page/PageParts";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Settings, X, CheckSquare, Square } from "lucide-react";
@@ -388,9 +389,7 @@ export function NotificationBell() {
               </Button>
             </div>
           ) : isPending ? (
-            <p role="status" className="px-5 py-10 text-muted-foreground">
-              Loading your notifications
-            </p>
+            <Still small label="Getting your notifications" />
           ) : notifications.length === 0 ? (
             <p className="px-5 py-10 text-muted-foreground">
               {filter === "unread"
@@ -469,7 +468,7 @@ export function NotificationBell() {
               disabled={loadingMore}
               className="min-h-12 w-full font-semibold"
             >
-              {loadingMore ? "Loading more" : "Load more"}
+              {loadingMore ? "Getting more" : "Load more"}
             </button>
           )}
         </div>

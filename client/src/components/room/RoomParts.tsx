@@ -1,3 +1,4 @@
+import { Still } from "@/components/page/PageParts";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/components/layout/ThemeProvider";
@@ -227,14 +228,30 @@ export function DayName({
   );
 }
 
+/** Where a time given in words falls in the day. */
+const PARTS: [RegExp, number][] = [
+  [/after\s?noon/i, 14 * 60],
+  [/morning|breakfast/i, 9 * 60],
+  [/noon|midday|lunch/i, 12 * 60 + 30],
+  [/evening|sunset/i, 18 * 60],
+  [/dinner|night/i, 20 * 60],
+];
+
+/** For showing only: the saved times and order stay as they are. No time comes last. */
 export function sortByTime<T extends { time?: string }>(activities: T[] = []): T[] {
-  const at = (a: T) => (a.time ? parseTimeToMinutes(a.time) : Infinity);
+  const at = (a: T) => {
+    const minutes = a.time ? parseTimeToMinutes(a.time) : NaN;
+    if (!Number.isNaN(minutes)) return minutes;
+    return PARTS.find(([words]) => words.test(a.time ?? ""))?.[1] ?? Infinity;
+  };
   return [...activities].sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)));
 }
 
 export function SpotTime({ time }: { time?: string }) {
   if (!time) return <span className="spot-time spot-time-none">Any time</span>;
   const total = parseTimeToMinutes(time);
+  // "Morning", or whatever else the plan says.
+  if (Number.isNaN(total)) return <span className="spot-time spot-time-none">{time}</span>;
   const h = Math.floor(total / 60);
   return (
     <span className="spot-time">
@@ -408,9 +425,7 @@ export function RoomLoading({ label, testId }: { label: string; testId: string }
         <LogoLink />
       </div>
       <div className="notice-body">
-        <p className="loading-label">{label}</p>
-        <span className="loading-bar" />
-        <span className="loading-bar loading-bar-short" />
+        <Still label={label} />
       </div>
     </div>
   );

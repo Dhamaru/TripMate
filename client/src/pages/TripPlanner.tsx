@@ -5,7 +5,7 @@ import { safeParsePlan, isValidPlanLike } from "@/lib/planParser";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Still } from "@/components/page/PageParts";
-import { DayName, Room, SpotTime, Stage } from "@/components/room/RoomParts";
+import { DayName, Room, SpotTime, Stage, sortByTime } from "@/components/room/RoomParts";
 import { PlannerMap } from "@/components/planner/PlannerMap";
 import { Input } from "@/components/ui/input";
 import {
@@ -29,10 +29,11 @@ import { useUserLocation } from "@/hooks/useUserLocation";
 import { PlaceSearchDropdown, usePlaceSearchKeys } from "@/components/PlaceSearchDropdown";
 import { ImportPlanPreview } from "@/components/ImportPlanPreview";
 import { useTripFx } from "@/hooks/useTripFx";
-import { readDraft, STAGE_TEXT } from "@/lib/draftStream";
+import { readDraft } from "@/lib/draftStream";
 import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
 import { usePlaceFacts } from "@/hooks/usePlaceFacts";
 import { PlaceFacts } from "@/components/trip/PlaceFacts";
+import { DraftSteps } from "@/components/planner/DraftSteps";
 import type { DraftStage } from "@shared/draftStages";
 import type { Trip } from "@/types/api.types";
 import {
@@ -792,7 +793,10 @@ export default function TripPlanner() {
     return applyCosts(devicePlan, costs);
   };
 
-  const [stage, setStage] = useState<DraftStage | null>(null);
+  // Every step the server has named for this draft, in order.
+  const [stages, setStages] = useState<DraftStage[]>([]);
+  const stage = stages[stages.length - 1] ?? null;
+  const setStage = (s: DraftStage) => setStages((had) => [...had, s]);
   const cancelDraft = useRef<() => void>(() => {});
   useEffect(() => () => cancelDraft.current(), []);
 
@@ -801,7 +805,7 @@ export default function TripPlanner() {
       // Cancelling frees the page at once and drops the request, which stops the draft
       // on the server too.
       const stop = new AbortController();
-      setStage(null);
+      setStages([]);
       cancelDraft.current = () => stop.abort();
       const cancelled = new Promise<never>((_, reject) =>
         stop.signal.addEventListener("abort", () => reject(new Error("cancelled"))),
@@ -1041,7 +1045,7 @@ export default function TripPlanner() {
           {showDraft && planMode === "ai"
             ? "Your draft plan"
             : planning
-              ? "Drafting your trip"
+              ? `Planning ${asked.split(",")[0]}`
               : "Plan a trip"}
         </h1>
         {/* Nothing to choose while it is being drafted, so the news comes first. */}
@@ -1160,17 +1164,12 @@ export default function TripPlanner() {
 
         {planMode === "ai" && planning && (
           <div className="py-6" data-testid="drafting">
-            <p role="status" className="text-xl font-semibold" data-testid="draft-stage">
-              {stage
-                ? STAGE_TEXT[stage]
-                : `Drafting ${tripForm.days || "your"} ${Number(tripForm.days) === 1 ? "day" : "days"} in ${tripForm.destination}`}
-            </p>
-            <p className="mt-1 mb-6 text-muted-foreground">
-              {slow
-                ? "Still working. Your details are safe, and you can cancel to change them."
-                : "This can take a minute or two."}
-            </p>
-            <PlaceFacts facts={facts} />
+            {planTripMutation.variables && (
+              <DraftSteps ask={planTripMutation.variables.ask} seen={stages} />
+            )}
+            <div className="mt-8">
+              <PlaceFacts facts={facts} />
+            </div>
           </div>
         )}
         {/* Straight inside the page column, so it can stay above the tab bar. */}
@@ -1436,34 +1435,36 @@ export default function TripPlanner() {
                     <DayName n={Number(d.day)} day={d} />
                   </header>
                   <ol>
-                    {(Array.isArray(d.activities) ? d.activities : []).map((a: any, i: number) => (
-                      <li key={i} className="spot">
-                        <SpotTime time={a.time ? String(a.time) : undefined} />
-                        <div className="min-w-0">
-                          <h3>{String(a.placeName || a.title || "Stop")}</h3>
-                          {a.address && (
-                            <p className="spot-place">
-                              <a
-                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.address)}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="underline underline-offset-4"
-                              >
-                                {String(a.address)}
-                              </a>
-                            </p>
-                          )}
-                          {Number(a.entryFee) > 0 && (
-                            <p className="spot-facts">Entry {fx.both(Number(a.entryFee))} each</p>
-                          )}
-                          {a.localFoodRecommendations?.length > 0 && (
-                            <p className="spot-facts">
-                              Try {a.localFoodRecommendations.map(String).join(", ")}
-                            </p>
-                          )}
-                        </div>
-                      </li>
-                    ))}
+                    {sortByTime(Array.isArray(d.activities) ? d.activities : []).map(
+                      (a: any, i: number) => (
+                        <li key={i} className="spot">
+                          <SpotTime time={a.time ? String(a.time) : undefined} />
+                          <div className="min-w-0">
+                            <h3>{String(a.placeName || a.title || "Stop")}</h3>
+                            {a.address && (
+                              <p className="spot-place">
+                                <a
+                                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.address)}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="underline underline-offset-4"
+                                >
+                                  {String(a.address)}
+                                </a>
+                              </p>
+                            )}
+                            {Number(a.entryFee) > 0 && (
+                              <p className="spot-facts">Entry {fx.both(Number(a.entryFee))} each</p>
+                            )}
+                            {a.localFoodRecommendations?.length > 0 && (
+                              <p className="spot-facts">
+                                Try {a.localFoodRecommendations.map(String).join(", ")}
+                              </p>
+                            )}
+                          </div>
+                        </li>
+                      ),
+                    )}
                   </ol>
                   {!d.activities?.length && (
                     <p className="py-3 text-muted-foreground">Nothing planned yet.</p>

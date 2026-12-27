@@ -21,7 +21,9 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { Empty } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
+import { isStay, stopLabel } from "@/lib/stopType";
 import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
 import { DayName, SpotTime, placeLine, sortByTime } from "@/components/room/RoomParts";
 import { apiRequest } from "@/lib/queryClient";
@@ -78,26 +80,6 @@ function showSavedVote(saved: any) {
 }
 
 // Sortable Item Component
-// The generator writes "restaurant", "museum" and so on; older trips use
-// "food" and "culture". Both need a name here or they all read "Activity".
-const TYPE_LABEL: Record<string, string> = {
-  travel: "Travel",
-  transport: "Travel",
-  hotel: "Stay",
-  accommodation: "Stay",
-  food: "Food",
-  restaurant: "Food",
-  cafe: "Cafe",
-  sightseeing: "Sight",
-  culture: "Culture",
-  museum: "Museum",
-  temple: "Temple",
-  nature: "Nature",
-  nightlife: "Night out",
-  shopping: "Shopping",
-  market: "Market",
-};
-
 function SortableActivity({
   activity,
   index,
@@ -153,11 +135,12 @@ function SortableActivity({
 
   const isTravelLeg = activity.type === "travel";
   const type = (activity.type || "activity").toLowerCase();
-  const isFoodOrStay = ["restaurant", "cafe", "accommodation", "hotel"].includes(type);
   const title =
     isTravelLeg && (activity.from || activity.to)
       ? [activity.from, activity.to].filter(Boolean).join(" to ")
       : activity.title || activity.placeName;
+  const stay = isStay(type, title);
+  const isFoodOrStay = stay || ["restaurant", "cafe"].includes(type);
   const place = placeLine({ title, placeName: activity.location || activity.placeName });
   const cost = Number(activity.cost) || Number(activity.entryFee);
   // Trips drafted before 25 December 2026 can hold made-up legs, from "Hotel" or to
@@ -165,7 +148,7 @@ function SortableActivity({
   const leg = activity.routeFromPrevious;
   const route = leg && !/^(hotel|restaurant)$/i.test(leg.from) && leg.to !== "Restaurant" && leg;
   const facts = [
-    TYPE_LABEL[type] ?? "Activity",
+    stopLabel(type, title),
     Number(activity.duration_minutes) > 0 && `${activity.duration_minutes} min`,
     cost > 0 && `about ${money(cost)}`,
     activity.bookingRequired && "book ahead",
@@ -233,10 +216,7 @@ function SortableActivity({
           {isFoodOrStay && onViewInPlaces ? (
             <Button
               onClick={() =>
-                onViewInPlaces(
-                  type === "accommodation" ? "hotels" : "food",
-                  activity.placeName || activity.title,
-                )
+                onViewInPlaces(stay ? "hotels" : "food", activity.placeName || activity.title)
               }
               variant="ghost"
               size="sm"
@@ -661,9 +641,9 @@ export function ItineraryManager({
       return null; // Next render will show cards
     }
     return (
-      <p className="py-6 text-muted-foreground">
-        No plan yet. Add dates or a number of days first.
-      </p>
+      <Empty trail title="No plan yet" testId="plan-no-days">
+        A plan needs days first. Add your dates in Edit trip details.
+      </Empty>
     );
   }
 
@@ -686,8 +666,30 @@ export function ItineraryManager({
     return "";
   };
 
+  const blank = itinerary.every((d) => d.activities.length === 0);
+
   return (
     <div>
+      {blank && (
+        <Empty
+          trail
+          title="Nothing planned yet"
+          testId="plan-empty"
+          action={
+            canEdit && (
+              <Button onClick={() => handleAddActivity(0)} data-testid="button-first-stop">
+                Add the first stop
+              </Button>
+            )
+          }
+        >
+          {canEdit
+            ? solo
+              ? "Your days are ready. Put one place in and build from there."
+              : "Your days are ready. Put one place in and everyone can vote on it."
+            : "Stops show up here as soon as someone adds one."}
+        </Empty>
+      )}
       {itinerary.map((day, dayIdx) => {
         const n = day.day || dayIdx + 1;
         return (
@@ -696,7 +698,7 @@ export function ItineraryManager({
               <DayName n={n} day={day} />
               <p className="plan-date">{getDayLabel(dayIdx, day)}</p>
             </header>
-            {day.activities.length === 0 && (
+            {day.activities.length === 0 && !blank && (
               <p className="plan-empty">
                 Nothing planned yet.
                 {canEdit &&

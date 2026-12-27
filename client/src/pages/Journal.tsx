@@ -536,6 +536,7 @@ export default function Journal() {
         </div>
       ) : (
         <Empty
+          trail
           testId="no-journal-entries"
           title="Nothing written yet"
           action={

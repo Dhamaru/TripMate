@@ -1,0 +1,135 @@
+/* ── Waiting ───────────────────────────── */
+/* Nothing for 300ms, then the logo, folding panel by panel. `--from` is how long
+   ago the wait began, so a second wait right after the first doesn't start over. */
+.still {
+  --t: calc(300ms + var(--from, 0ms));
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1rem;
+  min-height: 16rem;
+  padding: 1.5rem;
+  animation: still-in 200ms ease-out var(--t) both;
+}
+.still-small {
+  min-height: 0;
+  padding: 1rem;
+}
+.still .logo-small {
+  height: 5rem;
+  overflow: visible;
+}
+.still-small .logo-small {
+  height: 2rem;
+}
+.still > p {
+  color: var(--soft);
+  animation: still-in 200ms ease-out calc(var(--t) + 9700ms) both;
+}
+.still :is(path, circle) {
+  transform-box: fill-box;
+}
+@keyframes still-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .still path:nth-child(-n + 4) {
+    animation: still-panel 1600ms ease-in-out var(--t) infinite;
+  }
+  .still path:nth-child(2) {
+    animation-delay: calc(var(--t) + 100ms);
+  }
+  .still path:nth-child(3) {
+    animation-delay: calc(var(--t) + 200ms);
+  }
+  .still path:nth-child(4) {
+    animation-delay: calc(var(--t) + 300ms);
+  }
+  .still :is(path:nth-child(6), circle) {
+    animation: still-pin 1600ms ease-in-out calc(var(--t) + 300ms) infinite;
+  }
+}
+@keyframes still-panel {
+  0%,
+  60%,
+  100% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0.45;
+  }
+}
+@keyframes still-pin {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-10px);
+  }
+}
+
+/* ── Nothing here yet ──────────────────── */
+.trail {
+  display: block;
+  width: min(100%, 19rem);
+  margin-bottom: 1rem;
+  overflow: visible;
+}
+.trail circle {
+  fill: var(--soft);
+}
+.trail-pin {
+  fill: #cf1d17;
+}
+/* Dashed and empty, so nobody takes one for a real card. */
+.trail-card {
+  fill: none;
+  stroke: var(--soft);
+  stroke-dasharray: 3 4;
+  opacity: 0.45;
+}
+.trail g * {
+  transform-box: fill-box;
+}
+/* Dots for 1s, a pin every 200ms, each opening its card: about 2 seconds, once. */
+@media (prefers-reduced-motion: no-preference) {
+  .trail circle {
+    animation: still-in 120ms ease-out calc(var(--i) * 42ms) backwards;
+  }
+  .trail-pin {
+    animation: trail-pin 320ms cubic-bezier(0.3, 1.4, 0.5, 1) calc(900ms + var(--i) * 200ms)
+      backwards;
+  }
+  .trail-card {
+    transform-origin: top;
+    animation: trail-card 340ms ease-out calc(1200ms + var(--i) * 200ms) backwards;
+  }
+  .trail[data-busy] circle {
+    animation: trail-walk 1200ms linear calc(var(--i) * 50ms - 1200ms) infinite;
+  }
+}
+@keyframes trail-pin {
+  from {
+    opacity: 0;
+    transform: translateY(-26px);
+  }
+}
+@keyframes trail-card {
+  from {
+    opacity: 0;
+    transform: scaleY(0.1);
+  }
+}
+@keyframes trail-walk {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.15;
+  }
+}

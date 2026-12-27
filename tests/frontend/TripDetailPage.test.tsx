@@ -179,6 +179,6 @@ describe("TripDetailPage", () => {
 
     renderTripDetail();
 
-    expect(screen.getByText(/Loading trip details/i)).toBeInTheDocument();
+    expect(screen.getByText(/Opening your trip/i)).toBeInTheDocument();
   });
 });
