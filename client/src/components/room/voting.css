@@ -142,6 +142,10 @@
 }
 .postcard p {
   font-size: 0.9375rem;
+  text-wrap: balance;
+}
+.postcard-stamp .logo-small {
+  width: 100%;
 }
 .postcard-to {
   display: flex;

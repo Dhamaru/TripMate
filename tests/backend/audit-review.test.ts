@@ -9,7 +9,7 @@ import { UserModel, SessionModel, PackingListModel, TripModel } from "@shared/sc
 import { FeedbackAttachmentModel } from "../../server/models/FeedbackAttachment";
 import { isAllowedImageUpload } from "../../server/middleware/imageUpload";
 import { purgeOldGuests } from "../../server/scheduler";
-import { splitByCurrency } from "../../client/src/lib/expenseTotals";
+import { splitByCurrency } from "@shared/expenseTotals";
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
