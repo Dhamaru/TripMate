@@ -16,6 +16,7 @@ import { EmergencyServices } from "@/components/EmergencyServices";
 import { LanguageTranslator } from "@/components/LanguageTranslator";
 import { OfflineMaps } from "@/components/OfflineMaps";
 import { voiceFor } from "@/components/Translation";
+import { seasonFor } from "@/lib/season";
 import Packing from "@/pages/app/packing";
 
 const show = (ui: JSX.Element) =>
@@ -267,8 +268,9 @@ describe("Packing", () => {
       http.put("*/api/v1/packing-lists/:id", keep),
       http.get("*/api/v1/trips", () =>
         HttpResponse.json([
-          { id: "goa", destination: "Goa, India" },
-          { id: "paris", destination: "Paris, France" },
+          { id: "goa", destination: "Goa, India", startDate: "2026-12-20T00:00:00.000Z" },
+          { id: "paris", destination: "Paris, France", startDate: "2026-12-20T00:00:00.000Z" },
+          { id: "sydney", destination: "Sydney, Australia", startDate: "2026-12-20T00:00:00.000Z" },
         ]),
       ),
       http.get("*/api/v1/geocode", ({ request }) =>
@@ -284,9 +286,12 @@ describe("Packing", () => {
     cleanup();
     window.history.replaceState(null, "", trip ? `/?tripId=${trip}` : "/");
     show(<Packing />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Documents/ }));
-    const at = trip && { goa: "Goa, India", paris: "Paris, France" }[trip];
+    await screen.findByRole("button", { name: /^Documents/ });
+    const at =
+      trip && { goa: "Goa, India", paris: "Paris, France", sydney: "Sydney, Australia" }[trip];
     if (at) await waitFor(() => expect(screen.getByLabelText("Which trip?")).toHaveTextContent(at));
+    // Groups fold themselves once, just after the list first shows.
+    fireEvent.click(await screen.findByRole("button", { name: /^Documents/, expanded: false }));
   };
   const shown = () =>
     screen
@@ -351,6 +356,70 @@ describe("Packing", () => {
     expect(saved).toEqual([]);
   });
 
+  const seasonShown = () =>
+    within(screen.getByRole("group", { name: "Season" })).getByRole("button", { pressed: true })
+      .textContent;
+  const at = (lat: string, code: string) => () =>
+    HttpResponse.json([{ lat, lon: "1", address: { country_code: code } }]);
+  const LATS = { Goa: at("15.3", "in"), Paris: at("48.85", "fr"), Sydney: at("-33.87", "au") };
+  const located = () =>
+    server.use(
+      http.get("*/api/v1/geocode", ({ request }) =>
+        Object.entries(LATS).find(([name]) => request.url.includes(name))![1](),
+      ),
+    );
+
+  it.each([
+    ["goa", "Summer", "Sunscreen"],
+    ["paris", "Winter", "Thermal Wear"],
+    ["sydney", "Summer", "Sunscreen"],
+  ])("starts %s in December with %s", async (trip, season, item) => {
+    located();
+    await open(trip);
+    await waitFor(() => expect(seasonShown()).toBe(season));
+    fireEvent.change(screen.getByLabelText("Find an item"), { target: { value: item } });
+    expect(await screen.findByRole("checkbox", { name: item })).toBeTruthy();
+  });
+
+  it("lets the season you tap win, for that trip only", async () => {
+    located();
+    await open("paris");
+    await waitFor(() => expect(seasonShown()).toBe("Winter"));
+    fireEvent.click(screen.getByRole("button", { name: "Spring" }));
+    expect(seasonShown()).toBe("Spring");
+    expect(await screen.findByRole("button", { name: /^Meds/ })).toBeTruthy();
+  });
+
+  it("offers nothing to tick until it knows the season, unless you tap one", async () => {
+    let say = () => {};
+    const wait = new Promise<void>((done) => (say = done));
+    server.use(http.get("*/api/v1/geocode", async () => (await wait, LATS.Paris())));
+    window.history.replaceState(null, "", "/?tripId=paris");
+    show(<Packing />);
+    expect(await screen.findByText("Starting your list")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Autumn" }));
+    expect(screen.queryByText("Starting your list")).toBeNull();
+    say();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(seasonShown()).toBe("Autumn");
+  });
+
+  it("leaves a trip list saved earlier alone", async () => {
+    located();
+    const items = [{ name: "Swimwear", quantity: 1, packed: true, category: "Clothing" }];
+    lists = [{ id: "p", name: "Paris", season: "Summer", tripId: "paris", items }];
+    await open("paris");
+    await waitFor(() => expect(seasonShown()).toBe("Winter"));
+    expect(screen.queryByRole("button", { name: /^Footwear/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Clothing/ }));
+    expect(screen.getByRole("checkbox", { name: "Swimwear" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(saved).toEqual([]);
+  });
+
   it("doesn't add your documents a second time from a template", async () => {
     const doc = { name: "PAN Card", quantity: 1, is_mandatory: true };
     server.use(
@@ -380,4 +449,27 @@ describe("Packing", () => {
     expect(screen.getByRole("button", { name: /^Misc/ })).toHaveAttribute("aria-expanded", "true");
     expect(scrolled).toHaveBeenCalledWith(row);
   });
+});
+
+it("works out the season from where and when", () => {
+  const december = "2026-12-20T00:00:00.000Z";
+  expect(seasonFor(15.3, december)).toBe("Summer"); // Goa
+  expect(seasonFor(48.85, december)).toBe("Winter"); // Paris
+  expect(seasonFor(-33.87, december)).toBe("Summer"); // Sydney
+  const paris = (month: string) => seasonFor(48.85, `2026-${month}-01T00:00:00.000Z`);
+  expect(["02", "03", "05", "06", "08", "09", "11", "12"].map(paris)).toEqual([
+    "Winter",
+    "Spring",
+    "Spring",
+    "Summer",
+    "Summer",
+    "Autumn",
+    "Autumn",
+    "Winter",
+  ]);
+  expect(seasonFor(-33.87, "2026-07-01")).toBe("Winter");
+  expect(seasonFor(-33.87, "2026-04-01")).toBe("Autumn");
+  expect([23.5, -23.5].map((lat) => seasonFor(lat, "2026-01-01"))).toEqual(["Summer", "Summer"]);
+  expect(seasonFor(undefined, december)).toBe("Summer");
+  expect(seasonFor(48.85, undefined)).toBe("Summer");
 });

@@ -15,7 +15,14 @@ export function useCountryOf(place: string, enabled: boolean) {
     enabled: enabled && Boolean(place),
     retry: false,
   });
-  const address = Array.isArray(query.data) ? query.data[0]?.address : undefined;
+  const first = Array.isArray(query.data) ? query.data[0] : undefined;
+  const address = first?.address;
   const code = String(address?.country_code ?? "").toUpperCase();
-  return { ...query, code, country: countryName(code), state: String(address?.state ?? "") };
+  return {
+    ...query,
+    code,
+    country: countryName(code),
+    state: String(address?.state ?? ""),
+    lat: first?.lat ? Number(first.lat) : undefined,
+  };
 }
