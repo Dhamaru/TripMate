@@ -107,6 +107,7 @@ Deployed on Render: https://tripmate-ylt6.onrender.com
 
 ## Recent work log (most recent first — trim entries older than ~4-6 weeks)
 
+- - 2026-12-27: **Packing saves itself** (`client/src/lib/packingSaves.ts`): one draft per list, kept in localStorage per person until the server has it, one save at a time, and a three-way merge when someone else saved first (409). The page shows `draft ?? server list ?? starter list` and never copies server data into state. Times: `parseTimeToMinutes` reads "7:30pm", "7.30 p.m." and "19:30" and returns NaN for anything else; `sortByTime` orders for showing only.
 - **2026-12-27 — screens (branch `feat/screens`, not merged).** One loading sign (`Still`: the logo, after 300ms, carries on across a handover), one empty screen (`Empty trail`, never on a failure), the trip photo always there under a veil (`hero.css`: `--veil` is the floor, `.hero-back::after` lifts on scroll; the bar repeats the photo; from 1200px it shows at both sides), `DraftSteps` ticks only stages the server named, `ToolAbout` notes, packing suitcase with rename and Undo. A hotel saved as "sightseeing" reads Stay (`lib/stopType.ts`).
 - 2026-12-27: Google links on the privacy and terms pages open in a new window; in the installed app they replaced it with no way back.
 - 2026-12-27: Atlas is told today's date on the person's own clock (todayFor in tripClock.ts). It used the server's UTC date, so before 5:30am in India a trip starting today was said to start tomorrow.
