@@ -3,7 +3,7 @@ import { useLocation, Link } from "wouter";
 import { Book, ChevronDown, Compass, Grid2X2, Home, Moon, Sun, X } from "lucide-react";
 import { LogoLink } from "@/components/TripMateLogo";
 import { AtlasTriggerButton } from "@/components/agent/AtlasTriggerButton";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { Face } from "@/components/AccountMenu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -83,13 +83,6 @@ export default function Layout({ children, bare }: LayoutProps) {
     );
   }
 
-  const face = (
-    <Avatar className="h-9 w-9">
-      <AvatarImage src={user?.profileImageUrl} alt="" />
-      <AvatarFallback>{user?.firstName?.[0]?.toUpperCase() || "U"}</AvatarFallback>
-    </Avatar>
-  );
-
   return (
     <div className={cn("shell", bare && "shell-bare")}>
       {tabbed && (
@@ -139,7 +132,7 @@ export default function Layout({ children, bare }: LayoutProps) {
               <NotificationBell />
               <Link href="/app/profile" className="shell-me" aria-label="Your profile">
                 {user?.isGuest && <span className="tag">Guest</span>}
-                {face}
+                <Face />
               </Link>
             </div>
           </div>

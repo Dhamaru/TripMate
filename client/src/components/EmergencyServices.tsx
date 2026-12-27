@@ -4,13 +4,14 @@ import { PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { countryName, useCountryOf } from "@/hooks/useCountryOf";
+import { part } from "@/lib/appUpdate";
 import { directionsUrl } from "@/lib/directions";
 import { apiRequest } from "@/lib/queryClient";
 import type { Trip } from "@/types/api.types";
 import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
 import "./tools.css";
 
-const EmergencyMap = lazy(() => import("@/components/maps/EmergencyMap"));
+const EmergencyMap = lazy(part(() => import("@/components/maps/EmergencyMap")));
 
 export interface EmergencyService {
   id: string;

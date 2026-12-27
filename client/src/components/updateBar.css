@@ -1,0 +1,27 @@
+/* Above the tab bar, under Atlas (50) and notices (100). */
+.update-bar {
+  position: fixed;
+  inset: auto 0.75rem calc(var(--toast-clear, 0px) + 0.75rem);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 24rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border: 2px solid var(--edge);
+  border-radius: 4px;
+  background: var(--ground);
+  color: var(--text);
+}
+.update-bar p {
+  flex: 1;
+  font-weight: 600;
+}
+.update-bar .btn {
+  min-height: 44px;
+}
+@media print {
+  .update-bar {
+    display: none;
+  }
+}

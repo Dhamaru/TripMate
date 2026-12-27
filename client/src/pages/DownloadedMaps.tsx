@@ -6,10 +6,11 @@ import { Empty, PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { part } from "@/lib/appUpdate";
 import { refreshMap, useSavedMaps, type SavedMap } from "@/lib/savedMaps";
 import { useAuthStore } from "@/store";
 
-const SavedMapView = lazy(() => import("@/components/maps/SavedMapView"));
+const SavedMapView = lazy(part(() => import("@/components/maps/SavedMapView")));
 
 /** Everything here comes from the device, so it all works with no signal. */
 export default function DownloadedMaps() {

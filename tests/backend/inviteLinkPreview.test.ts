@@ -104,7 +104,7 @@ describe("link previews for invites", () => {
       serveStatic(app);
       const res = await request(app).get("/join/tokentoken12").set("Host", "trip.example");
       expect(res.status).toBe(200);
-      expect(res.headers["cache-control"]).toBe("no-cache");
+      expect(res.headers["cache-control"]).toContain("no-store");
       expect(res.text).toContain("Goa, India with Ananya. Are you in?");
       expect(res.text).toContain("http://trip.example/og/goa-v3.jpg");
     } finally {

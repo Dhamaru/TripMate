@@ -67,6 +67,21 @@ export async function setupVite(app: Express, server: Server) {
   });
 }
 
+let version: string | undefined;
+/** The built app's version: the name of its main file, the same thing its pages go by. */
+export function appVersion(): string {
+  if (version === undefined) {
+    const page = path.resolve(import.meta.dirname, "..", "dist", "public", "index.html");
+    version = fs.existsSync(page)
+      ? (fs.readFileSync(page, "utf-8").match(/src="\/assets\/([\w-]+)\.js"/)?.[1] ?? "")
+      : "";
+  }
+  return version;
+}
+
+/** The page and the service worker decide which version opens: no copy may be kept. */
+const NEVER_KEPT = "no-store, no-cache, must-revalidate";
+
 export function serveStatic(app: Express) {
   const distPath = path.resolve(import.meta.dirname, "..", "dist", "public");
 
@@ -75,16 +90,6 @@ export function serveStatic(app: Express) {
       `Could not find the build directory: ${distPath}, make sure to build the client first`,
     );
   }
-
-  // Service worker must never be cached by HTTP — browser needs to fetch fresh on every visit
-  // so it can detect new deploys and update itself
-  app.use((req, res, next) => {
-    if (req.path === "/sw.js" || req.path.startsWith("/workbox-")) {
-      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-      res.setHeader("Pragma", "no-cache");
-    }
-    next();
-  });
 
   app.use(
     express.static(distPath, {
@@ -95,7 +100,9 @@ export function serveStatic(app: Express) {
       // manifest, icons and robots.txt keep their names across releases and
       // were being cached as immutable for a year.
       setHeaders: (res, filePath) => {
-        if (!/[\\/]assets[\\/]/.test(filePath)) res.setHeader("Cache-Control", "no-cache");
+        if (/[\\/]public[\\/](index\.html|sw\.js)$/.test(filePath))
+          res.setHeader("Cache-Control", NEVER_KEPT);
+        else if (!/[\\/]assets[\\/]/.test(filePath)) res.setHeader("Cache-Control", "no-cache");
       },
       // express.static's default `index: true` auto-serves index.html itself
       // whenever a request resolves to it (including "/") — WITH the same 1y
@@ -104,10 +111,17 @@ export function serveStatic(app: Express) {
       // serving a stale index.html (pointing at an old JS bundle) to every
       // visitor for up to a year after a deploy. index.html must always be
       // revalidated, so route it through the catch-all below instead, which
-      // sets Cache-Control: no-cache.
+      // sets NEVER_KEPT.
       index: false,
     }),
   );
+
+  // A file of another version. Answering with the page instead would put HTML
+  // where a script belongs, in the browser and in the service worker's copies.
+  app.use("/assets", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.status(404).type("text").send("Not found");
+  });
 
   // Static download page lives at /download/index.html; serve it for the
   // bare /download URL too (express.static has index:false, so a directory
@@ -127,7 +141,7 @@ export function serveStatic(app: Express) {
       }
       const html = await fs.promises.readFile(path.resolve(distPath, "index.html"), "utf-8");
       const page = await withInvitePreview(html, req.path, `${req.protocol}://${req.get("host")}`);
-      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Cache-Control", NEVER_KEPT);
       res.type("html").send(page);
     } catch (err) {
       next(err);
@@ -139,7 +153,8 @@ export function serveStatic(app: Express) {
     if (isApiPath(req.originalUrl)) {
       return res.status(404).json({ message: "API route not found" });
     }
-    res.setHeader("Cache-Control", "no-cache");
-    res.sendFile(path.resolve(distPath, "index.html"));
+    // sendFile would otherwise set its own header.
+    res.setHeader("Cache-Control", NEVER_KEPT);
+    res.sendFile(path.resolve(distPath, "index.html"), { cacheControl: false });
   });
 }
