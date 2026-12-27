@@ -92,6 +92,8 @@ export async function apiRequest(
   timeoutMs = 150000,
   /** Aborting drops the request, so the server can stop working on it. */
   signal?: AbortSignal,
+  /** Finishes even if the page is closed meanwhile. Browsers allow 64 KB. */
+  keepalive = false,
 ): Promise<Response> {
   const headers: Record<string, string> = {};
   // Reminders before a trip come by day where this person is.
@@ -133,6 +135,7 @@ export async function apiRequest(
       credentials: "include",
       cache: "no-store",
       signal: controller.signal,
+      keepalive: keepalive && (!body || (typeof body === "string" && body.length < 20_000)),
     });
     noteUnauthorized(res);
     noteVersion(res);

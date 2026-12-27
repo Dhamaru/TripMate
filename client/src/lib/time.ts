@@ -7,15 +7,13 @@
 
 export function parseTimeToMinutes(timeStr?: string): number {
   if (!timeStr) return 0;
-  try {
-    const [time, modifier] = timeStr.split(" ");
-    let [hours, minutes] = time.split(":").map(Number);
-    if (modifier === "PM" && hours < 12) hours += 12;
-    if (modifier === "AM" && hours === 12) hours = 0;
-    return hours * 60 + (minutes || 0);
-  } catch {
-    return 0;
-  }
+  // Plans also bring "7:30pm", "7.30 p.m." and "19:30". Anything else is NaN: no time we can read.
+  const [, h, m = "0", half] =
+    /^\s*(\d{1,2})(?:[:.](\d{2}))?(?::\d{2})?\s*(?:([ap])\.?m\b)?/i.exec(timeStr) ?? [];
+  let hours = Number(h);
+  if (/p/i.test(half ?? "") && hours < 12) hours += 12;
+  if (/a/i.test(half ?? "") && hours === 12) hours = 0;
+  return hours * 60 + Number(m);
 }
 
 export function minutesToTimeString(totalMinutes: number): string {
@@ -60,6 +58,7 @@ export function nextAvailableTime(
 export function toInputTime(time?: string): string {
   if (!time) return "";
   const m = parseTimeToMinutes(time);
+  if (Number.isNaN(m)) return "";
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 

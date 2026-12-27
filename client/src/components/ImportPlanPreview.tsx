@@ -1,6 +1,6 @@
 import { Empty } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
-import { SpotTime } from "@/components/room/RoomParts";
+import { SpotTime, sortByTime } from "@/components/room/RoomParts";
 
 interface ImportPlanPreviewProps {
   plan: any;
@@ -22,7 +22,7 @@ function DayPlan({
   index: number;
   money: ImportPlanPreviewProps["money"];
 }) {
-  const stops = Array.isArray(day.activities) ? day.activities : [];
+  const stops: any[] = Array.isArray(day.activities) ? sortByTime(day.activities) : [];
   const leave = day.departureReminder;
   return (
     <section className="plan-day">

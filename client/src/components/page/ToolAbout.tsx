@@ -7,7 +7,7 @@ const TOOL_NOTES = {
     points: [
       "Start from what the trip needs, then add your own things.",
       "Tick things off as they go in the bag.",
-      "Save when you're done, so it's there on your other devices.",
+      "It saves itself, so it's there on your other devices.",
     ],
   },
   currency: {

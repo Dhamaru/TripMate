@@ -262,6 +262,7 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
         mutations: result.mutations,
         structuredData: result.structuredData,
         pendingConfirmations: result.pendingConfirmations,
+        undo: result.undo,
       })}\n\n`,
     );
 

@@ -32,7 +32,7 @@
 }
 .pack-hop {
   position: fixed;
-  z-index: 60;
+  z-index: 20; /* under the page header (30) */
   max-width: 60vw;
   overflow: hidden;
   padding: 0.25rem 0.625rem;
@@ -48,6 +48,43 @@
   .case-fill,
   .case-straps {
     transition: none;
+  }
+}
+/* Says where the list stands, above the tab bar. "Saved" goes away by itself. */
+.pack-saved {
+  position: fixed;
+  bottom: calc(var(--tabs) + 0.75rem + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: max-content;
+  max-width: calc(100vw - 2.5rem);
+  padding: 0.5rem 0.875rem;
+  border: 2px solid var(--text);
+  border-radius: 4px;
+  background: var(--ground);
+  font-weight: 600;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.pack-saved[data-state="idle"] {
+  visibility: hidden;
+}
+.pack-saved[data-state="saved"] {
+  animation: pack-saved 2.5s ease-in forwards;
+}
+.pack-saved .btn {
+  pointer-events: auto;
+}
+@keyframes pack-saved {
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    visibility: hidden;
   }
 }
 .seasons {

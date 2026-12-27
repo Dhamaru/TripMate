@@ -33,12 +33,16 @@ export function Suitcase({ part, at }: { part: number; at?: Ref<SVGSVGElement> }
   );
 }
 
-/** The ticked thing's name hops toward the case. It never waits for anything, and nothing waits for it. */
+/** The ticked thing's name hops into the case, if the case is on screen. It never waits for anything, and nothing waits for it. */
 export function hop(from: Element | null, to: Element | null, name: string) {
   if (!from || !to || !("animate" in from)) return;
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
   const a = from.getBoundingClientRect();
   const b = to.getBoundingClientRect();
+  // Under the page's header the case, or the row, can't be seen: nothing to fly to or from.
+  const top = document.querySelector(".shell-top")?.getBoundingClientRect().bottom ?? 0;
+  const inView = (r: DOMRect) => r.top >= top && r.bottom <= window.innerHeight;
+  if (!inView(b) || a.top < top) return;
   const chip = document.createElement("span");
   chip.className = "pack-hop";
   chip.setAttribute("aria-hidden", "true");
@@ -46,9 +50,7 @@ export function hop(from: Element | null, to: Element | null, name: string) {
   chip.style.left = `${a.left}px`;
   chip.style.top = `${a.top + a.height / 2 - 14}px`;
   document.body.append(chip);
-  // Scrolled past the case: head for the top edge it went under.
-  const y = Math.max(40, Math.min(window.innerHeight - 40, b.top + b.height / 2));
-  const move = `translate(${b.left + b.width / 2 - a.left}px, ${y - a.top - a.height / 2}px)`;
+  const move = `translate(${b.left + b.width / 2 - a.left}px, ${b.top + b.height / 2 - a.top - a.height / 2}px)`;
   const gone = chip.animate(
     [
       { transform: "none", opacity: 1 },

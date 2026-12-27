@@ -157,7 +157,7 @@ export default function TripDetail() {
   const [tabsStuck, tabsTop] = useScrolledPast();
   const spotFocus = useSpotFocus(
     (Array.isArray(trip?.itinerary) ? trip.itinerary : []).flatMap((d, i) =>
-      ((d.activities || []) as any[])
+      sortByTime((d.activities || []) as any[])
         .filter((a) => a.id)
         .map((a) => ({
           id: String(a.id),
@@ -1285,7 +1285,7 @@ export default function TripDetail() {
   const plan = (Array.isArray(trip.itinerary) ? trip.itinerary : []).map((d, i) => ({
     index: i,
     label: d.day || i + 1,
-    spots: (d.activities || []) as any[],
+    spots: sortByTime((d.activities || []) as any[]),
   }));
   const spots = plan.flatMap((d) => d.spots);
   const unvoted = spots.filter((a) => a.id && asVote(a.myVote) === 0);
@@ -1765,17 +1765,9 @@ export default function TripDetail() {
                     ))}
                   </div>
                   {placeLists.every((l) => !l.on) && (
-                    <Empty
-                      trail
-                      title="Nothing showing yet"
-                      testId="places-empty"
-                      action={
-                        <Button onClick={() => setShowSpots(true)} data-testid="button-show-sights">
-                          Show sights
-                        </Button>
-                      }
-                    >
-                      Pick hotels, food or sights to see what's around {trip.destination}.
+                    <Empty trail title="Nothing showing yet" testId="places-empty">
+                      Pick hotels, restaurants or sights above to see what's around{" "}
+                      {trip.destination}.
                     </Empty>
                   )}
                   {placeLists

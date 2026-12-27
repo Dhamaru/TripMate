@@ -113,36 +113,73 @@ export const getTripDetailsArgsSchema = noUnknownKeys({
 
 export const finalizeTripPlanArgsSchema = noUnknownKeys({
   tripId: safeIdSchema.optional(),
-  itinerary: z.array(z.record(z.string(), z.unknown())).min(1).max(60),
+  itinerary: z
+    .array(
+      z.object({
+        day: z.number().int().min(1).max(366).optional(),
+        dayIndex: z.number().int().min(0).max(365).optional(),
+        activities: z
+          .array(z.lazy(() => stopSchema))
+          .max(100)
+          .optional(),
+      }),
+    )
+    .min(1)
+    .max(60),
 });
 
-const itineraryActionSchema = z.enum([
-  "replace_day",
-  "add_activity",
-  "remove_activity",
-  "swap_activities",
-  "move_activity",
-]);
-const activitySchema = z.record(z.string(), z.unknown()).refine((v) => {
-  // prevent operator keys inside nested activity objects
-  try {
-    assertNoMongoOperators(v, "activity");
-    return true;
-  } catch {
-    return false;
-  }
-}, "Invalid activity payload");
-const activitiesSchema = z.array(activitySchema).max(100);
-
-export const modifyItineraryArgsSchema = noUnknownKeys({
-  tripId: safeIdSchema.optional(),
-  action: itineraryActionSchema,
-  dayIndex: z.number().int().min(0).max(365),
-  toDayIndex: z.number().int().min(0).max(365).optional(),
-  activityId: z.string().trim().min(1).max(200).optional(),
-  activity: activitySchema.optional(),
-  activities: activitiesSchema.optional(),
+const text = (max: number) => z.string().trim().max(max).optional();
+const price = z.coerce.number().finite().min(0).max(1_000_000_000).optional();
+// Everything Atlas may say about a stop. Anything else it sends is dropped, map
+// coordinates above all: the server looks those up.
+const stopSchema = z.object({
+  id: z.string().trim().min(1).max(200).optional(),
+  title: text(300),
+  placeName: text(300),
+  time: text(40),
+  address: text(500),
+  location: text(500),
+  type: text(60),
+  category: text(60),
+  duration_minutes: z.coerce.number().int().min(1).max(1440).optional(),
+  notes: text(2000),
+  description: text(2000),
+  cost: price,
+  entryFee: price,
 });
+const daySchema = z.number().int().min(0).max(365);
+const stopChangeSchema = z.preprocess(
+  // Its name until December 2026, which the model may still use.
+  (v: any) => (v?.action === "swap_activities" ? { ...v, action: "change_activity" } : v),
+  z.object({
+    action: z.enum([
+      "add_activity",
+      "change_activity",
+      "move_activity",
+      "remove_activity",
+      "replace_day",
+      "fill_locations",
+    ]),
+    dayIndex: daySchema.optional(),
+    toDayIndex: daySchema.optional(),
+    activityId: z.string().trim().min(1).max(200).optional(),
+    activity: stopSchema.optional(),
+    activities: z.array(stopSchema).max(100).optional(),
+  }),
+);
+
+/** A list of changes. One change sent without the list around it is read as a list of one. */
+export const modifyItineraryArgsSchema = z.preprocess(
+  (v: any) => {
+    if (!v || typeof v !== "object" || v.changes || !v.action) return v;
+    const { tripId, ...change } = v;
+    return { ...(tripId !== undefined && { tripId }), changes: [change] };
+  },
+  noUnknownKeys({
+    tripId: safeIdSchema.optional(),
+    changes: z.array(stopChangeSchema).min(1).max(100),
+  }),
+);
 
 export const getUserPreferencesArgsSchema = noUnknownKeys({});
 export const updateUserPreferencesArgsSchema = noUnknownKeys({

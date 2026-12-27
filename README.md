@@ -98,7 +98,7 @@ Express API (Node.js :5000)
         │                                    │── weatherHandler, currencyHandler, translateHandler
         │                                    │── placesHandler, emergencyHandler
         │                                    │── packingHandler, budgetHandler, journalToolHandler
-        │                                    │── modifyItineraryHandler, expenseToolHandler
+        │                                    │── tripHandler, tripEdits (plan and expenses)
         │                                    └── collaboratorToolHandler, tripPlannerHandler
         │
         │── MultiAgentOrchestrator (server/services/) — itinerary generation behind
@@ -117,7 +117,7 @@ MongoDB (Mongoose) — shared/schema.ts is the single source of truth for models
 
 ## Features
 
-- **Atlas Agent** — persistent chat, streamed responses, tool-use across weather/currency/translation/places/emergency/budget/packing/journal, real-time itinerary and expense edits with a confirm-step on destructive actions
+- **Atlas Agent** — persistent chat, streamed responses, tool-use across weather/currency/translation/places/emergency/budget/packing/journal, real-time itinerary and expense edits: one small change is saved with an Undo, anything bigger is asked about once on one card
 - **Trip Planner** — AI-generated multi-day itineraries, or parse a pasted free-text schedule into one
 - **Real-time collaboration** — invite collaborators, live itinerary/expense/journal updates over Socket.io, presence bubbles, in-app + toast notifications with per-type mute preferences
 - **Sessions & account** — real per-device session tracking (list/revoke from Profile), full data export, member-since, cascading account deletion

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Reorder } from "framer-motion";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -39,7 +39,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
+import {
+  editPacking,
+  findList,
+  openPacking,
+  savePacking,
+  usePackingSaves,
+  type Fresh,
+} from "@/lib/packingSaves";
 import { usePresence } from "@/hooks/usePresence";
 import { useSocket } from "@/hooks/useSocket";
 import { apiRequest, throwIfResNotOk } from "@/lib/queryClient";
@@ -118,10 +127,16 @@ const SEASONAL_DEFAULTS: Record<Season, { name: string; category: string }[]> = 
   ],
 };
 
-class ListConflictError extends Error {}
+const DOC_NAMES = new Set(MANDATORY_ITEMS.map((i) => i.name));
+/** One of our own documents, kept inside a season's list by older versions of this page. */
+const isDoc = (i: PackingItem) => !!i.is_mandatory && DOC_NAMES.has(i.name);
+/** Atlas marks its essentials the same way as documents, so those used to be left out. */
+const shownGear = (all: PackingItem[]): PackingItem[] =>
+  all.filter((i) => !isDoc(i)).map((i) => (i.is_mandatory ? { ...i, is_mandatory: false } : i));
 
 export default function PackingChecklist() {
   const { toast } = useToast();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [activeSeason, setActiveSeason] = useState<Season>("Summer");
   const [newItemName, setNewItemName] = useState("");
@@ -198,362 +213,71 @@ export default function PackingChecklist() {
     };
   }, [socketRef, selectedTripId, queryClient]);
 
-  const currentList = packingLists?.find((list) => {
-    if (selectedTripId !== "none") {
-      return String(list.tripId) === selectedTripId;
-    }
-    // For general list (no trip selected), exclude lists that belong to a trip
-    return (list.season === activeSeason || list.name.includes(activeSeason)) && !list.tripId;
-  });
+  // Trip lists by trip, the others by season. Each saves itself (lib/packingSaves.ts).
+  const slot = selectedTripId !== "none" ? `trip:${selectedTripId}` : `season:${activeSeason}`;
+  const currentList = findList(packingLists, slot);
+  // One Documents list for every season and trip: see DOCUMENTS_SEASON above.
+  const documentsList = findList(packingLists, "docs");
+  const { drafts, state: saveState } = usePackingSaves();
+  useEffect(() => openPacking(getId(user)), [user]);
 
-  // One global, season/trip-independent Documents list — see
-  // DOCUMENTS_SEASON above for why.
-  const documentsList = packingLists?.find(
-    (list) => list.season === DOCUMENTS_SEASON && !list.tripId,
-  );
-
-  const [localDocItems, setLocalDocItems] = useState<PackingItem[]>([]);
-  const [isDirtyDocs, setIsDirtyDocs] = useState(false);
-  // updatedAt of each list when its draft was last synced from the server.
-  const loadedVersionRef = useRef<Record<string, string | Date | undefined>>({});
-  const [localGearItems, setLocalGearItems] = useState<PackingItem[]>([]);
-  const [isDirtyGear, setIsDirtyGear] = useState(false);
-
-  // Save is deliberately manual (see handleSave below) — but a silent
-  // reload/tab-close was the actual live-reported bug: check off items,
-  // refresh, they're gone with zero warning. This doesn't change the
-  // manual-save design, it just stops the loss from being silent.
-  useEffect(() => {
-    if (!isDirtyGear && !isDirtyDocs) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
+  const freshGear = useMemo<Fresh>(() => {
+    const trip = userTrips?.find((t) => getId(t) === selectedTripId);
+    const name = selectedTripId !== "none" ? trip?.destination || "Trip" : activeSeason;
+    return {
+      name: `${name} Packing List`,
+      season: activeSeason,
+      ...(selectedTripId !== "none" && { tripId: selectedTripId }),
+      items: SEASONAL_DEFAULTS[activeSeason].map((i) => ({ ...i, quantity: 1, packed: false })),
     };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [isDirtyGear, isDirtyDocs]);
+  }, [userTrips, selectedTripId, activeSeason]);
+  // The first Documents list takes over the ticks from older lists, which had
+  // these items inside each season's own list.
+  const freshDocs = useMemo<Fresh>(() => {
+    const ticked = new Set(
+      (packingLists ?? [])
+        .flatMap((l) => l.items.filter((i) => i.packed).filter(isDoc))
+        .map((i) => i.name),
+    );
+    return {
+      name: "Travel Documents",
+      season: DOCUMENTS_SEASON,
+      items: MANDATORY_ITEMS.map((i) => ({
+        ...i,
+        quantity: 1,
+        packed: ticked.has(i.name),
+        category: ID_CATEGORY,
+      })),
+    };
+  }, [packingLists]);
 
-  // "Which season/trip am I looking at" — switching this must always show
-  // that context's own gear list, never leave the previous context's
-  // (possibly unsaved) items on screen. A draft cache keyed by this means
-  // switching away and back restores exactly what was there, saved or
-  // not — no data is ever silently lost by tab-switching mid-edit.
-  const contextKey =
-    selectedTripId !== "none" ? `trip:${selectedTripId}` : `season:${activeSeason}`;
-  const contextRef = useRef(contextKey);
-  contextRef.current = contextKey;
-  const gearDraftsRef = useRef<Record<string, { items: PackingItem[]; dirty: boolean }>>({});
-  const prevContextKeyRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    const prevKey = prevContextKeyRef.current;
-    if (prevKey === contextKey) return;
-    if (prevKey !== null) {
-      gearDraftsRef.current[prevKey] = { items: localGearItems, dirty: isDirtyGear };
-    }
-    const cached = gearDraftsRef.current[contextKey];
-    if (cached) {
-      setLocalGearItems(cached.items);
-      setIsDirtyGear(cached.dirty);
-    } else if (currentList) {
-      setLocalGearItems(currentList.items.filter((i: any) => !i.is_mandatory));
-      setIsDirtyGear(false);
-    } else if (!isLoading) {
-      setLocalGearItems(
-        SEASONAL_DEFAULTS[activeSeason].map((i) => ({
-          ...i,
-          quantity: 1,
-          packed: false,
-        })) as PackingItem[],
-      );
-      setIsDirtyGear(false);
-    }
-    prevContextKeyRef.current = contextKey;
-    // Only re-run on an actual context switch — currentList/isLoading
-    // changes for the *same* context are handled by the effect below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contextKey]);
-
-  // Sync gear with server state for the CURRENT context (initial load, or
-  // a refetch after this exact list was saved). Must NOT run while there
-  // are unsaved edits (isDirtyGear) — currentList comes from React Query
-  // and gets a new object identity on every background refetch (window
-  // refocus, socket-triggered invalidation, etc.), and this used to
-  // unconditionally overwrite localGearItems and reset the dirty flag
-  // whenever that happened, silently discarding pending checkbox toggles
-  // the user hadn't saved yet.
-  useEffect(() => {
-    if (isDirtyGear) return;
-    if (currentList) {
-      loadedVersionRef.current[getId(currentList)] = (currentList as any).updatedAt;
-      setLocalGearItems(currentList.items.filter((i: any) => !i.is_mandatory));
-    } else if (!isLoading) {
-      setLocalGearItems(
-        SEASONAL_DEFAULTS[activeSeason].map((i) => ({
-          ...i,
-          quantity: 1,
-          packed: false,
-        })) as PackingItem[],
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentList, isLoading, isDirtyGear]);
-
-  // Documents never depend on season or trip — one list, always in sync
-  // regardless of which tab is active.
-  useEffect(() => {
-    if (isDirtyDocs) return;
-    if (documentsList) {
-      loadedVersionRef.current[getId(documentsList)] = (documentsList as any).updatedAt;
-      setLocalDocItems(documentsList.items);
-    } else if (!isLoading) {
-      // First time this account gets a Documents list: carry forward
-      // packed state from any pre-existing per-season list that
-      // already had these items embedded (the old, pre-split data
-      // shape), rather than resetting every user's already-checked
-      // documents back to unpacked.
-      const priorMandatory = (packingLists || []).flatMap((l: any) =>
-        (l.items || []).filter((i: any) => i.is_mandatory),
-      );
-      setLocalDocItems(
-        MANDATORY_ITEMS.map((i) => {
-          const prior = priorMandatory.find((m: any) => m.name === i.name && m.packed);
-          return {
-            ...i,
-            quantity: 1,
-            packed: !!prior,
-            category: ID_CATEGORY,
-            is_mandatory: true,
-          };
-        }) as PackingItem[],
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [documentsList, isLoading, isDirtyDocs]);
-
-  // Saving is manual-only — the Save button is the single source of
-  // truth for when a write happens. No debounced autosave and no
-  // save-on-unload/navigate-away: isDirtyDocs/isDirtyGear only drive the
-  // button's visual state, never trigger a network request on their own.
-
-  // Merged view for rendering/search/filter/reorder — documents first,
-  // then this season's gear. Every mutation (toggle/quantity/delete/
-  // reorder/paste/template-load) operates on this combined array and
-  // passes the result to updateLocalItems, which resplits it back into
-  // the two underlying buckets by is_mandatory.
-  const items = [...localDocItems, ...localGearItems];
+  const wholeGear = drafts[slot]?.items ?? currentList?.items ?? freshGear.items;
+  const wholeDocs = drafts.docs?.items ?? documentsList?.items ?? freshDocs.items;
+  const gear = useMemo(() => shownGear(wholeGear), [wholeGear]);
+  const items = useMemo(
+    () => [...wholeDocs.map((i) => (i.is_mandatory ? i : { ...i, is_mandatory: true })), ...gear],
+    [wholeDocs, gear],
+  );
   // Two ticks can land before the page has redrawn once: each builds on the last.
-  const latest = useRef(items);
+  const latest = useRef<PackingItem[]>(items);
   latest.current = items;
 
+  const editGear = (at: string, fresh: Fresh, change: (gear: PackingItem[]) => PackingItem[]) =>
+    editPacking(at, fresh, (all) => [...all.filter(isDoc), ...change(shownGear(all))]);
+
+  // Every change works on the whole page's items; only the list it touched is saved.
   const updateLocalItems = (newItems: PackingItem[]) => {
+    const was = latest.current;
     latest.current = newItems;
-    const docs = newItems.filter((i) => i.is_mandatory);
-    const gear = newItems.filter((i) => !i.is_mandatory);
-    setLocalDocItems(docs);
-    setIsDirtyDocs(true);
-    setLocalGearItems(gear);
-    setIsDirtyGear(true);
+    const part = (all: PackingItem[], docs: boolean) =>
+      all.filter((i) => !!i.is_mandatory === docs);
+    const differs = (docs: boolean) => {
+      const [a, b] = [part(was, docs), part(newItems, docs)];
+      return a.length !== b.length || a.some((item, i) => item !== b[i]);
+    };
+    if (differs(true)) editPacking("docs", freshDocs, () => part(newItems, true));
+    if (differs(false)) editGear(slot, freshGear, () => part(newItems, false));
   };
-
-  const createListMutation = useMutation({
-    mutationFn: async (newItems: IPackingListItem[]) => {
-      const tripId = selectedTripId !== "none" ? selectedTripId : undefined;
-      const tripName = tripId
-        ? userTrips?.find((t) => getId(t) === tripId)?.destination || "Trip"
-        : activeSeason;
-
-      const res = await apiRequest("POST", "/api/v1/packing-lists", {
-        name: `${tripName} Packing List`,
-        season: activeSeason,
-        tripId: tripId,
-        items: newItems,
-      });
-      // apiRequest never throws on non-2xx — without this, a rejected
-      // save (expired session, permission error) still resolved as
-      // "success", showed a "List Saved" toast, and the optimistic
-      // update was then silently overwritten by the real server state
-      // on the next invalidateQueries refetch — the checkbox appeared
-      // to revert with no visible error.
-      await throwIfResNotOk(res);
-      return res.json();
-    },
-    onMutate: async (newItems) => {
-      await queryClient.cancelQueries({ queryKey: ["/api/v1/packing-lists"] });
-      const previousLists = queryClient.getQueryData<PackingList[]>(["/api/v1/packing-lists"]);
-      const tripId = selectedTripId !== "none" ? selectedTripId : undefined;
-      const tripName = tripId
-        ? userTrips?.find((t) => getId(t) === tripId)?.destination || "Trip"
-        : activeSeason;
-
-      const optimisticList: PackingList = {
-        _id: "optimistic-" + Date.now(),
-        name: `${tripName} Packing List`,
-        season: activeSeason,
-        tripId: tripId as any,
-        items: newItems,
-        userId: "current-user",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      } as unknown as PackingList;
-      queryClient.setQueryData<PackingList[]>(["/api/v1/packing-lists"], (old) =>
-        old ? [...old, optimisticList] : [optimisticList],
-      );
-      return { previousLists };
-    },
-    onSuccess: () => {
-      setIsDirtyGear(false);
-      toast({ title: "List saved" });
-    },
-    onError: (err, newItems, context) => {
-      queryClient.setQueryData(["/api/v1/packing-lists"], context?.previousLists);
-      toast({
-        title: "List not saved",
-        description: "Your ticks are still here. Try again.",
-        variant: "destructive",
-      });
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/v1/packing-lists"] });
-    },
-  });
-
-  // Whole-list save with the version this page loaded: if a collaborator
-  // saved in between, the server answers 409 instead of erasing their change.
-  const saveListItems = async (id: string, newItems: IPackingListItem[]) => {
-    // The version the draft was started from (recorded when the page last
-    // synced from the server), not whatever the cache holds now: a
-    // collaborator's save refetches the cache, and saving against that
-    // would overwrite their change without a conflict.
-    const base = loadedVersionRef.current[id];
-    const res = await apiRequest("PUT", `/api/v1/packing-lists/${id}`, {
-      items: newItems,
-      ...(base ? { baseUpdatedAt: new Date(base).toISOString() } : {}),
-    });
-    if (res.status === 409) {
-      const body = await res.json().catch(() => ({}));
-      throw new ListConflictError(
-        body?.error || "Someone else just changed this list. Reload to see their changes.",
-      );
-    }
-    await throwIfResNotOk(res);
-    const saved = await res.json();
-    // A quick second save builds on this one, not the version before it.
-    if (saved?.updatedAt) loadedVersionRef.current[id] = saved.updatedAt;
-    return saved;
-  };
-
-  const updateListMutation = useMutation({
-    mutationFn: ({ id, newItems }: { id: string; newItems: IPackingListItem[] }) =>
-      saveListItems(id, newItems),
-    onMutate: async ({ id, newItems }) => {
-      await queryClient.cancelQueries({ queryKey: ["/api/v1/packing-lists"] });
-      const previousLists = queryClient.getQueryData<PackingList[]>(["/api/v1/packing-lists"]);
-      queryClient.setQueryData<PackingList[]>(
-        ["/api/v1/packing-lists"],
-        (old) =>
-          old?.map((list) =>
-            getId(list) === id ? ({ ...list, items: newItems } as PackingList) : list,
-          ) || [],
-      );
-      return { previousLists };
-    },
-    onSuccess: () => {
-      setIsDirtyGear(false);
-      toast({
-        title: "List saved",
-      });
-    },
-    onError: (err, variables, context) => {
-      queryClient.setQueryData(["/api/v1/packing-lists"], context?.previousLists);
-      toast({
-        title: err instanceof ListConflictError ? "List changed" : "List not saved",
-        description:
-          err instanceof ListConflictError ? err.message : "Your ticks are still here. Try again.",
-        variant: "destructive",
-      });
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/v1/packing-lists"] });
-    },
-  });
-
-  // Documents list is a single global list (no season/tripId), saved
-  // independently of whichever season's gear list is currently active.
-  const createDocsListMutation = useMutation({
-    mutationFn: async (newItems: IPackingListItem[]) => {
-      const res = await apiRequest("POST", "/api/v1/packing-lists", {
-        name: "Travel Documents",
-        season: DOCUMENTS_SEASON,
-        items: newItems,
-      });
-      await throwIfResNotOk(res);
-      return res.json();
-    },
-    onMutate: async (newItems) => {
-      await queryClient.cancelQueries({ queryKey: ["/api/v1/packing-lists"] });
-      const previousLists = queryClient.getQueryData<PackingList[]>(["/api/v1/packing-lists"]);
-      const optimisticList: PackingList = {
-        _id: "optimistic-docs-" + Date.now(),
-        name: "Travel Documents",
-        season: DOCUMENTS_SEASON,
-        items: newItems,
-        userId: "current-user",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      } as unknown as PackingList;
-      queryClient.setQueryData<PackingList[]>(["/api/v1/packing-lists"], (old) =>
-        old ? [...old, optimisticList] : [optimisticList],
-      );
-      return { previousLists };
-    },
-    onSuccess: () => {
-      setIsDirtyDocs(false);
-    },
-    onError: (err, newItems, context) => {
-      queryClient.setQueryData(["/api/v1/packing-lists"], context?.previousLists);
-      toast({
-        title: "Documents not saved",
-        description: "Try again in a moment.",
-        variant: "destructive",
-      });
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/v1/packing-lists"] });
-    },
-  });
-
-  const updateDocsListMutation = useMutation({
-    mutationFn: ({ id, newItems }: { id: string; newItems: IPackingListItem[] }) =>
-      saveListItems(id, newItems),
-    onMutate: async ({ id, newItems }) => {
-      await queryClient.cancelQueries({ queryKey: ["/api/v1/packing-lists"] });
-      const previousLists = queryClient.getQueryData<PackingList[]>(["/api/v1/packing-lists"]);
-      queryClient.setQueryData<PackingList[]>(
-        ["/api/v1/packing-lists"],
-        (old) =>
-          old?.map((list) =>
-            getId(list) === id ? ({ ...list, items: newItems } as PackingList) : list,
-          ) || [],
-      );
-      return { previousLists };
-    },
-    onSuccess: () => {
-      setIsDirtyDocs(false);
-    },
-    onError: (err, variables, context) => {
-      queryClient.setQueryData(["/api/v1/packing-lists"], context?.previousLists);
-      toast({
-        title: err instanceof ListConflictError ? "List changed" : "List not saved",
-        description:
-          err instanceof ListConflictError ? err.message : "Your ticks are still here. Try again.",
-        variant: "destructive",
-      });
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/v1/packing-lists"] });
-    },
-  });
 
   const didNotWork = () =>
     void toast({
@@ -660,27 +384,6 @@ export default function PackingChecklist() {
     onError: didNotWork,
   });
 
-  // Documents and gear are two separate underlying lists — Save writes
-  // whichever one(s) actually have unsaved changes.
-  const handleSave = () => {
-    if (isDirtyGear) {
-      const currentId = currentList ? getId(currentList) : "";
-      if (currentId && !currentId.startsWith("optimistic-")) {
-        updateListMutation.mutate({ id: currentId, newItems: localGearItems });
-      } else {
-        createListMutation.mutate(localGearItems);
-      }
-    }
-    if (isDirtyDocs) {
-      const docsId = documentsList ? getId(documentsList) : "";
-      if (docsId && !docsId.startsWith("optimistic-")) {
-        updateDocsListMutation.mutate({ id: docsId, newItems: localDocItems });
-      } else {
-        createDocsListMutation.mutate(localDocItems);
-      }
-    }
-  };
-
   const handleQuantityChange = (index: number, newQty: number) => {
     const newItems = [...items];
     newItems[index] = { ...newItems[index], quantity: newQty };
@@ -688,21 +391,12 @@ export default function PackingChecklist() {
   };
 
   const suitcase = useRef<SVGSVGElement>(null);
-  // Lists that have had their "All packed" already.
-  const cheered = useRef(new Set<string>());
-  const cheer = (now: PackingItem[]) => {
-    if (!now.length || !now.every((i) => i.packed) || cheered.current.has(contextKey)) return;
-    cheered.current.add(contextKey);
-    toast({ title: "All packed", description: "Save the list and you're ready to go." });
-  };
-
   const handleToggle = (index: number, row: Element | null) => {
     const newItems = latest.current.map((item, i) =>
       i === index ? { ...item, packed: !item.packed } : item,
     );
     if (newItems[index].packed) hop(row, suitcase.current, newItems[index].name);
     updateLocalItems(newItems);
-    cheer(newItems);
   };
 
   const handleRename = (index: number, name: string) =>
@@ -716,8 +410,7 @@ export default function PackingChecklist() {
   };
 
   const handleDuplicate = () => {
-    const currentId = currentList ? getId(currentList) : "";
-    if (currentId && !currentId.startsWith("optimistic-")) duplicateListMutation.mutate(currentId);
+    if (currentList) duplicateListMutation.mutate(getId(currentList));
   };
 
   const handleSaveTemplate = () => {
@@ -853,7 +546,7 @@ export default function PackingChecklist() {
       return;
     }
     const gone = items[index];
-    const from = contextKey;
+    const at = index - wholeDocs.length;
     updateLocalItems(items.filter((_, i) => i !== index));
     toast({
       title: `${gone.name} deleted`,
@@ -861,20 +554,10 @@ export default function PackingChecklist() {
         <ToastAction
           altText={`Put ${gone.name} back`}
           data-testid="undo-delete-item"
-          onClick={() => {
-            const back = (list: PackingItem[]) => {
-              const at = Math.max(0, index - localDocItems.length);
-              return [...list.slice(0, at), gone, ...list.slice(at)];
-            };
-            // Another list may be open by now: it goes back where it came from.
-            const draft = gearDraftsRef.current[from];
-            if (contextRef.current === from) {
-              setLocalGearItems(back);
-              setIsDirtyGear(true);
-            } else if (draft) {
-              gearDraftsRef.current[from] = { items: back(draft.items), dirty: true };
-            }
-          }}
+          // Another list may be open by now: it goes back where it came from.
+          onClick={() =>
+            editGear(slot, freshGear, (list) => [...list.slice(0, at), gone, ...list.slice(at)])
+          }
         >
           Undo
         </ToastAction>
@@ -960,12 +643,9 @@ export default function PackingChecklist() {
     handleReorderCategory(category, next);
   };
 
-  const dirty = isDirtyGear || isDirtyDocs;
-  const saving = createListMutation.isPending || updateListMutation.isPending;
   const setAll = (packed: boolean) => {
     const now = items.map((i) => ({ ...i, packed }));
     updateLocalItems(now);
-    cheer(now);
   };
 
   if (!packingLists) {
@@ -1005,9 +685,9 @@ export default function PackingChecklist() {
                 {packedCount} of {items.length} packed
               </p>
             </div>
-            {!currentList && !documentsList && !dirty && (
+            {!currentList && !documentsList && !Object.keys(drafts).length && (
               <p className="mt-2 text-muted-foreground">
-                A list to start from. Tick or change anything, then save it.
+                A list to start from. Tick or change anything and it saves itself.
               </p>
             )}
           </div>
@@ -1189,14 +869,22 @@ export default function PackingChecklist() {
         </div>
       </div>
 
-      {dirty && (
-        <div className="save-bar no-print">
-          <p role="status">You have unsaved changes.</p>
-          <Button onClick={handleSave} disabled={saving}>
-            {saving ? "Saving" : "Save list"}
-          </Button>
-        </div>
-      )}
+      <div className="pack-saved no-print" role="status" data-state={saveState}>
+        {saveState === "saving" && "Saving"}
+        {saveState === "saved" &&
+          (items.length > 0 && packedCount === items.length
+            ? "All packed. You're ready to go."
+            : "Saved")}
+        {saveState === "refused" && "Only people who can edit this trip can change its list"}
+        {saveState === "failed" && (
+          <>
+            Couldn't save
+            <button type="button" className="btn btn-sm" onClick={() => void savePacking()}>
+              Retry
+            </button>
+          </>
+        )}
+      </div>
 
       <Dialog open={isTemplateModalOpen} onOpenChange={setIsTemplateModalOpen}>
         <DialogContent>

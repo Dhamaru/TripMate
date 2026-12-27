@@ -185,10 +185,9 @@ html:has(.hero) {
   position: absolute;
   inset: -56px 0 0;
   z-index: -1;
-  /* An even veil, so the name is as readable at the top as at the bottom. It
-     scrolls away with the name: the plan below sits on the photo itself. */
-  background:
-    linear-gradient(to top, rgb(18 16 14 / 0.75), transparent 45%), rgb(18 16 14 / var(--veil));
+  /* An even veil, so the name is as readable at the top as at the bottom, and
+     nothing dark gathers above the fade below. */
+  background: rgb(18 16 14 / var(--veil));
 }
 .hero-poster .hero-open {
   padding-bottom: 1.25rem;
@@ -222,36 +221,32 @@ html:has(.hero) {
 }
 
 /* ── Photo into page ───────────────────── */
-/* The photo belongs to the opening. It melts into the page's own colour before
-   the sheet starts, so everything below is read on a plain background. */
+/* The photo belongs to the opening. It goes dark before the sheet starts, and in
+   light the sheet then begins on a clean edge: cream over a photo is only haze. */
 .hero-open::after {
+  --melt: var(--page);
   content: "";
   position: absolute;
   inset: auto 0 0;
   z-index: -1;
-  height: 3rem;
+  height: 5rem;
+  /* Smoothstep: flat at both ends, so no edge shows where it starts. */
   background: linear-gradient(
     transparent,
-    color-mix(in srgb, var(--page) 10%, transparent) 20%,
-    color-mix(in srgb, var(--page) 50%, transparent) 50%,
-    color-mix(in srgb, var(--page) 90%, transparent) 80%,
-    var(--page)
+    color-mix(in srgb, var(--melt) 16%, transparent) 25%,
+    color-mix(in srgb, var(--melt) 50%, transparent) 50%,
+    color-mix(in srgb, var(--melt) 84%, transparent) 75%,
+    var(--melt)
   );
+}
+html.light .hero-open::after {
+  --melt: var(--ground);
 }
 .hero-poster .hero-open::after {
   display: none;
 }
-/* In light the page is cream: the white words stay clear of the melt. */
 html.light .hero:not(.hero-poster) .hero-open {
-  padding-bottom: 2.75rem;
-}
-@media (max-height: 700px) {
-  html.light .room:has(.join) > .hero:not(.hero-poster) .hero-open {
-    padding-bottom: 1.25rem;
-  }
-  .room:has(.join) > .hero .hero-open::after {
-    height: 1.5rem;
-  }
+  padding-bottom: 1.25rem;
 }
 /* The app's own header is part of the same near-black opening. */
 .shell:has(.hero-reveal) .shell-top {
@@ -671,9 +666,12 @@ html:has(.trip-page) {
       rgb(18 16 14 / 0.5) calc(100% - var(--pad) + 3rem)
     );
   }
+  /* The photo runs on beside the page, so the page simply starts. */
   .hero-photo .hero-open::after {
-    /* `cqi` means this box here, so the same sum in percent. */
-    inset-inline: max(0px, calc((100% - 65rem) / 2 - 3rem));
+    display: none;
+  }
+  .hero-photo .hero-open {
+    padding-bottom: 1.5rem;
   }
   .trip-page .hero-photo ~ .room-sheet .trip-tabs {
     margin-inline: calc(var(--pad) - 3rem);
