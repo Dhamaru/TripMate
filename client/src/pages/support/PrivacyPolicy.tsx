@@ -150,8 +150,15 @@ const CLAUSES: Clause[] = [
             Wikimedia.
           </li>
           <li>
-            <strong>Maps:</strong> your browser loads map pictures from OpenTopoMap, or Esri if you
-            pick Streets. If you download a map for offline use, it comes from OpenFreeMap. They see
+            <strong>Directions:</strong> openrouteservice, run by HeiGIT in Germany, gets your
+            location and where you're going when you start directions on our maps, and again if you
+            leave the route. When you search on a map it gets what you type, and your location to
+            within about 1 km or your trip's destination. This goes through our server without your
+            name, account or IP address, and we don't store it.
+          </li>
+          <li>
+            <strong>Maps:</strong> your browser loads maps from OpenFreeMap, or OpenTopoMap if you
+            pick Terrain. A map you download for offline use comes from OpenFreeMap too. They see
             your IP address and the area on the map.
           </li>
           <li>

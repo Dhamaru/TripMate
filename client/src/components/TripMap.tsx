@@ -4,26 +4,35 @@ import { useTheme } from "@/components/layout/ThemeProvider";
 import { Empty } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useMapTilesNotice } from "@/components/MapTilesNotice";
-import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NamePromptDialog } from "@/components/ui/NamePromptDialog";
 import { Slider } from "@/components/ui/slider";
+import { ConfirmRemove } from "@/components/maps/ConfirmRemove";
+import { LiveDirections } from "@/components/maps/LiveDirections";
+import { PlaceBox } from "@/components/maps/PlaceBox";
 import { useFollowMe } from "@/hooks/useFollowMe";
+import { useLiveDirections, type Destination } from "@/hooks/useLiveDirections";
+import { startsWithNumber } from "@/hooks/useNearbyPlaces";
+import { useUserLocation } from "@/hooks/useUserLocation";
 import {
   goTo,
   markerIcon,
+  pinPlace,
   popupButton,
   popupDirections,
   popupLine,
+  popupRemove,
+  popupsInSheet,
   reducedMotion,
   setDark,
   setTiles,
+  type MapPictures,
+  type FoundPlace,
   type MapStyle,
 } from "@/lib/leafletMap";
 import { nextAvailableTime, parseTimeToMinutes } from "@/lib/time";
-import { directionsUrl } from "@/lib/directions";
 import {
   groupPins,
   isPlaced,
@@ -38,6 +47,7 @@ import {
   type MapStop,
   type Pin,
 } from "@/lib/mapStops";
+import { onPhone } from "@/lib/mapSheet";
 import { DayButtons, DayStops } from "@/components/maps/DayPins";
 
 // The line joins one day's stops, so it needs no colour of its own.
@@ -134,10 +144,21 @@ export function TripMap({
   const [showHeatMap, setShowHeatMap] = useState(false);
   const [crowdReports, setCrowdReports] = useState<any[]>([]);
   const heatLayerRef = useRef<any>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const tileLayerRef = useRef<MapPictures | null>(null);
   const { watchTiles, notice: tilesNotice } = useMapTilesNotice();
-  const [mapStyle, setMapStyle] = useState<MapStyle>("topo");
+  const [mapStyle, setMapStyle] = useState<MapStyle>("street");
   const follow = useFollowMe(mapInstanceRef);
+  const live = useLiveDirections(mapInstanceRef, follow);
+  // Pop-ups are built once and outlive a render.
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const directTo = (place: Destination) => liveRef.current.start(place);
+  /** The stop you're being asked about. */
+  const [removing, setRemoving] = useState<MapStop | null>(null);
+  const [find, setFind] = useState("");
+  // Asked for only once you go to search, not for opening the map.
+  const [searching, setSearching] = useState(false);
+  const here = useUserLocation(searching);
   const pathLayerRef = useRef<L.LayerGroup | null>(null);
   const days = useMemo(() => mapDays(itinerary, startDate), [itinerary, startDate]);
   // One day at a time: today's on a trip under way, otherwise the first.
@@ -387,16 +408,11 @@ export function TripMap({
       const item = document.createElement("div");
       item.className = "map-stop";
       item.append(popupLine("strong", name), popupLine("span", stopLine(stop)));
-      if (lat !== null && lon !== null) item.append(popupDirections({ lat, lon }));
+      if (lat !== null && lon !== null)
+        item.append(popupDirections({ lat, lon }, () => directTo({ lat, lon, name })));
       if (onViewInItinerary && id)
         item.append(popupButton("See in plan", () => onViewRef.current?.(id)));
-      if (onDeleteActivity)
-        item.append(
-          popupButton("Remove", () => {
-            if (window.confirm(`Remove "${name}" from the plan?`))
-              onDeleteRef.current?.(stop.dayIndex, stop.actIndex);
-          }),
-        );
+      if (onDeleteActivity) item.append(popupRemove("Remove from plan", () => setRemoving(stop)));
       all.append(item);
     }
     return all;
@@ -517,6 +533,7 @@ export function TripMap({
       // map.on('click', async (e) => { ... });
 
       mapInstanceRef.current = map;
+      popupsInSheet(map);
       // Which pins would cover each other depends on the zoom.
       map.on("zoomend", () => drawRef.current());
     } else if (viewedCoordsRef.current !== `${coords.lat},${coords.lon}`) {
@@ -606,7 +623,7 @@ export function TripMap({
   }, [focusTarget, coords, day]);
 
   // The chosen day's line; "All" has pins only. Straight and dashed on purpose:
-  // it shows the order of the stops, not the road. Directions open in Google Maps.
+  // it shows the order of the stops, not the road. Live directions draw a solid one.
   useEffect(() => {
     const layer = pathLayerRef.current;
     if (!layer) return;
@@ -618,6 +635,23 @@ export function TripMap({
     L.polyline(line, { color: "#ffffff", weight: 7, opacity: 0.9 }).addTo(layer);
     L.polyline(line, { color: ROUTE_INK, weight: 3, dashArray: "6, 8" }).addTo(layer);
   }, [day, placed, coords]);
+
+  const showFound = (place: FoundPlace) => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    searchMarkerRef.current?.remove();
+    const marker = pinPlace(map, place, CLEAR_OF_BUTTONS, (at) => [
+      popupDirections(at, () => directTo(at)),
+      !!onAddActivity &&
+        popupButton("Add to trip", () => {
+          const address = [at.name, at.address].filter(Boolean).join(", ");
+          setPendingAddSpot({ ...at, address, marker });
+          setAddSpotDialogOpen(true);
+        }),
+    ]);
+    searchMarkerRef.current = marker;
+    goTo(map, [place.lat, place.lon], place.rough ? 17 : 15, marker);
+  };
 
   const findPlace = async (q: string) => {
     try {
@@ -632,36 +666,13 @@ export function TripMap({
         });
         return;
       }
-      const map = mapInstanceRef.current;
-      if (!map) return;
       const { display_name: displayName } = data[0];
       // Nominatim returns strings; the activity API requires numbers.
       const lat = Number(data[0].lat);
       const lon = Number(data[0].lon);
       // The first part of the address is what identifies the pin; the rest goes under it.
-      const shortName = (displayName || q).split(",")[0].trim();
-      const rest = (displayName || "").split(",").slice(1).join(",").trim();
-
-      // Built with textContent: the name comes from a third party.
-      const popup = document.createElement("div");
-      popup.append(popupLine("strong", shortName));
-      if (rest) popup.append(popupLine("span", rest));
-      searchMarkerRef.current?.remove();
-      const marker = L.marker([lat, lon], { icon: markerIcon("place"), title: shortName }).addTo(
-        map,
-      );
-      popup.append(popupDirections({ lat, lon }));
-      if (onAddActivity) {
-        popup.append(
-          popupButton("Add to trip", () => {
-            setPendingAddSpot({ lat, lon, name: shortName, address: displayName || q, marker });
-            setAddSpotDialogOpen(true);
-          }),
-        );
-      }
-      marker.bindPopup(popup, CLEAR_OF_BUTTONS);
-      goTo(map, [lat, lon], 15, marker);
-      searchMarkerRef.current = marker;
+      const [name, ...rest] = (displayName || q).split(",").map((s: string) => s.trim());
+      showFound({ lat, lon, name, address: rest.join(", "), rough: startsWithNumber(q) });
     } catch (err) {
       console.error(err);
       toast({
@@ -681,17 +692,45 @@ export function TripMap({
       </Empty>
     );
 
+  const styleButton = (
+    <button
+      type="button"
+      className="btn btn-sm"
+      onClick={() => {
+        const next = mapStyle === "street" ? "topo" : "street";
+        setMapStyle(next);
+        if (mapInstanceRef.current)
+          tileLayerRef.current = setTiles(
+            mapInstanceRef.current,
+            next,
+            watchTiles,
+            tileLayerRef.current,
+          );
+      }}
+      data-testid="map-style"
+    >
+      {mapStyle === "street" ? "Terrain" : "Streets"}
+    </button>
+  );
+
   return (
     <section aria-label="Trip map">
       <form
         className="flex gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          const q = String(new FormData(e.currentTarget).get("place") ?? "").trim();
-          if (q) void findPlace(q);
+          if (find.trim()) void findPlace(find.trim());
         }}
       >
-        <Input name="place" aria-label="Find a place on the map" placeholder="Find a place" />
+        <PlaceBox
+          label="Find a place on the map"
+          placeholder="Find a place"
+          near={follow.coords ?? here ?? coords}
+          value={find}
+          onChange={setFind}
+          onPick={showFound}
+          onFocus={() => setSearching(true)}
+        />
         <Button type="submit" variant="outline">
           Find
         </Button>
@@ -731,27 +770,26 @@ export function TripMap({
             >
               {follow.on ? "Stop following" : "Find me"}
             </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                const next = mapStyle === "street" ? "topo" : "street";
-                setMapStyle(next);
-                if (mapInstanceRef.current)
-                  tileLayerRef.current = setTiles(
-                    mapInstanceRef.current,
-                    next,
-                    watchTiles,
-                    tileLayerRef.current,
-                  );
-              }}
-              data-testid="map-style"
-            >
-              {mapStyle === "street" ? "Terrain" : "Streets"}
-            </button>
+            {styleButton}
           </div>
         )}
       </div>
+
+      <LiveDirections live={live} mapRef={mapInstanceRef}>
+        <button type="button" className="btn btn-sm" onClick={follow.centre}>
+          Centre on me
+        </button>
+        {styleButton}
+      </LiveDirections>
+      <ConfirmRemove
+        name={removing?.name}
+        from={`day ${(removing?.dayIndex ?? 0) + 1} of the plan`}
+        onKeep={() => setRemoving(null)}
+        onRemove={() => {
+          if (removing) onDeleteRef.current?.(removing.dayIndex, removing.actIndex);
+          stopPopupRef.current?.remove();
+        }}
+      />
 
       <DayStops
         days={days}
@@ -760,7 +798,8 @@ export function TripMap({
         onPick={(stop) => {
           frameRef.current?.scrollIntoView?.({
             block: "nearest",
-            behavior: reducedMotion() ? "auto" : "smooth",
+            // The panel is placed from where the map is, so it has to be there already.
+            behavior: reducedMotion() || onPhone() ? "instant" : "smooth",
           });
           goToStop(stop);
         }}
@@ -780,14 +819,14 @@ export function TripMap({
           Crowds
         </button>
         {nextActivity && (
-          <a
+          <button
+            type="button"
             className="btn btn-sm"
-            href={directionsUrl(nextActivity)}
-            target="_blank"
-            rel="noreferrer"
+            onClick={() => directTo({ ...nextActivity, name: nextActivity.label })}
+            data-testid="map-next-stop"
           >
             Directions to {nextActivity.label}
-          </a>
+          </button>
         )}
         <Popover>
           <PopoverTrigger asChild>
