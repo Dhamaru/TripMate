@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { server } from "../mocks/server";
 import { queryClient } from "@/lib/queryClient";
+import { usePackingSaves } from "@/lib/packingSaves";
 import Packing from "@/pages/app/packing";
 import { NotificationBell } from "@/components/NotificationBell";
 import { browserName } from "@/pages/Sessions";
@@ -20,6 +21,8 @@ let down = true;
 beforeEach(() => {
   down = true;
   queryClient.clear();
+  localStorage.clear();
+  usePackingSaves.setState({ owner: "", drafts: {}, state: "idle" });
   const answer = (json: any) => () =>
     down ? HttpResponse.json({ error: "x" }, { status: 500 }) : HttpResponse.json(json);
   server.use(

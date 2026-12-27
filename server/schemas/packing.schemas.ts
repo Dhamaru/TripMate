@@ -15,6 +15,10 @@ export const createPackingListSchema = z.object({
           // Was missing: validation stripped it, so a new list's first save
           // lost every checkmark (live-reproduced: 1/19 packed came back 0/19).
           packed: z.boolean().optional(),
+          // Why Atlas suggested it: dropped, "for the weather" went away on the first save.
+          weatherDriven: z.boolean().optional(),
+          activityDriven: z.boolean().optional(),
+          notes: z.string().optional(),
         }),
       )
       .optional(),
@@ -53,6 +57,10 @@ export const updatePackingListSchema = z.object({
           category: z.string().optional(),
           is_mandatory: z.boolean().optional(),
           packed: z.boolean().optional(),
+          // Why Atlas suggested it: dropped, "for the weather" went away on the first save.
+          weatherDriven: z.boolean().optional(),
+          activityDriven: z.boolean().optional(),
+          notes: z.string().optional(),
         }),
       )
       .optional(),
