@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { onPhone } from "@/lib/mapSheet";
 import "@/components/tools.css";
 
 const TOOL_NOTES = {
@@ -46,10 +47,14 @@ const TOOL_NOTES = {
   },
 } as const;
 
-/** What a tool is for. Open the first time you use it, folded away after that. */
+/**
+ * What a tool is for. Open the first time you use it, folded away after that. On a phone
+ * the Maps one starts folded: the map takes the top, and open it hid the search box.
+ */
 export function ToolAbout({ tool }: { tool: keyof typeof TOOL_NOTES }) {
   const key = `tripmate-tool-seen-${tool}`;
   const [first] = useState(() => {
+    if (tool === "maps" && onPhone()) return false;
     try {
       return !localStorage.getItem(key);
     } catch {

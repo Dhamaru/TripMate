@@ -61,6 +61,19 @@ describe("what a tool is for", () => {
     render(<ToolAbout tool="weather" />);
     expect(screen.getByTestId("about-weather").hasAttribute("open")).toBe(false);
   });
+  it("starts folded for Maps on a phone, where it hid the search box", () => {
+    const screenIs = (phone: boolean) =>
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: phone && q.includes("max-width") }));
+    screenIs(true);
+    const phone = render(<ToolAbout tool="maps" />);
+    expect(screen.getByTestId("about-maps").hasAttribute("open")).toBe(false);
+    phone.unmount();
+    localStorage.clear();
+    screenIs(false);
+    render(<ToolAbout tool="maps" />);
+    expect(screen.getByTestId("about-maps").hasAttribute("open")).toBe(true);
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("a place to stay", () => {

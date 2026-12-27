@@ -4,13 +4,14 @@ import type { Map as MapView } from "maplibre-gl";
 const theirs = new WeakMap<MapView, Record<string, any>>();
 
 // Dark maps are the light ones inverted, so white roads came out black on ground that's
-// nearly black. Drawing them dark first brings them out light. By layer name, because
-// the style belongs to OpenFreeMap.
+// nearly black. Drawing them darker than the ground brings them out lighter, but only to a
+// grey: bright roads drowned the pins. By layer name, because the style belongs to
+// OpenFreeMap.
 function colour(id: string) {
   if (/casing/.test(id)) return "#ddd6cc";
-  if (/motorway|trunk/.test(id)) return "#2a2018";
-  if (/secondary|tertiary/.test(id)) return "#5a5144";
-  return "#8a8378";
+  if (/motorway|trunk/.test(id)) return "#9b9489";
+  if (/secondary|tertiary/.test(id)) return "#aaa398";
+  return "#b8b1a7";
 }
 
 /** Call once the map has loaded, and again when it goes dark or light. */
