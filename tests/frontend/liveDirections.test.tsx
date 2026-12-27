@@ -113,6 +113,8 @@ it("Stop lets go of the GPS and clears the route", async () => {
   // The page's own map is what fills the screen, and it goes back afterwards.
   expect(container.querySelector(".leaflet-container")).toBeNull();
   expect(screen.getByRole("dialog").querySelector("path.map-route")).toBeTruthy();
+  // No update may reload the app meanwhile.
+  expect(document.querySelector("[data-hold-update]")).toBeTruthy();
   fireEvent.click(screen.getByTestId("live-stop"));
   expect(gps.clearWatch).toHaveBeenCalledWith(7);
   expect(container.querySelector(".leaflet-container")).toBeTruthy();

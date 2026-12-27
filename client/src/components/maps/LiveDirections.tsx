@@ -69,6 +69,7 @@ function FullScreen({
       aria-modal="true"
       aria-label={`Directions to ${to.name}`}
       tabIndex={-1}
+      data-hold-update
       data-testid="live-directions"
     >
       <div className="map-nav-top">
