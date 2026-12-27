@@ -121,7 +121,8 @@ export function useLiveDirections(
       }),
     ]).addTo(map);
     if (first)
-      map.fitBounds(L.latLngBounds(got.line), {
+      // The place itself can be set back from where the road ends.
+      map.fitBounds(L.latLngBounds(got.line).extend([place.lat, place.lon]), {
         paddingTopLeft: [60, 72],
         paddingBottomRight: [48, 32],
         maxZoom: 16,
