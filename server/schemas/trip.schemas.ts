@@ -85,6 +85,7 @@ export const createTripSchema = z.object({
                     lat: z.number().optional(),
                     lon: z.number().optional(),
                     notes: z.string().optional(),
+                    dietCheck: z.array(z.string().max(50)).max(50).optional(),
                   })
                   .catchall(z.any()),
               )
@@ -175,6 +176,7 @@ export const parseScheduleSchema = z.object({
         .max(GROUP_MAX, `A group can be up to ${GROUP_MAX} people.`),
       budget: z.coerce.number().min(0).max(MONEY_MAX, "That budget is too big.").optional(),
       currency: z.string().max(3).optional(),
+      dietaryPreferences: z.array(z.string().max(50)).max(50).optional(),
     })
     .superRefine((data, ctx) => {
       if (data.scheduleText.length < 20) return; // .min() above already reports this

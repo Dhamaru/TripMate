@@ -23,6 +23,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Empty } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
+import { DietCheck } from "@/components/DietCheck";
+import { isOtherPlace, type stopAt } from "@shared/dietCheck";
 import { isStay, stopLabel } from "@/lib/stopType";
 import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
 import { DayName, SpotTime, placeLine, sortByTime } from "@/components/room/RoomParts";
@@ -98,6 +100,10 @@ function SortableActivity({
   out,
   closed,
   going,
+  destination,
+  onReplace,
+  onFine,
+  saving,
 }: {
   activity: IItineraryActivity;
   index: number;
@@ -116,6 +122,10 @@ function SortableActivity({
   out?: boolean;
   closed?: boolean;
   going?: number;
+  destination?: string;
+  onReplace: (stop: ReturnType<typeof stopAt>) => void;
+  onFine: () => void;
+  saving?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
     id: activity.id,
@@ -188,6 +198,13 @@ function SortableActivity({
           {place && `${place}. `}
           {facts.join(", ")}
         </p>
+        <DietCheck
+          stop={activity}
+          destination={destination}
+          onReplace={canEdit ? onReplace : undefined}
+          onFine={onFine}
+          busy={saving}
+        />
       </div>
 
       {solo ? (
@@ -523,11 +540,13 @@ export function ItineraryManager({
       activityId,
       updates,
       toDayIndex,
+      replace,
     }: {
       dayIndex: number;
       activityId: string;
       updates: any;
       toDayIndex?: number;
+      replace?: boolean;
     }) => {
       const response = await apiRequest(
         "PUT",
@@ -536,6 +555,7 @@ export function ItineraryManager({
           dayIndex,
           data: updates,
           toDayIndex,
+          replace,
         },
       );
       return parseOrThrow(response);
@@ -587,7 +607,12 @@ export function ItineraryManager({
       await updateActivityMutation.mutateAsync({
         dayIndex: editingActivity.dayIndex,
         activityId: editingActivity.activity.id,
-        updates: activity,
+        // Somewhere else now, so the old place's food warning goes.
+        updates:
+          editingActivity.activity.dietCheck?.length &&
+          isOtherPlace(editingActivity.activity, activity)
+            ? { ...activity, dietCheck: [] }
+            : activity,
         toDayIndex,
       });
     } else {
@@ -741,6 +766,23 @@ export function ItineraryManager({
                       onViewInPlaces={onViewInPlaces}
                       money={fx.both}
                       solo={solo}
+                      destination={trip.destination}
+                      onReplace={(updates) =>
+                        updateActivityMutation.mutate({
+                          dayIndex: dayIdx,
+                          activityId: activity.id,
+                          updates,
+                          replace: true,
+                        })
+                      }
+                      onFine={() =>
+                        updateActivityMutation.mutate({
+                          dayIndex: dayIdx,
+                          activityId: activity.id,
+                          updates: { dietCheck: [] },
+                        })
+                      }
+                      saving={updateActivityMutation.isPending}
                     />
                   ))}
                 </ol>

@@ -588,6 +588,57 @@ html:not(.light) .stage-poster {
 .spot-facts {
   color: var(--soft);
 }
+/* A food stop to check, and the places to put there instead. */
+.diet-check {
+  margin-top: 0.75rem;
+}
+.diet-warning {
+  display: flex;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+.diet-warning svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.1875rem;
+}
+.diet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.diet-actions .btn {
+  flex-shrink: 1;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+.diet-check [role="status"] p {
+  margin-top: 0.5rem;
+}
+.diet-check li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--hair);
+}
+.diet-check ul {
+  margin-top: 0.75rem;
+}
+.diet-check li > div {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.diet-check li span {
+  display: block;
+  color: var(--soft);
+}
 .spot-tools {
   grid-column: 1 / -1;
   display: flex;

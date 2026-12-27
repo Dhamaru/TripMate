@@ -1,12 +1,15 @@
 import { Empty } from "@/components/page/PageParts";
 import { tripStyleName } from "@shared/tripStyles";
 import { Button } from "@/components/ui/button";
+import { DietCheck } from "@/components/DietCheck";
+import { slotOf } from "@shared/dietCheck";
 import { SpotTime, sortByTime } from "@/components/room/RoomParts";
 
 interface ImportPlanPreviewProps {
   plan: any;
   money: (amount: number) => string;
   isCreating: boolean;
+  onChange: (plan: any) => void;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -18,10 +21,14 @@ function DayPlan({
   day,
   index,
   money,
+  destination,
+  onStop,
 }: {
   day: any;
   index: number;
   money: ImportPlanPreviewProps["money"];
+  destination?: string;
+  onStop: (old: any, next: any) => void;
 }) {
   const stops: any[] = Array.isArray(day.activities) ? sortByTime(day.activities) : [];
   const leave = day.departureReminder;
@@ -48,6 +55,12 @@ function DayPlan({
               {Number(act.cost || act.entryFee) > 0 && (
                 <p className="spot-facts">Costs about {money(Number(act.cost || act.entryFee))}</p>
               )}
+              <DietCheck
+                stop={act}
+                destination={destination}
+                onReplace={(next) => onStop(act, { ...slotOf(act), ...next })}
+                onFine={() => onStop(act, { ...act, dietCheck: undefined })}
+              />
             </div>
           </li>
         ))}
@@ -71,11 +84,20 @@ export function ImportPlanPreview({
   plan,
   money,
   isCreating,
+  onChange,
   onConfirm,
   onCancel,
 }: ImportPlanPreviewProps) {
   const days = Array.isArray(plan?.itinerary) ? plan.itinerary : [];
   const count = plan?.days || days.length;
+  const changeStop = (old: any, next: any) =>
+    onChange({
+      ...plan,
+      itinerary: days.map((d: any) => ({
+        ...d,
+        activities: d.activities?.map((a: any) => (a === old ? next : a)),
+      })),
+    });
   return (
     <div className="pt-6">
       <h2>Is this right?</h2>
@@ -106,7 +128,14 @@ export function ImportPlanPreview({
         </Empty>
       )}
       {days.map((day: any, i: number) => (
-        <DayPlan money={money} key={i} day={day} index={i} />
+        <DayPlan
+          money={money}
+          key={i}
+          day={day}
+          index={i}
+          destination={plan?.destination}
+          onStop={changeStop}
+        />
       ))}
 
       {plan?.bookingPriorities?.length > 0 && (

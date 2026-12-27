@@ -9,6 +9,7 @@ import { votingClosed } from "../utils/votingView";
 import { countedVotes, voteKeyOf } from "../services/removeVotes";
 import { countTripEvent } from "../services/dailyCounts";
 import { ACTIVITY_FIELD_NAMES } from "../schemas/itinerary.schemas";
+import { slotOf } from "@shared/dietCheck";
 import {
   shouldSanitizeTripForUser,
   sanitizeTripForGuest,
@@ -119,7 +120,8 @@ export const addActivity = asyncHandler(async (req: Request, res: Response, next
   res.status(201).json(trip);
 });
 
-/** Takes a stop out of one day and puts it in another, whole: votes, price and place go with it. */
+/** Takes a stop out of one day and puts it in another, whole: votes, price and place go with it.
+ * With `replace`, another place takes its slot and only the time and length stay. */
 async function moveActivity(
   tripId: string,
   userId: string,
@@ -127,6 +129,7 @@ async function moveActivity(
   from: number,
   to: number,
   changes: Record<string, unknown>,
+  replace = false,
 ) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await TripModel.findOne(editorAccessFilter(tripId, userId), {
@@ -141,8 +144,13 @@ async function moveActivity(
     while (days.length <= to) days.push({ dayIndex: days.length, activities: [] });
     const stop = days[from]?.activities?.find((a: any) => a?.id === activityId);
     if (!stop) throw new NotFoundError("That stop isn't on this day any more.");
-    days[from].activities = days[from].activities.filter((a: any) => a !== stop);
-    days[to].activities = [...(days[to].activities || []), { ...stop, ...changes }];
+    const next = { ...(replace ? slotOf(stop) : stop), ...changes };
+    if (from === to) {
+      days[to].activities = days[to].activities.map((a: any) => (a === stop ? next : a));
+    } else {
+      days[from].activities = days[from].activities.filter((a: any) => a !== stop);
+      days[to].activities = [...(days[to].activities || []), next];
+    }
     const trip = await TripModel.findOneAndUpdate(
       { ...editorAccessFilter(tripId, userId), updatedAt: current.updatedAt },
       { $set: { itinerary: days } },
@@ -156,10 +164,11 @@ async function moveActivity(
 
 export const updateActivity = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
-    const { dayIndex, data, toDayIndex } = req.body;
+    const { dayIndex, data, toDayIndex = dayIndex, replace } = req.body;
     const { id: tripId, activityId } = req.params;
     const userId = req.user!._id;
-    const moving = toDayIndex !== undefined && toDayIndex !== dayIndex;
+    const moving = toDayIndex !== dayIndex || replace;
+    if (replace && !data.title) throw new BadRequestError("Which place goes there instead?");
 
     const changes = Object.fromEntries(
       Object.entries(data).filter(([key]) =>
@@ -167,7 +176,7 @@ export const updateActivity = asyncHandler(
       ),
     );
     // Older stops keep their place under other names, which would bring the old pin back.
-    if ("lat" in changes) for (const k of OLD_PLACE_FIELDS) changes[k] = undefined;
+    if ("lat" in changes && !replace) for (const k of OLD_PLACE_FIELDS) changes[k] = undefined;
     const at = (key: string) => `itinerary.$[day].activities.$[act].${key}`;
     const setFields = Object.fromEntries(
       Object.entries(changes).flatMap(([k, v]) => (v === undefined ? [] : [[at(k), v]])),
@@ -180,7 +189,15 @@ export const updateActivity = asyncHandler(
     }
 
     const trip = moving
-      ? await moveActivity(tripId, String(userId), activityId, dayIndex, toDayIndex, changes)
+      ? await moveActivity(
+          tripId,
+          String(userId),
+          activityId,
+          dayIndex,
+          toDayIndex,
+          changes,
+          replace,
+        )
       : await TripModel.findOneAndUpdate(
           {
             ...editorAccessFilter(tripId, String(userId)),
@@ -197,7 +214,7 @@ export const updateActivity = asyncHandler(
         );
     if (!trip) throw new NotFoundError("Trip not found, day/activity not found, or access denied");
 
-    const day = trip.itinerary?.find((d) => d.dayIndex === (moving ? toDayIndex : dayIndex));
+    const day = trip.itinerary?.find((d) => d.dayIndex === toDayIndex);
     const activity = day?.activities.find((a: any) => a.id === activityId);
 
     socketService.broadcastMutation(

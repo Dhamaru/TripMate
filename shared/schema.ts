@@ -182,6 +182,7 @@ export interface IItineraryActivity {
   votes?: number; // Fix 16: Collaborative Vibe Voting — net total, derived from userVotes
   userVotes?: Record<string, 1 | -1>; // per-userId vote — server's source of truth for `votes`
   vibeSignals?: string[]; // e.g. ["Too expensive", "Hidden gem"]
+  dietCheck?: string[]; // food needs this stop may not meet, e.g. ["Vegan"]
   // unknown here breaks every ItineraryManager call site that reads/renders
   // arbitrary AI-generated activity fields (React needs a concrete
   // ReactNode-compatible type, not unknown, for the values it displays).
@@ -520,6 +521,7 @@ export const insertTripSchema = z.object({
                   lat: z.number().optional(),
                   lon: z.number().optional(),
                   notes: z.string().optional(),
+                  dietCheck: z.array(z.string()).optional(),
                 })
                 .catchall(z.any()),
             )
