@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { PushSubscriptionModel } from "@shared/schema";
 import { config } from "../config";
-import { BadRequestError } from "../errors";
+import { BadRequestError, NotFoundError } from "../errors";
 
 export const getVapidPublicKey = (_req: Request, res: Response) => {
   // Not a secret — the public key is meant to travel to every browser
@@ -63,6 +63,15 @@ export const subscribe = asyncHandler(async (req: Request, res: Response, next: 
     }
   }
   res.status(201).json({ ok: true });
+});
+
+/** 404 when this device isn't signed up, so it can sign up again and retry. */
+export const test = asyncHandler(async (req: Request, res: Response) => {
+  // Loaded here: push.ts imports this file.
+  const { sendTest } = await import("../push");
+  const sent = await sendTest(String(req.user?._id || req.user?.id), String(req.body?.endpoint));
+  if (!sent) throw new NotFoundError("This device didn't get it");
+  res.json({ ok: true });
 });
 
 export const unsubscribe = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {

@@ -63,7 +63,7 @@ it("says why when turning on fails, and leaves the question open", async () => {
   const on = await screen.findByTestId("notify-on");
   permission("denied");
   fireEvent.click(on);
-  expect((await screen.findByRole("alert")).textContent).toMatch(/permission was denied/);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/blocked for TripMate/);
 });
 
 it("switches one kind off, and puts it back when that didn't save", async () => {

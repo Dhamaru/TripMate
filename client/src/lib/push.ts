@@ -1,6 +1,7 @@
 // Web push opt-in — wired into Profile.tsx. Real OS-level notifications
 // (lock screen, notification center) as opposed to NotificationBell.tsx's
 // in-app list, which only updates while a TripMate tab is actually open.
+import { lockScreenText } from "@shared/constants";
 import { apiRequest } from "./queryClient";
 
 // The Windows app is a WebView2 wrapper (window.chrome.webview). WebView2 has
@@ -17,6 +18,67 @@ export function isPushSupported(): boolean {
     "serviceWorker" in navigator &&
     "PushManager" in window
   );
+}
+
+/** iPhone and iPad. An iPad says it's a Mac, but no Mac has a touch screen. */
+const isApple = () =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+/** Opened from its own icon, not in a browser tab. */
+const isInstalled = () =>
+  (navigator as { standalone?: boolean }).standalone === true ||
+  !!window.matchMedia?.("(display-mode: standalone)").matches;
+
+/** Whether this device can show alerts, and if not, what stands in the way. */
+export type AlertSetup = "ready" | "blocked" | "add-to-home" | "old-iphone" | "unsupported";
+export function alertSetup(): AlertSetup {
+  if (!isDesktopApp() && !isPushSupported()) {
+    if (!isApple()) return "unsupported";
+    return isInstalled() ? "old-iphone" : "add-to-home";
+  }
+  return Notification.permission === "denied" ? "blocked" : "ready";
+}
+
+/** What to do about it, a step a line. */
+export function alertHelp(setup: AlertSetup): string[] {
+  if (setup === "add-to-home")
+    return [
+      "Tap your browser's Share button, then Add to Home Screen.",
+      "Open TripMate from its new icon, and sign in if it asks.",
+      "Turn notifications on there.",
+    ];
+  if (setup === "old-iphone")
+    return ["Update to iOS 16.4 or newer in Settings, General, Software Update."];
+  if (setup === "unsupported")
+    return ["Open TripMate in Chrome, Edge, Firefox or Safari and turn them on there."];
+  if (setup !== "blocked") return [];
+  if (isDesktopApp())
+    return [
+      "Open Windows Settings, System, Notifications.",
+      "Turn TripMate on in the list, then come back here.",
+    ];
+  if (isApple()) return ["Open Settings, Notifications, TripMate.", "Turn on Allow Notifications."];
+  if (/Android/.test(navigator.userAgent))
+    return isInstalled()
+      ? [
+          "Hold the TripMate icon and tap App info.",
+          "Tap Notifications and turn them on, then come back here.",
+        ]
+      : [
+          "Tap the icon to the left of the address, then Permissions.",
+          "Allow Notifications, then reload the page.",
+        ];
+  return /Firefox/.test(navigator.userAgent)
+    ? [
+        "Click the icon to the left of the address.",
+        "Clear the block on notifications, then reload the page.",
+      ]
+    : /Chrom/.test(navigator.userAgent)
+      ? [
+          "Click the icon to the left of the address.",
+          "Turn Notifications on, then reload the page.",
+        ]
+      : ["Open Safari Settings, Websites, Notifications.", "Allow TripMate, then reload the page."];
 }
 
 const DESKTOP_KEY = "tripmate-desktop-notifications";
@@ -45,12 +107,23 @@ export async function setDesktopNotifications(on: boolean): Promise<"ok" | "deni
 }
 
 // Shown only while the window isn't in front; in front, the bell already shows it.
+// Like a phone's: once for a burst, from 8am to 8pm, and nothing private.
 export function showDesktopNotification(
-  n: { id: string; title: string; message: string; link?: string },
+  n: {
+    id: string;
+    type: string;
+    title: string;
+    message: string;
+    link?: string;
+    count?: number;
+    grouped?: boolean;
+  },
   open: (link: string) => void,
 ) {
   if (!desktopNotificationsEnabled() || document.visibilityState === "visible") return;
-  const note = new Notification(n.title, { body: n.message, tag: n.id });
+  const hour = new Date().getHours();
+  if (n.grouped || hour < 8 || hour >= 20) return;
+  const note = new Notification(n.title, { body: lockScreenText(n), tag: n.id });
   note.onclick = () => {
     window.focus();
     if (n.link) open(n.link);
@@ -188,11 +261,11 @@ export async function disablePushNotifications(): Promise<void> {
 }
 
 const PROBLEMS: Record<Extract<PushEnableResult, { ok: false }>["reason"], string> = {
-  denied: "Notification permission was denied. Allow it in your browser's site settings.",
+  denied: "They're blocked for TripMate on this device.",
   "prompt-dismissed":
     "The notification prompt was dismissed. Allow notifications in your browser's site settings, then try again.",
   "not-configured": "Push notifications aren't set up on the server yet.",
-  "not-supported": "Your browser doesn't support push notifications.",
+  "not-supported": "This browser can't show alerts from TripMate.",
   "no-service-worker":
     "The app's background worker isn't running. Reload the page (Ctrl+Shift+R) and try again.",
   "push-service":
@@ -211,14 +284,36 @@ export async function notificationsOn(): Promise<boolean> {
 /** Asks for permission and turns them on. Returns what went wrong, in words, or null. */
 export async function turnOnNotifications(): Promise<string | null> {
   if (isDesktopApp()) {
-    return (await setDesktopNotifications(true)) === "ok"
-      ? null
-      : "Windows blocked notifications for TripMate. Allow them in Settings > System > Notifications, then try again.";
+    return (await setDesktopNotifications(true)) === "ok" ? null : PROBLEMS.denied;
   }
   const result = await enablePushNotifications();
   if (result.ok) return null;
   if (result.detail) console.warn("[push] enable failed:", result.reason, result.detail);
   return PROBLEMS[result.reason];
+}
+
+/** Sends an alert to this device. Returns what went wrong, in words, or null. */
+export async function sendTestNotification(): Promise<string | null> {
+  if (isDesktopApp()) {
+    new Notification("Notifications work", { body: "TripMate can reach you on this device." });
+    return null;
+  }
+  const test = async () => {
+    const endpoint = (await getCurrentPushSubscription())?.endpoint;
+    return endpoint ? apiRequest("POST", "/api/v1/push/test", { endpoint }) : null;
+  };
+  let res = await test();
+  if (!res || res.status === 404) {
+    // This device's sign-up ran out. Sign up again and try once more.
+    await (await getCurrentPushSubscription())?.unsubscribe();
+    const problem = await turnOnNotifications();
+    if (problem) return problem;
+    res = await test();
+  }
+  if (res?.ok) return null;
+  return res?.status === 429
+    ? "That's a lot of tests. Wait a minute, then try again."
+    : "It didn't go through. Try again in a moment.";
 }
 
 export async function turnOffNotifications(): Promise<null> {
@@ -262,8 +357,7 @@ export function askAboutNotifications() {
 
 export async function shouldAskAboutNotifications(): Promise<boolean> {
   if (!read(() => sessionStorage, ASK) || read(() => localStorage, NOT_NOW)) return false;
-  if (!isDesktopApp() && !isPushSupported()) return false;
-  if (Notification.permission === "denied") return false;
+  if (!["ready", "add-to-home"].includes(alertSetup())) return false;
   return !(await notificationsOn());
 }
 

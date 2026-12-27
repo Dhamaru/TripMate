@@ -105,45 +105,62 @@ registerRoute(
 );
 
 // ── Web push ─────────────────────────────────────────────────────────
-// Payload shape is set by server/push.ts: { title, body, url? }.
+/** Asks an open window something. Undefined if it doesn't answer: frozen, or a page without the app. */
+const ask = (window: Client, question: unknown): Promise<unknown> =>
+  new Promise((done) => {
+    const line = new MessageChannel();
+    line.port1.onmessage = (e) => done(e.data);
+    setTimeout(() => done(undefined), 700);
+    window.postMessage(question, [line.port2]);
+  });
+const openWindows = () =>
+  self.clients.matchAll({ type: "window", includeUncontrolled: true }) as Promise<WindowClient[]>;
+// Safari takes the permission away from an app that gets a push and shows nothing.
+const mustShow = !/Chrom|Firefox/.test(self.navigator.userAgent);
+
+// Payload shape is set by server/push.ts: { title, body, url?, test? }.
 self.addEventListener("push", (event: PushEvent) => {
-  let data: { title?: string; body?: string; url?: string } = {};
+  let data: { title?: string; body?: string; url?: string; test?: boolean } = {};
   try {
     data = event.data?.json() ?? {};
   } catch {
     data = { title: "TripMate", body: event.data?.text() || "" };
   }
-  const title = data.title || "TripMate";
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: data.body || "",
-      icon: "/pwa-192x192.png",
-      badge: "/pwa-192x192.png",
-      data: { url: data.url || "/" },
-    }),
+    (async () => {
+      if (!data.test && !mustShow) {
+        // The bell on screen has already said it.
+        const seen = (await openWindows()).filter((w) => w.visibilityState === "visible");
+        if ((await Promise.all(seen.map((w) => ask(w, "bell-on-screen")))).includes(true)) return;
+      }
+      await self.registration.showNotification(data.title || "TripMate", {
+        body: data.body || "",
+        icon: "/pwa-192x192.png",
+        badge: "/pwa-192x192.png",
+        data: { url: data.url },
+      });
+    })(),
   );
 });
 
-// Clicking the OS notification focuses an already-open TripMate tab if
-// one exists (navigating it to the notification's link), otherwise opens
-// a new one — the standard pattern for every app that does this.
+// A tap goes to the open app, which moves there by itself and can ask about
+// unsaved work first. A window that doesn't answer is reloaded there, and with
+// none open a new one is.
 self.addEventListener("notificationclick", (event: NotificationEvent) => {
   event.notification.close();
-  const url = (event.notification.data as { url?: string })?.url || "/";
+  const url = (event.notification.data as { url?: string })?.url;
   event.waitUntil(
     (async () => {
-      const clientsList = await self.clients.matchAll({
-        type: "window",
-        includeUncontrolled: true,
-      });
-      for (const client of clientsList) {
-        if ("focus" in client) {
-          await client.focus();
-          if ("navigate" in client) await (client as WindowClient).navigate(url);
-          return;
+      for (const window of await openWindows()) {
+        try {
+          await window.focus();
+          if (!url || (await ask(window, { open: url }))) return;
+          if (await window.navigate(url)) return;
+        } catch {
+          /* that one can't be used: try the next */
         }
       }
-      await self.clients.openWindow(url);
+      await self.clients.openWindow(url || "/app/home");
     })(),
   );
 });

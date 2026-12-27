@@ -143,6 +143,21 @@ export async function notifyTripParticipants(
 const nameOf = async (userId: string) =>
   (await UserModel.findById(userId).select("firstName").lean())?.firstName || "A friend";
 
+/** Tells someone they were put on a trip. */
+export async function tellAdded(userId: string, byId: string, trip: any, role?: string) {
+  const by = await UserModel.findById(byId).select("firstName lastName").lean();
+  const name = [by?.firstName, by?.lastName].filter(Boolean).join(" ") || "A friend";
+  const tripId = String(trip._id);
+  await notifyUser({
+    userId,
+    type: "collaborator-invite",
+    title: "Added to a trip",
+    message: `${name} added you as ${role === "viewer" ? "a viewer" : "an editor"} on their trip to ${trip.destination || "somewhere new"}.`,
+    link: `/app/trips/${tripId}?tab=itinerary`,
+    tripId,
+  });
+}
+
 const MEMBER_NEWS = {
   joined: ["joined the trip", "joined your trip to"],
   out: ["can't make it", "can't make it to"],
@@ -167,7 +182,7 @@ export async function tellGroupAboutMember(
         type: "member-status",
         title: `${name} ${MEMBER_NEWS[what][0]}`,
         message: `${name} ${MEMBER_NEWS[what][1]} ${trip.destination}.`,
-        link: `/app/trips/${tripId}`,
+        link: `/app/trips/${tripId}?tab=itinerary`,
         tripId,
         actorName: name,
         // Going back and forth keeps one unread note per person.
@@ -197,7 +212,7 @@ export async function tellGroupAboutVote(trip: any, voterId: string) {
       type: "vote-updated",
       title: `${name} voted`,
       message: `${name} voted on the plan for ${trip.destination}.`,
-      link: `/app/trips/${tripId}`,
+      link: `/app/trips/${tripId}?tab=itinerary`,
       tripId,
       actorName: name,
     });

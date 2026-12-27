@@ -9,7 +9,7 @@ export const NOTIFICATION_TYPES = [
   { value: "vote-updated", label: "New votes" },
   { value: "itinerary-updated", label: "Itinerary changes" },
   { value: "expense-updated", label: "Expense changes" },
-  { value: "packing-updated", label: "Packing list changes" },
+  { value: "packing-updated", label: "A new packing list" },
   { value: "journal-updated", label: "Journal entries" },
   { value: "recap-generated", label: "Trip recaps" },
   { value: "trip-updated", label: "Trip detail changes" },
@@ -24,6 +24,22 @@ export const FRIEND_NOTIFICATION_TYPES: readonly string[] = [
   "itinerary-updated",
   "trip-reminder",
 ];
+/** Their own words name a friend and the trip at most. Any other kind can hold a price,
+ *  a stop, a journal title or what's packed. */
+const FINE_ON_A_LOCKED_SCREEN: readonly string[] = [
+  "collaborator-invite",
+  "collaborator-removed",
+  "member-status",
+  "vote-updated",
+  "announcement",
+];
+/** What an alert may show where anyone can read it: a locked phone, or a PC's corner. */
+export const lockScreenText = (n: { type: string; message: string; count?: number }): string =>
+  FINE_ON_A_LOCKED_SCREEN.includes(n.type)
+    ? n.message
+    : n.type === "trip-reminder"
+      ? "Open TripMate for the details."
+      : `Open TripMate to see ${(n.count ?? 1) > 1 ? `${n.count} changes` : "what changed"}.`;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]["value"];
 
 /** Longest first or last name we keep. */

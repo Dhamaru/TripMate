@@ -33,11 +33,24 @@ function AtlasDidntLoad() {
 
 function App() {
   const { checkSession, isAuthenticated, user } = useAuthStore();
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
 
   useEffect(() => {
     void checkSession();
   }, [checkSession]);
+
+  // Someone tapped an alert while the app was open.
+  useEffect(() => {
+    const sw = navigator.serviceWorker as ServiceWorkerContainer | undefined;
+    const onTap = (e: MessageEvent) => {
+      const to = e.data?.open;
+      if (typeof to !== "string" || !to.startsWith("/")) return;
+      e.ports[0]?.postMessage(true);
+      navigate(to);
+    };
+    sw?.addEventListener("message", onTap);
+    return () => sw?.removeEventListener("message", onTap);
+  }, [navigate]);
 
   // Atlas is for signed-in app pages, never room guests. The panel stays mounted
   // because it owns the Ctrl+K shortcut; its button lives in the page header.

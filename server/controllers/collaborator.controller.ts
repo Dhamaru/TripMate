@@ -4,7 +4,7 @@ import { TripModel, UserModel } from "@shared/schema";
 import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
 import { sendCollaboratorInviteEmail } from "../email";
-import { notifyUser, tellGroupAboutMember } from "../notifications";
+import { notifyUser, tellAdded, tellGroupAboutMember } from "../notifications";
 import { closeLink, rememberHere } from "../services/leftTrip";
 import { removeVotes, setMemberOut } from "../services/removeVotes";
 import {
@@ -69,6 +69,10 @@ export const addCollaborator = asyncHandler(
 
     res.json(updatedTrip);
     void tellGroupAboutMember(updatedTrip, userToAddId, "joined", String(userId));
+    // On its own: an email that can't be sent mustn't take this with it.
+    tellAdded(userToAddId, String(userId), updatedTrip, role).catch((e) =>
+      console.error("[Collaborator] invite notification failed:", e),
+    );
 
     // Fire-and-forget — the invited user otherwise has no way to find
     // out they were added except being live on a socket connection to
@@ -89,16 +93,8 @@ export const addCollaborator = asyncHandler(
           tripId,
           role || "editor",
         );
-        await notifyUser({
-          userId: userToAddId,
-          type: "collaborator-invite",
-          title: "Added to a trip",
-          message: `${inviterName} added you as a${role === "viewer" ? " viewer" : "n editor"} on their trip to ${destination}.`,
-          link: `/app/trips/${tripId}`,
-          tripId,
-        });
       } catch (e) {
-        console.error("[Collaborator] Invite email/notification failed:", e);
+        console.error("[Collaborator] Invite email failed:", e);
       }
     });
   },
@@ -196,7 +192,8 @@ export const removeCollaborator = asyncHandler(
         userId: targetCollaboratorId,
         type: "collaborator-removed",
         title: "Removed from a trip",
-        message: `You were removed as a collaborator on the trip to ${trip.destination}.`,
+        message: `You were taken off the trip to ${trip.destination}.`,
+        link: "/app/trips",
       });
     }
 

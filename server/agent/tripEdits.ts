@@ -162,8 +162,9 @@ async function tell(written: any, actorId: string, tripId: string, set: Record<s
       type: "expense-updated",
       title: "Expenses updated",
       message: `Atlas updated the expenses for your trip to ${written.destination}.`,
-      link: `/app/trips/${tripId}`,
+      link: `/app/trips/${tripId}?tab=budget`,
       tripId,
+      groupKey: `expense-updated:${tripId}`,
     });
   }
 }

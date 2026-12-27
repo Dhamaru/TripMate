@@ -33,7 +33,7 @@ const ROOM_GUEST_ALLOWLIST: AllowlistRule[] = [
   { method: "POST", pattern: /^\/v1\/trips\/invite\/[A-Za-z0-9_-]+\/join$/ },
   // Trip reminders on their phone, and which kinds they want. Not the list itself.
   { method: "GET", pattern: /^\/v1\/push\/vapid-public-key$/ },
-  { method: "POST", pattern: /^\/v1\/push\/(un)?subscribe$/ },
+  { method: "POST", pattern: /^\/v1\/push\/(subscribe|unsubscribe|test)$/ },
   { method: "PUT", pattern: /^\/v1\/notifications\/kinds$/ },
   { method: "GET", pattern: /^\/v1\/places\/photo$/ },
   { method: "GET", pattern: /^\/v1\/public\/stats$/ },

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { requireAuth } from "../middleware/auth.middleware";
-import { getVapidPublicKey, subscribe, unsubscribe } from "../controllers/push.controller";
+import { pushTestLimiter } from "../middleware/rateLimit.middleware";
+import { getVapidPublicKey, subscribe, test, unsubscribe } from "../controllers/push.controller";
 
 const router = Router();
 
@@ -12,5 +13,6 @@ router.get("/vapid-public-key", getVapidPublicKey);
 router.use(requireAuth);
 router.post("/subscribe", subscribe);
 router.post("/unsubscribe", unsubscribe);
+router.post("/test", pushTestLimiter, test);
 
 export default router;
