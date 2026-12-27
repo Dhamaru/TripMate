@@ -47,6 +47,11 @@ const options: swaggerJsdoc.Options = {
           type: "object",
           properties: {
             services: { type: "array", items: { type: "object" } },
+            failed: {
+              type: "array",
+              items: { type: "string" },
+              description: "Kinds of help that could not be looked up",
+            },
             countryCode: { type: "string" },
             sosNumbers: {
               type: "object",
