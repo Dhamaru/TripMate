@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { Skipped, Voting } from "@/components/room/Voting";
 import { groupMessage } from "@/components/room/TripOn";
+import { ItineraryManager } from "@/components/itinerary/ItineraryManager";
 import { useAuthStore } from "@/store";
 
 const stop = (id: string, x = {}) => ({ id, title: id, time: "10:00", votes: 0, myVote: 0, ...x });
@@ -102,6 +103,22 @@ describe("once voting closes", () => {
     expect(screen.queryByTestId("trip-on")).toBeNull();
     expect(within(screen.getByTestId("skipped")).getByText("mall")).toBeInTheDocument();
     expect(screen.queryByTestId("put-back-mall")).toBeNull();
+  });
+
+  it("takes the buttons off the organiser's own plan too", () => {
+    const show = (voting?: any) =>
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ItineraryManager trip={{ ...base, userId: "u1", voting }} />
+        </QueryClientProvider>,
+      );
+    const open = show();
+    expect(screen.getByTestId("vote-in-beach")).toBeInTheDocument();
+    open.unmount();
+    show(closed());
+    expect(screen.queryByTestId("vote-in-beach")).toBeNull();
+    expect(screen.getByTestId("vote-count-beach")).toBeInTheDocument();
+    expect(screen.getByTestId("button-spot-tools-beach")).toBeInTheDocument();
   });
 
   it("lets the organiser set, close and reopen, and settle a tie", async () => {

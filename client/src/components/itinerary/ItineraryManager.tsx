@@ -202,6 +202,7 @@ function SortableActivity({
           initialMyVote={(activity as any).myVote}
           signals={(activity as any).vibeSignals}
           out={out}
+          closed={closed}
           going={going}
           onVoted={(saved) => {
             showSavedVote(saved);
@@ -735,6 +736,7 @@ export function ItineraryManager({
                       isHighlighted={highlightedRowId === activity.id || litId === activity.id}
                       onVoted={onVoted}
                       out={out}
+                      closed={isClosed(trip)}
                       going={stillIn(trip)}
                       onViewInPlaces={onViewInPlaces}
                       money={fx.both}
