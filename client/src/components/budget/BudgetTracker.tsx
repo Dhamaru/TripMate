@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
-import { formatOther } from "@/lib/expenseTotals";
-import { notIncluded, tripMoney } from "@/lib/tripMoney";
+import { formatOther } from "@shared/expenseTotals";
+import { notIncluded, tripMoney } from "@shared/tripMoney";
 import { useTripFx } from "@/hooks/useTripFx";
 import type { Trip } from "@/types/api.types";
 import { type IExpense } from "@shared/schema";

@@ -1,7 +1,6 @@
-import { isFood, isTravel, plannedSpending } from "@shared/planned";
-import { normalizeCurrency } from "@shared/currency";
-import { splitByCurrency } from "@/lib/expenseTotals";
-import type { Trip } from "@/types/api.types";
+import { isFood, isTravel, plannedSpending } from "./planned";
+import { normalizeCurrency } from "./currency";
+import { splitByCurrency } from "./expenseTotals";
 
 const num = (v: unknown) => Math.max(0, Number(v) || 0);
 
@@ -15,7 +14,7 @@ const priceOf = (a: any) => num(a.cost) + num(a.entryFee);
  * is for one person, as its form says, except a stay or a journey, which is for everyone.
  */
 export function tripMoney(
-  trip: Trip,
+  trip: any,
   rates: Record<string, number> = {},
   abroad = false,
   today = new Date(),
@@ -44,7 +43,7 @@ export function tripMoney(
   // A figure of your own stands in for what the stops say about the same thing.
   const covered = (a: any) =>
     (own.food !== undefined && isFood(a)) || (own.hotel !== undefined && isStay(a));
-  const itinerary = (Array.isArray(trip.itinerary) ? trip.itinerary : []).map((d) => ({
+  const itinerary = ((Array.isArray(trip.itinerary) ? trip.itinerary : []) as any[]).map((d) => ({
     ...d,
     activities: ((d.activities ?? []) as any[]).filter((a) => !covered(a)),
   }));

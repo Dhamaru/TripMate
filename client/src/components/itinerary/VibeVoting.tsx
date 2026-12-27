@@ -22,6 +22,8 @@ interface Props {
   signals?: string[];
   /** They can't make it, so they don't vote. */
   out?: boolean;
+  /** Voting is over: the count stays, the buttons go. */
+  closed?: boolean;
   /** How many people are still going. */
   going?: number;
   /** The saved spot, so the rest of the page can count it. */
@@ -40,6 +42,7 @@ export function VibeVoting({
   initialMyVote,
   signals,
   out,
+  closed,
   going = 0,
   onVoted,
   children,
@@ -91,29 +94,33 @@ export function VibeVoting({
           allVoted={everyoneVoted(spot, mine, asVote(initialMyVote), going)}
         />
       </div>
-      <div className="spot-actions no-print" role="group" aria-label={`Vote on ${title}`}>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => void handleVote(1)}
-          disabled={out}
-          aria-pressed={mine === 1}
-          data-testid={`vote-in-${activityId}`}
-        >
-          I'm in
-        </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => void handleVote(-1)}
-          disabled={out}
-          aria-pressed={mine === -1}
-          data-testid={`vote-skip-${activityId}`}
-        >
-          Skip
-        </button>
-        {children}
-      </div>
+      {closed ? (
+        <div className="spot-more no-print">{children}</div>
+      ) : (
+        <div className="spot-actions no-print" role="group" aria-label={`Vote on ${title}`}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void handleVote(1)}
+            disabled={out}
+            aria-pressed={mine === 1}
+            data-testid={`vote-in-${activityId}`}
+          >
+            I'm in
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void handleVote(-1)}
+            disabled={out}
+            aria-pressed={mine === -1}
+            data-testid={`vote-skip-${activityId}`}
+          >
+            Skip
+          </button>
+          {children}
+        </div>
+      )}
       {moment > 0 && (
         <div className="im-in" key={moment} aria-hidden="true" onAnimationEnd={endMoment}>
           <span

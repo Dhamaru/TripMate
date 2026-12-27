@@ -4,6 +4,7 @@ import * as tripsController from "../controllers/trips.controller";
 import * as itineraryController from "../controllers/itinerary.controller";
 import * as expenseController from "../controllers/expense.controller";
 import * as collaboratorController from "../controllers/collaborator.controller";
+import * as votingController from "../controllers/voting.controller";
 import { validate } from "../middleware/validate";
 import { optionalAuth, requireAuth } from "../middleware/auth.middleware";
 import {
@@ -26,7 +27,12 @@ import {
   deleteActivitySchema,
 } from "../schemas/itinerary.schemas";
 import { addExpenseSchema, updateExpenseSchema } from "../schemas/expense.schemas";
-import { addCollaboratorSchema, setOutSchema } from "../schemas/collaborator.schemas";
+import {
+  addCollaboratorSchema,
+  deadlineSchema,
+  decideSchema,
+  setOutSchema,
+} from "../schemas/collaborator.schemas";
 
 const router = Router();
 
@@ -106,6 +112,9 @@ router.put(
   itineraryController.reorderItinerary,
 );
 router.post("/:id/itinerary/vote", itineraryController.toggleVote);
+router.put("/:id/voting", validate(deadlineSchema), votingController.putDeadline);
+router.post("/:id/voting/close", votingController.closeVoting);
+router.post("/:id/voting/decide", validate(decideSchema), votingController.decide);
 router.put("/:id/itinerary/trim", validate(trimItinerarySchema), itineraryController.trimItinerary);
 
 // Collaborators management

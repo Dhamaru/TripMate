@@ -33,7 +33,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTripStore, useAuthStore } from "@/store";
 import { AtlasDayButton } from "./AtlasDayButton";
 import { VibeVoting } from "./VibeVoting";
-import { isOut, stillIn } from "@/lib/votes";
+import { isClosed, isOut, stillIn } from "@/lib/votes";
 import { parseTimeToMinutes, nextAvailableTime } from "@/lib/time";
 import { useTripFx } from "@/hooks/useTripFx";
 
@@ -96,6 +96,7 @@ function SortableActivity({
   solo,
   onVoted,
   out,
+  closed,
   going,
 }: {
   activity: IItineraryActivity;
@@ -113,6 +114,7 @@ function SortableActivity({
   solo?: boolean;
   onVoted?: (activityId: string) => void;
   out?: boolean;
+  closed?: boolean;
   going?: number;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({

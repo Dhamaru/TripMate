@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notIncluded, tripMoney } from "@/lib/tripMoney";
+import { notIncluded, tripMoney } from "@shared/tripMoney";
 
 const trip = (over: object) =>
   ({ destination: "Paris", days: 3, budget: 1000, currency: "EUR", itinerary: [], ...over }) as any;

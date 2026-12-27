@@ -172,7 +172,7 @@ export default function TripRoomJoin() {
       rememberHost(res.tripId, host);
       askAboutNotifications();
       await checkSession();
-      navigate(`/app/trips/${res.tripId}`);
+      navigate(`/app/trips/${res.tripId}?vote=first`);
       // The preview still says they haven't joined; ask again if they come back.
       queryClient.removeQueries({ queryKey: inviteQuery(inviteToken || "").queryKey });
     } catch (err: any) {
