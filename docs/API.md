@@ -205,7 +205,7 @@ These are mounted directly on `/api/v1` and also on `/api/tools`, so it's `/api/
 | GET    | `/weather/tiles/:layer/:z/:x/:y`                          | Required | Weather tile proxy                                  |
 | GET    | `/proxy-image`                                            | Required | Image proxy                                         |
 | POST   | `/translate`                                              | Required | **AI:** translate text                              |
-| GET    | `/emergency`                                              | Required | Emergency services from Google Places               |
+| GET    | `/emergency`                                              | Required | Nearby help; `failed` lists what wasn't looked up   |
 | POST   | `/planTrip`                                               | Required | **AI:** plan a trip                                 |
 | GET    | `/proactive-insights`                                     | Required | **AI:** proactive insights                          |
 

@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
+import "./phone.css";
 import { inviteQuery, queryClient } from "./lib/queryClient";
 import { logCrash } from "./lib/logger";
 import { startAppUpdates } from "./lib/appUpdate";

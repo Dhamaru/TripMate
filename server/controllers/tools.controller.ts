@@ -13,6 +13,7 @@ import { AiUtilitiesService } from "../AiUtilitiesService";
 import { TripModel, UserModel } from "@shared/schema";
 import { googleFetch } from "../services/billedQuota";
 import { whenClosed } from "../services/untilCancelled";
+import { findNearbyHelp } from "../services/nearbyHelp";
 import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 const startTime = Date.now();
@@ -549,15 +550,16 @@ export const geocode = asyncHandler(async (req: Request, res: Response, next: Ne
     // of requiring a second API to be turned on.
     const gUrl = `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${encodeURIComponent(query)}&key=${key}`;
     const gRes = await googleFetch(gUrl, req.user as any);
-    if (!gRes) return res.json([]);
+    // Refused isn't "no such place": the page must not blame the spelling.
+    const refused = () => res.status(502).json({ error: "Place lookup is unavailable" });
+    if (!gRes?.ok) return refused();
     const gData = await gRes.json();
-
-    if (gData.status !== "OK" || !Array.isArray(gData.results) || gData.results.length === 0) {
-      console.warn(
-        `[Geocode] Google fallback also failed for "${query}": ${gData.status} ${gData.error_message || ""}`,
-      );
-      return res.status(200).json([]);
+    if (gData.status !== "OK" && gData.status !== "ZERO_RESULTS") {
+      console.warn(`[Geocode] Google refused: ${gData.status}`);
+      return refused();
     }
+
+    if (!Array.isArray(gData.results) || gData.results.length === 0) return res.json([]);
 
     const mapped = gData.results.map((r: any) => ({
       lat: String(r.geometry.location.lat),
@@ -787,26 +789,6 @@ const DEFAULT_SOS = {
   common: ANYWHERE_SOS,
 };
 
-async function detectCountryCode(location: string): Promise<string> {
-  try {
-    const isCoords = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(location.trim());
-    let url: string;
-    if (isCoords) {
-      const [lat, lon] = location.split(",");
-      url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`;
-    } else {
-      url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(location)}&limit=1&addressdetails=1`;
-    }
-    const r = await fetch(url, { headers: { "User-Agent": "TripMate/2.0.0" } });
-    if (!r.ok) return "DEFAULT";
-    const j = await r.json();
-    const addr = isCoords ? j?.address : j?.[0]?.address;
-    return (addr?.country_code || "DEFAULT").toUpperCase();
-  } catch {
-    return "DEFAULT";
-  }
-}
-
 export const getEmergencyContacts = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
     // Express already URL-decodes :query path params -- decoding again here
@@ -815,29 +797,26 @@ export const getEmergencyContacts = asyncHandler(
     const location = req.params.query || String(req.query.location || req.query.q || "");
     if (!location) throw new BadRequestError("Missing location");
 
-    const [services, countryCode] = await Promise.all([
-      aiUtils.emergency(location),
-      detectCountryCode(location),
-    ]);
+    const { services, failed, countryCode } = await findNearbyHelp(location);
 
     const sos = COUNTRY_SOS[countryCode] || DEFAULT_SOS;
     res.json({
-      services: services.map((s: any, i: number) => ({
-        id: s.id || String(i),
+      // What couldn't be looked up, so the page never says "nothing nearby" for it.
+      failed,
+      services: services.map((s) => ({
+        id: s.id,
         name: s.name,
         type: s.type,
-        address: s.address || "",
+        address: s.address,
         // Google Places Nearby Search doesn't return phone numbers,
         // so this used to default to the country's police
         // emergency number for every hospital/embassy/service
         // without one — a user tapping "Call" on a hospital with no
         // listed number would have called the police instead.
-        phone: s.phone || "",
+        phone: "",
         distance: "—",
-        // null, not 0: the national-numbers entry has no location, and 0,0
-        // made the client show "9009.7 km" and route to the Gulf of Guinea.
-        latitude: s.coordinates?.lat ?? null,
-        longitude: s.coordinates?.lon ?? null,
+        latitude: s.coordinates.lat,
+        longitude: s.coordinates.lon,
       })),
       countryCode,
       sosNumbers: { police: sos.police, medical: sos.medical, fire: sos.fire, common: sos.common },
