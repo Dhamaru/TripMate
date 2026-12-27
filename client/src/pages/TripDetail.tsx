@@ -20,7 +20,7 @@ import { part } from "@/lib/appUpdate";
 import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
 import { BeforeYouGo } from "@/components/trip/BeforeYouGo";
 import { weatherSource } from "@/hooks/usePlaceFacts";
-import { notIncluded, tripMoney } from "@/lib/tripMoney";
+import { notIncluded, tripMoney } from "@shared/tripMoney";
 import { TRIP_STYLES, tripStyleName } from "@shared/tripStyles";
 import { fetchWeather, keptSince } from "@/lib/weather";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
@@ -41,9 +41,11 @@ import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Ove
 import { MyStatus, OutNote } from "@/components/room/MyStatus";
 import { Crew, sortByTime, tripDates } from "@/components/room/RoomParts";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
-import { asVote, isOut, tally } from "@/lib/votes";
+import { asVote, isClosed, isOut, tally } from "@/lib/votes";
 import { useCrew } from "@/hooks/useCrew";
 import { useSpotFocus } from "@/hooks/useSpotFocus";
+import { useLanding } from "@/hooks/useLanding";
+import { Skipped, Voting } from "@/components/room/Voting";
 import { ArrowLeft, MoreHorizontal } from "lucide-react";
 import { parseTimeToMinutes } from "@/lib/time";
 import {
@@ -163,6 +165,11 @@ export default function TripDetail() {
           voted: asVote(a.myVote) !== 0,
         })),
     ),
+  );
+  // Friends who only vote have their own page, which does this itself.
+  useLanding(
+    !!trip && String(trip.id) === id && !isInviteViewer && !isClosed(trip),
+    spotFocus.next,
   );
   const { toast, dismiss } = useToast();
   const activeToastId = useRef<string | null>(null);
@@ -1174,7 +1181,7 @@ export default function TripDetail() {
   }
 
   // The Budget tab's own sums, so the two can't disagree.
-  const money = tripMoney(trip, fx.rates, fx.abroad);
+  const money = tripMoney(trip, fx.rates);
   const facts: Array<[string, string]> = [
     ["Length", `${trip.days} ${Number(trip.days) === 1 ? "day" : "days"}`],
     [
@@ -1288,7 +1295,9 @@ export default function TripDetail() {
   const unvoted = spots.filter((a) => a.id && asVote(a.myVote) === 0);
   const solo = isOwner && !trip.collaborators?.length;
   const out = isOut(trip, currentUserId);
-  const left = activeMainTab === "itinerary" && !isEditing && !solo && !out ? unvoted.length : 0;
+  const closed = isClosed(trip);
+  const left =
+    !closed && activeMainTab === "itinerary" && !isEditing && !solo && !out ? unvoted.length : 0;
   const top = topThree(
     plan.flatMap((d) =>
       d.spots.map((a) => ({
@@ -1648,10 +1657,12 @@ export default function TripDetail() {
                 <p className="tab-note">
                   {solo
                     ? "Your day-by-day plan. Add, move or change any stop."
-                    : 'Your day-by-day plan. Tap "I\'m in" or "Skip" so the group knows.'}
+                    : closed
+                      ? "Your day-by-day plan."
+                      : 'Your day-by-day plan. Tap "I\'m in" or "Skip" so the group knows.'}
                 </p>
                 {out && <OutNote tripId={String(trip.id)} />}
-                {!solo && !out && spots.length > 0 && (
+                {!solo && !out && !closed && spots.length > 0 && (
                   <VotePrompt
                     total={spots.length}
                     left={unvoted.length}
@@ -1660,6 +1671,9 @@ export default function TripDetail() {
                   />
                 )}
                 <div className="room-plan">
+                  {(trip.voting || (!solo && spots.length > 0)) && (
+                    <Voting trip={trip} isOwner={isOwner} people={people} />
+                  )}
                   {today && (
                     <div className="next-stop">
                       <p>{nextStop ? "Next stop today" : "Nothing else planned today"}</p>
@@ -1688,6 +1702,7 @@ export default function TripDetail() {
                       solo={solo}
                     />
                   </section>
+                  <Skipped trip={trip} isOwner={isOwner} />
                 </div>
                 {!solo && (
                   <TripBrief top={top} onPick={spotFocus.show}>

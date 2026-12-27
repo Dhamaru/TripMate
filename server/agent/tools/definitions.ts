@@ -12,6 +12,10 @@ import type { ChatCompletionTool } from "openai/resources/chat/completions";
 /**
  * OpenAI format tool definitions
  */
+// The pasted-plan prompt says the same, because `tripMoney` multiplies by the group.
+export const PRICE =
+  "Price for one person. For a hotel or travel, the price for everyone. If the text gives a total for the group, divide it by the group size. Use 0 if unknown.";
+
 const STOP = {
   type: "object",
   properties: {
@@ -23,8 +27,8 @@ const STOP = {
     duration_minutes: { type: "integer" },
     notes: { type: "string" },
     description: { type: "string" },
-    cost: { type: "number", description: "What it costs" },
-    entryFee: { type: "number", description: "An entry ticket" },
+    cost: { type: "number", description: PRICE },
+    entryFee: { type: "number", description: PRICE },
   },
 };
 

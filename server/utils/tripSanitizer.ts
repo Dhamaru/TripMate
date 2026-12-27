@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { votingView } from "./votingView";
 
 function toPlain(doc: any): any {
   if (!doc) return doc;
@@ -74,28 +75,34 @@ export function isOut(trip: any, userId?: string | null): boolean {
 
 export function sanitizeItineraryForGuest(itinerary: any, viewerUserId?: string | null): any[] {
   if (!Array.isArray(itinerary)) return [];
-  const voteKey = viewerUserId ? Buffer.from(String(viewerUserId)).toString("base64url") : null;
-
   return itinerary.map((day: any) => ({
     day: day?.day,
     dayIndex: day?.dayIndex,
     ...(day?.date ? { date: day.date } : {}),
-    activities: (Array.isArray(day?.activities) ? day.activities : []).map((a: any) => {
-      const rawVote = voteKey && a?.userVotes ? a.userVotes[voteKey] : 0;
-      const myVote = rawVote === 1 || rawVote === -1 ? rawVote : 0;
-      return {
-        id: a?.id,
-        title: a?.title,
-        placeName: a?.placeName,
-        time: a?.time,
-        type: a?.type,
-        votes: typeof a?.votes === "number" ? a.votes : 0,
-        ...(Array.isArray(a?.vibeSignals) ? { vibeSignals: a.vibeSignals } : {}),
-        myVote,
-      };
-    }),
+    activities: (Array.isArray(day?.activities) ? day.activities : []).map(
+      stopForGuest(viewerUserId),
+    ),
   }));
 }
+
+/** A stop as a guest sees it: what and when, the counts, and their own vote. */
+const stopForGuest = (viewerUserId?: string | null) => {
+  const voteKey = viewerUserId ? Buffer.from(String(viewerUserId)).toString("base64url") : null;
+  return (a: any) => {
+    const rawVote = voteKey && a?.userVotes ? a.userVotes[voteKey] : 0;
+    const myVote = rawVote === 1 || rawVote === -1 ? rawVote : 0;
+    return {
+      id: a?.id,
+      title: a?.title,
+      placeName: a?.placeName,
+      time: a?.time,
+      type: a?.type,
+      votes: typeof a?.votes === "number" ? a.votes : 0,
+      ...(Array.isArray(a?.vibeSignals) ? { vibeSignals: a.vibeSignals } : {}),
+      myVote,
+    };
+  };
+};
 
 export function sanitizeCollaboratorsForGuest(
   collaborators: any,
@@ -138,6 +145,7 @@ export function sanitizeCollaboratorsForGuest(
 export function sanitizeTripForGuest(trip: any, viewerUserId?: string | null): any {
   const plain = toPlain(trip);
   if (!plain) return plain;
+  const voter = isOut(plain, viewerUserId) ? null : viewerUserId;
 
   return {
     id: plain.id || String(plain._id || ""),
@@ -153,10 +161,8 @@ export function sanitizeTripForGuest(trip: any, viewerUserId?: string | null): a
     ...(plain.imageCredit ? { imageCredit: plain.imageCredit } : {}),
     status: plain.status,
     myRole: "viewer",
-    itinerary: sanitizeItineraryForGuest(
-      plain.itinerary,
-      isOut(plain, viewerUserId) ? null : viewerUserId,
-    ),
+    itinerary: sanitizeItineraryForGuest(plain.itinerary, voter),
+    ...votingView(plain, stopForGuest(voter)),
     collaborators: sanitizeCollaboratorsForGuest(plain.collaborators, viewerUserId),
     createdAt: plain.createdAt,
     updatedAt: plain.updatedAt,
@@ -165,16 +171,20 @@ export function sanitizeTripForGuest(trip: any, viewerUserId?: string | null): a
 
 export function attachMyVoteToTrip(trip: any, viewerUserId?: string | null): any {
   const plain = toPlain(trip);
-  if (!plain || !viewerUserId || !Array.isArray(plain.itinerary)) return plain;
+  if (!plain || !viewerUserId) return plain;
   const out = isOut(plain, viewerUserId);
   const voteKey = Buffer.from(String(viewerUserId)).toString("base64url");
-  plain.itinerary = plain.itinerary.map((day: any) => ({
+  const withMine = (a: any) => {
+    const rawVote = !out && a?.userVotes ? a.userVotes[voteKey] : 0;
+    const myVote = rawVote === 1 || rawVote === -1 ? rawVote : 0;
+    return { ...a, myVote };
+  };
+  const { voting: _raw, ...rest } = plain;
+  Object.assign(rest, votingView(plain, withMine));
+  if (!Array.isArray(rest.itinerary)) return rest;
+  rest.itinerary = rest.itinerary.map((day: any) => ({
     ...day,
-    activities: (Array.isArray(day?.activities) ? day.activities : []).map((a: any) => {
-      const rawVote = !out && a?.userVotes ? a.userVotes[voteKey] : 0;
-      const myVote = rawVote === 1 || rawVote === -1 ? rawVote : 0;
-      return { ...a, myVote };
-    }),
+    activities: (Array.isArray(day?.activities) ? day.activities : []).map(withMine),
   }));
-  return plain;
+  return rest;
 }

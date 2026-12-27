@@ -5,6 +5,7 @@ import { NotFoundError, BadRequestError, ConflictError } from "../errors";
 import { nanoid } from "nanoid";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants, tellGroupAboutVote } from "../notifications";
+import { votingClosed } from "../utils/votingView";
 import { countedVotes, voteKeyOf } from "../services/removeVotes";
 import { countTripEvent } from "../services/dailyCounts";
 import { ACTIVITY_FIELD_NAMES } from "../schemas/itinerary.schemas";
@@ -414,7 +415,7 @@ export const reorderItinerary = asyncHandler(
           tripId,
           groupKey: `itinerary-updated:${tripId}`,
         });
-        res.json(trip);
+        res.json(attachMyVoteToTrip(trip, String(userId)));
         return;
       }
       // Lost the race — someone else wrote in between. Retry with a fresh read.
@@ -454,6 +455,8 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
     const current = await TripModel.findOne(accessFilter, {
       itinerary: { $elemMatch: { dayIndex } },
       collaborators: 1,
+      "voting.closesAt": 1,
+      "voting.closedAt": 1,
       updatedAt: 1,
     });
     if (!current)
@@ -464,6 +467,7 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
       throw new NotFoundError("Trip not found, day/activity not found, or access denied");
     if (isOut(current, userId))
       throw new ConflictError("You're marked as out. Tap I'm back to vote.");
+    if (votingClosed(current)) throw new ConflictError("Voting has closed.");
 
     // `userId` is a raw email for Google-signup accounts (User._id = email).
     // A `.` in a Mongo update path means nesting, so the old

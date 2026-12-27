@@ -32,6 +32,7 @@ import {
 import { googleFetch, type QuotaUser } from "../services/billedQuota";
 import { findPhoto } from "../services/tripPhoto";
 import { handPicked } from "@shared/handPicked";
+import { settleVoting, votingDue } from "../services/voting";
 import { countTripEvent } from "../services/dailyCounts";
 import { requireConsent } from "../utils/consent";
 import { whenClosed } from "../services/untilCancelled";
@@ -157,10 +158,17 @@ export const getTrips = asyncHandler(async (req: Request, res: Response, next: N
 
 export const getTrip = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const userId = req.user?._id || req.user?.id;
-  const trip = await TripModel.findOne({
-    _id: req.params.id,
-    $or: [{ userId }, { "collaborators.userId": userId }],
-  });
+  const find = () =>
+    TripModel.findOne({
+      _id: req.params.id,
+      $or: [{ userId }, { "collaborators.userId": userId }],
+    });
+  let trip = await find();
+  // Whoever looks first after the deadline sees the result, asleep or not at the time.
+  if (trip && votingDue(trip)) {
+    await settleVoting(String(trip.id));
+    trip = await find();
+  }
   if (!trip) throw new NotFoundError("Trip not found");
 
   // Snapshot for the compare-and-set below (toObject deep-copies).
@@ -1270,10 +1278,13 @@ export const parseSchedule = asyncHandler(
       // different startDate would silently hand back the wrong dates. Live
       // review caught this before it shipped: a Sept-10 cached trip would
       // otherwise get served to a user who asked for Nov-15.
+      // The leading number is the prompt's: raise it when the instructions change what
+      // is saved, so plans read under the old ones aren't handed back. 2: prices are
+      // for one person.
       const hash = crypto
         .createHash("sha256")
         .update(
-          `${sanitizedScheduleText}|${groupSize}|${budgetBracket}|${normalizedCurrency.toUpperCase()}|${startDateStr || "none"}`,
+          `2|${sanitizedScheduleText}|${groupSize}|${budgetBracket}|${normalizedCurrency.toUpperCase()}|${startDateStr || "none"}`,
         )
         .digest("hex");
 

@@ -37,6 +37,11 @@ export async function deleteUserData(deletedUserId: string): Promise<void> {
     { timestamps: false },
   );
   await removeVotes(deletedUserId);
+  await TripModel.updateMany(
+    { "voting.reminded": deletedUserId },
+    { $pull: { "voting.reminded": deletedUserId } },
+    { timestamps: false },
+  );
   // Who they were goes; that this browser left stays, so the link stays closed.
   await TripModel.updateMany(
     { "left.userId": deletedUserId },

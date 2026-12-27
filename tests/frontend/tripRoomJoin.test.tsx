@@ -280,7 +280,7 @@ describe("joining with an account", () => {
     signedIn();
     joinAfter(mockToken);
     renderJoin(server(() => new Response(JSON.stringify(room))));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/app/trips/t9"));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/app/trips/t9?vote=first"));
     expect(joins()).toHaveLength(1);
     expect(joinWaiting()).toBeNull();
   });

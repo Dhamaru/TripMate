@@ -6,7 +6,7 @@ import { usePlaceFacts } from "@/hooks/usePlaceFacts";
 import { useTripFx } from "@/hooks/useTripFx";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequestJson } from "@/lib/queryClient";
-import { notIncluded, tripMoney } from "@/lib/tripMoney";
+import { notIncluded, tripMoney } from "@shared/tripMoney";
 import type { PackingList } from "@shared/schema";
 import type { Trip } from "@/types/api.types";
 
@@ -25,7 +25,7 @@ export function Glance({ trip }: { trip: Trip }) {
   const packed = items.filter((i) => i.packed).length;
 
   const fx = useTripFx(trip.destination, trip.currency);
-  const money = tripMoney(trip, fx.rates, fx.abroad);
+  const money = tripMoney(trip, fx.rates);
   const { budget, left } = money;
 
   return (

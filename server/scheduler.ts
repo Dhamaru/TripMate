@@ -22,6 +22,7 @@ import { keptGuestIds } from "./services/guestKeeping";
 import { normalizeCurrency } from "@shared/currency";
 import { notifyTripParticipants } from "./notifications";
 import { sendHeldPushes } from "./push";
+import { runVotingSweep } from "./services/voting";
 import {
   daysUntil,
   firstSpot,
@@ -365,6 +366,7 @@ export function startScheduler(): void {
   // Both wait for daytime themselves (services/tripClock.ts).
   const sweep = () => {
     runReminderSweep().catch((e) => console.error("[scheduler] reminder sweep failed:", e));
+    runVotingSweep().catch((e) => console.error("[scheduler] voting sweep failed:", e));
     sendHeldPushes().catch((e) => console.error("[scheduler] held notifications failed:", e));
   };
   // Milestones match an exact day, and on Render's free tier the server

@@ -8,6 +8,8 @@ interface PlannedStop {
 }
 
 export const isFood = (a: { type?: string }) => /^(restaurant|cafe|bar)$/i.test(a.type || "");
+/** A room. Its price is for everyone, like a journey's. */
+export const isStay = (a: { type?: string }) => /^(hotel|stay|accommodation)$/i.test(a.type || "");
 export const isTravel = (a: { type?: string }) =>
   /^(travel|transport|flight|train|bus|car)$/i.test(a.type || "");
 
@@ -40,7 +42,7 @@ export function plannedSpending(
   const stops = { Accommodation: 0, Food: 0, Transport: 0, Activities: 0 };
   for (const a of (trip.itinerary || []).flatMap((d) => d.activities || [])) {
     const price = Math.max(0, Number(a.cost) || 0) + Math.max(0, Number(a.entryFee) || 0);
-    if (/^(hotel|stay)$/i.test(a.type || "")) stops.Accommodation += price;
+    if (isStay(a)) stops.Accommodation += price;
     else if (isTravel(a)) stops.Transport += price;
     else if (isFood(a)) stops.Food += price * people;
     else stops.Activities += price * people;
