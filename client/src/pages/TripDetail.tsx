@@ -20,6 +20,7 @@ import { part } from "@/lib/appUpdate";
 import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
 import { BeforeYouGo } from "@/components/trip/BeforeYouGo";
 import { weatherSource } from "@/hooks/usePlaceFacts";
+import { fetchWeather, keptSince } from "@/lib/weather";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { NotifyPrompt } from "@/components/trip/NotifyPrompt";
 import { useSocket } from "@/hooks/useSocket";
@@ -429,12 +430,7 @@ export default function TripDetail() {
   } = useQuery<any>({
     queryKey: ["weather_forecast", tripForm.destination],
     enabled: !!tripForm.destination && !isRoomGuest,
-    queryFn: async () => {
-      const url = `/api/v1/weather?city=${encodeURIComponent(String(tripForm.destination || ""))}&units=metric&lang=en`;
-      const r = await apiRequest("GET", url);
-      if (!r.ok) throw new Error(`weather ${r.status}`);
-      return r.json();
-    },
+    queryFn: () => fetchWeather(String(tripForm.destination)),
     refetchOnWindowFocus: false,
   });
 
@@ -1198,9 +1194,10 @@ export default function TripDetail() {
     ["Getting there", trip.transportMode || ""],
     ["From", trip.origin || ""],
     [
-      "Weather now",
+      keptSince(weather) ? "Weather" : "Weather now",
       weatherSource(weather)
-        ? `${Math.round(weather.current.temperature)}°C, ${weather.current.condition}`
+        ? `${Math.round(weather.current.temperature)}°C, ${weather.current.condition}` +
+          (keptSince(weather) && ` at ${keptSince(weather)}`)
         : weatherLoading
           ? "Checking"
           : "Not available",

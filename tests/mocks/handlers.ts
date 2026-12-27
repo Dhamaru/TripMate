@@ -18,12 +18,17 @@ export const handlers = [
   // ─── Open-Meteo (weather) ───────────────────────────────────────────
   http.get("https://api.open-meteo.com/v1/forecast", () => {
     return HttpResponse.json({
-      current_weather: { temperature: 25.5, windspeed: 10, weathercode: 0, is_day: 1 },
+      current: {
+        temperature_2m: 25.5,
+        relative_humidity_2m: 60,
+        weather_code: 0,
+        wind_speed_10m: 3,
+      },
       daily: {
         time: ["2025-06-01", "2025-06-02", "2025-06-03"],
         temperature_2m_max: [28, 30, 27],
         temperature_2m_min: [20, 21, 19],
-        weathercode: [0, 61, 0],
+        weather_code: [0, 61, 0],
       },
       timezone: "Asia/Tokyo",
     });

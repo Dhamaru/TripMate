@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { fetchWeather } from "@/lib/weather";
 import { safeParsePlan, isValidPlanLike } from "@/lib/planParser";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -735,11 +736,7 @@ export default function TripPlanner() {
 
     // Add weather-based items
     try {
-      const weatherRes = await apiRequest(
-        "GET",
-        `/api/v1/weather?city=${encodeURIComponent(dest)}`,
-      );
-      const weatherData = await weatherRes.json();
+      const weatherData = await fetchWeather(dest);
       const temp = Number(weatherData?.current?.temperature ?? 22);
       const cond = String(weatherData?.current?.condition || "").toLowerCase();
       const hum = Number(weatherData?.current?.humidity ?? 60);

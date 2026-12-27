@@ -14,6 +14,7 @@ import { TripModel, UserModel } from "@shared/schema";
 import { googleFetch } from "../services/billedQuota";
 import { whenClosed } from "../services/untilCancelled";
 import { findNearbyHelp } from "../services/nearbyHelp";
+import { findWeather } from "../services/weather";
 import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
 
 const startTime = Date.now();
@@ -778,8 +779,14 @@ export const getWeather = asyncHandler(async (req: Request, res: Response, next:
     throw new BadRequestError("Missing city, location, or coordinates");
   }
 
-  const result = await aiUtils.weather(query);
-  res.json(result);
+  const { weather, at } = await findWeather(query).catch((err) => {
+    console.warn(`[weather] couldn't place the search: ${err?.message}`);
+    return { weather: null, at: undefined };
+  });
+  if (weather) return res.json(weather);
+  if (at === null) throw new NotFoundError("We couldn't find that place");
+  // Where it is, so the device can ask a forecast service itself.
+  res.status(503).json({ error: "No weather service answered. Try again soon.", at });
 });
 
 const DEFAULT_SOS = {

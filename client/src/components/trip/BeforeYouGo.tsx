@@ -19,6 +19,7 @@ import { rateText } from "@/lib/currency";
 import { haversineMeters } from "@/lib/geo";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { apiRequestJson } from "@/lib/queryClient";
+import { keptSince } from "@/lib/weather";
 import type { Trip } from "@/types/api.types";
 
 const PHRASES = ["How much is this?", "Where is the bus stop?", "I need a doctor"];
@@ -120,6 +121,7 @@ export function BeforeYouGo({
   const sos = COUNTRY_SOS[code];
   const measured = weatherSource(weather);
   const live = measured ? weather.current : null;
+  const kept = keptSince(weather);
   const ahead = tripForecast(trip, weather);
   const days = areasByDay(trip);
   const looking = finding ? "Looking up the country" : code ? "" : "Waiting on the country.";
@@ -250,13 +252,14 @@ export function BeforeYouGo({
                   {ahead.length < (trip.days || 1)
                     ? "The forecast doesn't reach the rest of your trip yet."
                     : "Forecasts change. Check again just before you leave."}
+                  {kept && ` This one is from ${kept}.`}
                 </p>
               </>
             ) : (
               <p data-testid="ready-weather">
                 {live
-                  ? `${Math.round(live.temperature)}°C, ${String(live.condition).toLowerCase()} there today. ` +
-                    "That's today's weather, not a forecast for your trip."
+                  ? `${Math.round(live.temperature)}°C, ${String(live.condition).toLowerCase()} there ${kept ? `at ${kept}` : "today"}. ` +
+                    (kept ? "" : "That's today's weather, not a forecast for your trip.")
                   : "No live reading right now."}{" "}
                 Check again a few days before you leave.
               </p>
