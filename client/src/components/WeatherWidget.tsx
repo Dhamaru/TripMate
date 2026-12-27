@@ -144,14 +144,14 @@ export function WeatherWidget({ location, coords = null }: WeatherWidgetProps) {
     return (
       <Empty
         testId="weather-widget-error"
-        title="No forecast"
+        title="The forecast didn't load"
         action={
           <Button variant="outline" onClick={() => refetch()} data-testid="button-weather-retry">
             Try again
           </Button>
         }
       >
-        The weather didn't load. Check your connection.
+        We don't know the weather there right now. Check your connection and try again.
       </Empty>
     );
   }

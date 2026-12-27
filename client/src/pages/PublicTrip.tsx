@@ -1,3 +1,4 @@
+import { Empty } from "@/components/page/PageParts";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
 import {
@@ -92,7 +93,7 @@ export default function PublicTripPage() {
       </Stage>
       <main className="room-main">
         <div className="plan">
-          {trip.itinerary?.length ? (
+          {trip.itinerary?.some((d) => d.activities?.length) ? (
             trip.itinerary.map((day, i) => {
               const index = day.day != null ? day.day - 1 : (day.dayIndex ?? i);
               return (
@@ -122,7 +123,9 @@ export default function PublicTripPage() {
               );
             })
           ) : (
-            <p className="plan-day plan-empty">The plan is still empty.</p>
+            <Empty trail title="No plan yet" testId="shared-empty">
+              Whoever shared this hasn't added any stops so far. They show up here when they do.
+            </Empty>
           )}
           <div className="plan-day">
             <p>Want a trip like this with your friends?</p>

@@ -1,7 +1,7 @@
 import { ToolAbout } from "@/components/page/ToolAbout";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Field, PageHead, Still } from "@/components/page/PageParts";
+import { Failed, Field, PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, apiRequestJson } from "@/lib/queryClient";
 import "./tools.css";
 
 const CURRENCIES = [
@@ -105,19 +105,17 @@ export function CurrencyConverter() {
   // Kept apart from the amount, so checking a price never loses the budget.
   const [budget, setBudget] = useState("");
 
-  const { data: historicalData = [] } = useQuery<{ date: string; rate: number }[]>({
+  const {
+    data: historicalData = [],
+    isError: historyFailed,
+    refetch: loadHistory,
+  } = useQuery<{ date: string; rate: number }[]>({
     queryKey: ["/api/v1/currency/history", fromCurrency, toCurrency],
-    queryFn: async () => {
-      try {
-        const r = await fetch(
-          `/api/v1/currency/history?from=${fromCurrency}&to=${toCurrency}&days=30`,
-        );
-        if (!r.ok) return [];
-        return r.json();
-      } catch {
-        return [];
-      }
-    },
+    queryFn: () =>
+      apiRequestJson(
+        "GET",
+        `/api/v1/currency/history?from=${fromCurrency}&to=${toCurrency}&days=30`,
+      ),
     staleTime: 60 * 60 * 1000,
   });
 
@@ -268,6 +266,8 @@ export function CurrencyConverter() {
             )}
           </p>
         </div>
+        {/* With no rate either, one message is enough. */}
+        {historyFailed && rate && <Failed what="The last 30 days" onRetry={loadHistory} />}
         {historicalData.length > 1 && <Trend data={historicalData} />}
       </div>
     </div>

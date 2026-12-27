@@ -154,7 +154,7 @@ export default function TripsHistory() {
       <div>
         {tripsLoading ? (
           <Still label="Opening your trips" />
-        ) : error && !isUnauthorizedError(error as any) ? (
+        ) : error && !trips && !isUnauthorizedError(error as any) ? (
           <Empty
             title="Your trips didn't load"
             action={

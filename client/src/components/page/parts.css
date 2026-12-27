@@ -133,3 +133,15 @@
     opacity: 0.15;
   }
 }
+
+/* ── One part didn't load ──────────────── */
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding-block: 0.75rem;
+}
+.room-empty {
+  padding-inline: var(--pad);
+}

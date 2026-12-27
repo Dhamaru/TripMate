@@ -33,7 +33,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Empty, Still } from "@/components/page/PageParts";
+import { Empty, Failed, Still } from "@/components/page/PageParts";
 import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
 import { MyStatus, OutNote } from "@/components/room/MyStatus";
 import { Crew, sortByTime, tripDates } from "@/components/room/RoomParts";
@@ -425,6 +425,7 @@ export default function TripDetail() {
     data: weather,
     isLoading: weatherLoading,
     isError: weatherError,
+    refetch: loadWeather,
   } = useQuery<any>({
     queryKey: ["weather_forecast", tripForm.destination],
     enabled: !!tripForm.destination && !isRoomGuest,
@@ -445,6 +446,7 @@ export default function TripDetail() {
     data: hacks,
     isLoading: hacksLoading,
     isError: hacksFailed,
+    refetch: loadHacks,
   } = useQuery<any>({
     queryKey: ["trip_hacks", id],
     enabled: activeMainTab === "overview" && !!trip && isAuthenticated && !isRoomGuest,
@@ -456,6 +458,7 @@ export default function TripDetail() {
     data: quietPlaces,
     isLoading: quietLoading,
     isError: quietFailed,
+    refetch: loadQuiet,
   } = useQuery<any>({
     queryKey: ["trip_quiet_places", id],
     enabled: activeMainTab === "overview" && !!trip && isAuthenticated && !isRoomGuest,
@@ -584,7 +587,11 @@ export default function TripDetail() {
   // Only this trip's entries: the whole journal (every trip, with photos)
   // used to be fetched and filtered here. Key stays under "/api/v1/journal"
   // so existing invalidations still refresh it.
-  const { data: tripJournalEntries = [] } = useQuery<JournalEntry[]>({
+  const {
+    data: tripJournalEntries = [],
+    isError: journalFailed,
+    refetch: loadJournal,
+  } = useQuery<JournalEntry[]>({
     queryKey: ["/api/v1/journal", "trip", id],
     queryFn: () => apiRequestJson("GET", `/api/v1/journal?tripId=${encodeURIComponent(id)}`),
     enabled: !!id && !isRoomGuest,
@@ -1600,6 +1607,8 @@ export default function TripDetail() {
             <BeforeYouGo
               trip={trip}
               weather={weather}
+              weatherFailed={weatherError && !weather}
+              onRetryWeather={loadWeather}
               onShowHotels={() => handleViewInPlaces("hotels")}
             />
             <Tabs
@@ -1880,12 +1889,14 @@ export default function TripDetail() {
                   ) : (
                     <div className="mt-2 text-muted-foreground" aria-live="polite">
                       {hacksLoading && <Still small label="Looking up tips" />}
-                      {hacksLoading
-                        ? hacksTakingLong &&
-                          "Still writing tips. This usually takes 10 to 30 seconds."
-                        : hacksFailed
-                          ? "Tips aren't available right now. Try again later."
-                          : "No tips for this trip yet."}
+                      {hacksLoading ? (
+                        hacksTakingLong &&
+                        "Still writing tips. This usually takes 10 to 30 seconds."
+                      ) : hacksFailed ? (
+                        <Failed what="Tips" onRetry={loadHacks} />
+                      ) : (
+                        "No tips for this trip yet."
+                      )}
                     </div>
                   )}
                 </section>
@@ -1913,17 +1924,24 @@ export default function TripDetail() {
                   ) : (
                     <div className="mt-2 text-muted-foreground" aria-live="polite">
                       {quietLoading && <Still small label="Looking for quieter places" />}
-                      {quietLoading
-                        ? quietTakingLong && "Still looking. This usually takes 10 to 30 seconds."
-                        : quietFailed
-                          ? "We couldn't look right now. Try again later."
-                          : "No quieter places found near here."}
+                      {quietLoading ? (
+                        quietTakingLong && "Still looking. This usually takes 10 to 30 seconds."
+                      ) : quietFailed ? (
+                        <Failed what="Quieter places" onRetry={loadQuiet} />
+                      ) : (
+                        "No quieter places found near here."
+                      )}
                     </div>
                   )}
                 </section>
               </TabsContent>
             </Tabs>
 
+            {journalFailed && tripJournalEntries.length === 0 && (
+              <section className="trip-tab no-print">
+                <Failed what="This trip's journal" onRetry={loadJournal} testId="journal-failed" />
+              </section>
+            )}
             {tripJournalEntries.length > 0 && (
               <section className="trip-tab no-print">
                 <div className="side-head border-t border-border pt-5">

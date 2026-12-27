@@ -1,3 +1,4 @@
+import { Empty } from "@/components/page/PageParts";
 import { useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
 import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
@@ -196,6 +197,12 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
         <div className="room-split">
           {out ? (
             <OutNote tripId={tripId} />
+          ) : spots.length === 0 ? (
+            <div className="room-empty">
+              <Empty trail title="Nothing to vote on yet" testId="guest-empty">
+                Spots show up here as soon as someone adds them.
+              </Empty>
+            </div>
           ) : (
             <VotePrompt total={spots.length} left={left} onJump={next} statusRef={status} />
           )}

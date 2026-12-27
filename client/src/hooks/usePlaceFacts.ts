@@ -34,7 +34,11 @@ export function usePlaceFacts(place: string, enabled = true) {
     enabled: enabled && Boolean(money) && money !== home,
     retry: false,
   });
-  const { data: weather } = useQuery<any>({
+  const {
+    data: weather,
+    isError: weatherFailed,
+    refetch: retryWeather,
+  } = useQuery<any>({
     queryKey: ["/api/v1/weather", place, "metric"],
     queryFn: () =>
       apiRequestJson(
@@ -48,6 +52,8 @@ export function usePlaceFacts(place: string, enabled = true) {
   const live = weatherSource(weather) ? weather.current : null;
   return {
     looking: isFetching,
+    weatherFailed: weatherFailed && !weather,
+    retryWeather,
     country,
     /** True when there is nothing to exchange. */
     sameMoney: Boolean(money) && money === home,

@@ -1,3 +1,4 @@
+import { Empty } from "@/components/page/PageParts";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, Link, useLocation } from "wouter";
@@ -319,9 +320,9 @@ export default function TripRoomJoin() {
 
         <section className="plan plan-wide" aria-label="The plan so far">
           {days.length === 0 && (
-            <p className="plan-empty">
-              No plan yet. Join now and you'll see spots as they're added.
-            </p>
+            <Empty trail title="No plan yet">
+              Join now and you'll see spots as they're added.
+            </Empty>
           )}
           {days.map((d, i) => {
             const index = d.dayIndex ?? i;
