@@ -28,7 +28,12 @@ export function SortablePackingItem({
   const why = item.weatherDriven ? "for the weather" : item.activityDriven ? "for your plans" : "";
 
   return (
-    <Reorder.Item value={item} dragListener={false} dragControls={controls} className={editing ? "pack-item pack-item-edit" : "pack-item"}>
+    <Reorder.Item
+      value={item}
+      dragListener={false}
+      dragControls={controls}
+      className={editing ? "pack-item pack-item-edit" : "pack-item"}
+    >
       {editing && (
         <button
           type="button"
