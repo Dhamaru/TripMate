@@ -55,6 +55,7 @@ import { usePresence } from "@/hooks/usePresence";
 import { useSocket } from "@/hooks/useSocket";
 import { reducedMotion } from "@/lib/mapPopup";
 import { apiRequest, throwIfResNotOk } from "@/lib/queryClient";
+import { SEASONS, seasonFor, type Season } from "@/lib/season";
 import { fetchWeather } from "@/lib/weather";
 import type { IPackingListItem, PackingList, Trip } from "@shared/schema";
 import "./packing.css";
@@ -69,9 +70,6 @@ type PackingItem = IPackingListItem & { is_mandatory?: boolean; category?: strin
 function getId(obj: any): string {
   return String(obj?._id || obj?.id || "");
 }
-
-const SEASONS = ["Summer", "Winter", "Spring", "Autumn"] as const;
-type Season = (typeof SEASONS)[number];
 
 // Mandatory documents (passport, IDs, insurance) don't change with the
 // season — whether you've got your passport ready has nothing to do with
@@ -157,7 +155,8 @@ export default function PackingChecklist() {
   const { toast } = useToast();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [activeSeason, setActiveSeason] = useState<Season>("Summer");
+  /** The season tapped for each trip, which wins over the one worked out below. */
+  const [tapped, setTapped] = useState<Record<string, Season>>({});
   const [newItemName, setNewItemName] = useState("");
 
   // New Features State
@@ -233,6 +232,11 @@ export default function PackingChecklist() {
     };
   }, [socketRef, selectedTripId, queryClient]);
 
+  const selectedTrip = userTrips?.find((t) => getId(t) === selectedTripId);
+  const destination = selectedTrip?.destination ?? "";
+  const place = useCountryOf(destination, !!destination);
+  const activeSeason = tapped[selectedTripId] ?? seasonFor(place.lat, selectedTrip?.startDate);
+
   // Trip lists by trip, the others by season. Each saves itself (lib/packingSaves.ts).
   const slot = selectedTripId !== "none" ? `trip:${selectedTripId}` : `season:${activeSeason}`;
   const currentList = findList(packingLists, slot);
@@ -251,10 +255,10 @@ export default function PackingChecklist() {
       items: SEASONAL_DEFAULTS[activeSeason].map((i) => ({ ...i, quantity: 1, packed: false })),
     };
   }, [userTrips, selectedTripId, activeSeason]);
-  const destination = userTrips?.find((t) => getId(t) === selectedTripId)?.destination ?? "";
-  const { code: country, isFetching: findingCountry } = useCountryOf(destination, !!destination);
   // When the lookup can't say, they stay: better one too many than no passport.
-  const abroad = !!destination && !findingCountry && country !== "IN";
+  const abroad = !!destination && !place.isFetching && place.code !== "IN";
+  // A new list waits for the season, so it can't swap items as you tick one.
+  const starting = place.isFetching && !currentList && !drafts[slot] && !tapped[selectedTripId];
 
   // The first Documents list takes over the ticks from older lists, which had
   // these items inside each season's own list.
@@ -605,7 +609,7 @@ export default function PackingChecklist() {
   };
 
   const handleAdd = () => {
-    if (!newItemName.trim()) return;
+    if (!newItemName.trim() || starting) return;
     const newItem: IPackingListItem = {
       name: newItemName.trim(),
       quantity: 1,
@@ -765,19 +769,21 @@ export default function PackingChecklist() {
                   type="button"
                   className="btn"
                   aria-pressed={activeSeason === season}
-                  onClick={() => setActiveSeason(season)}
+                  onClick={() => setTapped((all) => ({ ...all, [selectedTripId]: season }))}
                 >
                   {season}
                 </button>
               ))}
             </div>
             <div className="flex flex-wrap gap-2.5">
-              <Button variant="outline" onClick={handleSmartSuggest}>
+              <Button variant="outline" onClick={handleSmartSuggest} disabled={starting}>
                 Suggest items
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline">More</Button>
+                  <Button variant="outline" disabled={starting}>
+                    More
+                  </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
                   <DropdownMenuItem onSelect={() => setIsTemplateModalOpen(true)}>
@@ -815,7 +821,7 @@ export default function PackingChecklist() {
               value={newItemName}
               onChange={(e) => setNewItemName(e.target.value)}
             />
-            <Button type="submit" variant="outline">
+            <Button type="submit" variant="outline" disabled={starting}>
               Add
             </Button>
           </form>
@@ -868,7 +874,9 @@ export default function PackingChecklist() {
             )}
           </div>
 
-          {filteredItems.length === 0 ? (
+          {starting ? (
+            <Still label="Starting your list" />
+          ) : filteredItems.length === 0 ? (
             <p className="py-8 text-muted-foreground">
               {searchTerm
                 ? `Nothing called “${searchTerm}”.`
