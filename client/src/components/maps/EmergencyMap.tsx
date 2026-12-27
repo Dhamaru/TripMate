@@ -29,7 +29,15 @@ export default function EmergencyMap({
   const { watchTiles, notice } = useMapTilesNotice();
 
   useEffect(() => {
-    const m = L.map(box.current!).setView([0, 0], 2);
+    // Scrolling down the page used to catch on the map, which then slid or zoomed away
+    // from every pin and looked blank. One finger or the wheel moves the page; two
+    // fingers, + and - move the map.
+    const touch = window.matchMedia?.("(pointer: coarse)").matches;
+    const m = L.map(box.current!, {
+      scrollWheelZoom: false,
+      dragging: !touch,
+      minZoom: 4,
+    }).setView([0, 0], 4);
     setTiles(m, "street", watchTiles);
     popupsInSheet(m);
     pins.current = L.layerGroup().addTo(m);
