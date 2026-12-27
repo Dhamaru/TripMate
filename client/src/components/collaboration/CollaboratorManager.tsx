@@ -1,4 +1,5 @@
-import { Still } from "@/components/page/PageParts";
+import { askFirst } from "@/lib/askFirst";
+import { Empty, Failed, Still } from "@/components/page/PageParts";
 import { forgetTrip } from "@/lib/forgetTrip";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -82,7 +83,12 @@ export function CollaboratorManager({
   // still be mounted is fragile. Force a fresh fetch on every open instead
   // of trusting cache/invalidation timing — this dialog is opened rarely
   // enough that the extra request is free.
-  const { data: collaborators, isLoading } = useQuery({
+  const {
+    data: collaborators,
+    isLoading,
+    isError: crewFailed,
+    refetch: loadCrew,
+  } = useQuery({
     queryKey: ["trips", tripId, "collaborators"],
     queryFn: () => apiRequestJson<any[]>("GET", `/api/v1/trips/${tripId}/collaborators`),
     enabled: !!tripId,
@@ -369,8 +375,12 @@ export function CollaboratorManager({
           <h3>{isOwner ? "On this trip with you" : "On this trip"}</h3>
           {isLoading ? (
             <Still small label="Finding who's in" />
+          ) : crewFailed && !collaborators ? (
+            <Failed what="The list of who's in" onRetry={loadCrew} />
           ) : !collaborators?.length ? (
-            <p className="py-3 text-muted-foreground">No one yet. Send the link to get started.</p>
+            <Empty trail title="No one yet" testId="crew-empty">
+              Friends show up here once they open your invite link.
+            </Empty>
           ) : (
             <ul className="rows">
               {collaborators.map((col: any) => {
@@ -418,12 +428,12 @@ export function CollaboratorManager({
                             setRemoving({ id: colId, name: col.userId?.firstName || "this guest" });
                             return;
                           }
-                          if (
-                            window.confirm(
-                              "Leave this trip? You'll lose access to it. You won't be able to rejoin with this link.",
-                            )
-                          )
-                            removeMutation.mutate({ id: colId });
+                          void askFirst({
+                            title: "Leave this trip?",
+                            body: "You'll lose access to it, and you won't be able to rejoin with this link.",
+                            yes: "Leave the trip",
+                            no: "Stay on it",
+                          }).then((sure) => sure && removeMutation.mutate({ id: colId }));
                         }}
                         disabled={removeMutation.isPending}
                       >

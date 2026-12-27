@@ -1,3 +1,4 @@
+import { Failed } from "@/components/page/PageParts";
 import { sortByTime } from "@/components/room/RoomParts";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -85,17 +86,31 @@ interface BeforeYouGoProps {
   trip: Trip;
   /** The trip page's weather answer. Only a live reading is shown. */
   weather?: any;
+  /** It didn't load, which isn't the same as no reading. */
+  weatherFailed?: boolean;
+  onRetryWeather?: () => unknown;
   onShowHotels: () => void;
 }
 
 /** One row under the hero; the whole list opens over the page. */
-export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
+export function BeforeYouGo({
+  trip,
+  weather,
+  weatherFailed,
+  onRetryWeather,
+  onShowHotels,
+}: BeforeYouGoProps) {
   const [open, setOpen] = useState(false);
   const { code, country, isFetching: finding, refetch } = useCountryOf(trip.destination, open);
 
   const home = guessHomeCurrency();
   const money = CURRENCY[code];
-  const { data: rate, isLoading: rating } = useQuery<{ rate: number }>({
+  const {
+    data: rate,
+    isLoading: rating,
+    isError: rateFailed,
+    refetch: loadRate,
+  } = useQuery<{ rate: number }>({
     queryKey: ["/api/v1/currency", "before-you-go", money, home],
     queryFn: () => apiRequestJson("GET", `/api/v1/currency?from=${money}&to=${home}`),
     enabled: open && Boolean(money) && money !== home,
@@ -148,8 +163,9 @@ export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
                       ? `${rateText(rate.rate, money, home)}.`
                       : rating
                         ? "Getting the rate"
-                        : `${country} uses ${money}. Today's rate didn't load.`)}
+                        : `${country} uses ${money}.`)}
             </p>
+            {rateFailed && !rate && <Failed what="Today's rate" onRetry={loadRate} />}
             <Link href="/app/currency" className="link">
               Convert a price
             </Link>
@@ -208,7 +224,9 @@ export function BeforeYouGo({ trip, weather, onShowHotels }: BeforeYouGoProps) {
           </Item>
 
           <Item title="Weather" source={measured || "OpenWeather or Open-Meteo"}>
-            {ahead.length > 0 ? (
+            {weatherFailed && onRetryWeather ? (
+              <Failed what="The weather" onRetry={onRetryWeather} testId="ready-weather-failed" />
+            ) : ahead.length > 0 ? (
               <>
                 <ul className="ready-days ready-dates" data-testid="ready-weather">
                   {ahead.map((d) => (

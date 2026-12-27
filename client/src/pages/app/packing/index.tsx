@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Reorder } from "framer-motion";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { Empty, Field, PageHead, Still } from "@/components/page/PageParts";
+import { Empty, Failed, Field, PageHead, Still } from "@/components/page/PageParts";
 import { ToolAbout } from "@/components/page/ToolAbout";
 import { ToastAction } from "@/components/ui/toast";
 import { Suitcase, hop } from "./Suitcase";
@@ -151,7 +151,11 @@ export default function PackingChecklist() {
   const [templateName, setTemplateName] = useState("");
   const [templateToLoad, setTemplateToLoad] = useState<any>(null);
 
-  const { data: userTrips } = useQuery<Trip[]>({
+  const {
+    data: userTrips,
+    isError: tripsFailed,
+    refetch: loadTrips,
+  } = useQuery<Trip[]>({
     queryKey: ["/api/v1/trips?light=true"],
   });
 
@@ -164,7 +168,11 @@ export default function PackingChecklist() {
     }
   }, [userTrips]);
 
-  const { data: templates } = useQuery<any[]>({
+  const {
+    data: templates,
+    isError: templatesFailed,
+    refetch: loadTemplates,
+  } = useQuery<any[]>({
     queryKey: ["/api/v1/packing-lists/templates"],
   });
 
@@ -702,6 +710,7 @@ export default function PackingChecklist() {
                 </SelectContent>
               </Select>
             </Field>
+            {tripsFailed && !userTrips && <Failed what="Your trips" onRetry={loadTrips} />}
             <div className="seasons" role="group" aria-label="Season">
               {SEASONS.map((season) => (
                 <button
@@ -883,6 +892,9 @@ export default function PackingChecklist() {
             <DialogTitle>Templates</DialogTitle>
             <DialogDescription>Keep a list to start your next trip with.</DialogDescription>
           </DialogHeader>
+          {templatesFailed && !templates && (
+            <Failed what="Your templates" onRetry={loadTemplates} />
+          )}
           {templates && templates.length > 0 && (
             <ul className="rows">
               {templates.map((t: any) => (

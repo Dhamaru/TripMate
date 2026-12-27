@@ -1,3 +1,4 @@
+import { askFirst } from "@/lib/askFirst";
 import { create } from "zustand";
 import { isWriting, queryClient } from "@/lib/queryClient";
 import { useSavedMaps } from "@/lib/savedMaps";
@@ -168,13 +169,22 @@ export const part =
 
 let updateNow = async () => reload();
 /** The bar's button. */
-export const pressUpdate = () => {
-  if (useSavedMaps.getState().busy || queryClient.isMutating() || isWriting())
-    return useAppUpdate.setState({ note: "Still saving. Try again in a moment." });
+export const pressUpdate = async () => {
+  const busy = () => useSavedMaps.getState().busy || queryClient.isMutating() || isWriting();
+  const wait = () => useAppUpdate.setState({ note: "Still saving. Try again in a moment." });
+  if (busy()) return wait();
   const safe =
     canReload() ||
-    window.confirm("Update now? Anything you've typed or have open on this screen will be lost.");
-  if (safe) void updateNow();
+    (await askFirst({
+      title: "Update TripMate now?",
+      body: "The page reloads. Anything you've typed or have open on this screen will be lost.",
+      yes: "Update now",
+      no: "Not yet",
+    }));
+  if (!safe) return;
+  // Something may have started saving while they were deciding.
+  if (busy()) return wait();
+  void updateNow();
 };
 
 export function startAppUpdates(onReload = () => location.reload()) {

@@ -1,3 +1,4 @@
+import { askFirst } from "@/lib/askFirst";
 import { Still } from "@/components/page/PageParts";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -259,7 +260,13 @@ export function NotificationBell() {
   };
 
   const clearAll = async () => {
-    if (!window.confirm("Clear all notifications? This can't be undone.")) return;
+    const sure = await askFirst({
+      title: "Clear all your notifications?",
+      body: "Every one goes, read or not, and they can't come back. Your trips don't change.",
+      yes: "Clear them all",
+      no: "Keep them",
+    });
+    if (!sure) return;
     patchAll(() => ({ notifications: [], unreadCount: 0, hasMore: false }));
     setSelected(new Set());
     setSelectMode(false);

@@ -84,6 +84,25 @@ function Trail({ busy }: { busy?: boolean }) {
   );
 }
 
+interface FailedProps {
+  /** What it was: "Your templates". */
+  what: string;
+  onRetry: () => unknown;
+  testId?: string;
+}
+
+/** One part of a page didn't load. The rest of the page carries on. */
+export function Failed({ what, onRetry, testId = "part-failed" }: FailedProps) {
+  return (
+    <div role="alert" className="failed" data-testid={testId}>
+      <p>{what} didn't load.</p>
+      <button type="button" className="btn btn-sm" onClick={() => void onRetry()}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
 // One wait often hands over to the next (the page's code, then its data). The
 // logo carries on from where it was instead of starting again.
 let since = 0;

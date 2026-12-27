@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, within, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { server } from "../mocks/server";
@@ -11,6 +11,11 @@ import { browserName } from "@/pages/Sessions";
 import { EmergencyServices } from "@/components/EmergencyServices";
 import { LanguageTranslator } from "@/components/LanguageTranslator";
 import { Toaster } from "@/components/ui/toaster";
+import Profile from "@/pages/Profile";
+import PublicTripPage from "@/pages/PublicTrip";
+import { Glance } from "@/components/dashboard/Glance";
+import { CollaboratorManager } from "@/components/collaboration/CollaboratorManager";
+import { BudgetTracker } from "@/components/budget/BudgetTracker";
 import WeatherPage from "@/pages/app/weather";
 import { COUNTRY_SOS } from "@shared/emergencyNumbers";
 
@@ -276,5 +281,68 @@ describe("packing", () => {
     fireEvent.click(await screen.findByTestId("undo-delete-item"));
     expect(count()).toBe("1 of 9 packed");
     expect(screen.getByLabelText("Rename Fins")).toBeTruthy();
+  });
+});
+
+describe("a failure never reads as empty", () => {
+  const trip: any = { id: "t1", destination: "Goa", itinerary: [], days: 3, budget: 0 };
+  const flaky = (path: string, json: any) =>
+    server.use(
+      http.get(path, () =>
+        down ? HttpResponse.json({ error: "x" }, { status: 500 }) : HttpResponse.json(json),
+      ),
+    );
+
+  it("profile: no blank form to save over what's there", async () => {
+    flaky("*/api/v1/auth/user", { id: "u1", firstName: "Asha", email: "a@example.com" });
+    show(<Profile />);
+    const again = await screen.findByTestId("button-retry-profile");
+    expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+    down = false;
+    fireEvent.click(again);
+    expect(await screen.findByRole("heading", { name: "Asha" })).toBeTruthy();
+  });
+
+  it("who's on the trip", async () => {
+    flaky("*/api/v1/trips/t1/collaborators", []);
+    show(<CollaboratorManager tripId="t1" ownerId="u1" startOpen />);
+    const failed = await screen.findByText("The list of who's in didn't load.");
+    expect(screen.queryByTestId("crew-empty")).toBeNull();
+    down = false;
+    fireEvent.click(within(failed.parentElement!).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByTestId("crew-empty")).toBeTruthy();
+  });
+
+  it("home: the packing button doesn't claim you haven't started", async () => {
+    show(<Glance trip={trip} />);
+    const failed = await screen.findByTestId("glance-packing-failed");
+    expect(screen.getByTestId("glance-packing").textContent).toBe("Packing");
+    down = false;
+    fireEvent.click(within(failed).getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("glance-packing").textContent).toBe("Start packing"),
+    );
+  });
+
+  it("budget: the spending check says it's missing, and comes back", async () => {
+    flaky("*/api/v1/trips/t1/budget-forecast", { burnRate: 1.5 });
+    show(<BudgetTracker trip={trip} />);
+    const failed = await screen.findByText("The check on how fast you're spending didn't load.");
+    down = false;
+    fireEvent.click(within(failed.parentElement!).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Spending 50% faster than planned")).toBeTruthy();
+  });
+
+  it("a shared trip and a deleted one are told apart", async () => {
+    server.use(
+      http.get("*/api/v1/trips/public/:id", () =>
+        HttpResponse.json({ error: "x" }, { status: down ? 503 : 404 }),
+      ),
+    );
+    show(<PublicTripPage />);
+    expect(await screen.findByTestId("shared-error")).toBeTruthy();
+    down = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByTestId("shared-missing")).toBeTruthy();
   });
 });

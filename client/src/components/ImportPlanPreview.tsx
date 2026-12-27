@@ -1,3 +1,4 @@
+import { Empty } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { SpotTime, sortByTime } from "@/components/room/RoomParts";
 
@@ -97,6 +98,12 @@ export function ImportPlanPreview({
         </Button>
       </div>
 
+      {days.every((d: any) => !d.activities?.length) && (
+        <Empty trail title="No stops found" testId="import-empty">
+          The dates and places came through, but no stops. Save it and add them, or start over and
+          paste a fuller plan.
+        </Empty>
+      )}
       {days.map((day: any, i: number) => (
         <DayPlan money={money} key={i} day={day} index={i} />
       ))}

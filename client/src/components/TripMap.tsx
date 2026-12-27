@@ -143,6 +143,7 @@ export function TripMap({
   } | null>(null);
   const [showHeatMap, setShowHeatMap] = useState(false);
   const [crowdReports, setCrowdReports] = useState<any[]>([]);
+  const [crowdsFailed, setCrowdsFailed] = useState(false);
   const heatLayerRef = useRef<any>(null);
   const tileLayerRef = useRef<MapPictures | null>(null);
   const { watchTiles, notice: tilesNotice } = useMapTilesNotice();
@@ -281,11 +282,13 @@ export function TripMap({
     const fetchCrowdData = async () => {
       try {
         const res = await fetch("/api/v1/crowd/density");
+        setCrowdsFailed(!res.ok);
         if (res.ok) {
           const data = await res.json();
           setCrowdReports(data.reports || []);
         }
       } catch (err) {
+        setCrowdsFailed(true);
         console.error("Failed to fetch crowd data", err);
       }
     };
@@ -816,7 +819,15 @@ export function TripMap({
           aria-pressed={showHeatMap}
           onClick={() => {
             if (!showHeatMap && crowdReports.length === 0)
-              toast({ title: "No crowd reports nearby yet" });
+              toast(
+                crowdsFailed
+                  ? {
+                      title: "Crowd reports didn't load",
+                      description: "We keep trying every 30 seconds.",
+                      variant: "destructive",
+                    }
+                  : { title: "No crowd reports nearby yet" },
+              );
             setShowHeatMap(!showHeatMap);
           }}
         >

@@ -102,14 +102,14 @@ export default function Sessions() {
           <Still label="Finding your devices" />
         ) : loadFailed ? (
           <Empty
-            title="That didn't load"
+            title="Your devices didn't load"
             action={
               <Button variant="outline" onClick={loadSessions}>
                 Try again
               </Button>
             }
           >
-            Check your connection.
+            Nothing was signed out. Check your connection and try again.
           </Empty>
         ) : sessions.length === 0 ? (
           <Empty trail title="No devices">

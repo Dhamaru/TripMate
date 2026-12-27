@@ -1,3 +1,4 @@
+import { useAsking } from "@/lib/askFirst";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, cleanup, act } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -238,7 +239,6 @@ describe("draft view", () => {
   });
 
   it("asks before leaving, until it's saved", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const unload = () => {
       const e = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(e);
@@ -248,10 +248,11 @@ describe("draft view", () => {
     expect(unload()).toBe(true);
     history.pushState(null, "", "/app/home");
     expect(location.pathname).toBe("/app/planner");
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(useAsking.getState().question?.title).toMatch(/Leave your Vadodara draft/);
+    useAsking.getState().answer(false);
     fireEvent.click(screen.getByTestId("button-save-trip"));
     await waitFor(() => expect(location.pathname).toBe("/app/trips/t1"));
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(useAsking.getState().question).toBeNull();
     expect(unload()).toBe(false);
     expect(createTrip.mock.calls[0][0]).toMatchObject({
       destination: "Vadodara",
@@ -260,7 +261,6 @@ describe("draft view", () => {
       budget: 20000,
       travelStyle: "standard",
     });
-    confirm.mockRestore();
   });
 
   it("saves what was drafted, not later edits to the form", async () => {

@@ -1,3 +1,4 @@
+import { Failed } from "@/components/page/PageParts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { PlaceFacts } from "@/components/trip/PlaceFacts";
@@ -13,7 +14,11 @@ import type { Trip } from "@/types/api.types";
 export function Glance({ trip }: { trip: Trip }) {
   const id = String(trip.id || trip._id);
   const facts = usePlaceFacts(trip.destination);
-  const { data: lists } = useQuery<PackingList[]>({ queryKey: ["/api/v1/packing-lists"] });
+  const {
+    data: lists,
+    isError: listsFailed,
+    refetch: loadLists,
+  } = useQuery<PackingList[]>({ queryKey: ["/api/v1/packing-lists"] });
   const items = (Array.isArray(lists) ? lists : [])
     .filter((l) => String(l.tripId ?? "") === id)
     .flatMap((l) => l.items ?? []);
@@ -42,10 +47,20 @@ export function Glance({ trip }: { trip: Trip }) {
           )
         }
       />
+      {facts.weatherFailed && (
+        <Failed what="The weather" onRetry={facts.retryWeather} testId="glance-weather-failed" />
+      )}
+      {listsFailed && !lists && (
+        <Failed what="Your packing list" onRetry={loadLists} testId="glance-packing-failed" />
+      )}
       <ul className="glance-tools">
         <li>
           <Link href={`/app/packing?tripId=${id}`} className="btn" data-testid="glance-packing">
-            {items.length ? `Packing: ${packed} of ${items.length}` : "Start packing"}
+            {items.length
+              ? `Packing: ${packed} of ${items.length}`
+              : lists
+                ? "Start packing"
+                : "Packing"}
           </Link>
         </li>
         <li>

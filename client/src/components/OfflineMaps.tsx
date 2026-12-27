@@ -1,7 +1,7 @@
 import { ToolAbout } from "@/components/page/ToolAbout";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
-import { Field, PageHead } from "@/components/page/PageParts";
+import { Failed, Field, PageHead } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useMapTilesNotice } from "@/components/MapTilesNotice";
 import { DownloadArea } from "@/components/maps/DownloadMap";
@@ -206,12 +206,15 @@ export function OfflineMaps() {
   // localStorage, which silently lost pins on clearing site data, a
   // private window, or switching devices.
   const [customPins, setCustomPins] = useState<CustomPin[]>([]);
+  const [pinsState, setPinsState] = useState<"loading" | "ready" | "failed">("loading");
+  const [pinsTry, setPinsTry] = useState(0);
 
   useEffect(() => {
     (async () => {
+      setPinsState("loading");
       try {
         const res = await apiRequest("GET", "/api/v1/map-pins");
-        if (!res.ok) return;
+        if (!res.ok) return setPinsState("failed");
         const serverPins: CustomPin[] = await res.json();
 
         if (serverPins.length === 0) {
@@ -242,16 +245,19 @@ export function OfflineMaps() {
               }
             }
             setCustomPins(migrated);
+            setPinsState("ready");
             localStorage.removeItem(PINS_STORAGE_KEY);
             return;
           }
         }
+        // A pin dropped while the list was failing is already on the server.
         setCustomPins(serverPins);
+        setPinsState("ready");
       } catch {
-        /* offline or request failed — leave pins empty for this session */
+        setPinsState("failed");
       }
     })();
-  }, []);
+  }, [pinsTry]);
 
   // Tile URLs belonging to regions that just aged past STALE_AFTER_MS on this
   // load — stashed here so a mount-time effect can actually evict them from
@@ -1176,9 +1182,12 @@ export function OfflineMaps() {
 
             <h2 className={mapRegions.length > 0 ? "mt-6" : undefined}>Pins</h2>
             <p className="text-muted-foreground">
-              {customPins.length === 0 && "None yet. "}
+              {pinsState === "ready" && customPins.length === 0 && "None yet. "}
               Move the map until the cross is on your spot.
             </p>
+            {pinsState === "failed" && (
+              <Failed what="Your saved pins" onRetry={() => setPinsTry((n) => n + 1)} />
+            )}
             <Button
               className="justify-self-start"
               onClick={() => {
