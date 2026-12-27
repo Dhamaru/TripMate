@@ -361,7 +361,7 @@ export function EmergencyServices({
             )}
             {jumps.length > 0 && (
               <div
-                className="mt-5 flex flex-wrap gap-2.5"
+                className="mt-5 flex flex-wrap gap-2 sm:gap-2.5"
                 role="group"
                 aria-label="Jump to"
                 data-testid="emergency-jump"
@@ -370,6 +370,7 @@ export function EmergencyServices({
                   <Button
                     key={kind}
                     variant="outline"
+                    className="flex-auto px-2 sm:flex-none sm:px-5"
                     onClick={() => jumpTo(id)}
                     data-testid={`emergency-jump-${kind}`}
                   >
