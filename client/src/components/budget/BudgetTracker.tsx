@@ -242,7 +242,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
         {totalSpent > 0 && (
           <p className="mt-2" data-testid="counted-for">
             {spending.people > 1
-              ? `The total is ${fx.main(totalSpent)} for all ${spending.people} people. Meals, tickets and activities are counted for each person, hotel and travel once.`
+              ? `The total is ${fx.main(totalSpent)} for ${spending.people} people. Meals, tickets and activities are counted for each person, hotel and travel once.`
               : `The total is ${fx.main(totalSpent)} for 1 person.`}
           </p>
         )}

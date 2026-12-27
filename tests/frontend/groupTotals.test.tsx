@@ -63,7 +63,7 @@ afterEach(() => window.history.replaceState(null, "", "/"));
 describe("Budget, Details and cost each agree", () => {
   it("₹400 dinner for 4 in India is ₹1,600, ₹400 each", async () => {
     const said = await everywhere(trip({ itinerary: [{ activities: [dinner(400)] }] }) as any);
-    expect(said.budget).toContain("The total is ₹1,600 for all 4 people.");
+    expect(said.budget).toContain("The total is ₹1,600 for 4 people.");
     expect(said.split).toContain("₹1,600");
     expect(said.details).toContain("₹1,600");
     expect(said.each).toMatchObject({ amount: 400, people: 4, currency: "INR" });
@@ -72,7 +72,7 @@ describe("Budget, Details and cost each agree", () => {
   it("₹50 and ₹25 tickets for 2 are ₹75 each", async () => {
     const activities = [ticket("Basilica of Bom Jesus", 50), ticket("Fort Aguada", 25)];
     const said = await everywhere(trip({ groupSize: 2, itinerary: [{ activities }] }) as any);
-    expect(said.budget).toContain("The total is ₹150 for all 2 people.");
+    expect(said.budget).toContain("The total is ₹150 for 2 people.");
     expect(said.details).toContain("₹150");
     expect(said.each).toMatchObject({ amount: 75, people: 2, currency: "INR" });
   });
@@ -86,7 +86,7 @@ describe("Budget, Details and cost each agree", () => {
       trip({ destination, currency, itinerary: [{ activities }] }) as any,
     );
     // (20 + 30) x 4 + 400 + 100
-    expect(said.budget).toContain(`The total is ${sign}700 for all 4 people.`);
+    expect(said.budget).toContain(`The total is ${sign}700 for 4 people.`);
     expect(said.details).toContain(`${sign}700`);
     expect(said.each).toMatchObject({ amount: 175, people: 4, currency });
   });
@@ -101,7 +101,7 @@ describe("Budget, Details and cost each agree", () => {
     };
     const activities = [dinner(400), { ...hotel(4000), type: "accommodation" }];
     const said = await everywhere(trip({ costBreakdown, itinerary: [{ activities }] }) as any);
-    expect(said.budget).toContain("The total is ₹8,000 for all 4 people.");
+    expect(said.budget).toContain("The total is ₹8,000 for 4 people.");
     expect(said.details).toContain("₹8,000");
     expect(said.each).toMatchObject({ amount: 2000, people: 4 });
   });
