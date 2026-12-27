@@ -3,7 +3,15 @@ import L from "leaflet";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import { useMapTilesNotice } from "@/components/MapTilesNotice";
 import type { EmergencyService } from "@/components/EmergencyServices";
-import { goTo, markerIcon, popupDirections, popupLine, setDark, setTiles } from "@/lib/leafletMap";
+import {
+  goTo,
+  markerIcon,
+  popupDirections,
+  popupLine,
+  popupsInSheet,
+  setDark,
+  setTiles,
+} from "@/lib/leafletMap";
 
 /** You and the help near you. */
 export default function EmergencyMap({
@@ -23,6 +31,7 @@ export default function EmergencyMap({
   useEffect(() => {
     const m = L.map(box.current!).setView([0, 0], 2);
     setTiles(m, "street", watchTiles);
+    popupsInSheet(m);
     pins.current = L.layerGroup().addTo(m);
     map.current = m;
     return () => {

@@ -1,11 +1,11 @@
-name: Morning wake-up
+name: Wake-up
 
-# Render's free tier sleeps when idle. Waking the server each morning lets
-# its hourly trip-reminder sweep (server/scheduler.ts) run that day even if
-# nobody has opened the app yet. Only hits the public health check.
+# Render's free tier sleeps when idle. Waking the server every six hours lets
+# its hourly trip-reminder sweep (server/scheduler.ts) run between 8am and 8pm
+# in every time zone even if nobody has the app open. Only hits the public health check.
 on:
   schedule:
-    - cron: "40 3 * * *" # 09:10 IST
+    - cron: "40 3,9,15,21 * * *" # 09:10, 15:10, 21:10 and 03:10 IST
   workflow_dispatch:
 
 permissions: {}

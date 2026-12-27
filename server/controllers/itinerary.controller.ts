@@ -4,7 +4,7 @@ import { TripModel } from "@shared/schema";
 import { NotFoundError, BadRequestError, ConflictError } from "../errors";
 import { nanoid } from "nanoid";
 import { socketService } from "../services/SocketService";
-import { notifyTripParticipants } from "../notifications";
+import { notifyTripParticipants, tellGroupAboutVote } from "../notifications";
 import { countedVotes, voteKeyOf } from "../services/removeVotes";
 import { countTripEvent } from "../services/dailyCounts";
 import { ACTIVITY_FIELD_NAMES } from "../schemas/itinerary.schemas";
@@ -514,9 +514,11 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
 
     if (trip) {
       if (desired) countTripEvent("voted", tripId, userId);
+      if (desired && !previous) void tellGroupAboutVote(trip, userId);
       socketService.broadcastMutation(
         tripId,
-        { type: "itinerary-updated", data: trip.itinerary },
+        // The counts change in place, and the group is told once (tellGroupAboutVote).
+        { type: "itinerary-updated", data: trip.itinerary, silent: true },
         userId,
       );
       const isRoomGuest = Boolean((req.user as any)?.isRoomGuest);

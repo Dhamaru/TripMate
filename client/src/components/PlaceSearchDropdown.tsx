@@ -1,5 +1,5 @@
 import { Still } from "@/components/page/PageParts";
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { PlaceSuggestion } from "@/hooks/usePlaceSuggestions";
 
 interface Props {
@@ -10,6 +10,8 @@ interface Props {
   /** Keyboard-highlighted row, from usePlaceSearchKeys. */
   activeIndex?: number;
   className?: string;
+  /** Said under the list, such as who the places come from. */
+  footer?: ReactNode;
 }
 
 /**
@@ -73,6 +75,7 @@ export function PlaceSearchDropdown({
   onSelect,
   activeIndex = -1,
   className,
+  footer,
 }: Props) {
   if (!visible || (!isLoading && suggestions.length === 0)) return null;
 
@@ -100,11 +103,12 @@ export function PlaceSearchDropdown({
               {place.name || place.display_name?.split(",")[0]}
             </span>
             {place.address && (
-              <span className="block truncate text-muted-foreground">{place.address}</span>
+              <span className="small block truncate text-muted-foreground">{place.address}</span>
             )}
           </button>
         ))
       )}
+      {footer}
     </div>
   );
 }

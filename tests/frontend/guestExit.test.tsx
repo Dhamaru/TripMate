@@ -33,6 +33,16 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("a session that has ended", () => {
   it("sends a trip guest to a fresh start", async () => {
+    const unsubscribe = vi.fn(async () => true);
+    vi.stubGlobal("PushManager", class {});
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        getRegistration: async () => ({
+          pushManager: { getSubscription: async () => ({ unsubscribe }) },
+        }),
+      },
+    });
     as(true);
     useTripStore.setState({ currentTrip: { id: "t1" } as any });
     answer(401);
@@ -41,6 +51,8 @@ describe("a session that has ended", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/"));
     expect(useTripStore.getState().currentTrip).toBeNull();
     expect(localStorage.getItem("tripmate-last-user")).toBeNull();
+    await waitFor(() => expect(unsubscribe).toHaveBeenCalled());
+    delete (navigator as any).serviceWorker;
   });
 
   it("sends someone with an account to sign in, and back afterwards", async () => {
