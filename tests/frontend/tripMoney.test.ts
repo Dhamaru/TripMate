@@ -9,9 +9,11 @@ const lunch = { type: "restaurant", cost: 20 };
 describe("tripMoney", () => {
   it("never calls the rest spare while hotel and food have no figure", () => {
     const m = tripMoney(trip({ itinerary: [{ activities: [{ entryFee: 30 }, lunch] }] }));
-    expect(m).toMatchObject({ total: 50, left: null, missing: ["hotel", "food"] });
-    expect(notIncluded(m.missing)).toBe("Hotel and food aren't included");
-    expect(notIncluded(["hotel"])).toBe("Hotel isn't included");
+    expect(m).toMatchObject({ total: 50, left: null, missing: ["hotel"], someMeals: true });
+    expect(notIncluded(m)).toBe("Hotel isn't included and only some meals are counted");
+    expect(notIncluded(tripMoney(trip({})))).toBe("Hotel and food aren't included");
+    expect(notIncluded({ missing: [], someMeals: true })).toBe("Only some meals are counted");
+    expect(notIncluded({ missing: ["hotel"] })).toBe("Hotel isn't included");
   });
 
   it("counts them once a room is paid and every day has a priced meal", () => {
@@ -20,6 +22,14 @@ describe("tripMoney", () => {
       trip({ itinerary: [day, day, day], expenses: [paid("Accommodation", 300)] }),
     );
     expect(m).toMatchObject({ total: 360, left: 640, missing: [] });
+  });
+
+  it("keeps estimates and money spent apart, and they add up to the total", () => {
+    const m = tripMoney(
+      trip({ itinerary: [{ activities: [lunch] }], expenses: [paid("Shopping", 5)] }),
+    );
+    expect(m).toMatchObject({ total: 25, estimated: 20, paid: 5 });
+    expect(m.paidBy).toMatchObject({ Food: 0, Shopping: 5 });
   });
 
   it("still says when a trip is over budget", () => {

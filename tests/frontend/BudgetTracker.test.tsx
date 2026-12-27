@@ -112,16 +112,31 @@ describe("BudgetTracker abroad", () => {
     abroad({ currency: "EUR", budget: 1000, itinerary: [{ activities: stops }] });
     expect(screen.getByTestId("budget-rate")).toHaveTextContent("€1 is ₹100.");
     expect(screen.getByRole("heading", { name: "₹1,00,000 budget" })).toBeInTheDocument();
-    expect(screen.getByText(/Spent and estimated/)).toHaveTextContent("₹10,000 (€100)");
-    expect(row("Activities")).toHaveTextContent("₹3,000€30, 30%");
-    expect(row("Shopping")).toHaveTextContent("₹5,000€50, 50%");
+    expect(screen.getByTestId("budget-split")).toHaveTextContent(
+      "Estimated, not paid yet₹5,000 (€50)Spent₹5,000 (€50)",
+    );
+    expect(screen.getByTestId("not-included")).toHaveTextContent(
+      "Hotel isn't included and only some meals are counted, so",
+    );
+    expect(row("Activities")).toHaveTextContent("₹3,000€30, 30%Estimated");
+    expect(row("Shopping")).toHaveTextContent("₹5,000€50, 50%Spent");
     // Each bar is a share of the total, not of the biggest row.
     expect([bar("Activities"), bar("Food"), bar("Shopping")]).toEqual(["30%", "20%", "50%"]);
     // A priced lunch is food, and one lunch isn't all of it.
-    expect(row("Food")).toHaveTextContent("₹2,000€20, 20%Not all of it");
+    expect(row("Food")).toHaveTextContent("₹2,000€20, 20%EstimatedOnly some meals");
     expect(row("Accommodation")).toHaveTextContent("Not includedWe don't have room prices");
     expect(row("Accommodation").querySelector(".meter")).toBeNull();
     vi.mocked(guessHomeCurrency).mockReturnValue("USD");
+  });
+
+  it("never calls food it counted left out, or an estimate spent", () => {
+    const lunches = [900, 900, 900].map((cost) => ({ type: "restaurant", cost }));
+    abroad({ days: 5, budget: 0, expenses: [], itinerary: [{ activities: lunches }] });
+    expect(screen.getByRole("heading", { name: "₹2,700 estimated" })).toBeInTheDocument();
+    expect(row("Food")).toHaveTextContent("₹2,700€27, 100%Estimated");
+    expect(screen.getByTestId("not-included")).not.toHaveTextContent(/food/i);
+    expect(screen.getByTestId("budget-split")).toHaveTextContent("Spent₹0");
+    expect(document.body).not.toHaveTextContent("so far");
   });
 
   it("counts tickets for everyone going", () => {

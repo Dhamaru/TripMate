@@ -20,6 +20,7 @@ import { part } from "@/lib/appUpdate";
 import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
 import { BeforeYouGo } from "@/components/trip/BeforeYouGo";
 import { weatherSource } from "@/hooks/usePlaceFacts";
+import { notIncluded, tripMoney } from "@/lib/tripMoney";
 import { fetchWeather, keptSince } from "@/lib/weather";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { NotifyPrompt } from "@/components/trip/NotifyPrompt";
@@ -1181,6 +1182,8 @@ export default function TripDetail() {
   const styles = (trip as any).travelStyles?.length
     ? (trip as any).travelStyles.join(", ")
     : String(trip.travelStyle || "").replace("-", " ");
+  // The Budget tab's own sums, so the two can't disagree.
+  const money = tripMoney(trip, fx.rates, fx.abroad);
   const facts: Array<[string, string]> = [
     ["Length", `${trip.days} ${Number(trip.days) === 1 ? "day" : "days"}`],
     [
@@ -1189,7 +1192,14 @@ export default function TripDetail() {
         ? `${trip.groupSize} ${Number(trip.groupSize) === 1 ? "person" : "people"}`
         : String(trip.groupSize || "Just you").replace("-", " "),
     ],
-    ["Budget", fx.both(Number(trip.budget || 0))],
+    ["Budget", money.budget > 0 ? fx.both(money.budget) : "Not set"],
+    [
+      "Estimated cost",
+      money.estimated > 0
+        ? [fx.both(money.estimated), notIncluded(money)].filter(Boolean).join(". ")
+        : "Nothing priced yet",
+    ],
+    ["Spent", fx.both(money.paid)],
     ["Style", styles],
     ["Getting there", trip.transportMode || ""],
     ["From", trip.origin || ""],
