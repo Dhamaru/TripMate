@@ -31,6 +31,7 @@ import {
   goTo,
   markerIcon,
   pinPlace,
+  popupButton,
   popupDirections,
   popupLine,
   popupRemove,
@@ -102,6 +103,14 @@ interface CustomPin {
   note?: string;
   color: string;
 }
+
+/** What saving a place needs. A saved place is the pin with its name at its spot. */
+type Spot = { lat: number; lon: number; name: string };
+const isAt = (pin: CustomPin, p: Spot) =>
+  pin.name === p.name.trim() &&
+  Math.abs(pin.lat - p.lat) < 1e-6 &&
+  Math.abs(pin.lng - p.lon) < 1e-6;
+const spotKey = (p: Spot) => `${p.lat},${p.lon},${p.name}`;
 
 const STORAGE_KEY = "tripmate_offlinemaps_v2";
 const PINS_STORAGE_KEY = "tripmate_custom_pins_v2"; // Sync versioning
@@ -382,7 +391,16 @@ export function OfflineMaps() {
   const resultsRef = useRef<L.LayerGroup | null>(null);
   const resultPins = useRef(new Map<string, L.Marker>());
   const searchRef = useRef(0);
-  const pinMarkersRef = useRef<L.Marker[]>([]);
+  /** The saved pins, by id. */
+  const pinMarkersRef = useRef(new Map<string, L.Marker>());
+  /** Where directions are going: the only pin on the map while they run. */
+  const goalRef = useRef<L.Marker | null>(null);
+  /** The marked pin: a result's id, a saved pin's id, or "to" for the Directions tab's. */
+  const [picked, setPicked] = useState<string | null>(null);
+  /** Places being saved right now, so a second tap doesn't save them twice. */
+  const [saving, setSaving] = useState<string[]>([]);
+  /** The Save pin buttons in pop-ups, which are built once and outlive a render. */
+  const saveButtons = useRef(new Map<HTMLButtonElement, Spot>());
   const placesAbortRef = useRef<AbortController | null>(null);
   // Guards the auto-fit-to-pins below to run at most once per session —
   // otherwise saving a new pin (which also updates customPins) would yank
@@ -422,10 +440,47 @@ export function OfflineMaps() {
     }
   }, [customPins]);
 
-  // Clean up markers helper
-  const clearPinMarkers = () => {
-    pinMarkersRef.current.forEach((m) => m.remove());
-    pinMarkersRef.current = [];
+  const savePin = async (p: Spot) => {
+    const key = spotKey(p);
+    if (saving.includes(key) || customPins.some((pin) => isAt(pin, p))) return;
+    setSaving((all) => [...all, key]);
+    try {
+      const res = await apiRequest("POST", "/api/v1/map-pins", {
+        lat: p.lat,
+        lng: p.lon,
+        name: p.name.trim().slice(0, 200),
+        color: "#12100e",
+      });
+      if (!res.ok) throw new Error("create_failed");
+      const saved: CustomPin = await res.json();
+      // Your first pin is where you're already looking: the map stays put.
+      pinsFitOnceRef.current = true;
+      setCustomPins((prev) => [...prev, saved]);
+    } catch {
+      toast({
+        title: "Pin not saved",
+        description: "Try again in a moment.",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving((all) => all.filter((k) => k !== key));
+    }
+  };
+  const savePinRef = useRef(savePin);
+  savePinRef.current = savePin;
+
+  /** What a place's Save pin button says, and whether pressing it does anything. */
+  const saveState = (p: Spot) =>
+    customPins.some((pin) => isAt(pin, p))
+      ? { text: "Saved", done: true }
+      : { text: "Save pin", done: pinsState === "loading" || saving.includes(spotKey(p)) };
+
+  const popupSave = (p: Spot) => {
+    const button = popupButton("Save pin", () => {
+      if (button.ariaDisabled !== "true") void savePinRef.current(p);
+    });
+    saveButtons.current.set(button, p);
+    return button;
   };
 
   // Shared with the map-popup delete button below — pulled out so the new
@@ -449,20 +504,15 @@ export function OfflineMaps() {
   const locatePin = (pin: CustomPin) => {
     const map = mapInstanceRef.current;
     if (!map) return;
-    goTo(
-      map,
-      [pin.lat, pin.lng],
-      15,
-      pinMarkersRef.current.find(
-        (m) => m.getLatLng().lat === pin.lat && m.getLatLng().lng === pin.lng,
-      ),
-    );
+    setPicked(pin.id);
+    goTo(map, [pin.lat, pin.lng], 15, pinMarkersRef.current.get(pin.id));
   };
 
   const refreshPinMarkers = () => {
     const map = mapInstanceRef.current;
     if (!map) return;
-    clearPinMarkers();
+    pinMarkersRef.current.forEach((m) => m.remove());
+    pinMarkersRef.current.clear();
 
     customPins.forEach((pin) => {
       // Build the popup as real DOM nodes with a bound listener instead of
@@ -480,10 +530,12 @@ export function OfflineMaps() {
       }
       popupEl.append(popupRemove("Remove pin", () => setRemovingPin(pin)));
 
-      pinMarkersRef.current.push(
+      pinMarkersRef.current.set(
+        pin.id,
         L.marker([pin.lat, pin.lng], { icon: markerIcon("pin"), title: pin.name })
           .addTo(map)
-          .bindPopup(popupEl, CLEAR_OF_BUTTONS),
+          .bindPopup(popupEl, CLEAR_OF_BUTTONS)
+          .on("popupopen", () => setPicked(pin.id)),
       );
     });
   };
@@ -585,6 +637,7 @@ export function OfflineMaps() {
   const pickPlace = (place: FoundPlace) => {
     setSelectedPlace(place);
     setArea(place);
+    setPicked("to");
     const map = mapInstanceRef.current;
     if (!map) return;
     markerRef.current?.remove();
@@ -592,9 +645,9 @@ export function OfflineMaps() {
       map,
       place,
       CLEAR_OF_BUTTONS,
-      () => [], // the form has the buttons
+      (at) => [popupSave(at)], // the form has the others
       setSelectedPlace, // where the pin was dragged to
-    );
+    ).on("popupopen", () => setPicked("to"));
     goTo(map, [place.lat, place.lon], place.rough ? 17 : 14, markerRef.current);
   };
 
@@ -762,18 +815,24 @@ export function OfflineMaps() {
     resultPins.current.clear();
     markerRef.current?.remove();
     markerRef.current = null;
+    saveButtons.current.clear();
+    setPicked(null);
     if (!placesResults.length) return;
     resultsRef.current = L.layerGroup().addTo(map);
     for (const p of placesResults) {
       const popup = document.createElement("div");
       popup.append(popupLine("strong", p.name));
       if (p.address) popup.append(popupLine("small", p.address));
-      popup.append(popupDirections(p, () => liveRef.current.start(p)));
+      popup.append(
+        popupSave(p),
+        popupDirections(p, () => liveRef.current.start(p)),
+      );
       resultPins.current.set(
         p.id,
         L.marker([p.lat, p.lon], { icon: markerIcon("place"), title: p.name })
           .addTo(resultsRef.current)
-          .bindPopup(popup, CLEAR_OF_BUTTONS),
+          .bindPopup(popup, CLEAR_OF_BUTTONS)
+          .on("popupopen", () => setPicked(p.id)),
       );
     }
     map.fitBounds(L.latLngBounds(placesResults.map((p) => [p.lat, p.lon])), {
@@ -784,8 +843,52 @@ export function OfflineMaps() {
     });
   }, [placesResults]);
 
+  // Which pins show: only where you're going during directions, only yours on Saved.
+  // After the effects that make the pins.
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const goal = live.to;
+    const show = (layer: L.Layer | null | undefined, on: boolean) => {
+      if (layer && map.hasLayer(layer) !== on) on ? layer.addTo(map) : layer.remove();
+    };
+    show(resultsRef.current, !goal && activeTab !== "saved");
+    show(markerRef.current, !goal && activeTab !== "saved");
+    for (const pin of customPins) {
+      // A saved result has one pin, not two on the same spot.
+      const twin = activeTab !== "saved" && placesResults.some((p) => isAt(pin, p));
+      show(pinMarkersRef.current.get(pin.id), !goal && !twin);
+    }
+    goalRef.current?.remove();
+    goalRef.current = goal
+      ? L.marker([goal.lat, goal.lon], { icon: markerIcon("place"), title: goal.name }).addTo(map)
+      : null;
+
+    const mark = (m: L.Marker | null | undefined, on: boolean) => {
+      m?.getElement()?.classList.toggle("is-picked", on);
+      m?.setZIndexOffset(on ? 1000 : 0);
+    };
+    for (const p of placesResults) {
+      const m = resultPins.current.get(p.id);
+      m?.setIcon(markerIcon(customPins.some((pin) => isAt(pin, p)) ? "pin" : "place"));
+      mark(m, picked === p.id);
+    }
+    pinMarkersRef.current.forEach((m, id) => mark(m, picked === id));
+    mark(markerRef.current, picked === "to");
+    mark(goalRef.current, true);
+  }, [activeTab, live.to, customPins, placesResults, selectedPlace, picked]);
+
+  useEffect(() => {
+    saveButtons.current.forEach((p, button) => {
+      const { text, done } = saveState(p);
+      button.textContent = text;
+      button.ariaDisabled = String(done);
+    });
+  });
+
   function viewPlaceOnMap(p: PlaceResult) {
     setArea(p);
+    setPicked(p.id);
     const map = mapInstanceRef.current;
     if (map) goTo(map, [p.lat, p.lon], 15, resultPins.current.get(p.id));
   }
@@ -1046,13 +1149,28 @@ export function OfflineMaps() {
             )}
             <ul className="rows">
               {placesResults.map((p) => (
-                <li key={p.id} className="maps-place">
+                <li
+                  key={p.id}
+                  className="maps-place"
+                  aria-current={picked === p.id || undefined}
+                  data-testid="maps-result"
+                >
                   <div>
                     <h2>{p.name}</h2>
                     <p>{p.address || p.displayName}</p>
                     <div className="mt-2.5 flex flex-wrap gap-2.5">
                       <Button size="sm" variant="outline" onClick={() => viewPlaceOnMap(p)}>
                         Show
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={`${saveState(p).text}: ${p.name}`}
+                        aria-disabled={saveState(p).done}
+                        onClick={() => void savePin(p)}
+                        data-testid="maps-save-pin"
+                      >
+                        {saveState(p).text}
                       </Button>
                       {CAN_DOWNLOAD && (
                         <Button size="sm" variant="outline" onClick={() => addPlaceAsRegion(p)}>
@@ -1227,23 +1345,7 @@ export function OfflineMaps() {
         onOpenChange={setPinDialogOpen}
         onConfirm={async (name) => {
           if (!pendingPinCenter) return;
-          try {
-            const res = await apiRequest("POST", "/api/v1/map-pins", {
-              lat: pendingPinCenter.lat,
-              lng: pendingPinCenter.lng,
-              name,
-              color: "#12100e",
-            });
-            if (!res.ok) throw new Error("create_failed");
-            const saved: CustomPin = await res.json();
-            setCustomPins((prev) => [...prev, saved]);
-          } catch {
-            toast({
-              title: "Pin not saved",
-              description: "Try again in a moment.",
-              variant: "destructive",
-            });
-          }
+          await savePin({ lat: pendingPinCenter.lat, lon: pendingPinCenter.lng, name });
         }}
       />
     </div>

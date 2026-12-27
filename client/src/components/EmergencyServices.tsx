@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { countryName, useCountryOf } from "@/hooks/useCountryOf";
 import { part } from "@/lib/appUpdate";
 import { directionsUrl } from "@/lib/directions";
+import { reducedMotion } from "@/lib/mapPopup";
 import { apiRequest } from "@/lib/queryClient";
 import type { Trip } from "@/types/api.types";
 import { ANYWHERE_SOS, COUNTRY_SOS } from "@shared/emergencyNumbers";
@@ -256,6 +257,15 @@ export function EmergencyServices({
       Search in Google Maps: {PLURAL[kind]}
     </a>
   );
+  const jumps = (["hospital", "police", "pharmacy"] as const).flatMap((kind) => {
+    const first = servicesWithDistance.find((s) => s.type === kind);
+    return first ? [[kind, first.id] as const] : [];
+  });
+  const jumpTo = (id: string) => {
+    const row = document.getElementById(`near-${id}`);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "instant" : "smooth" });
+  };
   const none = !failed.length && servicesWithDistance.length === 0;
   const noHospital =
     !failed.includes("hospital") && !servicesWithDistance.some((s) => s.type === "hospital");
@@ -349,6 +359,25 @@ export function EmergencyServices({
                 </p>
               </div>
             )}
+            {jumps.length > 0 && (
+              <div
+                className="mt-5 flex flex-wrap gap-2.5"
+                role="group"
+                aria-label="Jump to"
+                data-testid="emergency-jump"
+              >
+                {jumps.map(([kind, id]) => (
+                  <Button
+                    key={kind}
+                    variant="outline"
+                    onClick={() => jumpTo(id)}
+                    data-testid={`emergency-jump-${kind}`}
+                  >
+                    {{ hospital: "Hospitals", police: "Police", pharmacy: "Pharmacies" }[kind]}
+                  </Button>
+                ))}
+              </div>
+            )}
             {servicesWithDistance.some((s) => s.latitude != null) && (
               <Suspense fallback={<Still label="Loading the map" />}>
                 <EmergencyMap here={coords} services={servicesWithDistance} />
@@ -357,7 +386,12 @@ export function EmergencyServices({
             {servicesWithDistance.length > 0 && (
               <ul className="rows near mt-2">
                 {servicesWithDistance.map((service) => (
-                  <li key={service.id} data-testid={`emergency-service-${service.id}`}>
+                  <li
+                    key={service.id}
+                    id={`near-${service.id}`}
+                    tabIndex={-1}
+                    data-testid={`emergency-service-${service.id}`}
+                  >
                     <div className="min-w-0">
                       <h3>{service.name}</h3>
                       <p>

@@ -41,6 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
+import { useCountryOf } from "@/hooks/useCountryOf";
 import { useToast } from "@/hooks/use-toast";
 import {
   editPacking,
@@ -52,6 +53,7 @@ import {
 } from "@/lib/packingSaves";
 import { usePresence } from "@/hooks/usePresence";
 import { useSocket } from "@/hooks/useSocket";
+import { reducedMotion } from "@/lib/mapPopup";
 import { apiRequest, throwIfResNotOk } from "@/lib/queryClient";
 import { fetchWeather } from "@/lib/weather";
 import type { IPackingListItem, PackingList, Trip } from "@shared/schema";
@@ -92,6 +94,21 @@ const MANDATORY_ITEMS = [
   { name: "COVID / Vaccination Certificate", is_mandatory: true },
   { name: "Country-specific Visas", is_mandatory: true },
 ];
+
+/** Only for leaving the country: not in a list for any trip, or for one within India. */
+const ABROAD_ONLY = new Set([
+  "Passport",
+  "COVID / Vaccination Certificate",
+  "Country-specific Visas",
+]);
+// Where those are kept once saved from a trip abroad, so a trip within India can leave
+// them out. Lists saved before this have them under ID_CATEGORY, and always show them.
+const ABROAD_CATEGORY = "Documents for abroad";
+const forAbroad = (i: PackingItem) => i.category === ABROAD_CATEGORY && ABROAD_ONLY.has(i.name);
+
+/** The heading an item is under. Both other names belong with the documents. */
+const groupOf = (i: PackingItem) =>
+  i.category === "Documents" || forAbroad(i) ? ID_CATEGORY : i.category || "Misc";
 
 const SEASONAL_DEFAULTS: Record<Season, { name: string; category: string }[]> = {
   Summer: [
@@ -234,32 +251,48 @@ export default function PackingChecklist() {
       items: SEASONAL_DEFAULTS[activeSeason].map((i) => ({ ...i, quantity: 1, packed: false })),
     };
   }, [userTrips, selectedTripId, activeSeason]);
+  const destination = userTrips?.find((t) => getId(t) === selectedTripId)?.destination ?? "";
+  const { code: country, isFetching: findingCountry } = useCountryOf(destination, !!destination);
+  // When the lookup can't say, they stay: better one too many than no passport.
+  const abroad = !!destination && !findingCountry && country !== "IN";
+
   // The first Documents list takes over the ticks from older lists, which had
   // these items inside each season's own list.
   const freshDocs = useMemo<Fresh>(() => {
-    const ticked = new Set(
-      (packingLists ?? [])
-        .flatMap((l) => l.items.filter((i) => i.packed).filter(isDoc))
-        .map((i) => i.name),
-    );
+    const old = (packingLists ?? []).flatMap((l) => l.items.filter(isDoc));
+    const had = new Set(old.map((i) => i.name));
+    const ticked = new Set(old.filter((i) => i.packed).map((i) => i.name));
     return {
       name: "Travel Documents",
       season: DOCUMENTS_SEASON,
-      items: MANDATORY_ITEMS.map((i) => ({
-        ...i,
-        quantity: 1,
-        packed: ticked.has(i.name),
-        category: ID_CATEGORY,
-      })),
+      items: MANDATORY_ITEMS.filter((i) => !ABROAD_ONLY.has(i.name) || had.has(i.name)).map(
+        (i) => ({
+          ...i,
+          quantity: 1,
+          packed: ticked.has(i.name),
+          category: ID_CATEGORY,
+        }),
+      ),
     };
   }, [packingLists]);
 
   const wholeGear = drafts[slot]?.items ?? currentList?.items ?? freshGear.items;
   const wholeDocs = drafts.docs?.items ?? documentsList?.items ?? freshDocs.items;
+  const docs = useMemo<PackingItem[]>(() => {
+    const shown = wholeDocs.filter((i) => abroad || !forAbroad(i));
+    if (!abroad) return shown;
+    const missing = MANDATORY_ITEMS.filter(
+      (i) => ABROAD_ONLY.has(i.name) && !shown.some((d) => d.name === i.name),
+    );
+    return [
+      ...shown,
+      ...missing.map((i) => ({ ...i, quantity: 1, packed: false, category: ABROAD_CATEGORY })),
+    ];
+  }, [wholeDocs, abroad]);
   const gear = useMemo(() => shownGear(wholeGear), [wholeGear]);
   const items = useMemo(
-    () => [...wholeDocs.map((i) => (i.is_mandatory ? i : { ...i, is_mandatory: true })), ...gear],
-    [wholeDocs, gear],
+    () => [...docs.map((i) => (i.is_mandatory ? i : { ...i, is_mandatory: true })), ...gear],
+    [docs, gear],
   );
   // Two ticks can land before the page has redrawn once: each builds on the last.
   const latest = useRef<PackingItem[]>(items);
@@ -278,7 +311,12 @@ export default function PackingChecklist() {
       const [a, b] = [part(was, docs), part(newItems, docs)];
       return a.length !== b.length || a.some((item, i) => item !== b[i]);
     };
-    if (differs(true)) editPacking("docs", freshDocs, () => part(newItems, true));
+    // The ones this trip leaves out stay in the list, ticks and all.
+    if (differs(true))
+      editPacking("docs", freshDocs, (all) => [
+        ...part(newItems, true),
+        ...all.filter((i) => !abroad && forAbroad(i)),
+      ]);
     if (differs(false)) editGear(slot, freshGear, () => part(newItems, false));
   };
 
@@ -330,6 +368,7 @@ export default function PackingChecklist() {
       let addedCount = 0;
 
       importedItems.forEach((item: any) => {
+        if (!abroad && isDoc(item) && ABROAD_ONLY.has(item.name)) return;
         if (item.name && !existingNames.has(item.name.toLowerCase())) {
           newItems.push({
             ...item,
@@ -427,7 +466,8 @@ export default function PackingChecklist() {
   const handleLoadTemplate = (template: any) => {
     const newItems = [
       ...items.filter((i) => i.is_mandatory),
-      ...template.items.map((i: any) => ({ ...i, packed: false })),
+      // A template keeps a copy of the documents, and yours stay as they are.
+      ...template.items.filter((i: any) => !isDoc(i)).map((i: any) => ({ ...i, packed: false })),
     ];
     updateLocalItems(newItems);
     toast({ title: `${template.name} is now your list` });
@@ -443,7 +483,8 @@ export default function PackingChecklist() {
 
     // 1. Always include Mandatory & Seasonal Defaults
     const defaults = [
-      ...MANDATORY_ITEMS.map((i) => ({
+      // A trip abroad already shows the rest.
+      ...MANDATORY_ITEMS.filter((i) => !ABROAD_ONLY.has(i.name)).map((i) => ({
         ...i,
         quantity: 1,
         packed: false,
@@ -544,7 +585,7 @@ export default function PackingChecklist() {
       return;
     }
     const gone = items[index];
-    const at = index - wholeDocs.length;
+    const at = index - docs.length;
     updateLocalItems(items.filter((_, i) => i !== index));
     toast({
       title: `${gone.name} deleted`,
@@ -573,7 +614,20 @@ export default function PackingChecklist() {
     };
     updateLocalItems([...items, newItem]);
     setNewItemName("");
+    // Whatever would hide it goes: a search, a filter, its group being closed.
+    setSearchTerm("");
+    setFilterBy("all");
+    setCollapsedCategories((now) => new Set([...now].filter((c) => c !== "Misc")));
+    showAdded.current = true;
   };
+  const showAdded = useRef(false);
+  const miscGroup = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = showAdded.current && miscGroup.current?.querySelector(".pack-item:last-child");
+    if (!row) return;
+    showAdded.current = false;
+    row.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "instant" : "smooth" });
+  });
 
   // Reorder.Group only sees one category's (filtered, visible) items at a
   // time, so we can't just replace `items` with what it hands back — that
@@ -585,9 +639,7 @@ export default function PackingChecklist() {
     const inThisDrag = new Set(newOrder);
     let cursor = 0;
     const updated = items.map((item) => {
-      let cat = item.category || "Misc";
-      if (cat === "Documents") cat = ID_CATEGORY;
-      if (cat === category && inThisDrag.has(item)) {
+      if (groupOf(item) === category && inThisDrag.has(item)) {
         return newOrder[cursor++];
       }
       return item;
@@ -605,10 +657,7 @@ export default function PackingChecklist() {
 
   const itemsByCategory = filteredItems.reduce(
     (acc, item) => {
-      // Rename 'Documents' category to 'Government / ID Documents' for display if needed
-      let cat = item.category || "Misc";
-      if (cat === "Documents") cat = ID_CATEGORY;
-
+      const cat = groupOf(item);
       if (!acc[cat]) acc[cat] = [];
       acc[cat].push(item);
       return acc;
@@ -801,6 +850,24 @@ export default function PackingChecklist() {
             ))}
           </div>
 
+          <div className="pack-saved no-print" role="status" data-state={saveState}>
+            {saveState === "idle" && "Changes save themselves"}
+            {saveState === "saving" && "Saving"}
+            {saveState === "saved" &&
+              (items.length > 0 && packedCount === items.length
+                ? "All packed. You're ready to go."
+                : "Saved")}
+            {saveState === "refused" && "Only people who can edit this trip can change its list"}
+            {saveState === "failed" && (
+              <>
+                Couldn't save
+                <button type="button" className="btn btn-sm" onClick={() => void savePacking()}>
+                  Retry
+                </button>
+              </>
+            )}
+          </div>
+
           {filteredItems.length === 0 ? (
             <p className="py-8 text-muted-foreground">
               {searchTerm
@@ -815,7 +882,7 @@ export default function PackingChecklist() {
                 const open =
                   !collapsedCategories.has(category) || !!searchTerm || filterBy !== "all";
                 return (
-                  <section key={category}>
+                  <section key={category} ref={category === "Misc" ? miscGroup : undefined}>
                     <h2>
                       <button
                         type="button"
@@ -865,23 +932,6 @@ export default function PackingChecklist() {
             </div>
           )}
         </div>
-      </div>
-
-      <div className="pack-saved no-print" role="status" data-state={saveState}>
-        {saveState === "saving" && "Saving"}
-        {saveState === "saved" &&
-          (items.length > 0 && packedCount === items.length
-            ? "All packed. You're ready to go."
-            : "Saved")}
-        {saveState === "refused" && "Only people who can edit this trip can change its list"}
-        {saveState === "failed" && (
-          <>
-            Couldn't save
-            <button type="button" className="btn btn-sm" onClick={() => void savePacking()}>
-              Retry
-            </button>
-          </>
-        )}
       </div>
 
       <Dialog open={isTemplateModalOpen} onOpenChange={setIsTemplateModalOpen}>
