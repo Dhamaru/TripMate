@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notIncluded, tripMoney } from "@/lib/tripMoney";
+import { notIncluded, tripMoney } from "@shared/tripMoney";
 
 const trip = (over: object) =>
   ({ destination: "Paris", days: 3, budget: 1000, currency: "EUR", itinerary: [], ...over }) as any;
@@ -77,23 +77,19 @@ describe("tripMoney", () => {
     });
   });
 
-  it("counts a ticket and a meal once per traveller abroad, a room and a train once", () => {
+  it("counts a ticket and a meal once per traveller, a room and a train once", () => {
     const activities = [{ type: "museum", entryFee: 22 }, lunch, { type: "hotel", cost: 200 }];
     activities.push({ type: "train", cost: 15 } as any);
     const group = trip({ groupSize: "3", itinerary: [{ activities }] });
-    expect(tripMoney(group, {}, true)).toMatchObject({
+    expect(tripMoney(group)).toMatchObject({
       total: 22 * 3 + 20 * 3 + 200 + 15,
       people: 3,
       byCategory: { Activities: 66, Food: 60, Accommodation: 200, Transport: 15 },
     });
-    // Trips in India without calculated costs stay as they were.
-    expect(tripMoney(group)).toMatchObject({ total: 257, people: 1 });
     // A figure of your own for food is already for everyone.
     group.costBreakdown = { ownFood: 90 };
-    expect(tripMoney(group, {}, true).byCategory.Food).toBe(90);
-    expect(tripMoney(trip({ groupSize: "", itinerary: [{ activities }] }), {}, true).total).toBe(
-      257,
-    );
+    expect(tripMoney(group).byCategory.Food).toBe(90);
+    expect(tripMoney(trip({ groupSize: "", itinerary: [{ activities }] })).total).toBe(257);
   });
 
   it("counts an expense in the other currency only when there's a rate", () => {

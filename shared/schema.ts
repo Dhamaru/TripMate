@@ -283,8 +283,23 @@ export interface ITrip extends Document {
     at: Date;
   }>;
   counted?: { shared?: boolean; voted?: boolean; guestVoted?: boolean };
+  voting?: Voting;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** A trip's deadline and what the vote settled. Trips without a deadline have none. */
+export interface Voting {
+  /** Unset once reopened without a deadline. */
+  closesAt?: Date;
+  /** Set when the vote is counted. */
+  closedAt?: Date;
+  /** Stops with a tie or no votes: the organiser's to settle. */
+  toDecide?: string[];
+  /** Stops taken out of the plan by the vote or the organiser, whole. */
+  skipped?: Array<{ dayIndex: number; activity: any }>;
+  /** Who has had the one reminder. Never sent to the browser. */
+  reminded?: string[];
 }
 
 const tripSchema = new Schema<ITrip>(
@@ -407,6 +422,18 @@ const tripSchema = new Schema<ITrip>(
       _id: false,
       select: false,
     },
+    // Set only by the organiser (server/services/voting.ts).
+    voting: {
+      type: {
+        closesAt: Date,
+        closedAt: Date,
+        toDecide: { type: [String], default: undefined },
+        skipped: { type: [Schema.Types.Mixed], default: undefined },
+        reminded: { type: [String], select: false, default: undefined },
+      },
+      _id: false,
+      default: undefined,
+    },
     // Zod's insertTripSchema has validated and accepted these on every write
     // since they were added, but Mongoose (strict mode, the default) was
     // silently dropping both — trip.isDraft/syncStatus always read back as
@@ -427,6 +454,7 @@ tripSchema.index({ userId: 1, status: 1 });
 // collaborator branch scanned the whole collection.
 tripSchema.index({ "collaborators.userId": 1 });
 tripSchema.index({ destination: 1 }, { sparse: true });
+tripSchema.index({ "voting.closesAt": 1 }, { sparse: true });
 
 export const TripModel: Model<ITrip> = mongoose.model<ITrip>("Trip", tripSchema);
 

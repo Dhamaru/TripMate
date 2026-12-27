@@ -1,4 +1,4 @@
-import { normalizeCurrency } from "@shared/currency";
+import { normalizeCurrency } from "./currency";
 
 type Money = { amount?: number | string; currency?: string };
 

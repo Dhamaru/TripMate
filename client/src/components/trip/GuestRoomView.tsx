@@ -3,6 +3,7 @@ import { useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
 import { DayStrip, TripBrief, VotePrompt, topThree } from "@/components/room/Overview";
 import { MyStatus, OutNote } from "@/components/room/MyStatus";
+import { Skipped, Voting } from "@/components/room/Voting";
 import { GuestNotifications } from "@/components/room/GuestNotifications";
 import { NotifyPrompt } from "@/components/trip/NotifyPrompt";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
@@ -21,10 +22,11 @@ import { AtlasTriggerButton } from "@/components/agent/AtlasTriggerButton";
 import { useCrew } from "@/hooks/useCrew";
 import { useTripPhoto } from "@/lib/tripPhoto";
 import { useSpotFocus } from "@/hooks/useSpotFocus";
+import { useLanding } from "@/hooks/useLanding";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import type { PresenceMember } from "@/hooks/usePresence";
 import { apiRequestJson } from "@/lib/queryClient";
-import { asVote, everyoneVoted, isOut, stillIn, tally, type Vote } from "@/lib/votes";
+import { asVote, everyoneVoted, isClosed, isOut, stillIn, tally, type Vote } from "@/lib/votes";
 import { useAuthStore } from "@/store";
 import type { Trip } from "@/types/api.types";
 
@@ -40,6 +42,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
   const me = user?.firstName || "You";
   const isOnline = useOnlineStatus();
   const out = isOut(trip, String(user?.id ?? ""));
+  const closed = isClosed(trip);
 
   // ponytail: a tap here outranks the server's copy for the rest of the visit,
   // so voting from a second tab won't change this one until it reloads.
@@ -61,6 +64,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
     const before = asVote(act.myVote);
     const title = act.title || act.placeName;
     settle(id);
+    setLastVoted(id);
     wanted.current[id] = next;
     setTapped((t) => ({ ...t, [id]: next }));
     setFailed((f) => ({ ...f, [id]: false }));
@@ -97,7 +101,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
   }));
   const spots = plan.flatMap((d) => d.spots);
   const done = spots.filter((a) => voteOf(a) !== 0).length;
-  const left = out ? 0 : spots.length - done;
+  const left = out || closed ? 0 : spots.length - done;
   const top = topThree(
     plan.flatMap((d) =>
       d.spots.map((a) => ({
@@ -122,6 +126,11 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
         })),
     ),
   );
+
+  const landed = useLanding(left > 0, next);
+  // The stop they're at: the one pointed out, then the one they just voted on.
+  const [lastVoted, setLastVoted] = useState("");
+  const at = landed && !out && !closed ? (lit ?? lastVoted) : "";
 
   const [statusGone, status] = useScrolledPast();
   const image = useTripPhoto(trip.destination, trip);
@@ -203,10 +212,11 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
                 Spots show up here as soon as someone adds them.
               </Empty>
             </div>
-          ) : (
+          ) : closed ? null : (
             <VotePrompt total={spots.length} left={left} onJump={next} statusRef={status} />
           )}
           <div className="room-plan">
+            <Voting trip={trip} people={people} />
             {spots.length > 0 && (
               <DayStrip days={plan.map((d) => ({ ...d, count: d.spots.length }))} litDay={litDay} />
             )}
@@ -244,32 +254,52 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
                                 allVoted={everyoneVoted(act, mine, savedVote(act), stillIn(trip))}
                               />
                             </div>
-                            <div
-                              className="spot-actions"
-                              role="group"
-                              aria-label={`Vote on ${title}`}
-                            >
-                              <button
-                                type="button"
-                                className="btn"
-                                aria-pressed={mine === 1}
-                                disabled={!isOnline || !act.id || out}
-                                onClick={() => cast(act, d.index, 1)}
-                                data-testid={`vote-in-${id}`}
+                            {!closed && (
+                              <div
+                                className="spot-actions"
+                                role="group"
+                                aria-label={`Vote on ${title}`}
                               >
-                                I'm in
-                              </button>
-                              <button
-                                type="button"
-                                className="btn"
-                                aria-pressed={mine === -1}
-                                disabled={!isOnline || !act.id || out}
-                                onClick={() => cast(act, d.index, -1)}
-                                data-testid={`vote-skip-${id}`}
-                              >
-                                Skip
-                              </button>
-                            </div>
+                                <button
+                                  type="button"
+                                  className="btn"
+                                  aria-pressed={mine === 1}
+                                  disabled={!isOnline || !act.id || out}
+                                  onClick={() => cast(act, d.index, 1)}
+                                  data-testid={`vote-in-${id}`}
+                                >
+                                  I'm in
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn"
+                                  aria-pressed={mine === -1}
+                                  disabled={!isOnline || !act.id || out}
+                                  onClick={() => cast(act, d.index, -1)}
+                                  data-testid={`vote-skip-${id}`}
+                                >
+                                  Skip
+                                </button>
+                              </div>
+                            )}
+                            {at === id && (
+                              <div className="spot-progress" data-testid="spot-progress">
+                                <progress value={done} max={spots.length} aria-hidden="true" />
+                                <span>
+                                  {done} of {spots.length} voted
+                                </span>
+                                {mine !== 0 && left > 0 && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    onClick={next}
+                                    data-testid="button-next-stop"
+                                  >
+                                    Next stop
+                                  </button>
+                                )}
+                              </div>
+                            )}
                             {failed[id] && (
                               <p className="room-error" role="alert">
                                 That vote didn't save. Tap to try again.
@@ -302,13 +332,14 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
                     </ol>
                   </div>
                 ))}
-              {spots.length > 0 && done === spots.length && (
+              {!closed && spots.length > 0 && done === spots.length && (
                 <div className="plan-done" data-testid="all-voted">
                   <strong>That's every spot</strong>
                   Counts keep updating as your friends vote. Change yours any time.
                 </div>
               )}
             </section>
+            <Skipped trip={trip} />
           </div>
           <TripBrief top={top} onPick={show}>
             <Crew people={people} />

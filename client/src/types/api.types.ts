@@ -148,6 +148,19 @@ export interface Trip {
   createdAt: string | Date;
   isPublic?: boolean;
   shareId?: string;
+  /** Only once the organiser has set a deadline (server/utils/votingView.ts). */
+  voting?: TripVoting;
+}
+
+export interface TripVoting {
+  closesAt?: string;
+  closedAt?: string;
+  /** Stops with a tie or no votes, for the organiser. */
+  toDecide: string[];
+  skipped: Array<{ dayIndex: number; activity: any }>;
+  /** Closed, and nothing left to decide. */
+  on: boolean;
+  each?: { amount: number; currency: string; people: number; note: string } | null;
 }
 
 // Agent

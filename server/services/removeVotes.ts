@@ -32,7 +32,11 @@ export function countedVotes(votes: Record<string, unknown> | undefined, collabo
  */
 export async function removeVotes(userId: string, tripId?: string): Promise<void> {
   const voteKey = voteKeyOf(userId);
-  const hasVote = { [`itinerary.activities.userVotes.${voteKey}`]: { $exists: true } };
+  const hasVote = {
+    $or: ["itinerary.activities", "voting.skipped.activity"].map((at) => ({
+      [`${at}.userVotes.${voteKey}`]: { $exists: true },
+    })),
+  };
   const ids = await TripModel.find({ ...(tripId ? { _id: tripId } : {}), ...hasVote }).distinct(
     "_id",
   );
@@ -104,24 +108,29 @@ async function changeMember<T extends false | null = never>(
 ): Promise<true | T | null> {
   for (let attempt = 0; attempt < 10; attempt++) {
     const trip: any = await TripModel.findById(_id)
-      .select("userId itinerary collaborators updatedAt")
+      .select("userId itinerary collaborators voting updatedAt")
       .lean();
     if (!trip) return null;
     const next = change(trip);
     if (!next) return next;
     const seen = trip.updatedAt ?? null; // null also matches a record without one
+    const recount = (act: any) => {
+      if (!act?.userVotes || !Object.hasOwn(act.userVotes, voteKey)) return act;
+      const { [voteKey]: theirs, ...others } = act.userVotes;
+      const kept = next.moveTo
+        ? { [next.moveTo]: theirs, ...others }
+        : next.keepVotes
+          ? act.userVotes
+          : others;
+      return { ...act, ...countedVotes(kept, next.collaborators) };
+    };
     const itinerary = ((trip.itinerary ?? []) as any[]).map((day) => ({
       ...day,
-      activities: (day?.activities ?? []).map((act: any) => {
-        if (!act?.userVotes || !Object.hasOwn(act.userVotes, voteKey)) return act;
-        const { [voteKey]: theirs, ...others } = act.userVotes;
-        const kept = next.moveTo
-          ? { [next.moveTo]: theirs, ...others }
-          : next.keepVotes
-            ? act.userVotes
-            : others;
-        return { ...act, ...countedVotes(kept, next.collaborators) };
-      }),
+      activities: (day?.activities ?? []).map(recount),
+    }));
+    const skipped = trip.voting?.skipped?.map((s: any) => ({
+      ...s,
+      activity: recount(s.activity),
     }));
     // Only lands if nobody else wrote since the read, so a friend's vote is
     // never lost. One millisecond marks the change for other writers without
@@ -131,6 +140,7 @@ async function changeMember<T extends false | null = never>(
       {
         $set: {
           itinerary,
+          ...(skipped ? { "voting.skipped": skipped } : {}),
           ...(next.keepVotes ? { collaborators: next.collaborators } : {}),
           updatedAt: new Date((seen ? new Date(seen).getTime() : 0) + 1),
         },

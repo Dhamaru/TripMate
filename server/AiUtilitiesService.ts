@@ -2669,6 +2669,7 @@ Rules:
 - budgetBracket "${budgetBracket}": skip suggesting paid add-ons; "premium": suggest a genuine experiential upgrade where it fits the user's own plan.
 - The last day the user's schedule spends in a given city needs departureReminder (departBy, transport, note) on that day; every other day: null.
 - Every activity needs: title, placeName, address, approximate lat/lon (best estimate), duration_minutes, travelTimeFromPreviousMinutes, whyVisit (max 12 words), cost, entryFee, timeSensitive, timeNote, localTip (max 12 words).
+- cost and entryFee: Price for one person. For a hotel or travel, the price for everyone. If the text gives a total for the group, divide it by the group size. Use 0 if unknown.
 - Always return valid JSON with at least one day. Never fabricate a real place that isn't recognizable — if genuinely unsure of an exact address, give the best general area instead of inventing a fake one.
 
 JSON shape:

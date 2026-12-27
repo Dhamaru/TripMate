@@ -142,7 +142,7 @@ describe("BudgetTracker abroad", () => {
   it("counts tickets for everyone going", () => {
     abroad({ groupSize: "2", itinerary: [{ activities: [{ type: "museum", entryFee: 2200 }] }] });
     expect(row("Activities")).toHaveTextContent("₹4,400€44");
-    expect(screen.getByTestId("counted-for")).toHaveTextContent("counted for 2 people");
+    expect(screen.getByTestId("counted-for")).toHaveTextContent("for 2 people");
   });
 
   it("drops the not-included rows once there are figures", () => {

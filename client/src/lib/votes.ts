@@ -50,3 +50,10 @@ export function tally(act: any, mine: Vote) {
   if (!split) return { net, going: Math.max(0, net), skipping: Math.max(0, -net), atLeast: true };
   return { net, going: othersIn + +(mine === 1), skipping: othersSkip + +(mine === -1) };
 }
+
+/** Voting is over: counted by the server, or the time has passed and it's about to be. */
+export const isClosed = (trip: any): boolean =>
+  Boolean(
+    trip?.voting?.closedAt ||
+    (trip?.voting?.closesAt && new Date(trip.voting.closesAt).getTime() <= Date.now()),
+  );

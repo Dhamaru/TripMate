@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
-import { formatOther } from "@/lib/expenseTotals";
-import { notIncluded, tripMoney } from "@/lib/tripMoney";
+import { formatOther } from "@shared/expenseTotals";
+import { notIncluded, tripMoney } from "@shared/tripMoney";
 import { useTripFx } from "@/hooks/useTripFx";
 import type { Trip } from "@/types/api.types";
 import { type IExpense } from "@shared/schema";
@@ -57,7 +57,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
 
   const fx = useTripFx(trip.destination, trip.currency);
   // Expenses in the trip's other currency count at today's rate; the rest are listed.
-  const spending = tripMoney(trip, fx.rates, fx.abroad);
+  const spending = tripMoney(trip, fx.rates);
   const { budget, transit, byCategory, missing, left } = spending;
   const { paid, estimated } = spending;
   const totalSpent = spending.total;
@@ -239,6 +239,13 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             <span style={{ width: `${Math.min((totalSpent / budget) * 100, 100)}%` }} />
           </div>
         )}
+        {totalSpent > 0 && (
+          <p className="mt-2" data-testid="counted-for">
+            {spending.people > 1
+              ? `The total is ${fx.main(totalSpent)} for ${spending.people} people. Meals, tickets and activities are counted for each person, hotel and travel once.`
+              : `The total is ${fx.main(totalSpent)} for 1 person.`}
+          </p>
+        )}
         <dl className="facts" data-testid="budget-split">
           <div>
             <dt>Estimated, not paid yet</dt>
@@ -270,11 +277,6 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             spending.own.food !== undefined) && (
             <OwnFigures trip={trip} own={spending.own} symbol={getCurrencySymbol(fx.own)} />
           )}
-        {spending.people > 1 && (
-          <p className="mt-2 text-muted-foreground" data-testid="counted-for">
-            Tickets and meals are counted for {spending.people} people.
-          </p>
-        )}
         {fx.line && (
           <p className="mt-2 text-muted-foreground" data-testid="budget-rate">
             {fx.line}

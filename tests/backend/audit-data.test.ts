@@ -6,7 +6,7 @@ import { connectDB, closeDB } from "../helpers/db";
 import { createUser, createTrip } from "../helpers/factories";
 import { TripModel, PackingListModel, JournalEntryModel } from "@shared/schema";
 import { runReminderSweep } from "../../server/scheduler";
-import { splitByCurrency } from "../../client/src/lib/expenseTotals";
+import { splitByCurrency } from "@shared/expenseTotals";
 
 async function account() {
   const u = createUser();

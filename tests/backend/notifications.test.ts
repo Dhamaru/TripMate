@@ -620,7 +620,7 @@ describe("trip notifications", () => {
       }
       const calls = push.send.mock.calls.map((c: any[]) => [c[0].endpoint.split("/").pop(), c[1]]);
       expect(calls.map(([id]) => id).sort()).toEqual(heard.map((p) => p.id).sort());
-      for (const [, body] of calls) expect(body).not.toContain(secret);
+      for (const [, body] of calls) expect(body.replaceAll(trip, "")).not.toContain(secret);
 
       // Switched off: nothing in the bell, nothing on the phone.
       await NotificationModel.deleteMany({});

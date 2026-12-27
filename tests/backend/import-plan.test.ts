@@ -11,13 +11,14 @@
  * assuming every trip is 1 day) — assertions below reflect the FIXED
  * behavior, not the pre-fix state the review reported.
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import request from "supertest";
 import crypto from "crypto";
 import { app } from "../../server/index";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
 import { createUser } from "../helpers/factories";
 import { ImportPlanCacheModel } from "../../shared/schema";
+import { PRICE, TRIPMATE_TOOLS } from "../../server/agent/tools/definitions";
 import { AiUtilitiesService } from "../../server/AiUtilitiesService";
 
 const VALID_SCHEDULE = `
@@ -81,11 +82,12 @@ function hashFor(
   bracket: string,
   currency: string,
   startDate?: string,
+  prompt = "2|",
 ) {
   return crypto
     .createHash("sha256")
     .update(
-      `${scheduleText}|${groupSize}|${bracket}|${currency.toUpperCase()}|${startDate || "none"}`,
+      `${prompt}${scheduleText}|${groupSize}|${bracket}|${currency.toUpperCase()}|${startDate || "none"}`,
     )
     .digest("hex");
 }
@@ -126,6 +128,71 @@ describe("Import My Plan — parse-schedule endpoint", () => {
     });
   });
 
+  describe("who a price is for", () => {
+    // Both the model and its fallback are stand-ins: nothing here calls a paid one.
+    const answer = JSON.stringify(CANNED_PARSED);
+    const input = { scheduleText: VALID_SCHEDULE, groupSize: 4 };
+
+    it("tells the importer and Atlas the same thing", async () => {
+      const service = new AiUtilitiesService();
+      const ask = vi.spyOn(service as any, "generateWithGemini").mockResolvedValue(answer);
+      await service.parseSchedule(input);
+      expect(ask).toHaveBeenCalled();
+      expect(ask.mock.calls[0][0]).toContain("Group: 4");
+      // It can ask again, so every question has to say it.
+      for (const [, system] of ask.mock.calls)
+        expect(system).toContain(`- cost and entryFee: ${PRICE}`);
+
+      expect(PRICE).toBe(
+        "Price for one person. For a hotel or travel, the price for everyone. If the text gives a total for the group, divide it by the group size. Use 0 if unknown.",
+      );
+      const tools = JSON.stringify(TRIPMATE_TOOLS);
+      for (const field of ["cost", "entryFee"])
+        expect(tools).toContain(`"${field}":{"type":"number","description":"${PRICE}"}`);
+      expect(tools).not.toContain("What it costs");
+    });
+
+    it("tells the second model too, when the first one fails", async () => {
+      const service = new AiUtilitiesService() as any;
+      vi.spyOn(service, "generateWithGemini").mockRejectedValue(new Error("down"));
+      const create = vi.fn(async (_: unknown) => ({ choices: [{ message: { content: answer } }] }));
+      service.openai = { chat: { completions: { create } } };
+      await service.parseSchedule(input);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(create.mock.calls[0])).toContain(PRICE);
+    });
+
+    it("doesn't reuse a plan read under the old instructions", async () => {
+      const { token } = await signup();
+      const bracket = new AiUtilitiesService().getBudgetBracket(undefined, 5, 1, "INR");
+      const old = hashFor(VALID_SCHEDULE, 1, bracket, "INR", undefined, "");
+      await ImportPlanCacheModel.create({
+        hash: old,
+        structuredJson: { ...CANNED_PARSED, destination: "OLD_PRICES" },
+      });
+      const read = vi
+        .spyOn(AiUtilitiesService.prototype, "parseSchedule")
+        .mockResolvedValue({ ...CANNED_PARSED, destination: "Read again" } as any);
+      try {
+        const ask = () =>
+          request(app)
+            .post("/api/v1/trips/parse-schedule")
+            .set("Authorization", `Bearer ${token}`)
+            .send({ scheduleText: VALID_SCHEDULE, groupSize: "1" });
+        expect((await ask()).body.destination).toBe("Read again");
+        // And the new one is kept, under the new key.
+        const hash = hashFor(VALID_SCHEDULE, 1, bracket, "INR");
+        await vi.waitFor(async () =>
+          expect(await ImportPlanCacheModel.countDocuments({ hash })).toBe(1),
+        );
+        expect((await ask()).body.destination).toBe("Read again");
+        expect(read).toHaveBeenCalledTimes(1);
+      } finally {
+        read.mockRestore();
+      }
+    });
+  });
+
   describe("cache correctness", () => {
     it("returns a cache hit for identical scheduleText+groupSize+bracket+currency+startDate", async () => {
       const { token } = await signup();
@@ -153,9 +220,7 @@ describe("Import My Plan — parse-schedule endpoint", () => {
       const bracket = new AiUtilitiesService().getBudgetBracket(undefined, 1, 1, "INR");
       // Keep this in the future so the API's past-startDate validation does
       // not reject the request as the calendar advances.
-      const futureStart = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .slice(0, 10);
+      const futureStart = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
       // Seed a cache entry keyed to startDate=2026-10-01 with Oct dates
       const octHash = hashFor(VALID_SCHEDULE, 1, bracket, "INR", "2026-10-01");
