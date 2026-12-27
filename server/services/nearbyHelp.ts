@@ -51,6 +51,17 @@ const POLICE =
   /police|polic[ií]a|pol[ií]cia|polizei|polizia|\bpolis\b|politi\b|politie|policja|policie|poliisi|rendőr|poli[tț]i[ae]|policij|lögregl|gendarmer|carabinier|\bthana\b|полиц|поліц|αστυνομ|警察|交番|派出所|公安|경찰|파출소|ตำรวจ|công an|polisi\b|पुलिस|పోలీ|போலீ|காவல்|ಪೊಲೀಸ್|പോലീസ്|পুলিশ|થાણા|પોલીસ|ਪੁਲਿਸ|شرطة|پولیس|پلیس/i;
 const NOT_A_STATION =
   /\b(road|rd|street|st|lane|nagar|colony|layout|quarters?|residence|residency|house|home|apartments?|villas?|nivas|nilayam|bus stop|junction|circle|parade|grounds?|club|mess|canteen|hospital|school|college|academy|training|welfare|museum|memorial|store|stores|tailors?|uniforms?|coaching|petrol|function hall|kalyana)\b/i;
+// Google files chemical suppliers and medicine makers under "pharmacy" too ("Acid India").
+const PHARMACY =
+  /pharmac(y|ies|ist)|\bpharma\b|\bchemists?\b|drug ?(store|mart|house)|druggist|\bdrugs\b|\bmedicals?\b|medicines?\b|\bmedico(s|se)?\b|med ?plus|jan ?aushadhi|farm[aáà]c|pharmacie|apothe|apotek|apteek|apteekki|aptek|аптек|lekárn|lékárn|ljekarn|gyógyszert|eczane|φαρμακ|nhà thuốc|ร้านขายยา|薬局|薬店|ドラッグ|药店|药房|藥局|藥房|약국|صيدلي|داروخانه|फार्मेसी|मेडिकल|औषध|ఫార్మ|మెడికల్|மருந்த|ಔಷಧ|ഫാർമ|ঔষধ|ફાર્મ|\bboots\b|walgreens|\bcvs\b|rite aid|watsons|\bguardian\b|superdrug|duane reade/i;
+const NOT_A_PHARMACY =
+  /hom(o)?eo|ayur|unani|veterin|\bpets?\b|\bacids?\b|chemicals?\b|pharmaceutical|\bpharma (pvt|private|ltd|limited)|\blab(s|oratories)?\b|surgicals?\b|equipment|suppliers?\b|distribut|wholesale|\bcollege\b|institute|academy|medical (cent(re|er)|college)/i;
+/** Real help, but listed after the places that take anyone. */
+const TRAFFIC_POLICE =
+  /traffic|highway patrol|stradale|tr[aáâ]nsito|verkehrspoliz|ట్రాఫిక్|ट्रैफिक|यातायात/i;
+const TAKES_ANYONE = /general|multi|super ?special|government|govt|district|civil hospital/i;
+const ONE_KIND_OF_CARE =
+  /\bent\b|\be\.n\.t|\bear\b|\bnose\b|matern|\bwom[ae]n|gyna?ec|obstet|birth|\bchild|pa?ediatric|\bkids?\b|cancer|oncolog|(?<!sacred )\bheart\b|cardi(ac|o)|kidney|nephro|\buro|ortho|\bbones?\b|\bjoints?\b|neuro|\bbrain\b|\bspine\b|mental|psychiatr|\bchest\b|\btb\b|\bpiles\b|procto|gastro|\bliver\b|diabet/i;
 const NOT_A_PLACE = ["route", "street_address", "premise", "subpremise", "intersection", "lodging"];
 
 /** Only what Google both files under `kind` and names like one. */
@@ -68,8 +79,16 @@ function isReal(kind: HelpKind, name: string, types: string[]): boolean {
         ? !/(colony|quarters|bus stop|police station (road|rd|street|st|lane))\b/i.test(name)
         : POLICE.test(name) && !NOT_A_STATION.test(name);
     case "pharmacy":
-      return !/hom(o)?eo|ayur|unani|veterin|\bpets?\b/i.test(name);
+      return PHARMACY.test(name) && !NOT_A_PHARMACY.test(name);
   }
+}
+
+/** 1 for somewhere that may not take you: a traffic police post, an ENT or maternity hospital. */
+function lastResort(kind: HelpKind, name: string): number {
+  if (kind === "police") return Number(TRAFFIC_POLICE.test(name));
+  if (kind !== "hospital" || !ONE_KIND_OF_CARE.test(name)) return 0;
+  // "District Maternity Hospital" is still a maternity hospital.
+  return Number(!TAKES_ANYONE.test(name) || /matern|\bent\b/i.test(name));
 }
 
 /** Throws unless Google really answered. */
@@ -109,6 +128,7 @@ async function askGoogle(kind: HelpKind, at: Point, radius: number): Promise<Hel
     )
     .sort(
       (a: HelpPlace, b: HelpPlace) =>
+        lastResort(kind, a.name) - lastResort(kind, b.name) ||
         haversineKm(at, a.coordinates) - haversineKm(at, b.coordinates),
     )
     .slice(0, PER_KIND);
