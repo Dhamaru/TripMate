@@ -25,6 +25,7 @@ export function ChatMessageList() {
     isHistoryLoading,
     confirmPendingAction,
     rejectPendingAction,
+    undoChange,
     pendingActionBusy,
     context,
     streamMessage,
@@ -122,6 +123,13 @@ export function ChatMessageList() {
                     className="mt-4 border-t-4 border-foreground pt-3"
                   >
                     <p className="mb-3 font-semibold">{p.summary}</p>
+                    {p.lines && (
+                      <ul className="mb-4 list-disc space-y-1 pl-5">
+                        {p.lines.map((line, i) => (
+                          <li key={i}>{line}</li>
+                        ))}
+                      </ul>
+                    )}
                     {expired ? (
                       <p className="text-[0.8125rem] text-muted-foreground">
                         This has timed out. Ask Atlas again.
@@ -149,6 +157,23 @@ export function ChatMessageList() {
                   </div>
                 );
               })}
+              {msg.undo && !(Date.parse(msg.undo.expiresAt ?? "") <= Date.now()) && (
+                <div
+                  data-testid="atlas-undo"
+                  className="mt-4 flex items-center justify-between gap-3 border-t-4 border-foreground pt-3"
+                >
+                  <p className="min-w-0">{msg.undo.summary}</p>
+                  <button
+                    type="button"
+                    disabled={pendingActionBusy[msg.undo.id]}
+                    onClick={() => void undoChange(msg.id, msg.undo!.id)}
+                    className="btn btn-sm"
+                    data-testid="button-atlas-undo"
+                  >
+                    Undo
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ),

@@ -1,7 +1,8 @@
 /** @vitest-environment node */
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 import { nanoid } from "nanoid";
-import { modifyItineraryHandler } from "../../server/agent/tools/handlers/modifyItineraryHandler";
+import { parseToolArgs } from "../../server/agent/tools/toolSchemas";
+import { TripEdits, applyChanges } from "../../server/agent/tripEdits";
 import { tripHandler } from "../../server/agent/tools/handlers/tripHandler";
 import { TripModel, UserModel } from "../../shared/schema";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
@@ -33,6 +34,20 @@ function makeMockTripModel(
       return Promise.resolve({ ...trip, itinerary: it2 });
     }),
   };
+}
+
+/** The edit as Atlas would send it, confirmed if it needs to be. */
+async function modifyItineraryHandler(args: any, userId: string, deps: any) {
+  const edits = new TripEdits(userId, deps);
+  const { changes } = parseToolArgs<any>("modify_itinerary", args);
+  const checked = await edits.addStops(args.tripId, changes);
+  if (!checked.success) return checked;
+  return applyChanges(
+    userId,
+    args.tripId,
+    (edits as any).batches.get(args.tripId).changes,
+    deps.TripModel,
+  );
 }
 
 describe("Bug 1a -- normalizeActivityTitle (via modifyItineraryHandler)", () => {
@@ -213,9 +228,10 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
     expect(rc).toHaveBeenCalledWith("City Palace", "Jaipur");
   });
 
-  it("skipped when activity already has latitude set", async () => {
-    const rc = vi.fn();
-    const TM = makeMockTripModel(makeFakeTrip());
+  it("ignores coordinates Atlas sends, and looks the place up itself", async () => {
+    const rc = vi.fn().mockResolvedValue({ lat: 1, lon: 2 });
+    const captured: any[] = [];
+    const TM = makeMockTripModel(makeFakeTrip(), (a) => captured.push(...a));
     await modifyItineraryHandler(
       {
         tripId: "tripXYZ",
@@ -225,13 +241,16 @@ describe("Bug 1b -- tryResolveCoords: resolveCoordinates(name, destination)", ()
           title: "Hawa Mahal",
           latitude: 26.9239,
           longitude: 75.8267,
+          lat: 26.9239,
           type: "sightseeing",
         },
       },
       "userXYZ",
       { TripModel: TM as any, aiService: { resolveCoordinates: rc } },
     );
-    expect(rc).not.toHaveBeenCalled();
+    expect(rc).toHaveBeenCalledWith("Hawa Mahal", "Jaipur");
+    expect(captured[0]).toMatchObject({ lat: 1, lon: 2 });
+    expect(captured[0]).not.toHaveProperty("latitude");
   });
 
   it("resolved coords are written into the stored activity", async () => {

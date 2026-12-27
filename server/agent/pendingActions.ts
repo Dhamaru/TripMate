@@ -14,10 +14,9 @@
 // confirmation time and an atomic single-use claim before dispatch.
 
 import crypto from "crypto";
-import { UserModel } from "@shared/schema";
+import { PackingListModel, UserModel } from "@shared/schema";
 import { PendingAgentActionModel } from "../models/PendingAgentAction";
 import type { TripRole } from "./tools/rbac";
-import { editDay, editStop } from "./tools/handlers/modifyItineraryHandler";
 
 export const PENDING_ACTION_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const GENERIC_PENDING_ERROR = "This confirmation is invalid, expired, or already used";
@@ -34,8 +33,8 @@ interface GatedActionRule {
   action: (args: Record<string, unknown>) => string;
 }
 
-// The ONLY tools/actions that require server-verified confirmation.
-// manage_packing_list remove_item is intentionally NOT here (owner decision: editor-only suffices).
+// Tools that always wait for a click. Itinerary and expense changes aren't here:
+// tripChanges.ts (needsCard) decides about those from everything one question asks for.
 const GATED_RULES: GatedActionRule[] = [
   {
     toolName: "manage_collaborator",
@@ -44,16 +43,9 @@ const GATED_RULES: GatedActionRule[] = [
     action: (args) => String(args.action),
   },
   {
-    toolName: "manage_expense",
+    toolName: "manage_packing_list",
     minRole: "editor",
-    matches: (args) => args.action === "update" || args.action === "remove",
-    action: (args) => String(args.action),
-  },
-  {
-    toolName: "modify_itinerary",
-    minRole: "editor",
-    // Only add_activity leaves everything already on the trip as it was.
-    matches: (args) => args.action !== "add_activity",
+    matches: (args) => args.action === "remove_item",
     action: (args) => String(args.action),
   },
   {
@@ -61,6 +53,13 @@ const GATED_RULES: GatedActionRule[] = [
     minRole: "owner",
     matches: () => true,
     action: () => "finalize",
+  },
+  {
+    // Written by tripEdits.ts. Atlas can't call it: toolSchemas.ts has no such tool.
+    toolName: "apply_trip_changes",
+    minRole: "editor",
+    matches: () => true,
+    action: (args) => String(args.action),
   },
 ];
 
@@ -119,51 +118,6 @@ export function isValidPendingActionId(id: unknown): id is string {
 }
 
 const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  INR: "₹",
-  USD: "$",
-  EUR: "€",
-  GBP: "£",
-  JPY: "¥",
-  AUD: "A$",
-  CAD: "C$",
-};
-
-const short = (value: unknown, max = 80) => {
-  const text = oneLine(
-    value && typeof value === "object" ? JSON.stringify(value) : String(value ?? ""),
-  );
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-};
-const money = (amount: unknown, currency: unknown) =>
-  `${CURRENCY_SYMBOLS[String(currency).toUpperCase()] ?? `${currency || ""} `}${amount}`.trim();
-
-/** "time from 9:00 AM to 10:00 AM", or "cost to 500" where nothing was set. */
-const change = (label: string, from: unknown, to: unknown) =>
-  short(from)
-    ? `${label} from ${short(from)} to ${short(to) || "nothing"}`
-    : `${label} to ${short(to)}`;
-
-const HIDDEN_FIELDS = ["id", "lat", "lon", "latitude", "longitude", "placeName", "location"];
-const FIELD_NAMES: Record<string, string> = { title: "name", entryFee: "ticket" };
-const PRICES = ["cost", "entryFee"];
-
-/** Everything about a stop the person can see that this edit would change. */
-function activityChanges(before: any, changes: Record<string, unknown>): string {
-  const after = editStop(before ?? {}, changes);
-  return [...new Set([...Object.keys(changes), ...PRICES])]
-    .filter((k) =>
-      PRICES.includes(k)
-        ? Number(before?.[k] || 0) !== Number(after[k] || 0)
-        : !HIDDEN_FIELDS.includes(k) && short(before?.[k], 500) !== short(after[k], 500),
-    )
-    .map((k) => change(FIELD_NAMES[k] ?? k.replace(/_/g, " "), before?.[k], after[k]))
-    .join(", ");
-}
-
-const stopNames = (activities: any[]) =>
-  activities.map((a) => short([a?.time, a?.title].filter(Boolean).join(" "))).join("; ") ||
-  "nothing";
 
 /** Human-readable, server-generated summary from validated args + DB trip data.
  * Never uses model prose. Trip access was already verified before this runs. */
@@ -178,44 +132,17 @@ export async function buildPendingSummary(
       ? oneLine(trip.destination)
       : "this trip";
 
-  if (toolName === "manage_expense" && action === "update") {
-    const e = (trip?.expenses || []).find((x: any) => x?.id === args.expenseId);
-    const was = money(e?.amount, e?.currency);
-    const now = money(args.amount ?? e?.amount, args.currency ?? e?.currency);
-    const changes = [
-      was !== now && change("amount", was, now),
-      args.category !== undefined &&
-        args.category !== e?.category &&
-        change("category", e?.category, args.category),
-      args.description !== undefined &&
-        args.description !== e?.description &&
-        change("description", e?.description, args.description),
-    ].filter(Boolean);
+  if (toolName === "manage_packing_list") {
+    let name = args.itemName;
+    if (!name && args.itemId) {
+      const list = await PackingListModel.findOne({ tripId: String(trip._id) }).sort({
+        createdAt: -1,
+      });
+      name = list?.items.find((i: any) => String(i._id || i.id) === args.itemId)?.name;
+    }
     return oneLine(
-      `Change expense ${was} ${short(e?.description || e?.category)} on ${destination}: ${changes.join(", ") || "nothing"}?`,
+      `Remove ${name ? `"${name}"` : "this item"} from the packing list for ${destination}?`,
     );
-  }
-
-  if (toolName === "manage_expense" && action === "remove") {
-    const expenses = Array.isArray(trip?.expenses) ? trip.expenses : [];
-    const expense = expenses.find((e: any) => e?.id === args.expenseId);
-    const symbol =
-      expense?.currency && CURRENCY_SYMBOLS[String(expense.currency).toUpperCase()]
-        ? CURRENCY_SYMBOLS[String(expense.currency).toUpperCase()]
-        : expense?.currency || "";
-    const label = expense
-      ? [
-          expense.amount !== undefined && expense.amount !== null
-            ? `${symbol}${expense.amount}`
-            : symbol,
-          expense.description || expense.category,
-        ]
-          .filter((v) => v && String(v).trim())
-          .join(" ")
-      : args.expenseId
-        ? `expense "${oneLine(String(args.expenseId))}"`
-        : "this expense";
-    return oneLine(`Remove expense ${label} from ${destination}?`);
   }
 
   if (toolName === "manage_collaborator" && action === "add") {
@@ -247,58 +174,6 @@ export async function buildPendingSummary(
     return oneLine(`Remove ${name} from ${destination}?`);
   }
 
-  if (toolName === "modify_itinerary" && action === "remove_activity") {
-    const dayIndex = Number(args.dayIndex);
-    const day = Array.isArray(trip?.itinerary) ? trip.itinerary[dayIndex] : null;
-    const activity = Array.isArray(day?.activities)
-      ? day.activities.find((a: any) => a?.id === args.activityId)
-      : null;
-    const title = activity?.title
-      ? oneLine(String(activity.title))
-      : args.activityId
-        ? oneLine(String(args.activityId))
-        : "this activity";
-    return oneLine(
-      `Remove "${title}" from Day ${Number.isInteger(dayIndex) ? dayIndex + 1 : "?"} of ${destination}?`,
-    );
-  }
-
-  if (toolName === "modify_itinerary" && action === "move_activity") {
-    const dayIndex = Number(args.dayIndex);
-    const activity = (trip?.itinerary?.[dayIndex]?.activities || []).find(
-      (a: any) => a?.id === args.activityId || a?.title === args.activityId,
-    );
-    const also =
-      args.activity && activityChanges(activity, args.activity as Record<string, unknown>);
-    return oneLine(
-      `Move "${short(activity?.title)}" from Day ${dayIndex + 1} to Day ${Number(args.toDayIndex) + 1} of ${destination}${also ? `, and change ${also}` : ""}?`,
-    );
-  }
-
-  if (toolName === "modify_itinerary" && action === "swap_activities") {
-    const dayIndex = Number(args.dayIndex);
-    const activity = (trip?.itinerary?.[dayIndex]?.activities || []).find(
-      (a: any) => a?.id === args.activityId || a?.title === args.activityId,
-    );
-    return oneLine(
-      `Change "${short(activity?.title)}" on Day ${dayIndex + 1} of ${destination}: ${activityChanges(activity, args.activity as Record<string, unknown>) || "its place on the map"}?`,
-    );
-  }
-
-  if (toolName === "modify_itinerary" && action === "replace_day") {
-    const dayIndex = Number(args.dayIndex);
-    const now: any[] = trip?.itinerary?.[dayIndex]?.activities || [];
-    const next = editDay(now, args.activities as any[]);
-    const changed = next.flatMap((stop) => {
-      const before = now.find((s) => s.id === stop.id);
-      const what = before && activityChanges(before, stop);
-      return what ? [`${short(before.title)}, ${what}`] : [];
-    });
-    return oneLine(
-      `Replace all of Day ${dayIndex + 1} of ${destination}? Now: ${stopNames(now)}. After: ${stopNames(next)}.${changed.length ? ` Changed: ${changed.join("; ")}.` : ""}`,
-    );
-  }
-
   if (toolName === "finalize_trip_plan") {
     const days = Array.isArray(args.itinerary) ? args.itinerary.length : 0;
     return oneLine(`Finalize the ${days}-day itinerary for ${destination}?`);
@@ -314,16 +189,19 @@ export async function createPendingAction(input: {
   action: string;
   args: Record<string, unknown>;
   summary: string;
+  ttlMs?: number;
 }): Promise<{ id: string; summary: string; expiresAt: Date }> {
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + PENDING_ACTION_TTL_MS);
-  const actionHash = computeActionHash(input);
+  const expiresAt = new Date(now.getTime() + (input.ttlMs ?? PENDING_ACTION_TTL_MS));
+  // As the database gives it back: an undefined left in would fail the hash check.
+  const args = JSON.parse(JSON.stringify(input.args));
+  const actionHash = computeActionHash({ ...input, args });
   const doc = await PendingAgentActionModel.create({
     userId: input.userId,
     tripId: input.tripId,
     toolName: input.toolName,
     action: input.action,
-    args: input.args,
+    args,
     actionHash,
     summary: input.summary,
     status: "pending",
