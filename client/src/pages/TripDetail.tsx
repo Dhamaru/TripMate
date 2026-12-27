@@ -21,6 +21,7 @@ import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
 import { BeforeYouGo } from "@/components/trip/BeforeYouGo";
 import { weatherSource } from "@/hooks/usePlaceFacts";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
+import { NotifyPrompt } from "@/components/trip/NotifyPrompt";
 import { useSocket } from "@/hooks/useSocket";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -1402,6 +1403,7 @@ export default function TripDetail() {
       </ScrollHero>
 
       <div className="room-sheet">
+        {!isEditing && <NotifyPrompt />}
         {isEditing ? (
           <form
             className="trip-form"

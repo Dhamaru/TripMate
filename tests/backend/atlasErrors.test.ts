@@ -247,7 +247,7 @@ describe("what the server logs", () => {
 });
 
 it("is told to ask when a change could mean more than one thing", () => {
-  const prompt = buildSystemPrompt({ tripId: "t1" } as any);
+  const prompt = buildSystemPrompt({ tripId: "t1" } as any, "2026-12-27");
   expect(prompt).toMatch(/two readings would change different things/);
   expect(prompt).toMatch(/ask\s+one short question/);
 });

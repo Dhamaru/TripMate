@@ -52,6 +52,10 @@ const CLAUSES: Clause[] = [
           It holds no name or trip. If you leave or are removed, it lets us tell that this browser
           was on the trip, so that link stays closed until the organiser allows you back.
         </p>
+        <p>
+          We keep the time zone your device is set to, so reminders before a trip reach you by day.
+          Nobody else sees it.
+        </p>
         <p>We keep the date and time you confirmed you are 18 or older and agreed to our terms.</p>
         <p>
           Atlas can keep a short memory of how you travel, to suit its plans to you: your pace,
@@ -101,7 +105,12 @@ const CLAUSES: Clause[] = [
       <>
         <p>
           TripMate uses Google Maps APIs. Google handles what it receives under the{" "}
-          <a className="link" href="https://policies.google.com/privacy">
+          <a
+            className="link"
+            href="https://policies.google.com/privacy"
+            target="_blank"
+            rel="noreferrer"
+          >
             Google Privacy Policy
           </a>
           , which forms part of this policy for those features.
@@ -150,8 +159,15 @@ const CLAUSES: Clause[] = [
             Wikimedia.
           </li>
           <li>
-            <strong>Maps:</strong> your browser loads map pictures from OpenTopoMap, or Esri if you
-            pick Streets. If you download a map for offline use, it comes from OpenFreeMap. They see
+            <strong>Directions:</strong> openrouteservice, run by HeiGIT in Germany, gets your
+            location and where you're going when you start directions on our maps, and again if you
+            leave the route. When you search on a map it gets what you type, and your location to
+            within about 1 km or your trip's destination. This goes through our server without your
+            name, account or IP address, and we don't store it.
+          </li>
+          <li>
+            <strong>Maps:</strong> your browser loads maps from OpenFreeMap, or OpenTopoMap if you
+            pick Terrain. A map you download for offline use comes from OpenFreeMap too. They see
             your IP address and the area on the map.
           </li>
           <li>

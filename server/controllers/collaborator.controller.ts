@@ -4,7 +4,7 @@ import { TripModel, UserModel } from "@shared/schema";
 import { BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
 import { sendCollaboratorInviteEmail } from "../email";
-import { notifyUser } from "../notifications";
+import { notifyUser, tellGroupAboutMember } from "../notifications";
 import { closeLink, rememberHere } from "../services/leftTrip";
 import { removeVotes, setMemberOut } from "../services/removeVotes";
 import {
@@ -63,11 +63,12 @@ export const addCollaborator = asyncHandler(
 
     socketService.broadcastMutation(
       tripId,
-      { type: "collaborators-updated", data: updatedTrip },
+      { type: "collaborators-updated", data: updatedTrip, silent: true },
       String(userId),
     );
 
     res.json(updatedTrip);
+    void tellGroupAboutMember(updatedTrip, userToAddId, "joined", String(userId));
 
     // Fire-and-forget — the invited user otherwise has no way to find
     // out they were added except being live on a socket connection to
@@ -103,29 +104,6 @@ export const addCollaborator = asyncHandler(
   },
 );
 
-const STATUS_NEWS = {
-  out: ["can't make it", "can't make it to"],
-  back: ["is back in", "is back in for"],
-  left: ["left the trip", "left your trip to"],
-};
-
-/** Tells the organiser what someone did about coming, keeping one unread note per person. */
-async function tellOrganiser(trip: any, userId: string, what: keyof typeof STATUS_NEWS) {
-  const person = await UserModel.findById(userId).select("firstName").lean();
-  const name = person?.firstName || "A friend";
-  const tripId = String(trip._id);
-  await notifyUser({
-    userId: String(trip.userId),
-    type: "member-status",
-    title: `${name} ${STATUS_NEWS[what][0]}`,
-    message: `${name} ${STATUS_NEWS[what][1]} ${trip.destination}.`,
-    link: `/app/trips/${tripId}`,
-    tripId,
-    actorName: name,
-    groupKey: `member-status:${tripId}:${userId}`,
-  }).catch((e) => console.error("[Collaborator] organiser not notified:", e?.message));
-}
-
 /**
  * "Can't make it" and "I'm back". A member changes only their own status; the
  * organiser changes anyone's, but isn't in the list, so can't be out.
@@ -151,7 +129,7 @@ export const setCollaboratorOut = asyncHandler(
         { type: "collaborators-updated", data: trip, silent: true },
         userId,
       );
-      if (own) await tellOrganiser(trip, userId, out ? "out" : "back");
+      await tellGroupAboutMember(trip, target, out ? "out" : "back", userId);
     }
 
     const isRoomGuest = Boolean((req.user as any)?.isRoomGuest);
@@ -209,7 +187,7 @@ export const removeCollaborator = asyncHandler(
       { type: "collaborators-updated", data: updatedTrip, silent: leaving },
       String(userId),
     );
-    if (leaving) await tellOrganiser(trip, String(userId), "left");
+    if (leaving) await tellGroupAboutMember(updatedTrip, String(userId), "left");
     // Notify the removed person directly — they're no longer in
     // trip.collaborators after the $pull above, so notifyTripParticipants
     // (which reads the trip's current participant list) can't reach them.

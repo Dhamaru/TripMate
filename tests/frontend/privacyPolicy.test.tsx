@@ -24,6 +24,7 @@ const SERVICES: Record<string, string> = {
   "photon.komoot.io": "Photon",
   "a.tile.opentopomap.org": "OpenTopoMap",
   "tiles.openfreemap.org": "OpenFreeMap",
+  "api.heigit.org": "openrouteservice",
   "api.frankfurter.app": "Frankfurter",
   "api.mymemory.translated.net": "MyMemory",
   "en.wikipedia.org": "Wikipedia",

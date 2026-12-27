@@ -1,6 +1,7 @@
 /** @vitest-environment node */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
+import { config } from "../../server/config";
 import { app } from "../../server/index";
 import { connectDB, closeDB } from "../helpers/db";
 import { createUser, createTrip } from "../helpers/factories";
@@ -51,6 +52,25 @@ describe("review fixes for the audit batch", () => {
     await purgeOldGuests();
     expect(await UserModel.exists({ _id: "guest_active" })).toBeTruthy();
     expect(await UserModel.exists({ _id: "guest_gone" })).toBeNull();
+  });
+
+  it("tells someone signed in that the lookup was refused, not that the place doesn't exist", async () => {
+    const s = await request(app).post("/api/v1/auth/signup").send(createUser());
+    (config as any).GOOGLE_API_KEY = "test-key";
+    let status = "OVER_QUERY_LIMIT";
+    vi.spyOn(globalThis, "fetch").mockImplementation((async (url: any) =>
+      String(url).includes("nominatim")
+        ? new Response("blocked", { status: 503 })
+        : new Response(JSON.stringify({ status, results: [] }))) as any);
+    const search = () =>
+      request(app)
+        .get("/api/v1/geocode?q=Karimnagar")
+        .set({ Authorization: `Bearer ${s.body.token}` });
+    expect((await search()).status).toBe(502);
+    status = "ZERO_RESULTS";
+    const none = await search();
+    expect([none.status, none.body]).toEqual([200, []]);
+    vi.restoreAllMocks();
   });
 
   it("toggles an older item that has no stored 'packed' field", async () => {
