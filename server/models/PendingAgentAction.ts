@@ -4,12 +4,7 @@ import mongoose, { Document, Schema } from "mongoose";
 // In-memory ledgers do not survive a restart or a multi-instance deployment,
 // and cannot support an atomic single-use claim (findOneAndUpdate pending -> used).
 
-export type PendingActionStatus =
-  | "pending"
-  | "confirmed"
-  | "rejected"
-  | "expired"
-  | "used";
+export type PendingActionStatus = "pending" | "confirmed" | "rejected" | "expired" | "used";
 
 export interface IPendingAgentAction extends Document {
   userId: string;
@@ -47,7 +42,8 @@ const PendingAgentActionSchema = new Schema<IPendingAgentAction>(
     expiresAt: { type: Date, required: true, index: { expires: 0 } },
     usedAt: { type: Date, default: null },
   },
-  { timestamps: { createdAt: true, updatedAt: true } },
+  // minimize: dropping an empty object from args would break the hash check.
+  { timestamps: { createdAt: true, updatedAt: true }, minimize: false },
 );
 
 PendingAgentActionSchema.index({ userId: 1, status: 1 });

@@ -155,6 +155,7 @@ export interface PendingConfirmation {
   id: string;
   toolName: string;
   summary: string;
+  lines?: string[];
   expiresAt?: string;
 }
 export interface AgentMessage {
@@ -165,6 +166,7 @@ export interface AgentMessage {
   timestamp: string;
   isStreaming?: boolean;
   pendingConfirmations?: PendingConfirmation[];
+  undo?: PendingConfirmation;
 }
 export interface SuggestedAction {
   label: string;
@@ -183,6 +185,7 @@ export interface AgentResponse {
   suggestedActions?: SuggestedAction[];
   structuredData?: AgentStructuredData;
   pendingConfirmations?: PendingConfirmation[];
+  undo?: PendingConfirmation;
 }
 export interface AgentChatRequest {
   message: string;

@@ -189,7 +189,7 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
     );
 
     const data = res.data as any;
-    expect(data.summary).toBe("Remove expense ₹500 Dinner from Goa?");
+    expect(data.summary).toBe("Remove expense ₹500 Dinner, on your Goa trip?");
     expect(new Date(data.expiresAt).getTime() - Date.now()).toBeGreaterThan(
       PENDING_ACTION_TTL_MS - 5000,
     );
@@ -200,10 +200,10 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
     expect(stored).toMatchObject({
       userId: "owner1",
       tripId: "trip1",
-      toolName: "manage_expense",
-      action: "remove",
-      args: { tripId: "trip1", action: "remove", expenseId: "e1" },
-      summary: "Remove expense ₹500 Dinner from Goa?",
+      toolName: "apply_trip_changes",
+      action: "save",
+      args: { action: "save", changes: [{ kind: "removeExpense", id: "e1" }] },
+      summary: "Remove expense ₹500 Dinner, on your Goa trip?",
       status: "pending",
     });
     // Only Zod-parsed args are stored, with a server-computed hash.
@@ -211,9 +211,9 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
       computeActionHash({
         userId: "owner1",
         tripId: "trip1",
-        toolName: "manage_expense",
-        action: "remove",
-        args: { tripId: "trip1", action: "remove", expenseId: "e1" },
+        toolName: "apply_trip_changes",
+        action: "save",
+        args: { action: "save", changes: [{ kind: "removeExpense", id: "e1" }] },
       }),
     );
   });
@@ -233,8 +233,8 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
     expect(res.body.success).toBe(true);
     expect(TripModel.findOneAndUpdate).toHaveBeenCalledTimes(1);
     expect(TripModel.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: "trip1", "expenses.id": "e1" },
-      { $pull: { expenses: { id: "e1" } } },
+      { _id: "trip1", updatedAt: undefined },
+      { $set: { expenses: [] } },
       { returnDocument: "after" },
     );
     expect(pendingRows.get(pendingActionId).status).toBe("used");
@@ -440,7 +440,7 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
     // Simulate DB tampering of the stored args or hash.
     pendingRows.get(pendingActionId).args = {
       ...pendingRows.get(pendingActionId).args,
-      expenseId: "e2",
+      changes: [{ kind: "removeExpense", id: "e2" }],
     };
     const tampered = await request(app)
       .post("/api/v1/agent/confirm-action")
@@ -451,7 +451,7 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
     expect(TripModel.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
-  it("j) non-gated tools (expense add, packing remove_item) execute without confirmation", async () => {
+  it("j) adding an expense runs without confirmation, taking a packing item off does not", async () => {
     const add = await executeTool(
       "manage_expense",
       JSON.stringify({
@@ -480,9 +480,11 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
       context("editor1"),
       deps,
     );
-    expect(packing.success).toBe(true);
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(rows()).toHaveLength(0);
+    expect(packing.data).toMatchObject({
+      requiresConfirmation: true,
+      summary: 'Remove "Sunscreen" from the packing list for Goa?',
+    });
+    expect(save).not.toHaveBeenCalled();
   });
 
   it("k) server summaries are specific for collaborator, itinerary removal and finalization", async () => {
@@ -505,7 +507,9 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
       { tripId: "trip1", action: "remove_activity", dayIndex: 0, activityId: "a1" },
       "editor1",
     );
-    expect((removeActivity.res.data as any).summary).toBe('Remove "Beach Walk" from Day 1 of Goa?');
+    expect((removeActivity.res.data as any).summary).toBe(
+      'Remove "Beach Walk" from Day 1, on your Goa trip?',
+    );
 
     const finalize = await createPendingViaExecutor(
       "finalize_trip_plan",
