@@ -149,7 +149,7 @@ describe("emergency lookups that fail", () => {
       expect(box).toHaveTextContent("We couldn't look up hospitals and police stations.");
       expect(screen.queryByTestId("emergency-none")).toBeNull();
       expect(screen.getByTestId("button-sos")).toHaveTextContent("Emergency number in India");
-      expect(screen.getByTestId("link-search-google-maps")).toHaveAttribute(
+      expect(screen.getByTestId("link-search-google-maps-hospital")).toHaveAttribute(
         "href",
         "https://www.google.com/maps/search/hospitals/@18.435,79.133,14z",
       );
@@ -161,6 +161,7 @@ describe("emergency lookups that fail", () => {
     reply({ services: [police], failed: ["hospital"], countryCode: "IN" });
     page();
     expect(await screen.findByText("Town Police Station")).toBeInTheDocument();
+    expect(screen.getByTestId("link-search-google-maps-police")).toBeInTheDocument();
     expect(screen.getByTestId("emergency-failed")).toHaveTextContent("couldn't look up hospitals.");
     expect(screen.queryByTestId("emergency-none")).toBeNull();
     reply({

@@ -39,13 +39,37 @@ const KINDS = Object.keys(SEARCH) as HelpKind[];
 const PER_KIND = 6;
 const KEEP_MS = 60 * 60_000;
 
-/** Google lists travel agents as embassies and health universities as hospitals. */
-function isReal(kind: HelpKind, name: string): boolean {
-  if (kind === "embassy") {
-    return /embassy|consulate|high commission|consular/i.test(name) && !/visa|travel/i.test(name);
+// Google files cord blood banks and homeopaths under "hospital", and streets and private
+// houses under "police". So the type has to match AND the name has to say so: someone
+// sent to the wrong door loses more than someone shown a shorter list.
+const HOSPITAL =
+  /hospital|hospice|h[oô]pit|osp[ei]dal|clinical cent|\bcent(re|er) hospitalier|krankenh|klinik|spital|sjuk(hus|huset)|sygehus|sykehus|ziekenhuis|szpital|nemocnic|bolni[ct]|больниц|госпитал|νοσοκομ|kórház|sairaala|hastane|rumah sakit|bệnh viện|โรงพยาบาล|病院|医院|醫院|병원|अस्पताल|चिकित्सालय|ఆసుపత్రి|ఆస్పత్రి|மருத்துவமனை|ಆಸ್ಪತ್ರೆ|ആശുപത്രി|হাসপাতাল|હોસ્પિટલ|ਹਸਪਤਾਲ|مستشفى|بیمارستان|ہسپتال|medical (cent(re|er)|college)|(institute|college) of medical|health cent(re|er)|trauma cent|infirmary|nursing home|\ba\s?&\s?e\b|emergency (department|room)/i;
+/** Real places, but not where you go when someone is hurt. */
+const NOT_FOR_EMERGENCIES =
+  /blood|\bcord\b|stem ?cell|cryo|hom(o)?eo|ayur|unani|siddha\b|naturopath|acupunct|yoga|dental|dentist|\beyes?\b|ophthal|netral|\bskin|derma|cosmet|\bhair|laser|slimming|fertil|\bivf\b|physio|rehab|de-?addiction|hearing|diagnos|imaging|\bscans?\b|\blabs?\b|laborator|pharma|medicals\b|veterin|\bvets?\b|animal|\bpets?\b|university of health|hostel|canteen|quarters|equipment|suppl(y|ies|ier)|insurance|consultan/i;
+const POLICE =
+  /police|polic[ií]a|pol[ií]cia|polizei|polizia|\bpolis\b|politi\b|politie|policja|policie|poliisi|rendőr|poli[tț]i[ae]|policij|lögregl|gendarmer|carabinier|\bthana\b|полиц|поліц|αστυνομ|警察|交番|派出所|公安|경찰|파출소|ตำรวจ|công an|polisi\b|पुलिस|పోలీ|போலீ|காவல்|ಪೊಲೀಸ್|പോലീസ്|পুলিশ|થાણા|પોલીસ|ਪੁਲਿਸ|شرطة|پولیس|پلیس/i;
+const NOT_A_STATION =
+  /\b(road|rd|street|st|lane|nagar|colony|layout|quarters?|residence|residency|house|home|apartments?|villas?|nivas|nilayam|bus stop|junction|circle|parade|grounds?|club|mess|canteen|hospital|school|college|academy|training|welfare|museum|memorial|store|stores|tailors?|uniforms?|coaching|petrol|function hall|kalyana)\b/i;
+const NOT_A_PLACE = ["route", "street_address", "premise", "subpremise", "intersection", "lodging"];
+
+/** Only what Google both files under `kind` and names like one. */
+function isReal(kind: HelpKind, name: string, types: string[]): boolean {
+  if (!types.includes(kind) || types.some((t) => NOT_A_PLACE.includes(t))) return false;
+  if (types.includes("veterinary_care")) return false;
+  switch (kind) {
+    case "embassy":
+      return /embassy|consulate|high commission|consular/i.test(name) && !/visa|travel/i.test(name);
+    case "hospital":
+      return HOSPITAL.test(name) && !NOT_FOR_EMERGENCIES.test(name);
+    case "police":
+      // "Kothapeta Police Station, Main Road" is one; "Police Colony Road" isn't.
+      return /police station|police outpost|\bthana\b/i.test(name)
+        ? !/(colony|quarters|bus stop|police station (road|rd|street|st|lane))\b/i.test(name)
+        : POLICE.test(name) && !NOT_A_STATION.test(name);
+    case "pharmacy":
+      return !/hom(o)?eo|ayur|unani|veterin|\bpets?\b/i.test(name);
   }
-  if (kind === "hospital") return !/university of health/i.test(name);
-  return true;
 }
 
 /** Throws unless Google really answered. */
@@ -64,6 +88,11 @@ async function askGoogle(kind: HelpKind, at: Point, radius: number): Promise<Hel
     throw new Error(String(body?.status ?? "no status"));
   }
   return (body.results ?? [])
+    .filter(
+      (r: any) =>
+        !/^CLOSED/.test(r.business_status ?? "") &&
+        isReal(kind, String(r.name ?? ""), Array.isArray(r.types) ? r.types : []),
+    )
     .map((r: any) => ({
       id: String(r.place_id ?? r.name),
       name: String(r.name ?? ""),
@@ -74,7 +103,6 @@ async function askGoogle(kind: HelpKind, at: Point, radius: number): Promise<Hel
     .filter(
       (p: HelpPlace) =>
         p.name &&
-        isReal(kind, p.name) &&
         Number.isFinite(p.coordinates.lat) &&
         Number.isFinite(p.coordinates.lon) &&
         haversineKm(at, p.coordinates) <= radius / 1000,

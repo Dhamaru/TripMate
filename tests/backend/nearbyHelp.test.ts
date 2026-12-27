@@ -9,10 +9,13 @@ const TOWNS = {
   Madhapur: [17.441, 78.392, "in"],
 } as const;
 
-const place = (name: string, lat: number, lng: number) => ({
+const place = (name: string, lat: number, lng: number, ...types: string[]) => ({
   place_id: name,
   name,
   vicinity: `${name} Road`,
+  types: types.length
+    ? types
+    : [/police/i.test(name) ? "police" : /consul|overseas/i.test(name) ? "embassy" : "hospital"],
   geometry: { location: { lat, lng } },
 });
 const reply = (body: unknown, status = 200) => ({
@@ -52,12 +55,15 @@ describe.each(Object.entries(TOWNS))("%s", (_name, [lat, lon, country]) => {
   it("lists what's there, nearest first, with the right country", async () => {
     network((url) => {
       if (url.includes("type=hospital"))
-        return found(place("Far", lat + 0.03, lon), place("Close", lat + 0.01, lon));
+        return found(
+          place("Far Hospital", lat + 0.03, lon),
+          place("Close Hospital", lat + 0.01, lon),
+        );
       if (url.includes("type=police")) return found(place("Police", lat, lon));
       return found();
     }, country);
     const help = await findNearbyHelp(where);
-    expect(help.services.map((s) => s.name)).toEqual(["Close", "Far", "Police"]);
+    expect(help.services.map((s) => s.name)).toEqual(["Close Hospital", "Far Hospital", "Police"]);
     expect(help.failed).toEqual([]);
     expect(help.countryCode).toBe(country.toUpperCase());
   });
@@ -104,7 +110,7 @@ it("asks again after a failure, and remembers a full answer", async () => {
   const fetchMock = network((url) =>
     url.includes("type=hospital") && down
       ? refused("OVER_QUERY_LIMIT")
-      : found(place("Here", 16.5, 80.6)),
+      : found(place("Here Hospital", 16.5, 80.6)),
   );
   expect((await findNearbyHelp("16.5,80.6")).failed).toEqual(["hospital"]);
   down = false;
@@ -144,6 +150,82 @@ it("keeps real missions and hospitals only, inside the radius", async () => {
     "University Hospital",
     "Consulate of Japan",
   ]);
+});
+
+// What the live page showed near Vijayawada on 27 December 2026.
+describe("around Vijayawada", () => {
+  const near = (kind: string, ...rows: [string, ...string[]][]) => {
+    network((url) =>
+      url.includes(`type=${kind}`)
+        ? found(...rows.map(([name, ...types]) => place(name, 16.53, 80.63, ...types)))
+        : found(),
+    );
+    return findNearbyHelp("16.53,80.63").then((h) => h.services.map((s) => s.name));
+  };
+  const hospital = ["hospital", "health", "point_of_interest", "establishment"] as const;
+  const police = ["police", "point_of_interest", "establishment"] as const;
+
+  it("lists hospitals, not a cord blood bank or a homeopathy clinic", async () => {
+    expect(
+      await near(
+        "hospital",
+        ["Cordlife Cord Blood Bank Vijayawada", ...hospital],
+        ["LifeCell International, Stem Cell Banking", ...hospital],
+        ["Dr. Care Homeopathy Clinic", ...hospital],
+        ["Homeocare International Hospital", ...hospital],
+        ["Vasan Eye Care Hospital", ...hospital],
+        ["Sri Sai Dental Hospital", "dentist", ...hospital],
+        ["Vijaya Diagnostic Centre", ...hospital],
+        ["Lakshmi Nivas", ...hospital],
+        ["Government General Hospital", ...hospital],
+        ["Manipal Hospitals", "doctor", ...hospital],
+        ["Siddhartha Medical College", ...hospital],
+      ),
+    ).toEqual(["Government General Hospital", "Manipal Hospitals", "Siddhartha Medical College"]);
+  });
+
+  it("lists police stations, not a house or a street", async () => {
+    expect(
+      await near(
+        "police",
+        ["Venkateswara Rao House", ...police],
+        ["SI of Police Residence", ...police],
+        ["Police Colony Road", "route"],
+        ["Police Station Road", ...police],
+        ["Police Quarters", ...police],
+        ["Police Station", "premise", ...police],
+        ["Governorpet Police Station", ...police],
+        ["Traffic Police Station, Bandar Road", ...police],
+      ),
+    ).toEqual(["Governorpet Police Station", "Traffic Police Station, Bandar Road"]);
+  });
+
+  it("leaves out what Google files as something else, or as closed", async () => {
+    network((url) =>
+      url.includes("type=hospital")
+        ? found(
+            place("City Hospital", 16.53, 80.63, "store"),
+            { ...place("Old Hospital", 16.53, 80.63), business_status: "CLOSED_PERMANENTLY" },
+            place("Andhra Hospitals", 16.53, 80.63),
+          )
+        : found(),
+    );
+    const { services } = await findNearbyHelp("16.53,80.63");
+    expect(services.map((s) => s.name)).toEqual(["Andhra Hospitals"]);
+  });
+});
+
+it("knows hospitals and police by their names in other countries", async () => {
+  const names = {
+    hospital: ["Hôpital Lariboisière", "Ospedale San Carlo", "Klinikum Mitte", "東京病院"],
+    police: ["Gendarmerie nationale", "Carabinieri Roma", "Polizeirevier 1", "渋谷警察署"],
+  };
+  network((url) => {
+    const kind = /type=(hospital|police)/.exec(url)?.[1] as "hospital" | "police" | undefined;
+    return kind ? found(...names[kind].map((n) => place(n, 48.85, 2.35, kind))) : found();
+  });
+  const { services } = await findNearbyHelp("48.85,2.35");
+  expect(services.map((s) => s.name)).toEqual([...names.hospital, ...names.police]);
 });
 
 it("gets the country from the second service when the first refuses", async () => {
