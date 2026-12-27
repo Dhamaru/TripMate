@@ -1278,10 +1278,13 @@ export const parseSchedule = asyncHandler(
       // different startDate would silently hand back the wrong dates. Live
       // review caught this before it shipped: a Sept-10 cached trip would
       // otherwise get served to a user who asked for Nov-15.
+      // The leading number is the prompt's: raise it when the instructions change what
+      // is saved, so plans read under the old ones aren't handed back. 2: prices are
+      // for one person.
       const hash = crypto
         .createHash("sha256")
         .update(
-          `${sanitizedScheduleText}|${groupSize}|${budgetBracket}|${normalizedCurrency.toUpperCase()}|${startDateStr || "none"}`,
+          `2|${sanitizedScheduleText}|${groupSize}|${budgetBracket}|${normalizedCurrency.toUpperCase()}|${startDateStr || "none"}`,
         )
         .digest("hex");
 
