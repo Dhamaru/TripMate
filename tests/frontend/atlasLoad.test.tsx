@@ -33,7 +33,7 @@ it("keeps the page up when the chat didn't load, and says so when Atlas is opene
   expect(useAgentStore.getState().isChatOpen).toBe(false);
 });
 
-it("opens the page again when its file failed to load", () => {
+it("offers to reload the app when a page won't open", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const reload = vi.fn();
   vi.stubGlobal("location", { ...window.location, reload });
@@ -45,7 +45,7 @@ it("opens the page again when its file failed to load", () => {
       <Broken />
     </ErrorBoundary>,
   );
-  screen.getByRole("button", { name: "Try again" }).click();
-  expect(reload).toHaveBeenCalled();
+  (await screen.findByRole("button", { name: "Reload app" })).click();
+  await waitFor(() => expect(reload).toHaveBeenCalled());
   vi.unstubAllGlobals();
 });

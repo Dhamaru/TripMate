@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect } from "react";
 import AppRoutes from "@/components/AppRoutes";
+import { UpdateBar } from "@/components/UpdateBar";
 import { Opening } from "@/components/page/Opening";
 import { toast } from "@/hooks/use-toast";
 import { useAgentStore, useAuthStore } from "./store";
@@ -44,6 +45,7 @@ function App() {
     <div id="main">
       <Opening />
       <AppRoutes />
+      <UpdateBar />
       <Suspense fallback={null}>{showAtlas && <AgentOverlayPanel />}</Suspense>
     </div>
   );

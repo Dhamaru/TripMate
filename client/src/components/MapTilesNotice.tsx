@@ -1,12 +1,12 @@
 import { useCallback, useState } from "react";
-import type { TileLayer } from "leaflet";
+import type { MapPictures } from "@/lib/leafletMap";
 import { Button } from "@/components/ui/button";
 
 /** Says so when no map picture could load, instead of leaving an empty box. */
 export function useMapTilesNotice() {
-  const [failed, setFailed] = useState<TileLayer | null>(null);
+  const [failed, setFailed] = useState<MapPictures | null>(null);
 
-  const watchTiles = useCallback((layer: TileLayer) => {
+  const watchTiles = useCallback((layer: MapPictures) => {
     let loaded = 0;
     setFailed(null);
     layer.on("tileload", () => {

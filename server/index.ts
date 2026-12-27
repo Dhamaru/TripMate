@@ -8,7 +8,7 @@ import { createServer } from "http";
 import { setupAuth } from "./auth";
 import { connectDB } from "./db";
 import { runStartupMigrations } from "./migrations";
-import { setupVite, serveStatic } from "./vite";
+import { appVersion, setupVite, serveStatic } from "./vite";
 import { log } from "./utils/log";
 import cookieParser from "cookie-parser";
 import compression from "compression";
@@ -34,6 +34,7 @@ import authRoutes from "./routes/auth.routes";
 import tripsRoutes from "./routes/trips.routes";
 import sharedRoutes from "./routes/shared.routes";
 import toolsRoutes from "./routes/tools.routes";
+import directionsRoutes from "./routes/directions.routes";
 import journalRoutes from "./routes/journal.routes";
 import orchestratorRoutes from "./routes/orchestrator.routes";
 import suggestionRoutes from "./routes/suggestion.routes";
@@ -64,6 +65,12 @@ app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
 // 1. Global Middleware (Attach synchronously)
+// Every answer names the version it comes from, so an older page can tell (lib/appUpdate.ts).
+app.use((_req, res, next) => {
+  const version = appVersion();
+  if (version) res.setHeader("X-App-Version", version);
+  next();
+});
 app.use(clientIpMiddleware); // before anything that reads req.ip (rate limits, sessions)
 app.use(corsMiddleware);
 app.use(helmetMiddleware);
@@ -156,6 +163,7 @@ setupAuth(app).catch((err) => console.error("[Server] Auth Setup Error:", err));
 app.use("/api/v1/counts", countsRoutes);
 app.use("/api/v1", toolsRoutes);
 app.use("/api/v1", logsRoutes);
+app.use("/api/v1/directions", directionsRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/trips", tripsRoutes);
 app.use("/api/v1/map-pins", mapPinsRoutes);

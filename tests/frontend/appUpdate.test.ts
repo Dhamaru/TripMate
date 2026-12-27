@@ -1,7 +1,8 @@
 import fs from "fs";
 import path from "path";
-import { beforeEach, describe, expect, it } from "vitest";
-import { canReload } from "@/lib/appUpdate";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { canReload, pageVersion, recover, startAppUpdates, useAppUpdate } from "@/lib/appUpdate";
+import { apiRequest } from "@/lib/queryClient";
 import { useSavedMaps } from "@/lib/savedMaps";
 import { useAgentStore } from "@/store";
 
@@ -29,6 +30,12 @@ describe("when an update may reload the page", () => {
     expect(canReload()).toBe(false);
     useAgentStore.setState({ isChatOpen: false, isLoading: true });
     expect(canReload()).toBe(false);
+    // Closed, with a change still waiting for a yes.
+    const messages = [{ id: "1", pendingConfirmations: [{ id: "p" }] }] as never;
+    useAgentStore.setState({ isLoading: false, messages });
+    expect(canReload()).toBe(false);
+    useAgentStore.setState({ messages: [] });
+    expect(canReload()).toBe(true);
   });
 
   it("never while a field has the cursor, a dialog is open or a map is downloading", () => {
@@ -40,6 +47,128 @@ describe("when an update may reload the page", () => {
     document.body.innerHTML = "";
     useSavedMaps.setState({ busy: { tripId: "t", done: 1, total: 9, bytes: 1 } });
     expect(canReload()).toBe(false);
+  });
+});
+
+describe("a page older than the server", () => {
+  const settle = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+  const reload = vi.fn();
+  let sent: string[];
+  let waiting: any;
+  let server: string;
+  let kept: Map<string, string>;
+  const reg: any = {
+    active: {},
+    get waiting() {
+      return waiting;
+    },
+    update: async () => {},
+    addEventListener() {},
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv("PROD", true);
+    sessionStorage.clear();
+    reload.mockClear();
+    sent = [];
+    waiting = undefined;
+    server = "index-new";
+    kept = new Map([
+      ["workbox-precache-v2-x", '<script src="/assets/index-old.js">'],
+      ["saved-map-1", "tiles"],
+      ["map-tiles-offline", "tiles"],
+      ["trips-api-cache", "trips"],
+    ]);
+    localStorage.setItem("tripmate-last-user", "me");
+    document.head.innerHTML = '<script type="module" src="/assets/index-old.js"></script>';
+    document.body.innerHTML = "";
+    useAgentStore.setState({ isChatOpen: false, isLoading: false, messages: [] });
+    useSavedMaps.setState({ busy: null });
+    useAppUpdate.setState({ ready: false, note: "" });
+    const sw = new EventTarget() as any;
+    sw.controller = {};
+    sw.register = async () => reg;
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { serviceWorker: sw }));
+    vi.stubGlobal("caches", {
+      keys: async () => [...kept.keys()],
+      open: async (n: string) => ({ match: async () => new Response(kept.get(n)) }),
+      delete: async (n: string) => kept.delete(n),
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        server
+          ? new Response("{}", {
+              status: url.includes("gone") ? 404 : 200,
+              headers: { "X-App-Version": server },
+            })
+          : Promise.reject(new TypeError("offline")),
+      ),
+    );
+    at("/app/home");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    document.head.innerHTML = "";
+  });
+
+  it("goes by the name of its main file", () => expect(pageVersion()).toBe("index-old"));
+
+  it("comes back once after a crash, without the old files but with everything else", async () => {
+    startAppUpdates(reload);
+    const first = recover();
+    await settle(500);
+    expect(await first).toBe(true);
+    expect(reload).toHaveBeenCalledOnce();
+    expect([...kept.keys()]).toEqual(["saved-map-1", "map-tiles-offline", "trips-api-cache"]);
+    expect(localStorage.getItem("tripmate-last-user")).toBe("me");
+    const second = recover();
+    await settle(500);
+    expect(await second, "no loop").toBe(false);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("keeps its files when they are current, and when there's no server", async () => {
+    startAppUpdates(reload);
+    server = "";
+    const offline = recover();
+    await settle(500);
+    expect(await offline).toBe(false);
+    server = "index-old";
+    const same = recover();
+    await settle(500);
+    expect(await same).toBe(true);
+    expect(kept.has("workbox-precache-v2-x")).toBe(true);
+  });
+
+  it("doesn't reload by itself with an Atlas chat open", async () => {
+    startAppUpdates(reload);
+    useAgentStore.setState({ isChatOpen: true });
+    expect(await recover()).toBe(false);
+  });
+
+  // One run of the app: startAppUpdates listens for as long as the page lives.
+  it("finds out from any answer, waits while someone types, and goes in as they move on", async () => {
+    startAppUpdates(reload);
+    await settle(70_000);
+    window.dispatchEvent(new Event("pointerdown"));
+    window.dispatchEvent(new Event("input"));
+    waiting = { postMessage: (m: string) => sent.push(m) };
+    await apiRequest("GET", "/api/v1/trips");
+    await settle(100);
+    expect(useAppUpdate.getState().ready).toBe(true);
+    expect(sent).toEqual([]);
+    // wouter's own event, on the same screen, then on another.
+    window.dispatchEvent(new Event("replaceState"));
+    await settle(500);
+    expect(sent).toEqual([]);
+    at("/app/trips");
+    window.dispatchEvent(new Event("pushState"));
+    await settle(200);
+    expect(sent).toContain("switch");
   });
 });
 
@@ -62,8 +191,12 @@ describe("saved maps survive updates", () => {
       .sort();
 
   it("nothing but the maps' own code goes through every cache or removes the app's storage", () => {
-    expect(having(/caches\s*\.keys\(/)).toEqual(["lib/savedMaps.ts"]);
-    expect(having(/caches\s*\.delete\(/)).toEqual(["lib/savedMaps.ts", "store/authStore.ts"]);
+    expect(having(/caches\s*\.keys\(/)).toEqual(["lib/appUpdate.ts", "lib/savedMaps.ts"]);
+    expect(having(/caches\s*\.delete\(/)).toEqual([
+      "lib/appUpdate.ts",
+      "lib/savedMaps.ts",
+      "store/authStore.ts",
+    ]);
     expect(having(/\.unregister\(|localStorage\.clear\(|deleteDatabase\(/)).toEqual([]);
   });
 

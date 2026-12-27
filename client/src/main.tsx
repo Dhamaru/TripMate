@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
+import "./phone.css";
 import { inviteQuery, queryClient } from "./lib/queryClient";
 import { logCrash } from "./lib/logger";
 import { startAppUpdates } from "./lib/appUpdate";
@@ -9,21 +10,6 @@ import { startAppUpdates } from "./lib/appUpdate";
 import { ThemeProvider } from "./components/layout/ThemeProvider";
 
 startAppUpdates();
-
-// A page left open across an update asks for files that are gone. Load the new
-// version instead of showing a broken page; once a minute at most, so a file
-// that's really missing can't loop.
-window.addEventListener("vite:preloadError", (e) => {
-  try {
-    const last = Number(sessionStorage.getItem("tripmate-reloaded"));
-    if (!navigator.onLine || Date.now() - last < 60_000) return;
-    sessionStorage.setItem("tripmate-reloaded", String(Date.now()));
-  } catch {
-    return;
-  }
-  e.preventDefault();
-  location.reload();
-});
 
 window.addEventListener("error", (e) => e.error && logCrash(e.error));
 window.addEventListener("unhandledrejection", (e) => {

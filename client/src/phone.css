@@ -1,0 +1,142 @@
+/* Text on phones: one scale for every screen under 640px. Nothing here reaches
+   a wider screen.
+
+   Title 32px, section 24px, body 16px, small 14px, never under 13px. The one
+   answer a screen is for (a converted price, "Call 112") is 40px. All in rem,
+   so a phone set to larger text gets larger text.
+
+   Every rule starts with :root so it wins over the screen's own stylesheet,
+   which may load later. */
+@media (max-width: 639.98px) {
+  :root {
+    --title: 400 2rem/1.05 var(--tall);
+    --section: 400 1.5rem/1.1 var(--tall);
+    --figure: 400 2.5rem/1 var(--tall);
+  }
+
+  /* ── Titles ──────────────────────────── */
+  :root :is(h1, .maps-panel .page-head h1, .entry-head h1, .side-title),
+  :root .room :is(.auth h1, .notice-body h1, .notice-plain h1, .hero-open h1),
+  :root .land .lead h1,
+  :root .trip-photo h3 {
+    font: var(--title);
+    overflow-wrap: anywhere;
+  }
+  /* A trip's name was stretched to fill the screen. */
+  :root .room .stage .stage-name,
+  :root .room .stage .stage-name span,
+  :root .room .hero-open h1 {
+    margin-block: 0;
+    padding: 0;
+    font: var(--title);
+    font-stretch: normal;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :root .room .stage .stage-name span {
+    display: inline;
+    transform: none;
+  }
+  :root .hero-open h1 span {
+    margin-top: 0;
+    transform: none;
+  }
+  :root .stage-line,
+  :root .stage-region,
+  :root .lead-body > p:not(.stage-credit) {
+    font-size: 1rem;
+  }
+  :root .stage-line {
+    margin-top: 0.375rem;
+  }
+
+  /* ── Sections ────────────────────────── */
+  :root :is(h2, .h-tall, .everybody, .hero-mini),
+  :root .empty :is(h1, h2),
+  :root :is(.trip-line, .diary-entry, .land .highs) h3,
+  :root .side .trip-line h3,
+  :root .place-tiles li .place-tile span,
+  :root .places li button,
+  :root .diary-day > h2,
+  :root .room :is(.plan-day h2, .brief-lead),
+  :root .trip-page .brief-lead,
+  :root .land :is(.demo-title, .crowd h2),
+  :root .land-more h2,
+  :root :is(.maps-area h2, .maps-place h2, .maps-name),
+  :root :is(.plan-done, .tool-list, .numbers) strong,
+  :root :is(.week, .top-picks, .day-strip) b,
+  :root :is(.ready-numbers a, .said) {
+    font: var(--section);
+  }
+  /* Small headings that sit inside a section stay in the text face. */
+  :root :is(.brief h2, .notice-body p) {
+    font: 600 1rem/1.35 var(--sans);
+  }
+
+  /* ── Figures ─────────────────────────── */
+  :root :is(.answer, .sos strong, .packed-count) {
+    font: var(--figure);
+  }
+  :root .score b {
+    font: var(--title);
+  }
+  :root .spot-time:not(.spot-time-none),
+  :root .spot-line .spot-time:not(.spot-time-none) {
+    font: var(--section);
+  }
+
+  /* ── Reading text ────────────────────── */
+  body,
+  :root .room,
+  :root :is(.btn, .entry-text, .hold, .answer-unit, .place-facts dd, .shell .sheet li > *),
+  :root .join :is(input[type="text"], .btn-main),
+  :root body :is(input, textarea, select, button[role="combobox"]):not(.bare) {
+    font-size: 1rem;
+  }
+  :root :is(h3, h4, h5, h6, .room .spot h3, .room .plan-title, .demo h4) {
+    font-size: 1.0625rem;
+  }
+  :root :is(.map-day, .map-label, .map-day-pin, .leaflet-control-attribution) {
+    font-size: 0.8125rem !important;
+  }
+
+  /* ── Space to match ──────────────────── */
+  :root .page {
+    padding: 1.25rem 1.25rem 2.5rem;
+  }
+  :root .page .page {
+    padding: 0;
+  }
+  :root .page-head p {
+    margin-top: 0.375rem;
+  }
+  :root .page-actions,
+  :root .stage-actions {
+    margin-top: 1rem;
+  }
+  :root .split {
+    gap: 1.5rem;
+  }
+  :root .plan-day {
+    padding-top: 1rem;
+  }
+  :root .spot {
+    padding-block: 0.875rem;
+  }
+  :root .empty {
+    padding: 1rem 0 1.5rem;
+  }
+
+  /* ── Fingers ─────────────────────────── */
+  :root .tile-credits a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  /* Four in a row, or fewer when the phone's text is set larger. */
+  :root .seasons {
+    grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+  }
+}
