@@ -65,7 +65,9 @@ describe("dropping out of a trip", () => {
     ((await TripModel.findById(trip).lean()) as any).itinerary[0].activities.find(
       (a: any) => a.id === id,
     );
-  const notes = () => NotificationModel.find({ userId: owner.id, type: "member-status" }).lean();
+  // Who dropped out or came back; joining has a note of its own.
+  const notes = () =>
+    NotificationModel.find({ userId: owner.id, groupKey: /^member-status:/ }).lean();
   const leave = (who: Person) =>
     request(app).delete(`/api/v1/trips/${trip}/collaborators/me`).set(who.auth);
 

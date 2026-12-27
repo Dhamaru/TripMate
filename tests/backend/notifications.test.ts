@@ -1,0 +1,439 @@
+/** @vitest-environment node */
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+
+const push = vi.hoisted(() => ({ send: vi.fn(async (..._: any[]) => ({})) }));
+vi.mock("web-push", () => ({
+  default: { setVapidDetails: vi.fn(), sendNotification: push.send },
+}));
+vi.mock("../../server/config", async (orig) => {
+  const mod: any = await orig();
+  return { ...mod, config: { ...mod.config, VAPID_PUBLIC_KEY: "pub", VAPID_PRIVATE_KEY: "priv" } };
+});
+vi.mock("../../server/agent/tools/handlers/weatherHandler", () => ({
+  weatherHandler: vi.fn(async () => ({
+    success: true,
+    data: { avgLowTemp: 20, avgHighTemp: 30, conditionsSummary: "Rain" },
+  })),
+}));
+
+import request from "supertest";
+import { NOTIFICATION_TYPES } from "@shared/constants";
+import {
+  JournalEntryModel,
+  NotificationModel,
+  PackingListModel,
+  PushSubscriptionModel,
+  TripModel,
+  UserModel,
+} from "@shared/schema";
+import { app } from "../../server/index";
+import { runReminderSweep } from "../../server/scheduler";
+import { deliver, sendHeldPushes } from "../../server/push";
+import {
+  isDaytime,
+  localClock,
+  todayFor,
+  tripZone,
+  zoneFor,
+} from "../../server/services/tripClock";
+import { connectDB, closeDB, clearDB } from "../helpers/db";
+import { createUser, createTrip } from "../helpers/factories";
+
+type Person = { id: string; auth: Record<string, string> };
+const DAY = 86_400_000;
+// Noon in India.
+const NOON = new Date("2027-03-10T06:30:00Z");
+const NIGHT = new Date("2027-03-10T18:30:00Z");
+const from = (days: number) => new Date(Date.parse("2027-03-10T00:00:00Z") + days * DAY);
+const PRIVATE = /pack|budget|spen[dt]|expense|journal|₹|INR/i;
+
+describe("trip notifications", () => {
+  let owner: Person, editor: Person, ravi: Person, meera: Person;
+  let trip: string;
+  let token: string;
+
+  beforeAll(async () => await connectDB());
+  afterAll(async () => await closeDB());
+
+  const signUp = async (email: string): Promise<Person> => {
+    const r = await request(app).post("/api/v1/auth/signup").send(createUser({ email }));
+    return { id: r.body.user.id, auth: { Authorization: `Bearer ${r.body.token}` } };
+  };
+  const join = async (displayName: string): Promise<Person> => {
+    const r = await request(app)
+      .post(`/api/v1/trips/invite/${token}/join`)
+      .send({ displayName, over18: true, agreed: true });
+    const Cookie = ([] as string[]).concat(r.headers["set-cookie"] as any).join("; ");
+    return { id: r.body.user.id, auth: { Cookie } };
+  };
+  const notes = (who: Person, type?: string) =>
+    NotificationModel.find({ userId: who.id, ...(type ? { type } : {}) })
+      .sort({ createdAt: 1 })
+      .lean();
+  const starts = (days: number, more = {}) =>
+    TripModel.updateOne(
+      { _id: trip },
+      { $set: { startDate: from(days), days: 6, remindersSent: [], ...more } },
+    );
+  const zone = (name: string) =>
+    TripModel.updateOne({ _id: trip }, { $set: { timeZone: { place: "Goa", name } } });
+  const vote = (who: Person, activityId: string, v: number) =>
+    request(app)
+      .post(`/api/v1/trips/${trip}/itinerary/vote`)
+      .set(who.auth)
+      .send({ dayIndex: 0, activityId, vote: v });
+  const device = (who: Person) =>
+    PushSubscriptionModel.create({
+      userId: who.id,
+      endpoint: `https://fcm.googleapis.com/fcm/send/${who.id}`,
+      keys: { p256dh: "k", auth: "a" },
+    });
+  const settled = () => new Promise((r) => setTimeout(r, 150));
+
+  beforeEach(async () => {
+    await clearDB();
+    owner = await signUp("asha@realmail.in");
+    editor = await signUp("dev@realmail.in");
+    const activities = ["a1", "a2"].map((id) => ({ id, title: `Stop ${id}` }));
+    trip = (
+      await request(app)
+        .post("/api/v1/trips")
+        .set(owner.auth)
+        .send({
+          ...createTrip(owner.id),
+          destination: "Goa",
+          itinerary: [{ day: 1, dayIndex: 0, activities }],
+        })
+    ).body.id;
+    await TripModel.updateOne(
+      { _id: trip },
+      {
+        $set: { budget: 1000, currency: "INR" },
+        $push: { collaborators: { userId: editor.id, role: "editor" } },
+      },
+    );
+    await zone("Asia/Kolkata");
+    token = (await request(app).post(`/api/v1/trips/${trip}/invite`).set(owner.auth).send({})).body
+      .inviteToken;
+    ravi = await join("Ravi");
+    meera = await join("Meera");
+    await settled();
+    await NotificationModel.deleteMany({});
+    push.send.mockClear();
+  });
+
+  it("reminds friends and guests too, without money, journal or packing", async () => {
+    await PackingListModel.create({
+      userId: owner.id,
+      tripId: trip,
+      name: "List",
+      items: [{ id: "1", name: "Hat", packed: true }] as any,
+    });
+    for (const days of [7, 3, 1, 0, -1, -5, -6]) {
+      await starts(days);
+      await runReminderSweep(NOON);
+    }
+    const mine = await notes(owner, "trip-reminder");
+    const theirs = await notes(ravi, "trip-reminder");
+    expect(mine.some((n) => /packing/.test(n.message))).toBe(true);
+    expect(theirs.map((n) => n.title)).toEqual([
+      "One week to go",
+      "3 days until your trip",
+      "Your trip is tomorrow",
+      "Your trip starts today",
+      "Day 2 in Goa",
+      "Last day in Goa",
+      "Welcome back!",
+    ]);
+    for (const n of theirs) {
+      expect(`${n.title} ${n.message}`).not.toMatch(PRIVATE);
+      expect(n.link).toBe(`/app/trips/${trip}`);
+    }
+  });
+
+  it("keeps the budget and journal nudges to people who can open them", async () => {
+    await starts(-1, {
+      expenses: [{ id: "e", amount: 900, currency: "INR", category: "food", date: NOON }],
+    });
+    expect(await JournalEntryModel.countDocuments({})).toBe(0);
+    await runReminderSweep(NOON);
+    const titles = async (p: Person) => (await notes(p, "trip-reminder")).map((n) => n.title);
+    for (const p of [owner, editor]) {
+      expect(await titles(p)).toHaveLength(3);
+      expect(await titles(p)).toContain("A quick budget check-in");
+    }
+    expect(await titles(ravi)).toEqual(["Day 2 in Goa"]);
+    // A nickname guest stays a friend even if someone makes them an editor.
+    await starts(-1);
+    await TripModel.updateOne(
+      { _id: trip, "collaborators.userId": meera.id },
+      { $set: { "collaborators.$.role": "editor" } },
+    );
+    await runReminderSweep(NOON);
+    expect(await titles(meera)).toEqual(["Day 2 in Goa", "Day 2 in Goa"]);
+  });
+
+  it("sends nothing to people who left or are out", async () => {
+    await request(app).delete(`/api/v1/trips/${trip}/collaborators/me`).set(ravi.auth);
+    await request(app)
+      .put(`/api/v1/trips/${trip}/collaborators/me/out`)
+      .set(meera.auth)
+      .send({ out: true });
+    await NotificationModel.deleteMany({});
+    await starts(3);
+    await runReminderSweep(NOON);
+    await vote(editor, "a1", 1);
+    await settled();
+    expect(await notes(owner)).toHaveLength(2);
+    expect(await notes(ravi)).toEqual([]);
+    expect(await notes(meera)).toEqual([]);
+  });
+
+  it("waits for 8am at the destination and uses its date", async () => {
+    expect(isDaytime("Asia/Kolkata", new Date("2027-03-10T02:29:00Z"))).toBe(false);
+    expect(isDaytime("Asia/Kolkata", new Date("2027-03-10T02:30:00Z"))).toBe(true);
+    expect(isDaytime("Asia/Kolkata", new Date("2027-03-10T14:29:00Z"))).toBe(true);
+    expect(isDaytime("Asia/Kolkata", new Date("2027-03-10T14:30:00Z"))).toBe(false);
+    // Still the 9th in New York when it's the 10th in India.
+    expect(localClock("America/New_York", new Date("2027-03-10T02:00:00Z"))).toEqual({
+      day: Date.UTC(2027, 2, 9),
+      hour: 21,
+    });
+
+    await zone("America/New_York");
+    await starts(1);
+    await runReminderSweep(NOON); // 1:30am there
+    expect(await notes(owner)).toEqual([]);
+    await runReminderSweep(new Date("2027-03-10T15:00:00Z")); // 10am there
+    expect((await notes(owner)).map((n) => n.title)).toEqual(["Your trip is tomorrow"]);
+  });
+
+  it("goes by each person's own clock before the trip, and the destination's from day 1", async () => {
+    const lives = (who: Person, timeZone: string) =>
+      UserModel.updateOne({ _id: who.id }, { $set: { timeZone } });
+    const titles = async (p: Person) => (await notes(p, "trip-reminder")).map((n) => n.title);
+    await zone("America/New_York");
+    await lives(owner, "Asia/Kolkata");
+    await lives(editor, "America/New_York");
+    await starts(1);
+
+    await runReminderSweep(NOON); // 12:00 in India, 1:30am in New York
+    expect(await titles(owner)).toEqual(["Your trip is tomorrow"]);
+    expect(await titles(editor)).toEqual([]);
+    const late = new Date("2027-03-10T15:00:00Z"); // 8:30pm in India, 10am in New York
+    await runReminderSweep(late);
+    await runReminderSweep(late);
+    expect(await titles(owner)).toHaveLength(1);
+    expect(await titles(editor)).toEqual(["Your trip is tomorrow"]);
+
+    // The start day has come in India, but not yet where they're going.
+    await runReminderSweep(new Date("2027-03-11T04:00:00Z"));
+    expect(await titles(owner)).toHaveLength(1);
+    await runReminderSweep(new Date("2027-03-11T15:00:00Z"));
+    for (const p of [owner, editor])
+      expect((await titles(p)).at(-1)).toBe("Your trip starts today");
+  });
+
+  it("doesn't repeat a reminder everyone had before this", async () => {
+    await starts(3, { remindersSent: ["T-3"] });
+    await runReminderSweep(NOON);
+    expect(await notes(owner, "trip-reminder")).toEqual([]);
+  });
+
+  it("picks the clock by the trip's dates, and theirs again afterwards", async () => {
+    await UserModel.updateOne({ _id: owner.id }, { $set: { timeZone: "Asia/Kolkata" } });
+    const clock = async (days: number) => {
+      const startDate = from(days);
+      const t = { _id: trip, destination: "Goa", timeZone: { place: "Goa", name: "Asia/Tokyo" } };
+      return zoneFor({ ...t, startDate, days: 3 }, owner.id, NOON);
+    };
+    expect(await clock(1)).toBe("Asia/Kolkata");
+    expect(await clock(0)).toBe("Asia/Tokyo");
+    expect(await clock(-2)).toBe("Asia/Tokyo");
+    expect(await clock(-3)).toBe("Asia/Kolkata");
+  });
+
+  it("keeps the time zone a device reports, ignores nonsense, and shows it to nobody", async () => {
+    const zoneOf = async (who: Person) =>
+      (await UserModel.findById(who.id).select("+timeZone").lean())?.timeZone;
+    const open = (who: Person, tz: string) =>
+      request(app).get("/api/v1/auth/profile").set(who.auth).set("X-Time-Zone", tz);
+    expect((await open(ravi, "Europe/Paris")).status).toBe(200);
+    expect(await zoneOf(ravi)).toBe("Europe/Paris");
+    expect((await open(ravi, "Mars/Olympus")).status).toBe(200);
+    expect(await zoneOf(ravi)).toBe("Europe/Paris");
+    for (const url of [`/api/v1/trips/${trip}`, `/api/v1/trips/${trip}/collaborators`]) {
+      expect((await request(app).get(url).set(owner.auth)).text).not.toContain("Europe/Paris");
+    }
+  });
+
+  it("looks the time zone up once, by a stop's location, and again for a new destination", async () => {
+    const lookUp = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json({ timezone: "Asia/Tokyo" }));
+    try {
+      await TripModel.updateOne({ _id: trip }, { $unset: { timeZone: 1 } });
+      const get = () => TripModel.findById(trip).select("+timeZone").lean() as any;
+      const t = { ...(await get()), itinerary: [{ activities: [{ lat: 35.6, lon: 139.7 }] }] };
+      expect(await tripZone(t)).toBe("Asia/Tokyo");
+      expect(String(lookUp.mock.calls[0][0])).toContain("latitude=35.6&longitude=139.7");
+      expect(await tripZone(await get())).toBe("Asia/Tokyo");
+      expect(lookUp).toHaveBeenCalledTimes(1);
+      await tripZone({ ...(await get()), destination: "Kyoto" });
+      expect(lookUp).toHaveBeenCalledTimes(2);
+      lookUp.mockRejectedValue(new Error("down"));
+      expect(await tripZone({ ...(await get()), destination: "Osaka" })).toBe("Asia/Kolkata");
+      const seen = await request(app).get(`/api/v1/trips/${trip}`).set(owner.auth);
+      expect(seen.body.timeZone).toBeUndefined();
+    } finally {
+      lookUp.mockRestore();
+    }
+  });
+
+  it("tells the group about a new vote once a visit, and never the voter", async () => {
+    await vote(ravi, "a1", 1);
+    await vote(ravi, "a2", -1);
+    await vote(ravi, "a1", 0);
+    await settled();
+    for (const p of [owner, editor, meera]) {
+      expect((await notes(p)).map((n) => n.message)).toEqual(["Ravi voted on the plan for Goa."]);
+    }
+    expect(await notes(ravi)).toEqual([]);
+  });
+
+  it("tells the group about a friend joining and dropping out, and never that friend", async () => {
+    const kiran = await join("Kiran");
+    await settled();
+    for (const p of [owner, editor, ravi, meera]) {
+      expect((await notes(p)).map((n) => n.title)).toEqual(["Kiran joined the trip"]);
+    }
+    await request(app)
+      .put(`/api/v1/trips/${trip}/collaborators/me/out`)
+      .set(kiran.auth)
+      .send({ out: true });
+    expect((await notes(ravi)).at(-1)!.title).toBe("Kiran can't make it");
+    expect(await notes(kiran)).toEqual([]);
+    // The organiser marks someone out: neither of the two is told.
+    await NotificationModel.deleteMany({});
+    await request(app)
+      .put(`/api/v1/trips/${trip}/collaborators/${ravi.id}/out`)
+      .set(owner.auth)
+      .send({ out: true });
+    expect(await notes(owner)).toEqual([]);
+    expect(await notes(ravi)).toEqual([]);
+    expect(await notes(meera)).toHaveLength(1);
+  });
+
+  it("switches each kind off, for guests as well", async () => {
+    const set = (type: string, on: boolean) =>
+      request(app).put("/api/v1/notifications/kinds").set(ravi.auth).send({ type, on });
+    for (const { value } of NOTIFICATION_TYPES) expect((await set(value, false)).status).toBe(200);
+    expect((await set("everything", false)).status).toBe(400);
+    await starts(3);
+    await runReminderSweep(NOON);
+    await vote(meera, "a1", 1);
+    await join("Kiran");
+    await settled();
+    expect(await notes(ravi)).toEqual([]);
+    expect((await set("vote-updated", true)).body.mutedNotificationTypes).not.toContain(
+      "vote-updated",
+    );
+    await vote(owner, "a1", 1);
+    await settled();
+    expect(await notes(ravi)).toHaveLength(1);
+    // The rest of a profile stays closed to a guest.
+    const other = await request(app)
+      .put("/api/v1/auth/user")
+      .set(ravi.auth)
+      .send({ firstName: "X" });
+    expect(other.status).toBe(403);
+    expect((await request(app).get("/api/v1/notifications").set(ravi.auth)).status).toBe(403);
+  });
+
+  it("lets a guest's phone sign up for notifications", async () => {
+    const res = await request(app)
+      .post("/api/v1/push/subscribe")
+      .set(ravi.auth)
+      .send({
+        subscription: {
+          endpoint: "https://fcm.googleapis.com/fcm/send/x",
+          keys: { p256dh: "k", auth: "a" },
+        },
+      });
+    expect(res.status).toBe(201);
+    expect(await PushSubscriptionModel.countDocuments({ userId: ravi.id })).toBe(1);
+  });
+
+  describe("on a phone", () => {
+    const note = (who: Person, message: string, type = "vote-updated") =>
+      NotificationModel.create({
+        userId: who.id,
+        type,
+        title: "News",
+        message,
+        tripId: trip,
+        link: `/app/trips/${trip}`,
+      } as any);
+    const sent = () => push.send.mock.calls.map((c: any[]) => JSON.parse(c[1]));
+    const fresh = async () => {
+      await settled();
+      await NotificationModel.updateMany({}, { $unset: { pushHeld: 1 } });
+      push.send.mockClear();
+    };
+
+    it("goes straight out by day, and waits for morning by night", async () => {
+      await device(owner);
+      const one = await note(owner, "One");
+      await fresh();
+      await deliver(one, NOON);
+      expect(sent()).toMatchObject([{ title: "News", body: "One" }]);
+      expect(push.send.mock.calls[0][2]).toMatchObject({ urgency: "high" });
+
+      push.send.mockClear();
+      const two = await note(owner, "Two");
+      await fresh();
+      await deliver(one, NIGHT);
+      await deliver(two, NIGHT);
+      await sendHeldPushes(NIGHT);
+      expect(sent()).toEqual([]);
+      const morning = new Date(NIGHT.getTime() + 9 * 3_600_000);
+      await Promise.all([sendHeldPushes(morning), sendHeldPushes(morning)]);
+      expect(sent()).toMatchObject([
+        { title: "2 updates on your trip to Goa", body: "Latest: Two" },
+      ]);
+      await sendHeldPushes(morning);
+      expect(sent()).toHaveLength(1);
+    });
+
+    it("drops what waited if they left, read it, or switched it off", async () => {
+      const waiting = [];
+      for (const p of [owner, ravi, meera]) {
+        await device(p);
+        waiting.push(await note(p, "Held"));
+      }
+      await fresh();
+      for (const n of waiting) await deliver(n, NIGHT);
+      expect(await NotificationModel.countDocuments({ pushHeld: true })).toBe(3);
+      await NotificationModel.updateOne({ userId: owner.id }, { $set: { read: true } });
+      await TripModel.updateOne({ _id: trip }, {
+        $pull: { collaborators: { userId: ravi.id } },
+      } as any);
+      await UserModel.updateOne(
+        { _id: meera.id },
+        { $set: { mutedNotificationTypes: ["vote-updated"] } },
+      );
+      await sendHeldPushes(NOON);
+      expect(sent()).toEqual([]);
+      expect(await NotificationModel.countDocuments({ pushHeld: true })).toBe(0);
+    });
+  });
+
+  it("tells Atlas the date where the person is, not the server's", async () => {
+    // Already the 27th in India, still the 26th in London and New York.
+    const now = new Date("2026-12-26T20:20:00Z");
+    expect(await todayFor(owner.id, now)).toBe("2026-12-27");
+    await UserModel.updateOne({ _id: owner.id }, { timeZone: "America/New_York" });
+    expect(await todayFor(owner.id, now)).toBe("2026-12-26");
+    expect(await todayFor("not-an-id", now)).toBe("2026-12-27");
+  });
+});

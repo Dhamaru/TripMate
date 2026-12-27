@@ -52,6 +52,10 @@ const CLAUSES: Clause[] = [
           It holds no name or trip. If you leave or are removed, it lets us tell that this browser
           was on the trip, so that link stays closed until the organiser allows you back.
         </p>
+        <p>
+          We keep the time zone your device is set to, so reminders before a trip reach you by day.
+          Nobody else sees it.
+        </p>
         <p>We keep the date and time you confirmed you are 18 or older and agreed to our terms.</p>
         <p>
           Atlas can keep a short memory of how you travel, to suit its plans to you: your pace,
