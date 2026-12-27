@@ -5,7 +5,7 @@ import { safeParsePlan, isValidPlanLike } from "@/lib/planParser";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Still } from "@/components/page/PageParts";
-import { DayName, Room, SpotTime, Stage } from "@/components/room/RoomParts";
+import { DayName, Room, SpotTime, Stage, sortByTime } from "@/components/room/RoomParts";
 import { PlannerMap } from "@/components/planner/PlannerMap";
 import { Input } from "@/components/ui/input";
 import {
@@ -1435,34 +1435,36 @@ export default function TripPlanner() {
                     <DayName n={Number(d.day)} day={d} />
                   </header>
                   <ol>
-                    {(Array.isArray(d.activities) ? d.activities : []).map((a: any, i: number) => (
-                      <li key={i} className="spot">
-                        <SpotTime time={a.time ? String(a.time) : undefined} />
-                        <div className="min-w-0">
-                          <h3>{String(a.placeName || a.title || "Stop")}</h3>
-                          {a.address && (
-                            <p className="spot-place">
-                              <a
-                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.address)}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="underline underline-offset-4"
-                              >
-                                {String(a.address)}
-                              </a>
-                            </p>
-                          )}
-                          {Number(a.entryFee) > 0 && (
-                            <p className="spot-facts">Entry {fx.both(Number(a.entryFee))} each</p>
-                          )}
-                          {a.localFoodRecommendations?.length > 0 && (
-                            <p className="spot-facts">
-                              Try {a.localFoodRecommendations.map(String).join(", ")}
-                            </p>
-                          )}
-                        </div>
-                      </li>
-                    ))}
+                    {sortByTime(Array.isArray(d.activities) ? d.activities : []).map(
+                      (a: any, i: number) => (
+                        <li key={i} className="spot">
+                          <SpotTime time={a.time ? String(a.time) : undefined} />
+                          <div className="min-w-0">
+                            <h3>{String(a.placeName || a.title || "Stop")}</h3>
+                            {a.address && (
+                              <p className="spot-place">
+                                <a
+                                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.address)}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="underline underline-offset-4"
+                                >
+                                  {String(a.address)}
+                                </a>
+                              </p>
+                            )}
+                            {Number(a.entryFee) > 0 && (
+                              <p className="spot-facts">Entry {fx.both(Number(a.entryFee))} each</p>
+                            )}
+                            {a.localFoodRecommendations?.length > 0 && (
+                              <p className="spot-facts">
+                                Try {a.localFoodRecommendations.map(String).join(", ")}
+                              </p>
+                            )}
+                          </div>
+                        </li>
+                      ),
+                    )}
                   </ol>
                   {!d.activities?.length && (
                     <p className="py-3 text-muted-foreground">Nothing planned yet.</p>
