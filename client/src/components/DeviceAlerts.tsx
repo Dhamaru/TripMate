@@ -49,13 +49,13 @@ export function DeviceAlerts({ guest }: { guest?: boolean }) {
 
   const run = async (job: () => Promise<string | null>, done: string) => {
     setBusy(true);
-    setSaid(undefined);
+    setSaid({ text: "One moment." });
     const wrong = await job().catch(() => "That didn't work. Try again in a moment.");
     setBusy(false);
     window.dispatchEvent(new Event("tripmate-alerts"));
     // The steps for a block are already on screen.
     if (wrong) setSaid(alertSetup() === "blocked" ? undefined : { text: wrong, bad: true });
-    else if (done) setSaid({ text: done });
+    else setSaid(done ? { text: done } : undefined);
   };
 
   return (
