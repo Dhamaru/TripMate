@@ -2,6 +2,9 @@ import { withoutTicketNames } from "../../utils/ticketNames";
 import { z } from "zod";
 import { withRetries } from "./utils";
 
+const priceOf = (v: unknown) =>
+  v == null || v === "" || !(Number(v) >= 0) ? undefined : Number(v);
+
 // The strict schema enforced by the TripMate frontend UI
 export const zTripPlan = z.object({
   destination: z.string(),
@@ -69,7 +72,8 @@ export const zTripPlan = z.object({
               "park",
               "hotel",
             ]),
-            entryFee: z.number(),
+            // Left out when nobody knows it. 0 means free.
+            entryFee: z.number().optional(),
             cost: z.number().optional(),
             duration_minutes: z.number(),
             localFoodRecommendations: z.array(z.string()).default([]),
@@ -221,8 +225,8 @@ export class FormattingAgent {
                   placeName: act.name || act.placeName || act.title || "",
                   address: act.address || act.location || "",
                   type: validTypes.includes(mappedType) ? mappedType : "sightseeing",
-                  entryFee: act.entryFee || 0,
-                  cost: Number(act.cost) || Number(act.estimatedCost) || 0,
+                  entryFee: priceOf(act.entryFee),
+                  cost: priceOf(act.cost) || priceOf(act.estimatedCost),
                   duration_minutes: Number(act.duration_minutes) || Number(act.duration) || 60,
                   time: act.time || act.timeOfDay || "09:00 AM",
                   lat: act.lat || act.latitude || (act.coords && act.coords.lat),

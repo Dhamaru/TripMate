@@ -40,6 +40,9 @@ export class DraftingAgent {
       ✅ Include a mix per day: morning temple/attraction → lunch at named restaurant → afternoon market/monument → evening activity → dinner at named restaurant/street food area.
       ✅ EVERY sightseeing/temple/museum/park/market activity must be a DIFFERENT real place across the ENTIRE trip — never reuse the same landmark under a reworded title (e.g. "X Lake" on day 1 and "X Lake View Point" on day 2 is the SAME place and is forbidden). If ${constraints.destination} is small and genuinely doesn't have enough distinct attractions to fill every day, do NOT invent detours to other towns to pad it out — the traveler chose this destination, not a tour of the surrounding region. Instead give the existing real spots more time (a longer, unhurried visit) and fill the rest of the day with a genuine local experience clearly framed as such (a market walk, a boat ride on the same lake, a cooking class, leisure/rest time) rather than a second disguised visit to the same landmark.
 
+      ✅ Keep every stop within a day trip of ${constraints.destination}, and the stops of one day near each other. A place with the same name in another region is the wrong place.
+      ❌ NEVER put a trek, climb or expedition that takes more than one day in as a single stop of a few hours. Either give it every full day it really takes, one stop per day naming that day's stage, or leave it out and choose a shorter walk or a viewpoint nearby.
+
       TRIP CONSTRAINTS:
       ${constraints.origin ? `- Starting from: ${constraints.origin}` : ""}
       - Destination: ${constraints.destination}
@@ -80,7 +83,7 @@ export class DraftingAgent {
       2. "address": real street/area address
       3. "lat" and "lon": approximate GPS coordinates as floats
       4. "type": one of sightseeing | restaurant | cafe | market | museum | temple | park
-      5. "duration_minutes" and "entryFee" as numbers ("entryFee" is the ticket price per person, 0 when free), and for a restaurant or cafe "cost", the price of one meal per person
+      5. "duration_minutes" and "entryFee" as numbers ("entryFee" is the ticket price per person), and for a restaurant or cafe "cost", the price of one meal per person. Leave a price out if you don't know it: 0 means it is known to be free
       6. "time" in "HH:MM AM/PM" format
 
       ${

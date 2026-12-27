@@ -24,6 +24,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Empty } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { isStay, stopLabel } from "@/lib/stopType";
+import { isFood } from "@shared/planned";
 import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
 import { DayName, SpotTime, placeLine, sortByTime } from "@/components/room/RoomParts";
 import { apiRequest } from "@/lib/queryClient";
@@ -149,12 +150,16 @@ function SortableActivity({
   // and from "Restaurant". Those have no real places at their ends, so skip them.
   const leg = activity.routeFromPrevious;
   const route = leg && !/^(hotel|restaurant)$/i.test(leg.from) && leg.to !== "Restaurant" && leg;
+  // A taxi this long means one of the two was put in the wrong place.
+  const lostLeg = route && /taxi|cab|car/i.test(route.mode) && route.travel_time_minutes > 180;
   const facts = [
     stopLabel(type, title),
     Number(activity.duration_minutes) > 0 && `${activity.duration_minutes} min`,
-    cost > 0 && `about ${money(cost)}`,
+    cost > 0 ? `about ${money(cost)}` : isFood({ type }) && "price not known",
     activity.bookingRequired && "book ahead",
+    lostLeg && "far from the last stop, check this place",
     route &&
+      !lostLeg &&
       `about ${route.travel_time_minutes} min by ${route.mode} from the last stop`.replace(
         "by walk",
         "on foot",

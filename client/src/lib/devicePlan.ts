@@ -29,7 +29,6 @@ const stop = (p: FoundPlace, time: string, type: string, duration_minutes: numbe
   type,
   lat: p.lat,
   lon: p.lon,
-  entryFee: 0,
   duration_minutes,
 });
 

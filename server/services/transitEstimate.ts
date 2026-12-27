@@ -93,7 +93,14 @@ export function nominatimSearch(q: string): Promise<Response> {
   return run;
 }
 
-type Coords = { lat: number; lon: number; india: boolean };
+type Coords = { lat: number; lon: number; india: boolean; radiusKm?: number };
+
+/** From the middle to a corner of the place's own box, so a state counts as bigger than a town. */
+function radiusOf(lat: number, lon: number, cornerLat: unknown, cornerLon: unknown) {
+  const corner = { lat: Number(cornerLat), lon: Number(cornerLon) };
+  const km = haversineKm({ lat, lon }, corner);
+  return cornerLat != null && cornerLon != null && Number.isFinite(km) ? { radiusKm: km } : {};
+}
 
 // Fallback when Nominatim refuses Render's shared IP (seen live 2026-11-03)
 // or finds nothing: Photon is another free OSM geocoder on a separate host.
@@ -106,7 +113,13 @@ async function photon(q: string): Promise<Coords | null> {
   const hit = (await res.json())?.features?.[0];
   const [lon, lat] = hit?.geometry?.coordinates ?? [];
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-  return { lat, lon, india: hit.properties?.countrycode === "IN" };
+  const [west, north] = hit.properties?.extent ?? [];
+  return {
+    lat,
+    lon,
+    india: hit.properties?.countrycode === "IN",
+    ...radiusOf(lat, lon, north, west),
+  };
 }
 
 // The planner form, the draft and the saved trip all ask about the same places.
@@ -140,6 +153,7 @@ async function lookUp(q: string): Promise<Coords | null> {
           lat: Number(hit.lat),
           lon: Number(hit.lon),
           india: /(^|,)\s*India$/i.test(String(hit.display_name || "")),
+          ...radiusOf(Number(hit.lat), Number(hit.lon), hit.boundingbox?.[0], hit.boundingbox?.[2]),
         };
       }
     }

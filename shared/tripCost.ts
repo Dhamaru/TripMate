@@ -280,6 +280,21 @@ export interface CostedPlan {
 const feeOf = (a: Stop) =>
   isFood(a) ? 0 : Math.max(Number(a.entryFee) || 0, Number(a.cost) || 0, 0);
 
+/** One price per stop. One nobody gave is left out: 0 would say it's free. */
+function tidyPrices(a: Stop, mostPerMeal = Infinity) {
+  if (isFood(a)) {
+    a.entryFee = 0;
+    const price = Number(a.cost) || 0;
+    // Over the limit: no price rather than a smaller one for the same place.
+    if (price <= 0 || price > mostPerMeal) delete a.cost;
+    return;
+  }
+  const fee = feeOf(a);
+  if (fee > 0 || a.entryFee === 0) a.entryFee = fee;
+  else delete a.entryFee;
+  delete a.cost;
+}
+
 /**
  * After drafting: replace every cost in the plan with the calculated ones and
  * swap in cheaper choices if entry fees took it over. Changes `plan` in place.
@@ -295,19 +310,13 @@ export function applyCosts<T extends CostedPlan>(plan: T, c: CostInputs | null):
     delete plan.costBreakdown;
     delete plan.cost;
     plan.totalEstimatedCost = 0;
-    for (const a of activities) {
-      a.entryFee = feeOf(a);
-      a.cost = 0;
-    }
+    for (const a of activities) tidyPrices(a);
     return plan;
   }
 
   const check = checkBudget(c);
   const { budget } = check;
-  for (const a of activities) {
-    a.entryFee = feeOf(a);
-    if (!isFood(a)) a.cost = 0;
-  }
+  for (const a of activities) tidyPrices(a);
   const fees = () => activities.reduce((sum, a) => sum + (a.entryFee || 0), 0) * c.people;
 
   const before = bestFit(c, budget, 0) ?? CHEAPEST;
@@ -338,12 +347,7 @@ export function applyCosts<T extends CostedPlan>(plan: T, c: CostInputs | null):
   const r = ratesFor(c.destination);
   const perRoomNight = Math.round(r.room[used.room] * c.fx);
   const perMeal = Math.round((r.food[used.food] / 3) * c.fx);
-  for (const a of activities) {
-    if (!isFood(a)) continue;
-    const price = Number(a.cost) || 0;
-    // Over the limit: show no price rather than a smaller one for the same place.
-    a.cost = price > perMeal ? 0 : price > 0 ? price : perMeal;
-  }
+  for (const a of activities) if (isFood(a)) tidyPrices(a, perMeal);
   if (Array.isArray(plan.accommodationSuggestions)) {
     // Drop places whose cheapest quoted price is over the nightly limit.
     plan.accommodationSuggestions = plan.accommodationSuggestions.filter((s) => {

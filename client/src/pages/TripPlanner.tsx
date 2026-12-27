@@ -48,6 +48,7 @@ import {
   type CostInputs,
   type PlanCost,
 } from "@shared/tripCost";
+import { isFood } from "@shared/planned";
 import { TRIP_STYLES } from "@shared/tripStyles";
 
 const guessDefaultCurrency = guessHomeCurrency;
@@ -1447,6 +1448,13 @@ export default function TripPlanner() {
                             )}
                             {Number(a.entryFee) > 0 && (
                               <p className="spot-facts">Entry {fx.both(Number(a.entryFee))} each</p>
+                            )}
+                            {isFood(a) && (
+                              <p className="spot-facts">
+                                {Number(a.cost) > 0
+                                  ? `About ${fx.both(Number(a.cost))} each`
+                                  : "Price not known"}
+                              </p>
                             )}
                             {a.localFoodRecommendations?.length > 0 && (
                               <p className="spot-facts">
