@@ -42,7 +42,7 @@ describe('weatherHandler', () => {
 
     it('returns error when destination not found', async () => {
         const fetchSpy = vi.spyOn(global, 'fetch')
-        fetchSpy.mockResolvedValueOnce({
+        fetchSpy.mockResolvedValue({
             ok: true,
             json: async () => ({ results: [] }),
         } as Response)
@@ -56,7 +56,7 @@ describe('weatherHandler', () => {
 
     it('returns error on network failure', async () => {
         const fetchSpy = vi.spyOn(global, 'fetch')
-        fetchSpy.mockRejectedValueOnce(new Error('Network error'))
+        fetchSpy.mockRejectedValue(new Error('Network error'))
 
         const { weatherHandler } = await import('../../../agent/tools/handlers/weatherHandler')
         const result = await weatherHandler({ location: 'Tokyo' })

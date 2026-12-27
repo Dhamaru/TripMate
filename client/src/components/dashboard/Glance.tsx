@@ -25,7 +25,8 @@ export function Glance({ trip }: { trip: Trip }) {
   const packed = items.filter((i) => i.packed).length;
 
   const fx = useTripFx(trip.destination, trip.currency);
-  const { budget, total, left, missing } = tripMoney(trip, fx.rates, fx.abroad);
+  const money = tripMoney(trip, fx.rates, fx.abroad);
+  const { budget, left } = money;
 
   return (
     <section className="glance" data-testid="glance">
@@ -40,8 +41,8 @@ export function Glance({ trip }: { trip: Trip }) {
               </Link>
               {fx.rate > 0 && <small>{fx.beside(left ?? budget)}</small>}
               <small>
-                {fx.both(total)} planned or paid
-                {left === null ? `. ${notIncluded(missing)}` : ` of ${fx.both(budget)}`}
+                {fx.both(money.estimated)} estimated, {fx.both(money.paid)} spent
+                {left === null ? `. ${notIncluded(money)}` : ` of ${fx.both(budget)}`}
               </small>
             </>
           )

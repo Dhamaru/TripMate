@@ -244,9 +244,9 @@ export function EmergencyServices({
       href={onMaps(kind)}
       target="_blank"
       rel="noopener noreferrer"
-      data-testid="link-search-google-maps"
+      data-testid={`link-search-google-maps-${kind}`}
     >
-      Search in Google Maps
+      Search in Google Maps: {PLURAL[kind]}
     </a>
   );
   const none = !failed.length && servicesWithDistance.length === 0;
@@ -298,6 +298,13 @@ export function EmergencyServices({
       <section>
         {children}
         <h2 className="mt-10">Near {near}</h2>
+        {/* Always here: the list below is short on purpose and can miss somewhere. */}
+        {(coords || known) && (
+          <div className="mt-3 flex flex-wrap gap-2.5" data-testid="emergency-google">
+            {searchMaps("hospital")}
+            {searchMaps("police")}
+          </div>
+        )}
         {isLoading ? (
           <div data-testid="emergency-loading">
             <Still label="Finding hospitals and police" />
@@ -323,7 +330,6 @@ export function EmergencyServices({
                   >
                     {isFetching ? "Looking" : "Retry"}
                   </Button>
-                  {searchMaps(failed.includes("hospital") ? "hospital" : failed[0])}
                 </div>
               </div>
             )}
@@ -331,10 +337,9 @@ export function EmergencyServices({
               <div className="mt-3" data-testid="emergency-none">
                 <p className="text-muted-foreground">
                   {none
-                    ? "Google Maps lists no hospital or police station within 25 km. Call the number above."
-                    : "Google Maps lists no hospital within 25 km."}
+                    ? "We found no hospital or police station we could be sure of within 25 km. Call the number above."
+                    : "We found no hospital we could be sure of within 25 km."}
                 </p>
-                {!failed.length && <div className="mt-3">{searchMaps("hospital")}</div>}
               </div>
             )}
             {servicesWithDistance.some((s) => s.latitude != null) && (

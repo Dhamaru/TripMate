@@ -73,10 +73,13 @@ export async function weatherHandler(
   deps?: { aiService?: { peekWeather?: (city: string) => any | null } },
 ): Promise<ToolResult> {
   const start = Date.now();
-  // The app already caches a weather payload for the trip page. Reuse only
-  // that cached result on failure — calling aiUtils.weather() here would
-  // start a fresh billed Gemini generation when no cache exists.
-  const cachedAppWeather = () => deps?.aiService?.peekWeather?.(args.location) ?? null;
+  // What the app's own pages show: another service, or the last good forecast. Free.
+  const appWeather = async () =>
+    deps?.aiService?.peekWeather?.(args.location) ??
+    (await import("../../../services/weather")
+      .then((w) => w.findWeather(args.location))
+      .catch(() => null))?.weather ??
+    null;
   try {
     const cacheKey = `weather:${args.location.toLowerCase()}:${args.units ?? "metric"}`;
     const cached = cacheService.get<WeatherData>(cacheKey);
@@ -99,7 +102,7 @@ export async function weatherHandler(
     }
 
     if (!geo) {
-      const cached = cachedAppWeather();
+      const cached = await appWeather();
       if (cached) return { success: true, data: cached, durationMs: 0 };
       return {
         success: false,
@@ -121,7 +124,7 @@ export async function weatherHandler(
       // — a raw "Open-Meteo API error: 429" surfaced to a real user as
       // Atlas saying "rate limit exceeded", exposing an internal
       // provider name/status code. Keep this message user-appropriate.
-      const cached = cachedAppWeather();
+      const cached = await appWeather();
       if (cached) return { success: true, data: cached, durationMs: 0 };
       const error =
         res.status === 429
@@ -197,7 +200,7 @@ export async function weatherHandler(
     cacheService.set(cacheKey, result, CACHE_TTL.WEATHER);
     return { success: true, data: result, durationMs: Date.now() - start };
   } catch (err: unknown) {
-    const cached = cachedAppWeather();
+    const cached = await appWeather();
     if (cached) return { success: true, data: cached, durationMs: 0 };
     return {
       success: false,

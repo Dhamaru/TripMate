@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Empty, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
-import { apiRequest } from "@/lib/queryClient";
+import { fetchWeather, keptSince, type Weather } from "@/lib/weather";
 import "./tools.css";
 
 interface WeatherWidgetProps {
@@ -10,47 +10,7 @@ interface WeatherWidgetProps {
   coords?: { lat: number; lon: number } | null;
 }
 
-interface WeatherData {
-  current: {
-    temperature: number;
-    condition: string;
-    humidity: number;
-    windSpeed: number;
-    wind_kph?: number;
-    windDeg?: number;
-    windDir?: string;
-    icon?: string;
-    isDay?: boolean;
-    uv_index?: number;
-    visibility?: number;
-    pressure?: number;
-    // Server sends these pre-formatted (e.g. "6:30 AM"), not Unix
-    // timestamps — a `new Date(sunrise * 1000)` on the client silently
-    // produced "Invalid Date" for every real (non-fallback) weather
-    // response.
-    sunrise?: string;
-    sunset?: string;
-  };
-  forecast: Array<{
-    day: string;
-    high: number;
-    low: number;
-    condition: string;
-    icon?: string;
-  }>;
-  hourly?: Array<{ hour: string; temp: number; condition: string; icon?: string }>;
-  // The server (AiUtilitiesService.weather()) never actually sends a
-  // `summary` field — only `recommendations`. The block that used to key
-  // off `summary` was permanently dead, which meant the one context line
-  // meant to accompany a fallback estimate (e.g. "Weather data unavailable
-  // — shown estimate only") never rendered anywhere.
-  recommendations?: string[];
-  source?: "openweather" | "ai" | "fallback" | "fallback-route";
-}
-
-const CACHE_KEY = "weatherWidgetCacheV1";
 const UNIT_KEY = "weatherUnit";
-const TTL_MS = 10 * 60 * 1000;
 
 function toF(c: number) {
   return Math.round((c * 9) / 5 + 32);
@@ -71,11 +31,10 @@ function whatToWear(temp: number, condition: string, uv = 0): string {
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-function dayName(index: number): string {
-  if (index === 0) return "Today";
-  const d = new Date();
-  d.setDate(d.getDate() + index);
-  return WEEKDAYS[d.getDay()].slice(0, 3);
+/** `date` is a day at the place itself; `first` is its today. */
+function dayName(date: string, first: boolean): string {
+  if (first) return "Today";
+  return WEEKDAYS[new Date(date).getUTCDay()].slice(0, 3);
 }
 
 export function WeatherWidget({ location, coords = null }: WeatherWidgetProps) {
@@ -87,49 +46,11 @@ export function WeatherWidget({ location, coords = null }: WeatherWidgetProps) {
     isLoading,
     error,
     refetch,
-  } = useQuery<WeatherData>({
+  } = useQuery<Weather>({
     queryKey: ["/api/v1/weather", location || "", coords ? `${coords.lat},${coords.lon}` : ""],
     enabled: !!location || !!coords,
-    queryFn: async ({ queryKey }) => {
-      const [, loc, coordStr] = queryKey as [string, string, string];
-      const cacheKey = coordStr ? `coords:${coordStr}` : `loc:${String(loc).trim().toLowerCase()}`;
-      try {
-        const raw = localStorage.getItem(CACHE_KEY);
-        const cache = raw
-          ? (JSON.parse(raw) as Record<string, { ts: number; data: WeatherData }>)
-          : {};
-        const entry = cache[cacheKey];
-        if (entry && Date.now() - entry.ts < TTL_MS) {
-          return entry.data;
-        }
-      } catch {}
-      try {
-        const lang =
-          typeof navigator !== "undefined" ? String(navigator.language || "en").slice(0, 2) : "en";
-        const units = "metric";
-        const url = coordStr
-          ? `/api/v1/weather?lat=${encodeURIComponent(coordStr.split(",")[0])}&lon=${encodeURIComponent(coordStr.split(",")[1])}&units=${encodeURIComponent(units)}&lang=${encodeURIComponent(lang)}`
-          : `/api/v1/weather?location=${encodeURIComponent(loc)}&units=${encodeURIComponent(units)}&lang=${encodeURIComponent(lang)}`;
-
-        const res = await apiRequest("GET", url);
-        // An error body used to be cached as if it were a forecast.
-        if (!res.ok) throw new Error(`weather ${res.status}`);
-        const data = await res.json();
-
-        try {
-          const raw = localStorage.getItem(CACHE_KEY);
-          const cache = raw
-            ? (JSON.parse(raw) as Record<string, { ts: number; data: WeatherData }>)
-            : {};
-          cache[cacheKey] = { ts: Date.now(), data };
-          localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
-        } catch {}
-        return data;
-      } catch (e) {
-        // No made-up numbers: the error state below says it didn't load.
-        throw e;
-      }
-    },
+    // No made-up numbers: when it throws, the error state below says it didn't load.
+    queryFn: () => fetchWeather(coords ?? location!),
   });
 
   if (isLoading || (!location && !coords)) {
@@ -165,16 +86,13 @@ export function WeatherWidget({ location, coords = null }: WeatherWidgetProps) {
   }
 
   const { current, forecast = [] } = weather;
+  const kept = keptSince(weather);
   const deg = (c: number) => `${unit === "C" ? Math.round(c) : toF(c)}°`;
   const low = Math.min(...forecast.map((d) => d.low));
   const span = Math.max(...forecast.map((d) => d.high)) - low || 1;
   const facts = [
-    // windSpeed is m/s; wind_kph is already converted.
-    [
-      "Wind",
-      current.windSpeed != null &&
-        `${current.wind_kph ?? Math.round(current.windSpeed * 3.6)} km/h`,
-    ],
+    // windSpeed is m/s.
+    ["Wind", current.windSpeed != null && `${Math.round(current.windSpeed * 3.6)} km/h`],
     ["Humidity", current.humidity != null && `${current.humidity}%`],
     ["UV index", current.uv_index],
     ["Visibility", current.visibility != null && `${current.visibility} km`],
@@ -199,15 +117,21 @@ export function WeatherWidget({ location, coords = null }: WeatherWidgetProps) {
           {forecast[0] && `, ${deg(forecast[0].low)} to ${deg(forecast[0].high)} today`}
         </p>
         {wear && <p className="mt-1 max-w-[46ch]">{wear}</p>}
-        {(weather.recommendations?.length ?? 0) > 0 && (
-          <p className="mt-1 max-w-[46ch] text-muted-foreground" data-testid="weather-summary">
-            {weather.recommendations!.join(" ")}
-          </p>
-        )}
-        {(weather.source === "ai" || weather.source === "fallback") && (
-          <p className="mt-3" data-testid="weather-estimated-badge">
-            <span className="tag">Estimate</span> Typical for the season, not a live reading.
-          </p>
+        {kept && (
+          <div className="mt-3" role="status" data-testid="weather-kept">
+            <p>
+              No weather service is answering right now. This is the last forecast we got, from{" "}
+              {kept}.
+            </p>
+            <Button
+              variant="outline"
+              className="mt-3"
+              onClick={() => refetch()}
+              data-testid="button-weather-retry"
+            >
+              Try again
+            </Button>
+          </div>
         )}
       </div>
 
@@ -217,7 +141,7 @@ export function WeatherWidget({ location, coords = null }: WeatherWidgetProps) {
           <ol className="rows week mt-3">
             {forecast.map((day, i) => (
               <li key={i} data-testid={`weather-forecast-${i}`}>
-                <span className="font-semibold">{dayName(i)}</span>
+                <span className="font-semibold">{dayName(day.date, i === 0)}</span>
                 <b>{deg(day.low)}</b>
                 <span className="week-bar" aria-hidden="true">
                   <i
@@ -236,7 +160,7 @@ export function WeatherWidget({ location, coords = null }: WeatherWidgetProps) {
       )}
 
       <section>
-        <h2>Right now</h2>
+        <h2>{kept ? `At ${kept}` : "Right now"}</h2>
         <dl className="facts">
           {facts.map(([label, value]) => (
             <div key={String(label)}>

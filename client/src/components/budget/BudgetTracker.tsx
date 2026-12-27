@@ -59,26 +59,12 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   // Expenses in the trip's other currency count at today's rate; the rest are listed.
   const spending = tripMoney(trip, fx.rates, fx.abroad);
   const { budget, transit, byCategory, missing, left } = spending;
-  const manualSpent = spending.paid;
+  const { paid, estimated } = spending;
   const totalSpent = spending.total;
-  const plannedCost = totalSpent - manualSpent;
   const remaining = budget - totalSpent;
-
-  // "Spent" previously meant this whole total unconditionally — a user who
-  // just created a trip and logged zero real expenses would see a nonzero
-  // "Spent" figure the moment the AI itinerary's own entry-fee/cost
-  // estimates got summed in, before a single rupee actually left their
-  // pocket ("i have just created the trip why its showing spent?", a real
-  // user report). The number itself is useful (it's how much of the
-  // budget the current plan is on track to use), but calling it "Spent"
-  // when it's entirely planned/estimated reads as the app claiming money
-  // was already charged. Label reflects what's actually behind the figure.
-  const spentLabel =
-    manualSpent === 0 && plannedCost > 0
-      ? "Estimated:"
-      : manualSpent > 0 && plannedCost > 0
-        ? "Spent and estimated:"
-        : "Spent:";
+  // Estimates were once called "Spent", which read as money already gone.
+  const kindOf = (spent: number, guess: number) =>
+    spent > 0 && guess > 0 ? "spent and estimated" : spent > 0 ? "spent" : "estimated";
 
   // One bar per category. Stay and food keep their row when there's no figure for them.
   const unpriced: Record<string, boolean> = {
@@ -223,12 +209,22 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   const share = (n: number) => (totalSpent > 0 ? (n / totalSpent) * 100 : 0);
   const percent = (n: number) => (n > 0 && share(n) < 1 ? "under 1%" : `${Math.round(share(n))}%`);
 
+  /** Whether a row is money gone, an estimate, or how much of each. */
+  const split = (name: string, value: number) => {
+    const spent = spending.paidBy[name] ?? 0;
+    return spent > 0 && value - spent > 0.5
+      ? `${fx.main(spent)} spent, ${fx.main(value - spent)} estimated`
+      : spent > 0
+        ? "Spent"
+        : "Estimated";
+  };
+
   return (
     <div className="grid gap-10">
-      <section aria-label="Budget so far">
+      <section aria-label="Budget">
         <h2 className="h-tall">
           {budget === 0
-            ? `${fx.main(totalSpent)} so far`
+            ? `${fx.main(totalSpent)} ${kindOf(paid, estimated)}`
             : left === null
               ? `${fx.main(budget)} budget`
               : `${fx.main(remaining)} ${over ? "over budget" : "left"}`}
@@ -243,21 +239,33 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             <span style={{ width: `${Math.min((totalSpent / budget) * 100, 100)}%` }} />
           </div>
         )}
-        <p>
-          {spentLabel} {fx.both(totalSpent)}
-          {left === null
-            ? "."
-            : budget > 0
-              ? ` of ${fx.both(budget)}.`
-              : ". Set a budget to see what's left."}
-        </p>
-        {missing.length > 0 && (
+        <dl className="facts" data-testid="budget-split">
+          <div>
+            <dt>Estimated, not paid yet</dt>
+            <dd>{fx.both(estimated)}</dd>
+          </div>
+          <div>
+            <dt>Spent</dt>
+            <dd>{fx.both(paid)}</dd>
+          </div>
+        </dl>
+        {budget === 0 ? (
+          <p className="mt-2">Set a budget to see what's left.</p>
+        ) : (
+          left !== null && (
+            <p className="mt-2">
+              Together that's {fx.both(totalSpent)} of {fx.both(budget)}.
+            </p>
+          )
+        )}
+        {notIncluded(spending) && (
           <p className="mt-2 font-semibold" data-testid="not-included">
-            {notIncluded(missing)}, so this isn't the whole cost of the trip.
+            {notIncluded(spending)}, so this isn't the whole cost of the trip.
           </p>
         )}
         {canEdit &&
           (missing.length > 0 ||
+            spending.someMeals ||
             spending.own.hotel !== undefined ||
             spending.own.food !== undefined) && (
             <OwnFigures trip={trip} own={spending.own} symbol={getCurrencySymbol(fx.own)} />
@@ -329,8 +337,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
           <h3>Where it goes</h3>
           {totalSpent > 0 && (
             <p className="mt-1 text-muted-foreground">
-              Each bar is a share of the {fx.both(totalSpent)}
-              {missing.length > 0 && " counted so far"}.
+              Each bar is a share of the {fx.both(totalSpent)} {kindOf(paid, estimated)}.
             </p>
           )}
           <dl className="mt-3 grid gap-4">
@@ -345,6 +352,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                         <small className="block text-muted-foreground">
                           {[fx.beside(d.value), percent(d.value)].filter(Boolean).join(", ")}
                         </small>
+                        <small className="block">{split(d.name, d.value)}</small>
                       </>
                     ) : (
                       <span className="font-semibold">Not included</span>
@@ -356,10 +364,10 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                     <span style={{ width: `${Math.min(share(d.value), 100)}%` }} />
                   </div>
                 )}
-                {unpriced[d.name] && (
+                {(unpriced[d.name] || (d.name === "Food" && spending.someMeals)) && (
                   <dd className="mt-1 text-muted-foreground">
                     {d.value > 0
-                      ? "Not all of it: some days have no priced meal."
+                      ? "Only some meals are counted. The rest have no price yet."
                       : d.name === "Food"
                         ? "We don't have meal prices for this trip."
                         : "We don't have room prices for this trip."}

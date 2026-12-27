@@ -5,6 +5,7 @@ import { useCountryOf } from "@/hooks/useCountryOf";
 import { rateText } from "@/lib/currency";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { apiRequestJson } from "@/lib/queryClient";
+import { fetchWeather, keptSince } from "@/lib/weather";
 
 // Countries whose money the rate service covers. Anywhere else we say we don't know.
 const EURO = "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK";
@@ -40,16 +41,13 @@ export function usePlaceFacts(place: string, enabled = true) {
     refetch: retryWeather,
   } = useQuery<any>({
     queryKey: ["/api/v1/weather", place, "metric"],
-    queryFn: () =>
-      apiRequestJson(
-        "GET",
-        `/api/v1/weather?location=${encodeURIComponent(place)}&units=metric&lang=en`,
-      ),
+    queryFn: () => fetchWeather(place),
     enabled: enabled && Boolean(place),
     retry: false,
     staleTime: 30 * 60 * 1000,
   });
   const live = weatherSource(weather) ? weather.current : null;
+  const kept = keptSince(weather);
   return {
     looking: isFetching,
     weatherFailed: weatherFailed && !weather,
@@ -65,7 +63,7 @@ export function usePlaceFacts(place: string, enabled = true) {
           ? rateText(rate.rate, money, home)
           : money,
     weather: live
-      ? `${Math.round(live.temperature)}°C, ${String(live.condition).toLowerCase()} now`
+      ? `${Math.round(live.temperature)}°C, ${String(live.condition).toLowerCase()} ${kept ? `at ${kept}` : "now"}`
       : "",
     language: localLanguage(code, state),
     sos: COUNTRY_SOS[code]?.common ?? "",

@@ -53,6 +53,7 @@ import {
 import { usePresence } from "@/hooks/usePresence";
 import { useSocket } from "@/hooks/useSocket";
 import { apiRequest, throwIfResNotOk } from "@/lib/queryClient";
+import { fetchWeather } from "@/lib/weather";
 import type { IPackingListItem, PackingList, Trip } from "@shared/schema";
 import "./packing.css";
 
@@ -461,12 +462,7 @@ export default function PackingChecklist() {
           toast({
             title: `Checking the weather in ${trip.destination}`,
           });
-          const res = await apiRequest(
-            "GET",
-            `/api/v1/weather?city=${encodeURIComponent(trip.destination)}`,
-          );
-          if (!res.ok) throw new Error(`weather ${res.status}`);
-          const data = await res.json();
+          const data = await fetchWeather(trip.destination);
 
           const cond = String(data?.current?.condition || "").toLowerCase();
           const temp = Number(data?.current?.temperature ?? 22);

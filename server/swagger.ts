@@ -39,8 +39,9 @@ const options: swaggerJsdoc.Options = {
               },
             },
             forecast: { type: "array", items: { type: "object" } },
-            recommendations: { type: "array", items: { type: "string" } },
-            source: { type: "string", enum: ["openweather", "ai", "fallback-route", "fallback"] },
+            asOf: { type: "string", format: "date-time" },
+            kept: { type: "boolean", description: "True for the last good forecast" },
+            source: { type: "string", enum: ["openweather", "fallback-route"] },
           },
         },
         EmergencyResponse: {

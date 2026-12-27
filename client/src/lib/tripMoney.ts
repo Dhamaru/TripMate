@@ -84,6 +84,7 @@ export function tripMoney(
     : Object.values(byCategory).reduce((a, b) => a + b, 0) + transit;
 
   const missing: Array<"hotel" | "food"> = [];
+  let someMeals = false;
   const end = trip.endDate ? new Date(trip.endDate) : null;
   // Once it's over, what was paid is the whole of it.
   const over = trip.status === "completed" || (!!end && end.getTime() + 86_400_000 < +today);
@@ -92,7 +93,11 @@ export function tripMoney(
     if (Number(trip.days) > 1 && own.hotel === undefined && !booked) missing.push("hotel");
     // One priced lunch isn't the food for a whole trip.
     const meals = stops.filter((a) => isFood(a) && num(a.cost)).length;
-    if (own.food === undefined && meals < Number(trip.days || 1)) missing.push("food");
+    if (own.food === undefined && meals < Number(trip.days || 1)) {
+      // Whatever food is in the total is in it: never call that "not included".
+      if (byCategory.Food > 0) someMeals = true;
+      else missing.push("food");
+    }
   }
   const rest = budget - total;
   return {
@@ -107,14 +112,20 @@ export function tripMoney(
     /** How many people the tickets and meals in the total are for, when that was counted. */
     people: !planned && stops.some((a) => !isStay(a) && !isTravel(a) && priceOf(a)) ? people : 1,
     total,
+    /** What's still to be paid by our estimate. With `paid` it makes up the total. */
+    estimated: Math.max(0, total - paid),
+    paidBy: Object.fromEntries(Object.keys(byCategory).map((c) => [c, paidFor(c)])),
     missing,
-    left: missing.length && rest >= 0 ? null : rest,
+    /** Some food is counted, but not a meal for every day. */
+    someMeals,
+    left: (missing.length || someMeals) && rest >= 0 ? null : rest,
   };
 }
 
-/** "Hotel and food aren't included", or "". */
-export function notIncluded(missing: string[]) {
-  if (!missing.length) return "";
+/** "Hotel and food aren't included", "Only some meals are counted", or "". */
+export function notIncluded({ missing, someMeals }: { missing: string[]; someMeals?: boolean }) {
+  const meals = someMeals ? "nly some meals are counted" : "";
+  if (!missing.length) return meals && `O${meals}`;
   const names = missing.join(" and ");
-  return `${names[0].toUpperCase()}${names.slice(1)} ${missing.length > 1 ? "aren't" : "isn't"} included`;
+  return `${names[0].toUpperCase()}${names.slice(1)} ${missing.length > 1 ? "aren't" : "isn't"} included${meals && ` and o${meals}`}`;
 }
