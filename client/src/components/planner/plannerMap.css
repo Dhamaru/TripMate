@@ -195,6 +195,17 @@
     flex: 0 0 116px;
   }
 }
+/* A phone on its side: the map over the photo. The title right below has the name. */
+@media (max-height: 500px) {
+  @container room (max-width: 859.98px) {
+    .stage-compact:has(.planner-map-open):has(.stage-photo) {
+      height: 128px;
+    }
+    .stage:has(.planner-map-open):has(.stage-photo) > :not(.stage-top, .stage-photo) {
+      display: none;
+    }
+  }
+}
 @container room (min-width: 860px) {
   .shell .stage:has(.planner-map) .stage-top {
     padding: 2rem 2.25rem 1rem;

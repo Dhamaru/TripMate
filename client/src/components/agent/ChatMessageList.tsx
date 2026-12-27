@@ -37,7 +37,7 @@ export function ChatMessageList() {
   const hasPendingConfirmation = messages.some((m) => m.pendingConfirmations?.length);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (messages.length) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
 
   const lastMessage = messages[messages.length - 1];
