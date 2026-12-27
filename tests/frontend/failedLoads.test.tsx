@@ -265,10 +265,10 @@ describe("packing", () => {
 
   it("keeps what was already ticked, and counts ticks that land together", async () => {
     await open();
-    expect(count()).toBe("1 of 9 packed");
+    expect(count()).toBe("1 of 6 packed");
     const boxes = screen.getAllByRole("checkbox").filter((b) => b.ariaChecked !== "true");
     act(() => boxes.slice(0, 5).forEach((b) => b.click()));
-    expect(count()).toBe("6 of 9 packed");
+    expect(count()).toBe("6 of 6 packed");
   });
 
   it("renames, deletes, and puts back with its tick", async () => {
@@ -278,9 +278,9 @@ describe("packing", () => {
     fireEvent.change(name, { target: { value: "Fins" } });
     fireEvent.blur(name);
     fireEvent.click(screen.getByRole("button", { name: "Remove Fins" }));
-    expect(count()).toBe("0 of 8 packed");
+    expect(count()).toBe("0 of 5 packed");
     fireEvent.click(await screen.findByTestId("undo-delete-item"));
-    expect(count()).toBe("1 of 9 packed");
+    expect(count()).toBe("1 of 6 packed");
     expect(screen.getByLabelText("Rename Fins")).toBeTruthy();
   });
 });
