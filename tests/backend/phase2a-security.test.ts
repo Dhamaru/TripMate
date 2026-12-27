@@ -146,11 +146,9 @@ describe("Phase 2A security (atlas tools)", () => {
         openai: {
           chat: {
             completions: {
-              create: vi
-                .fn()
-                .mockResolvedValue({
-                  choices: [{ message: { content: '{"clothing":["shirt"]}' } }],
-                }),
+              create: vi.fn().mockResolvedValue({
+                choices: [{ message: { content: '{"clothing":["shirt"]}' } }],
+              }),
             },
           },
         } as any,
@@ -173,14 +171,12 @@ describe("Phase 2A security (atlas tools)", () => {
   });
 
   it("b) forged userId in args does not list another user trips (context user used)", async () => {
-    (TripModel as any).find = vi
-      .fn()
-      .mockReturnValue({
-        select: vi.fn().mockReturnThis(),
-        sort: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockReturnThis(),
-        lean: vi.fn().mockResolvedValue([{ _id: "t1", destination: "Mine" }]),
-      });
+    (TripModel as any).find = vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      sort: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue([{ _id: "t1", destination: "Mine" }]),
+    });
     const res = await tripsListHandler({ userId: "victim" } as any, "me");
     expect(res.success).toBe(false);
     expect(String(res.error)).toMatch(/userId mismatch/i);
