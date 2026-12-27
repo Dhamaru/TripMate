@@ -215,6 +215,88 @@ describe("around Vijayawada", () => {
   });
 });
 
+describe("who comes first, and what counts as a pharmacy", () => {
+  // Each one a little further away than the last.
+  const inOrder = async (kind: string, names: string[]) => {
+    network((url) =>
+      url.includes(`type=${kind}`)
+        ? found(...names.map((name, i) => place(name, 16.53 + i * 0.001, 80.63, kind)))
+        : found(),
+    );
+    return (await findNearbyHelp("16.53,80.63")).services.map((s) => s.name);
+  };
+
+  it("puts regular police stations before nearer traffic police", async () => {
+    expect(
+      await inOrder("police", [
+        "Traffic Police Station",
+        "2nd Traffic Police Station, Bandar Road",
+        "Governorpet Police Station",
+        "Two Town Police Station",
+      ]),
+    ).toEqual([
+      "Governorpet Police Station",
+      "Two Town Police Station",
+      "Traffic Police Station",
+      "2nd Traffic Police Station, Bandar Road",
+    ]);
+  });
+
+  it("puts general hospitals before nearer ENT and maternity ones", async () => {
+    expect(
+      await inOrder("hospital", [
+        "Sri Sai ENT Hospital",
+        "Government Maternity Hospital",
+        "Rainbow Children's Hospital",
+        "Sacred Heart Hospital",
+        "Aayush Ortho & Multi Speciality Hospital",
+        "Kent Hospital",
+      ]),
+    ).toEqual([
+      "Sacred Heart Hospital",
+      "Aayush Ortho & Multi Speciality Hospital",
+      "Kent Hospital",
+      "Sri Sai ENT Hospital",
+      "Government Maternity Hospital",
+      "Rainbow Children's Hospital",
+    ]);
+  });
+
+  it("doesn't lose a general hospital behind six nearer specialists", async () => {
+    const ents = Array.from({ length: 7 }, (_, i) => `ENT Hospital ${i}`);
+    expect((await inOrder("hospital", [...ents, "City Hospital"]))[0]).toBe("City Hospital");
+  });
+
+  it("leaves out a chemical supplier filed as a pharmacy", async () => {
+    const real = [
+      "Apollo Pharmacy",
+      "MedPlus",
+      "Sri Lakshmi Medicals",
+      "Sai Medical & General Stores",
+    ];
+    expect(
+      await inOrder("pharmacy", [
+        "Acid India",
+        "Vijaya Chemicals",
+        "Lakshmi Traders",
+        "Coastal Pharmaceuticals Pvt Ltd",
+        "Care Homeo Pharmacy",
+        "Krishna Surgicals",
+        ...real,
+      ]),
+    ).toEqual(real);
+    forgetNearbyHelp();
+    const abroad = [
+      "Boots",
+      "Farmacia Centrale",
+      "Pharmacie du Marché",
+      "Löwen-Apotheke",
+      "さくら薬局",
+    ];
+    expect(await inOrder("pharmacy", abroad)).toEqual(abroad);
+  });
+});
+
 it("knows hospitals and police by their names in other countries", async () => {
   const names = {
     hospital: ["Hôpital Lariboisière", "Ospedale San Carlo", "Klinikum Mitte", "東京病院"],
