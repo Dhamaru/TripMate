@@ -574,6 +574,22 @@ html:not(.light) .stage-poster {
   margin: 0;
   padding: 1.5rem 1.25rem 3rem;
 }
+/* One column per list picked. With less room the page shows one at a time. */
+.place-lists {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  align-items: start;
+  gap: 2rem;
+  margin-top: 1.5rem;
+}
+.place-lists section {
+  min-width: 0;
+}
+#suggested-places-section li {
+  overflow-wrap: anywhere;
+  scroll-margin-block: 9rem 6rem;
+}
 .trip-form {
   display: grid;
   gap: 1.25rem;

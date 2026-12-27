@@ -44,6 +44,7 @@ import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import { asVote, isClosed, isOut, tally } from "@/lib/votes";
 import { useCrew } from "@/hooks/useCrew";
 import { useSpotFocus } from "@/hooks/useSpotFocus";
+import { useWidth } from "@/hooks/useWidth";
 import { useLanding } from "@/hooks/useLanding";
 import { Skipped, Voting } from "@/components/room/Voting";
 import { ArrowLeft, MoreHorizontal } from "lucide-react";
@@ -95,6 +96,12 @@ async function fetchPlaces(q: string) {
   const j = await r.json();
   return Array.isArray(j?.items) ? j.items : [];
 }
+
+type PlaceKind = "hotels" | "food" | "sights";
+/** Room for three readable columns, in rem. With less, the Places buttons are tabs. */
+const THREE_COLUMNS = 43;
+/** From far down a long plan, the place asked for can start off screen. */
+const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest" });
 
 export default function TripDetail() {
   const { id } = useParams<{ id: string }>();
@@ -310,9 +317,13 @@ export default function TripDetail() {
   const [planStage, setPlanStage] = useState<"idle" | "fetching" | "generating" | "done" | "error">(
     "idle",
   );
-  const [showHotels, setShowHotels] = useState(false);
-  const [showRestaurants, setShowRestaurants] = useState(false);
-  const [showSpots, setShowSpots] = useState(false);
+  /** The Places lists picked, the latest last. Without room for columns only that one shows. */
+  const [picked, setPicked] = useState<PlaceKind[]>([]);
+  const [placesRef, placesWidth] = useWidth();
+  const placeColumns = placesWidth >= THREE_COLUMNS;
+  // A list that isn't showing isn't searched for either: each search costs.
+  const showsPlaces = (kind: PlaceKind) =>
+    placeColumns ? picked.includes(kind) : picked[picked.length - 1] === kind;
 
   // Itinerary "View" button for a restaurant/cafe/hotel activity — jumps to
   // Places and turns on the matching category toggle so results are
@@ -326,13 +337,20 @@ export default function TripDetail() {
   // clicked place actually shows up, and drives a highlight on its card.
   const [placesTarget, setPlacesTarget] = useState<{
     name: string;
-    category: "food" | "hotels";
+    category: PlaceKind;
   } | null>(null);
-  const handleViewInPlaces = (category: "food" | "hotels", placeName?: string) => {
+  const targetOf = (kind: PlaceKind) => (placesTarget?.category === kind ? placesTarget.name : "");
+  const showPlaces = (kind: PlaceKind) =>
+    setPicked((all) => [...all.filter((k) => k !== kind), kind]);
+  const handleViewInPlaces = (category: PlaceKind, placeName?: string) => {
     setActiveMainTab("places");
     setPlacesTarget(placeName ? { name: placeName, category } : null);
-    if (category === "hotels") setShowHotels(true);
-    else setShowRestaurants(true);
+    showPlaces(category);
+  };
+  const togglePlaces = (kind: PlaceKind) => {
+    if (!placeColumns || !picked.includes(kind)) return showPlaces(kind);
+    setPicked((all) => all.filter((k) => k !== kind));
+    if (targetOf(kind)) setPlacesTarget(null);
   };
   const [openApiLocations, setOpenApiLocations] = useState<
     Array<{
@@ -375,13 +393,12 @@ export default function TripDetail() {
     isError: hotelsError,
     refetch: refetchHotels,
   } = useQuery<any>({
-    queryKey: ["places_hotels", id, tripForm.destination, placesTarget],
-    enabled: showHotels && !!tripForm.destination,
+    queryKey: ["places_hotels", id, tripForm.destination, targetOf("hotels")],
+    enabled: showsPlaces("hotels") && !!tripForm.destination,
     queryFn: async () => {
-      const hotelQuery =
-        placesTarget?.category === "hotels" && placesTarget.name
-          ? `${placesTarget.name} ${tripForm.destination || ""}`
-          : "hotels near " + String(tripForm.destination || "");
+      const hotelQuery = targetOf("hotels")
+        ? `${targetOf("hotels")} ${tripForm.destination || ""}`
+        : "hotels near " + String(tripForm.destination || "");
       return fetchPlaces(hotelQuery);
     },
   });
@@ -398,13 +415,19 @@ export default function TripDetail() {
     isError: foodError,
     refetch: refetchFood,
   } = useQuery<any>({
-    queryKey: ["places_food", id, tripForm.destination, cuisinePrefs, dietaryPrefs, placesTarget],
-    enabled: showRestaurants && !!tripForm.destination,
+    queryKey: [
+      "places_food",
+      id,
+      tripForm.destination,
+      cuisinePrefs,
+      dietaryPrefs,
+      targetOf("food"),
+    ],
+    enabled: showsPlaces("food") && !!tripForm.destination,
     queryFn: async () => {
-      const query =
-        placesTarget?.category === "food" && placesTarget.name
-          ? `${placesTarget.name} ${tripForm.destination || ""}`
-          : restaurantQuery;
+      const query = targetOf("food")
+        ? `${targetOf("food")} ${tripForm.destination || ""}`
+        : restaurantQuery;
       return fetchPlaces(query);
     },
   });
@@ -415,12 +438,16 @@ export default function TripDetail() {
     isError: sightsError,
     refetch: refetchSights,
   } = useQuery<any>({
-    queryKey: ["places_sights", id, tripForm.destination],
-    enabled: showSpots && !!tripForm.destination,
+    queryKey: ["places_sights", id, tripForm.destination, targetOf("sights")],
+    enabled: showsPlaces("sights") && !!tripForm.destination,
     queryFn: async () => {
       // Use the generic search endpoint which is more reliable (uses Google Places + fallbacks)
       // instead of the dedicated tourist-attractions endpoint which uses Overpass and can be flaky (502 errors)
-      return fetchPlaces("tourist attractions in " + String(tripForm.destination || ""));
+      return fetchPlaces(
+        targetOf("sights")
+          ? `${targetOf("sights")} ${tripForm.destination || ""}`
+          : "tourist attractions in " + String(tripForm.destination || ""),
+      );
     },
   });
 
@@ -1233,12 +1260,7 @@ export default function TripDetail() {
     {
       key: "hotels",
       label: "Hotels",
-      on: showHotels,
-      toggle: () => {
-        setShowHotels(!showHotels);
-        setPlacesTarget(null);
-      },
-      target: "hotels",
+      kind: "hotels",
       type: "accommodation",
       items: hotelResults,
       loading: hotelsLoading,
@@ -1248,12 +1270,7 @@ export default function TripDetail() {
     {
       key: "restaurants",
       label: "Restaurants",
-      on: showRestaurants,
-      toggle: () => {
-        setShowRestaurants(!showRestaurants);
-        setPlacesTarget(null);
-      },
-      target: "food",
+      kind: "food",
       type: "food",
       items: foodResults,
       loading: foodLoading,
@@ -1263,9 +1280,7 @@ export default function TripDetail() {
     {
       key: "spots",
       label: "Sights",
-      on: showSpots,
-      toggle: () => setShowSpots(!showSpots),
-      target: null,
+      kind: "sights",
       type: "sightseeing",
       items: sightsResults,
       loading: sightsLoading,
@@ -1760,89 +1775,105 @@ export default function TripDetail() {
 
               <TabsContent value="places" className="trip-tab">
                 <p className="tab-note">Ideas nearby. Nothing joins your plan until you add it.</p>
-                <div id="suggested-places-section">
+                <div id="suggested-places-section" ref={placesRef}>
                   <h2>What are you looking for?</h2>
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div
+                    className={placeColumns ? "mt-4 flex flex-wrap gap-2" : "tabline mt-2"}
+                    role="group"
+                    aria-label="Places to show"
+                  >
                     {placeLists.map((l) => (
                       <button
                         key={l.key}
                         type="button"
-                        className="btn"
-                        aria-pressed={l.on}
-                        onClick={l.toggle}
+                        className={placeColumns ? "btn" : undefined}
+                        aria-pressed={showsPlaces(l.kind)}
+                        onClick={() => togglePlaces(l.kind)}
                         data-testid={`button-toggle-${l.key}`}
                       >
                         {l.label}
                       </button>
                     ))}
                   </div>
-                  {placeLists.every((l) => !l.on) && (
+                  {!picked.length && (
                     <Empty trail title="Nothing showing yet" testId="places-empty">
                       Pick hotels, restaurants or sights above to see what's around{" "}
                       {trip.destination}.
                     </Empty>
                   )}
-                  {placeLists
-                    .filter((l) => l.on)
-                    .map((l) => {
-                      const wanted =
-                        l.target && placesTarget?.category === l.target ? placesTarget.name : "";
-                      const items = (l.items || []).slice(0, 5);
-                      return (
-                        <section key={l.key} className="mt-8">
-                          <h3 className="h-tall">{l.label}</h3>
-                          {wanted && (
-                            <p className="mt-1" data-testid="places-target-banner">
-                              Results for "{wanted}".{" "}
-                              <button
-                                type="button"
-                                className="link"
-                                onClick={() => setPlacesTarget(null)}
-                                data-testid={`button-show-all-${l.key}`}
-                              >
-                                Show all {l.label.toLowerCase()}
-                              </button>
-                            </p>
-                          )}
-                          {l.loading ? (
-                            <Empty trail busy title={`Looking for ${l.label.toLowerCase()}`} />
-                          ) : l.failed ? (
-                            <div className="py-4" data-testid={`error-${l.key}`}>
-                              <p className="mb-3">
-                                The search failed, so we can't tell what's there.
+                  <div
+                    className={placeColumns ? "place-lists" : undefined}
+                    data-testid="place-lists"
+                  >
+                    {placeLists
+                      .filter((l) => showsPlaces(l.kind))
+                      .map((l) => {
+                        const wanted = targetOf(l.kind);
+                        const isWanted = (p: any) =>
+                          !!wanted && wanted.toLowerCase().includes(placeName(p).toLowerCase());
+                        // The one they came for goes first, so the cut never drops it.
+                        const items = [...(l.items || [])]
+                          .sort((a, b) => Number(isWanted(b)) - Number(isWanted(a)))
+                          .slice(0, 5);
+                        return (
+                          <section key={l.key} data-testid={`places-${l.key}`}>
+                            <h3 className={placeColumns ? "h-tall" : "sr-only"}>{l.label}</h3>
+                            {wanted && (
+                              <p className="mt-1" data-testid="places-target-banner">
+                                Results for "{wanted}".{" "}
+                                <button
+                                  type="button"
+                                  className="link"
+                                  onClick={() => setPlacesTarget(null)}
+                                  data-testid={`button-show-all-${l.key}`}
+                                >
+                                  Show all {l.label.toLowerCase()}
+                                </button>
                               </p>
-                              <Button
-                                variant="outline"
-                                onClick={() => l.retry()}
-                                data-testid={`button-retry-${l.key}`}
-                              >
-                                Try again
-                              </Button>
-                            </div>
-                          ) : items.length === 0 ? (
-                            <Empty trail title={`No ${l.label.toLowerCase()} found`}>
-                              The search worked, but nothing came back for {trip.destination}.
-                            </Empty>
-                          ) : (
-                            <ul className="rows mt-2">
-                              {items.map((p: any) => (
-                                <li key={p.id} className="py-4">
-                                  <h4>
-                                    {placeName(p)}
-                                    {wanted &&
-                                      wanted.toLowerCase().includes(placeName(p).toLowerCase()) && (
+                            )}
+                            {l.loading ? (
+                              <Empty trail busy title={`Looking for ${l.label.toLowerCase()}`} />
+                            ) : l.failed ? (
+                              <div className="py-4" data-testid={`error-${l.key}`}>
+                                <p className="mb-3">
+                                  The search failed, so we can't tell what's there.
+                                </p>
+                                <Button
+                                  variant="outline"
+                                  onClick={() => l.retry()}
+                                  data-testid={`button-retry-${l.key}`}
+                                >
+                                  Try again
+                                </Button>
+                              </div>
+                            ) : items.length === 0 ? (
+                              <Empty trail title={`No ${l.label.toLowerCase()} found`}>
+                                The search worked, but nothing came back for {trip.destination}.
+                              </Empty>
+                            ) : (
+                              <ul className="rows mt-2">
+                                {items.map((p: any) => (
+                                  <li
+                                    key={p.id}
+                                    ref={isWanted(p) ? bringIntoView : undefined}
+                                    className="py-4"
+                                  >
+                                    <h4>
+                                      {placeName(p)}
+                                      {isWanted(p) && (
                                         <span className="tag tag-on ml-2">Your stop</span>
                                       )}
-                                  </h4>
-                                  <p className="text-muted-foreground">{placeAddress(p)}</p>
-                                  {renderPlaceActions(p, l.type)}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </section>
-                      );
-                    })}
+                                    </h4>
+                                    <p className="text-muted-foreground">{placeAddress(p)}</p>
+                                    {renderPlaceActions(p, l.type)}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </section>
+                        );
+                      })}
+                  </div>
                 </div>
               </TabsContent>
 
