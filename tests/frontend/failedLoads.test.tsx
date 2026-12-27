@@ -14,6 +14,7 @@ import Profile from "@/pages/Profile";
 import PublicTripPage from "@/pages/PublicTrip";
 import { Glance } from "@/components/dashboard/Glance";
 import { CollaboratorManager } from "@/components/collaboration/CollaboratorManager";
+import { BudgetTracker } from "@/components/budget/BudgetTracker";
 import WeatherPage from "@/pages/app/weather";
 import { COUNTRY_SOS } from "@shared/emergencyNumbers";
 
@@ -318,6 +319,15 @@ describe("a failure never reads as empty", () => {
     await waitFor(() =>
       expect(screen.getByTestId("glance-packing").textContent).toBe("Start packing"),
     );
+  });
+
+  it("budget: the spending check says it's missing, and comes back", async () => {
+    flaky("*/api/v1/trips/t1/budget-forecast", { burnRate: 1.5 });
+    show(<BudgetTracker trip={trip} />);
+    const failed = await screen.findByText("The check on how fast you're spending didn't load.");
+    down = false;
+    fireEvent.click(within(failed.parentElement!).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Spending 50% faster than planned")).toBeTruthy();
   });
 
   it("a shared trip and a deleted one are told apart", async () => {

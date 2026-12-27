@@ -1,4 +1,3 @@
-import { Empty } from "@/components/page/PageParts";
 import { useState, type FormEvent } from "react";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { formatOther } from "@/lib/expenseTotals";
@@ -7,7 +6,7 @@ import { useTripFx } from "@/hooks/useTripFx";
 import type { Trip } from "@/types/api.types";
 import { type IExpense } from "@shared/schema";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/page/PageParts";
+import { Empty, Failed, Field } from "@/components/page/PageParts";
 import { getCurrencySymbol } from "@/lib/currency";
 import { normalizeCurrency } from "@shared/currency";
 import { Input } from "@/components/ui/input";
@@ -47,7 +46,11 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
 
   const expenses = trip.expenses || [];
 
-  const { data: forecast } = useQuery<any>({
+  const {
+    data: forecast,
+    isError: paceFailed,
+    refetch: loadPace,
+  } = useQuery<any>({
     queryKey: [`/api/v1/trips/${trip.id}/budget-forecast`],
     enabled: !!trip.id,
   });
@@ -307,6 +310,10 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
           </div>
         )}
       </section>
+
+      {paceFailed && !forecast && (
+        <Failed what="The check on how fast you're spending" onRetry={loadPace} />
+      )}
 
       {forecast?.burnRate > 1 && (
         <section className="border-y-4 border-foreground py-4">
