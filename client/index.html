@@ -12,6 +12,54 @@
     <!-- Saved theme before the bundle loads (no dark flash in light mode).
          Its sha256 is allowed in the production CSP; keep the two in sync. -->
     <script>try{var t=localStorage.getItem('tripmate-ui-theme');document.documentElement.classList.add(t==='light'?'light':'dark')}catch(e){document.documentElement.classList.add('dark')}</script>
+    <!-- Its sha256 is in the production CSP too. -->
+    <script>
+      // The app itself didn't load: usually a kept page of an older version. Get
+      // the current one, once, then offer a button. Runs before any other code.
+      addEventListener("error", function (e) {
+        var s = e.target;
+        if (!s || s.tagName !== "SCRIPT" || s.type !== "module") return;
+        var reload = function () { location.reload(); };
+        var fresh = function () {
+          return fetch("/sw.js", { method: "HEAD", cache: "no-store" })
+            .then(function (r) {
+              if (!r.ok) throw r;
+              return navigator.serviceWorker && navigator.serviceWorker.getRegistration();
+            })
+            .then(function (reg) {
+              if (reg && reg.waiting) {
+                reg.waiting.postMessage("switch");
+                return new Promise(function (done) { setTimeout(done, 2500); });
+              }
+              // Only the app's own files: never saved maps or the sign-in.
+              return self.caches && caches.keys().then(function (names) {
+                return Promise.all(names.map(function (n) {
+                  return n.indexOf("-precache-") > 0 && caches.delete(n);
+                }));
+              });
+            });
+        };
+        var tried = true;
+        try {
+          tried = sessionStorage.getItem("tripmate-boot") === s.src;
+          sessionStorage.setItem("tripmate-boot", s.src);
+        } catch (x) {}
+        var offer = function () {
+          var box = document.createElement("div");
+          box.setAttribute("role", "alert");
+          box.style.cssText = "padding:4rem 1.25rem;font:600 1.125rem/1.5 system-ui,sans-serif";
+          box.textContent = "TripMate didn't load. Check your connection, then reload it. ";
+          var b = document.createElement("button");
+          b.textContent = "Reload app";
+          b.style.cssText = "display:block;margin-top:1rem;min-height:48px;padding:0 1.25rem;border:2px solid;border-radius:4px;font:inherit";
+          b.onclick = function () { fresh().then(reload, reload); };
+          box.appendChild(b);
+          document.getElementById("root").replaceChildren(box);
+        };
+        if (tried) offer();
+        else fresh().then(reload, offer);
+      }, true);
+    </script>
     <meta name="description" content="Plan a trip day by day, on your own, with family or with friends. Share one link and vote on every stop." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />

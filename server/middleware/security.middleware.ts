@@ -49,10 +49,12 @@ const devCsp = {
 
 // Hash of the inline theme script in client/index.html; must change with it.
 const THEME_SCRIPT_HASH = "'sha256-LYT3qqTDwZom/yaQYnZPb6sstptNd2+8GC8dpn/7gQk='";
+// And the one that gets the app back when its main file is missing.
+const BOOT_SCRIPT_HASH = "'sha256-xPgZN+h7hDfS+/Gp/NYKIh1zp7QUVWbk7ydBLD9a7jw='";
 
 const prodCsp = {
   "default-src": ["'self'"],
-  "script-src": ["'self'", THEME_SCRIPT_HASH],
+  "script-src": ["'self'", THEME_SCRIPT_HASH, BOOT_SCRIPT_HASH],
   "style-src": [
     "'self'",
     "'unsafe-inline'",

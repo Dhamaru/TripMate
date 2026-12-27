@@ -19,6 +19,20 @@
   align-items: center;
   gap: 0.75rem;
 }
+/* This bar is lit in both themes, so the initial takes its colours from it. */
+.land-top [data-testid="button-account"] span span {
+  background: var(--text);
+  color: var(--ground);
+}
+@media (max-width: 400px) {
+  .land-top > span:last-child {
+    gap: 0.25rem;
+  }
+  .land-top > span:last-child .btn-main {
+    padding-inline: 0.625rem;
+    font-size: 0.9375rem;
+  }
+}
 
 /* ── Name a place. A band that scrolls away, never a fixed half ── */
 .lead {
