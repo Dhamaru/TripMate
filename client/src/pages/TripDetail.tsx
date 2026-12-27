@@ -2,9 +2,13 @@ import { normalizeCurrency } from "@shared/currency";
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 // Map (Leaflet) and budget load only when their tab is opened.
-const TripMap = lazy(() => import("@/components/TripMap").then((m) => ({ default: m.TripMap })));
-const BudgetTracker = lazy(() =>
-  import("@/components/budget/BudgetTracker").then((m) => ({ default: m.BudgetTracker })),
+const TripMap = lazy(
+  part(() => import("@/components/TripMap").then((m) => ({ default: m.TripMap }))),
+);
+const BudgetTracker = lazy(
+  part(() =>
+    import("@/components/budget/BudgetTracker").then((m) => ({ default: m.BudgetTracker })),
+  ),
 );
 import { ItineraryManager } from "@/components/itinerary/ItineraryManager";
 import { CollaboratorManager } from "@/components/collaboration/CollaboratorManager";
@@ -12,6 +16,7 @@ import { RecapPanel } from "@/components/journal/RecapPanel";
 import { usePresence } from "@/hooks/usePresence";
 import { Tips } from "@/components/trip/Tips";
 import { TripStatusBadge } from "@/components/trip/TripStatusBadge";
+import { part } from "@/lib/appUpdate";
 import { needsPhoto, useTripPhoto } from "@/lib/tripPhoto";
 import { BeforeYouGo } from "@/components/trip/BeforeYouGo";
 import { weatherSource } from "@/hooks/usePlaceFacts";

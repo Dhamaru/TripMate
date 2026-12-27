@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 
@@ -49,6 +49,38 @@ describe("the landing page for someone signed in", () => {
     expect(history).toEqual(["/"]);
     expect(screen.getByTestId("link-my-trips")).toHaveAttribute("href", "/app/trips");
     expect(screen.queryByText("Sign in")).not.toBeInTheDocument();
+  });
+
+  it("has an account menu for people with an account, never for guests or visitors", async () => {
+    const logout = vi.fn(async () => {});
+    auth = { user: { id: "u1", firstName: "asha" }, isAuthenticated: true, logout };
+    loaded("/", "navigate", false);
+    await show();
+    const button = await screen.findByRole("button", { name: "Your account" });
+    expect(button).toHaveTextContent("A");
+    fireEvent.keyDown(button, { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: "Profile" })).toHaveAttribute(
+      "href",
+      "/app/profile",
+    );
+    expect(screen.getByRole("menuitem", { name: "My trips" })).toHaveAttribute(
+      "href",
+      "/app/trips",
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    expect(logout).toHaveBeenCalledOnce();
+    cleanup();
+    for (const who of [
+      { user: { id: "g", isGuest: true }, isAuthenticated: true },
+      { user: { id: "r", isRoomGuest: true }, isAuthenticated: true },
+      { user: null, isAuthenticated: false },
+    ]) {
+      auth = who;
+      await show();
+      await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+      expect(screen.queryByTestId("button-account")).toBeNull();
+      cleanup();
+    }
   });
 
   it("gives way to Home when the installed app is opened, then stays for the logo", async () => {

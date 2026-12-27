@@ -1,6 +1,14 @@
 import { LogoFull, LogoLink } from "@/components/TripMateLogo";
 import { CloudSun, Coins, Languages, Link2, Luggage, NotebookPen, Phone } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
 import { Link, useLocation } from "wouter";
 import { LeadControls, LeadPhotos, useLeadPhotos } from "@/components/landing/LeadPhotos";
 import { PlaceWall } from "@/components/dashboard/WhereTo";
@@ -13,6 +21,11 @@ import type { PlaceSuggestion } from "@/hooks/usePlaceSuggestions";
 import { openedApp } from "@/lib/appLaunch";
 import { destinationPhoto } from "@/lib/destinationPhoto";
 import "./landing.css";
+
+// Only for people signed in, so visitors don't download it.
+const AccountMenu = lazy(() =>
+  import("@/components/AccountMenu").catch(() => ({ default: (): JSX.Element | null => null })),
+);
 
 // Made up for the story, and labelled as an example on screen.
 const CHAT = [
@@ -424,6 +437,11 @@ export default function Landing() {
             <Link href="/signin" className="link">
               Sign in
             </Link>
+          )}
+          {isAuthenticated && !user?.isRoomGuest && !user?.isGuest && (
+            <Suspense fallback={<span className="h-11 w-11" />}>
+              <AccountMenu />
+            </Suspense>
           )}
           <ThemeToggle />
         </span>
