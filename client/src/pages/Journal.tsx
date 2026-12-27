@@ -1,3 +1,4 @@
+import { askDelete } from "@/lib/askFirst";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -330,8 +331,9 @@ export default function Journal() {
     }
   };
 
-  const handleDelete = (id: string) => {
-    if (window.confirm("Delete this journal entry?")) deleteEntryMutation.mutate(id);
+  const handleDelete = async (id: string) => {
+    const title = journalEntries.find((e) => e.id === id)?.title || "this entry";
+    if (await askDelete(title)) deleteEntryMutation.mutate(id);
   };
 
   const handleCancel = () => {
@@ -464,7 +466,7 @@ export default function Journal() {
 
       {isLoading ? (
         <Still label="Opening your journal" />
-      ) : entriesError && !isUnauthorizedError(entriesError as Error) ? (
+      ) : entriesError && !hasEntries && !isUnauthorizedError(entriesError as Error) ? (
         <Empty
           title="Your journal didn't load"
           action={

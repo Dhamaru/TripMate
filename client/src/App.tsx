@@ -1,3 +1,4 @@
+import { AskFirst } from "@/components/AskFirst";
 import { Suspense, lazy, useEffect } from "react";
 import AppRoutes from "@/components/AppRoutes";
 import { UpdateBar } from "@/components/UpdateBar";
@@ -46,6 +47,7 @@ function App() {
       <Opening />
       <AppRoutes />
       <UpdateBar />
+      <AskFirst />
       <Suspense fallback={null}>{showAtlas && <AgentOverlayPanel />}</Suspense>
     </div>
   );

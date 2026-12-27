@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { safeParsePlan, isValidPlanLike } from "@/lib/planParser";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, Still } from "@/components/page/PageParts";
+import { Empty, Field, Still } from "@/components/page/PageParts";
 import { DayName, Room, SpotTime, Stage } from "@/components/room/RoomParts";
 import { PlannerMap } from "@/components/planner/PlannerMap";
 import { Input } from "@/components/ui/input";
@@ -306,7 +306,12 @@ export default function TripPlanner() {
   // The last budget that couldn't cover the trip, and the trip it was for.
   const [tooLow, setTooLow] = useState<{ check: BudgetCheck; ask: Ask } | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const saved = useLeaveGuard(!!draft, "Leave without saving? This draft will be lost.");
+  const saved = useLeaveGuard(!!draft, {
+    title: draft ? `Leave your ${draft.ask.destination} draft?` : "Leave this draft?",
+    body: "It isn't saved, so it will be lost.",
+    yes: "Leave it",
+    no: "Stay here",
+  });
 
   const homeCity = String((user as any)?.homeCity || "").trim();
   const origin = typed.origin ? tripForm.origin : homeCity;
@@ -1465,7 +1470,9 @@ export default function TripPlanner() {
                     ))}
                   </ol>
                   {!d.activities?.length && (
-                    <p className="py-3 text-muted-foreground">Nothing planned yet.</p>
+                    <Empty trail title="Nothing for this day yet">
+                      Save the trip and add your own stops, or try another draft.
+                    </Empty>
                   )}
                 </section>
               ))}

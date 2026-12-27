@@ -1,7 +1,8 @@
+import { askFirst } from "@/lib/askFirst";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
-import { Empty, Field, PageHead } from "@/components/page/PageParts";
+import { Empty, Field, PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -83,7 +84,11 @@ export default function Profile() {
   const queryClient = useQueryClient();
   // Never fetch real user data for a guest — they have no profile, and the
   // cache may still contain a previous user's personal details.
-  const { data: userData } = useQuery<User>({
+  const {
+    data: userData,
+    isError: userFailed,
+    refetch: loadUser,
+  } = useQuery<User>({
     queryKey: ["/api/v1/auth/user"],
     enabled: !isGuest,
   });
@@ -425,6 +430,29 @@ export default function Profile() {
     );
   }
 
+  // Without it the form would show blanks, and saving would overwrite what's there.
+  if (!userData) {
+    return (
+      <div className="page">
+        {userFailed ? (
+          <Empty
+            page
+            title="Your profile didn't load"
+            action={
+              <Button onClick={() => void loadUser()} data-testid="button-retry-profile">
+                Try again
+              </Button>
+            }
+          >
+            Nothing has changed. Check your connection and try again.
+          </Empty>
+        ) : (
+          <Still label="Opening your profile" />
+        )}
+      </div>
+    );
+  }
+
   // Google accounts and guests have no password, so the server asks for a
   // typed DELETE instead.
   const hasPassword = !userData?.googleConnected && !userData?.isGuest;
@@ -688,16 +716,19 @@ export default function Profile() {
               Your trips, journal and lists go with it. You can't undo this.
             </p>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                if (
-                  !window.confirm("Delete your account and everything in it? You can't undo this.")
-                )
-                  return;
                 const form = e.currentTarget as HTMLFormElement & {
                   deletePassword?: { value: string };
                   deleteConfirm?: { value: string };
                 };
+                const sure = await askFirst({
+                  title: "Delete your account?",
+                  body: "Your trips, journal, packing lists and photos go with it, for everyone you share them with. You can't undo this.",
+                  yes: "Delete my account",
+                  no: "Keep my account",
+                });
+                if (!sure) return;
                 deleteMutation.mutate(
                   hasPassword
                     ? { password: form.deletePassword?.value || "" }

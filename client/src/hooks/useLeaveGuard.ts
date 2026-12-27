@@ -1,3 +1,4 @@
+import { askFirst, type Question } from "@/lib/askFirst";
 import { useEffect, useRef } from "react";
 
 /**
@@ -5,12 +6,19 @@ import { useEffect, useRef } from "react";
  * inside the app, and the back button. Returns a function that turns it off,
  * for the moment the work is saved and the app moves on by itself.
  */
-export function useLeaveGuard(active: boolean, message: string) {
+export function useLeaveGuard(active: boolean, question: Question) {
   const off = useRef(false);
+  const latest = useRef(question);
+  latest.current = question;
   useEffect(() => {
     if (!active) return;
     off.current = false;
-    const stay = () => !off.current && !window.confirm(message);
+    // The move is always stopped first, then made again if they say so.
+    const leave = async (go: () => void) => {
+      if (!(await askFirst(latest.current))) return;
+      off.current = true;
+      go();
+    };
 
     const onUnload = (e: BeforeUnloadEvent) => {
       if (off.current) return;
@@ -27,9 +35,12 @@ export function useLeaveGuard(active: boolean, message: string) {
     const push = history.pushState;
     history.pushState = function (this: History, ...args: Parameters<History["pushState"]>) {
       const to = args[2] ? new URL(String(args[2]), location.href).pathname : location.pathname;
-      if (to !== location.pathname && stay()) return;
-      push.apply(this, args);
-      here = index();
+      const go = () => {
+        push.apply(this, args);
+        here = index();
+      };
+      if (to === location.pathname || off.current) go();
+      else void leave(go);
     };
 
     // By now the address has already changed, so staying means going back to it.
@@ -38,13 +49,14 @@ export function useLeaveGuard(active: boolean, message: string) {
       if (returning) {
         returning = false;
         e.stopImmediatePropagation();
-      } else if (stay()) {
+      } else if (!off.current) {
         const now = index();
         const steps = here === undefined || now === undefined ? 1 : here - now;
         e.stopImmediatePropagation();
         if (!steps) return;
         returning = true;
         history.go(steps);
+        void leave(() => history.go(-steps));
       }
     };
 
@@ -55,7 +67,7 @@ export function useLeaveGuard(active: boolean, message: string) {
       window.removeEventListener("beforeunload", onUnload);
       window.removeEventListener("popstate", onPop, true);
     };
-  }, [active, message]);
+  }, [active]);
 
   return () => {
     off.current = true;

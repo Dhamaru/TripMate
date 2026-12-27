@@ -1,3 +1,4 @@
+import { askDelete } from "@/lib/askFirst";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "wouter";
@@ -181,7 +182,8 @@ export default function JournalDetail() {
   // Only a 403/404 means the entry is gone; anything else (5xx, timeout,
   // offline) is retryable and shouldn't tell the user it was removed.
   const gone = !error || [403, 404].includes((error as any)?.status);
-  if (error || !entry) {
+  // A refresh that failed keeps the entry, and whatever is typed in the form.
+  if (!entry || (error && gone)) {
     return (
       <div className="page">
         {gone ? (
@@ -202,7 +204,7 @@ export default function JournalDetail() {
             title="This entry didn't load"
             action={<Button onClick={() => refetch()}>Try again</Button>}
           >
-            Check your connection.
+            It's safe. Check your connection and try again.
           </Empty>
         )}
       </div>
@@ -300,10 +302,8 @@ export default function JournalDetail() {
                 </Button>
                 <Button
                   variant="ghost"
-                  onClick={() => {
-                    if (window.confirm("Delete this entry for good?")) {
-                      deleteEntryMutation.mutate(entry.id);
-                    }
+                  onClick={async () => {
+                    if (await askDelete(entry.title)) deleteEntryMutation.mutate(entry.id);
                   }}
                 >
                   Delete
