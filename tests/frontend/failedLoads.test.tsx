@@ -108,6 +108,71 @@ describe("emergency numbers", () => {
   });
 });
 
+describe("emergency lookups that fail", () => {
+  const at = { lat: 18.435, lon: 79.133 };
+  const police = {
+    id: "p",
+    name: "Town Police Station",
+    type: "police",
+    address: "",
+    phone: "",
+    latitude: 18.436,
+    longitude: 79.133,
+  };
+  const page = (fullName = "Karimnagar, Telangana, India") =>
+    show(<EmergencyServices location="Karimnagar" coords={at} fullName={fullName} />);
+  const reply = (body: any, status = 200) =>
+    server.use(
+      http.get("*/api/v1/emergency/:q", () => HttpResponse.json(body, { status })),
+      http.get("*/api/v1/trips", () => HttpResponse.json([])),
+    );
+
+  it("never read as nothing nearby, and keep the country's number", async () => {
+    for (const cut of [
+      () => reply({ services: [], failed: ["hospital", "police"], countryCode: "DEFAULT" }),
+      () => reply({ error: "slow down" }, 429),
+      () => server.use(http.get("*/api/v1/emergency/:q", () => HttpResponse.error())),
+    ]) {
+      queryClient.clear();
+      reply({});
+      cut();
+      const { unmount } = page();
+      const box = await screen.findByTestId("emergency-failed");
+      expect(box).toHaveTextContent("We couldn't look up hospitals and police stations.");
+      expect(screen.queryByTestId("emergency-none")).toBeNull();
+      expect(screen.getByTestId("button-sos")).toHaveTextContent("Emergency number in India");
+      expect(screen.getByTestId("link-search-google-maps")).toHaveAttribute(
+        "href",
+        "https://www.google.com/maps/search/hospitals/@18.435,79.133,14z",
+      );
+      unmount();
+    }
+  });
+
+  it("show what did load, and Retry fills in the rest", async () => {
+    reply({ services: [police], failed: ["hospital"], countryCode: "IN" });
+    page();
+    expect(await screen.findByText("Town Police Station")).toBeInTheDocument();
+    expect(screen.getByTestId("emergency-failed")).toHaveTextContent("couldn't look up hospitals.");
+    expect(screen.queryByTestId("emergency-none")).toBeNull();
+    reply({
+      services: [{ ...police, id: "h", name: "Civil Hospital", type: "hospital" }, police],
+      failed: [],
+      countryCode: "IN",
+    });
+    fireEvent.click(screen.getByTestId("button-emergency-retry"));
+    expect(await screen.findByText("Civil Hospital")).toBeInTheDocument();
+    expect(screen.queryByTestId("emergency-failed")).toBeNull();
+  });
+
+  it("are told apart from a place that really has nothing listed", async () => {
+    reply({ services: [], failed: [], countryCode: "IN" });
+    page();
+    expect(await screen.findByTestId("emergency-none")).toHaveTextContent("within 25 km");
+    expect(screen.queryByTestId("emergency-failed")).toBeNull();
+  });
+});
+
 it("won't send a call for help that doesn't say where you are", async () => {
   const share = vi.fn();
   Object.defineProperty(navigator, "share", { value: share, configurable: true });

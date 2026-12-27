@@ -233,6 +233,7 @@ export default function EmergencyPage() {
     <div className="page">
       <EmergencyServices
         coords={coords}
+        fullName={displayName}
         location={
           shortName && shortName !== "Current location"
             ? shortName

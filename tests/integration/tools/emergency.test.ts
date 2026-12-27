@@ -1,42 +1,35 @@
 import { describe, it, expect } from "vitest";
 import { emergencyHandler } from "../../../server/agent/tools/handlers/emergencyHandler";
+import type { NearbyHelp } from "../../../server/services/nearbyHelp";
 
-describe("[INTEGRATION] emergencyHandler", () => {
-  it("gets emergency info for Paris", async () => {
-    const result = await emergencyHandler(
-      { destination: "Paris" },
-      {
-        aiService: {
-          emergency: async () => ({ police: "17" }),
-        } as any,
-      },
+const at = { address: "", coordinates: { lat: 0, lon: 0 } };
+const answer = (over: Partial<NearbyHelp>) => async (): Promise<NearbyHelp> => ({
+  services: [
+    { id: "a", type: "pharmacy", name: "A", ...at },
+    { id: "b", type: "hospital", name: "B", ...at },
+  ],
+  failed: [],
+  countryCode: "FR",
+  ...over,
+});
+
+describe("emergencyHandler", () => {
+  it("gives the country's own numbers and maps plural infoType to kinds", async () => {
+    const { data }: any = await emergencyHandler(
+      { destination: "Paris", infoType: "pharmacies" },
+      answer({}),
     );
-
-    expect(result.success).toBe(true);
-    expect(result.data).toBeDefined();
+    expect(data.numbers).toEqual({ police: "17", ambulance: "15", fire: "18" });
+    expect(data.nearby.map((s: any) => s.name)).toEqual(["A"]);
+    expect(data).not.toHaveProperty("couldNotLookUp");
   });
 
-  it("maps plural infoType to singular item types", async () => {
-    const result = await emergencyHandler(
-      { destination: "Pune-plural-test", infoType: "pharmacies" },
-      {
-        aiService: {
-          emergency: async () => [
-            { type: "pharmacy", name: "A" },
-            { type: "hospital", name: "B" },
-          ],
-        } as any,
-      },
-    );
-    expect(result.data).toEqual([{ type: "pharmacy", name: "A" }]);
-  });
-
-  it("does not cache an empty result", async () => {
-    let items: unknown[] = [];
-    const deps = { aiService: { emergency: async () => items } as any };
-    await emergencyHandler({ destination: "Pune-empty-cache-test" }, deps);
-    items = [{ type: "hospital", name: "City Hospital" }];
-    const second = await emergencyHandler({ destination: "Pune-empty-cache-test" }, deps);
-    expect(second.data).toEqual(items);
+  it("tells Atlas which lookups failed, and only the ones it asked about", async () => {
+    const find = answer({ services: [], failed: ["hospital"], countryCode: "DEFAULT" });
+    const all: any = await emergencyHandler({ destination: "Rome" }, find);
+    expect(all.data.couldNotLookUp).toEqual(["hospital"]);
+    expect(all.data.numbers.anyMobile).toBe("112");
+    const police: any = await emergencyHandler({ destination: "Rome", infoType: "police" }, find);
+    expect(police.data).not.toHaveProperty("couldNotLookUp");
   });
 });
