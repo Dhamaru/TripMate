@@ -49,6 +49,16 @@ it.each([
   expect(go).toHaveBeenLastCalledWith(-steps);
 });
 
+it("hears back before a router that was listening before the page opened", () => {
+  const router = vi.fn();
+  window.addEventListener("popstate", router);
+  vi.spyOn(history, "go").mockImplementation(() => {});
+  renderHook(() => useLeaveGuard(true, LEAVE));
+  act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+  window.removeEventListener("popstate", router);
+  expect(router).not.toHaveBeenCalled();
+});
+
 it("holds a link until they answer", async () => {
   renderHook(() => useLeaveGuard(true, LEAVE));
   act(() => history.pushState(null, "", "/app/home"));

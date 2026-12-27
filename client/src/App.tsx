@@ -1,3 +1,4 @@
+import "@/hooks/useLeaveGuard"; // Hears "back" before the router does.
 import { AskFirst } from "@/components/AskFirst";
 import { Suspense, lazy, useEffect } from "react";
 import AppRoutes from "@/components/AppRoutes";

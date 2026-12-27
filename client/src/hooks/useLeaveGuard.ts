@@ -1,6 +1,12 @@
 import { askFirst, type Question } from "@/lib/askFirst";
 import { useEffect, useRef } from "react";
 
+// Browsers call the window's own listeners in the order they were added, and the
+// router's take the page away. So this one is added when the app loads (App.tsx
+// imports this file), ahead of the router's.
+let onBack: ((e: PopStateEvent) => void) | null = null;
+window.addEventListener("popstate", (e) => onBack?.(e));
+
 /**
  * Ask before leaving the page while `active`: closing the tab, a link or button
  * inside the app, and the back button. Returns a function that turns it off,
@@ -61,11 +67,11 @@ export function useLeaveGuard(active: boolean, question: Question) {
     };
 
     window.addEventListener("beforeunload", onUnload);
-    window.addEventListener("popstate", onPop, true);
+    onBack = onPop;
     return () => {
       history.pushState = push;
       window.removeEventListener("beforeunload", onUnload);
-      window.removeEventListener("popstate", onPop, true);
+      if (onBack === onPop) onBack = null;
     };
   }, [active]);
 
