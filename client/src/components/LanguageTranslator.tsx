@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { TranslationActions } from "@/components/Translation";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
@@ -219,7 +220,7 @@ export function LanguageTranslator() {
             ) : (
               translation?.translatedText && (
                 <>
-                  <p className="said" lang={toLanguage}>
+                  <p className="said" lang={toLanguage} dir="auto">
                     {translation.translatedText}
                   </p>
                   {translation.pronunciation && (
@@ -234,6 +235,9 @@ export function LanguageTranslator() {
               )
             )}
           </div>
+          {!isLoading && translation?.translatedText && (
+            <TranslationActions text={translation.translatedText} lang={toLanguage} />
+          )}
         </section>
 
         <section>
