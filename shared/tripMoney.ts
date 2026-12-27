@@ -1,25 +1,19 @@
-import { isFood, isTravel, plannedSpending } from "./planned";
+import { isFood, isStay, isTravel, plannedSpending } from "./planned";
 import { normalizeCurrency } from "./currency";
 import { splitByCurrency } from "./expenseTotals";
 
 const num = (v: unknown) => Math.max(0, Number(v) || 0);
 
-const isStay = (a: any) => /^(hotel|stay|accommodation)$/i.test(a.type || "");
 const priceOf = (a: any) => num(a.cost) + num(a.entryFee);
 
 /**
  * What's planned and paid, and what a trip's total still leaves out. `left` is
  * null while hotel or food has no figure: the rest of the budget isn't spare.
- * `rates` turns expenses in another currency into the trip's. Abroad, a stop's price
- * is for one person, as its form says, except a stay or a journey, which is for everyone.
+ * `rates` turns expenses in another currency into the trip's. A stop's price is for
+ * one person, as its form says, except a stay or a journey, which is for everyone.
  */
-export function tripMoney(
-  trip: any,
-  rates: Record<string, number> = {},
-  abroad = false,
-  today = new Date(),
-) {
-  const people = abroad ? Math.max(1, Number(trip.groupSize) || 1) : 1;
+export function tripMoney(trip: any, rates: Record<string, number> = {}, today = new Date()) {
+  const people = Math.max(1, Number(trip.groupSize) || 1);
   const currency = normalizeCurrency(trip.currency);
   const budget = Number(trip.totalBudget || trip.budget || 0);
   const expenses = ((trip.expenses ?? []) as any[]).map((e) => {
@@ -108,8 +102,8 @@ export function tripMoney(
     transit,
     buffer: planned?.buffer ?? 0,
     planned: Boolean(planned),
-    /** How many people the tickets and meals in the total are for, when that was counted. */
-    people: !planned && stops.some((a) => !isStay(a) && !isTravel(a) && priceOf(a)) ? people : 1,
+    /** How many people the total is for. */
+    people,
     total,
     /** What's still to be paid by our estimate. With `paid` it makes up the total. */
     estimated: Math.max(0, total - paid),

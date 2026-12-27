@@ -1181,7 +1181,7 @@ export default function TripDetail() {
   }
 
   // The Budget tab's own sums, so the two can't disagree.
-  const money = tripMoney(trip, fx.rates, fx.abroad);
+  const money = tripMoney(trip, fx.rates);
   const facts: Array<[string, string]> = [
     ["Length", `${trip.days} ${Number(trip.days) === 1 ? "day" : "days"}`],
     [

@@ -162,7 +162,7 @@ export const getTrip = asyncHandler(async (req: Request, res: Response, next: Ne
     TripModel.findOne({
       _id: req.params.id,
       $or: [{ userId }, { "collaborators.userId": userId }],
-    }).select("+timeZone");
+    });
   let trip = await find();
   // Whoever looks first after the deadline sees the result, asleep or not at the time.
   if (trip && votingDue(trip)) {

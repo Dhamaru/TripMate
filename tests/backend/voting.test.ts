@@ -150,7 +150,7 @@ describe("voting closes", () => {
     expect(names(mine)).toEqual([["fort"], ["beach"]]);
     for (const t of [mine, theirs]) {
       expect(t.voting.on).toBe(true);
-      expect(t.voting.each).toMatchObject({ amount: 250, currency: "INR", people: 2 });
+      expect(t.voting.each).toMatchObject({ amount: 500, currency: "INR", people: 2 });
       expect(t.voting.each.note).toMatch(/hotel/i);
       expect(t.voting.skipped.map((s: any) => s.activity.id)).toEqual(["mall", "museum"]);
     }

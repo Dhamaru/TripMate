@@ -12,17 +12,12 @@ export const votingClosed = (trip: any, now = new Date()): boolean =>
 
 /** One person's share of what the Budget tab adds up to. Null until something has a price. */
 function costEach(trip: any) {
-  // Known from the time zone looked up for reminders; without it, what the trip says.
-  const abroad = trip.timeZone?.name
-    ? !/^Asia\/(Kolkata|Calcutta)$/.test(trip.timeZone.name)
-    : Boolean(trip.isInternational);
-  const money = tripMoney(trip, {}, abroad);
+  const money = tripMoney(trip);
   if (money.total <= 0) return null;
-  const people = Math.max(1, Number(trip.groupSize) || 1);
   return {
-    amount: Math.round(money.total / people),
+    amount: Math.round(money.total / money.people),
     currency: normalizeCurrency(trip.currency),
-    people,
+    people: money.people,
     note: [
       notIncluded(money),
       Object.keys(money.other).length ? "Spending in other currencies isn't counted" : "",

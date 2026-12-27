@@ -179,7 +179,7 @@ export function attachMyVoteToTrip(trip: any, viewerUserId?: string | null): any
     const myVote = rawVote === 1 || rawVote === -1 ? rawVote : 0;
     return { ...a, myVote };
   };
-  const { voting: _raw, timeZone: _ours, ...rest } = plain;
+  const { voting: _raw, ...rest } = plain;
   Object.assign(rest, votingView(plain, withMine));
   if (!Array.isArray(rest.itinerary)) return rest;
   rest.itinerary = rest.itinerary.map((day: any) => ({
