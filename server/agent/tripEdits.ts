@@ -323,7 +323,11 @@ export class TripEdits {
                   status: "NOT SAVED. The app will show one confirm button for all of these.",
                   waitingForConfirm: lines,
                 }
-              : { status: "Saved when you reply, with an Undo button.", change: lines }),
+              : {
+                  status:
+                    "Saved the moment you reply, with an Undo button. Say it is changed, not that it will be. Don't read the trip again.",
+                  change: lines,
+                }),
             ...(missing.length && { notFoundOnMap: missing }),
             ...(warnings.length && { warnings }),
           },

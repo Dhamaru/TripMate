@@ -36,7 +36,12 @@ async function person(name) {
   });
   const body = await res.json();
   if (!res.ok) throw new Error(`signup ${res.status}: ${JSON.stringify(body)}`);
-  return { id: body.user.id ?? body.user._id, token: body.token };
+  const token = res.headers
+    .getSetCookie()
+    .find((c) => c.startsWith("token="))
+    ?.slice(6)
+    .split(";")[0];
+  return { id: body.user.id ?? body.user._id, token };
 }
 const [owner, viewer] = [await person("Asha"), await person("Ravi")];
 
@@ -98,6 +103,7 @@ const auth = (who) => ({ Authorization: `Bearer ${who.token}` });
 async function ask(tripId, message, who = owner) {
   const query = new URLSearchParams({ message, currentTripId: tripId });
   const res = await fetch(`${BASE}/api/v1/agent/chat/stream?${query}`, { headers: auth(who) });
+  if (!res.ok) throw new Error(`chat ${res.status}: ${await res.text()}`);
   const events = (await res.text())
     .split("\n\n")
     .filter((l) => l.startsWith("data: "))
@@ -119,6 +125,24 @@ const press = async (id) =>
   ).json();
 const read = (id) => db.collection("trips").findOne({ _id: new ObjectId(id) });
 const plan = (trip) => JSON.stringify([trip.itinerary, trip.expenses.map((e) => e.amount)]);
+
+/** What is different now, one line per stop or expense. */
+function changed(before, after) {
+  const flat = (t) =>
+    new Map([
+      ...t.itinerary.flatMap((d) =>
+        d.activities.map(({ id, title, time, cost, notes, latitude, longitude, lat, lon }) => [
+          id,
+          `Day ${d.day}: ${JSON.stringify({ title, time, cost, notes, lat: lat ?? latitude, lon: lon ?? longitude })}`,
+        ]),
+      ),
+      ...t.expenses.map((e) => [e.id, `Expense: ${e.description} ${e.amount}`]),
+    ]);
+  const [was, is] = [flat(before), flat(after)];
+  return [...new Set([...was.keys(), ...is.keys()])]
+    .filter((id) => was.get(id) !== is.get(id))
+    .map((id) => `${was.get(id) ?? "nothing"}  ->  ${is.get(id) ?? "removed"}`);
+}
 
 const only = (r) => !r.cards.length && !r.undo;
 const CASES = {
@@ -228,7 +252,7 @@ try {
     const before = await read(id);
     const result = await ask(id, message, who);
     const after = then ? await then(result, id) : undefined;
-    const ok = Boolean(check(result, before, await read(id), after));
+    const ok = Boolean(result.reply.trim() && check(result, before, await read(id), after));
     if (!ok) failed++;
     console.log(
       `\n${ok ? "PASS" : "FAIL"} ${n}. "${message}"  confirmations: ${result.cards.length}`,
@@ -237,6 +261,9 @@ try {
     if (result.undo) console.log(`  Saved, with Undo: ${result.undo.summary}`);
     for (const c of result.cards)
       console.log(`  Card: ${[c.summary, ...(c.lines ?? [])].join(" | ")}`);
+    const lines = changed(before, await read(id));
+    console.log(`  Changed: ${lines.length ? "" : "nothing"}`);
+    for (const line of lines) console.log(`    ${line}`);
     if (after) console.log(`  Undo pressed: ${after.error ?? "undone"}`);
   }
 } finally {
