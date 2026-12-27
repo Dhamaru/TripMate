@@ -79,11 +79,6 @@ export interface SuggestedAction {
 }
 
 export interface AgentStructuredData {
-  itineraryUpdate?: {
-    tripId: string;
-    dayIndex: number;
-    activities: unknown[];
-  };
   budgetBreakdown?: {
     accommodation: number;
     food: number;
@@ -131,6 +126,8 @@ export interface PendingConfirmation {
   id: string;
   toolName: string;
   summary: string;
+  /** What it does, one line each, when there is more than one change. */
+  lines?: string[];
   expiresAt?: Date;
 }
 
@@ -156,4 +153,6 @@ export interface AgentResponse {
   tokensUsed?: number;
   /** One per change waiting for the person: a single question can ask for several. */
   pendingConfirmations?: PendingConfirmation[];
+  /** The change that was just saved, and the id that takes it back. */
+  undo?: PendingConfirmation;
 }

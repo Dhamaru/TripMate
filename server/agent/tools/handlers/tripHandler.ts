@@ -4,10 +4,13 @@ import type { ToolResult } from "../../types";
 import { TripModel, UserModel } from "@shared/schema";
 import { requireTripAccessAsync } from "../rbac";
 
-export async function tripHandler(args: {
-  tripId: string;
-  action?: "get";
-}, contextUserId?: string): Promise<ToolResult> {
+export async function tripHandler(
+  args: {
+    tripId: string;
+    action?: "get";
+  },
+  contextUserId?: string,
+): Promise<ToolResult> {
   const start = Date.now();
   try {
     const tripId = (args.tripId || "").trim();
@@ -24,7 +27,11 @@ export async function tripHandler(args: {
     // get_trip_details only. "update_day" was dead (no tool definition, no executor dispatch, no callers).
     const access = await requireTripAccessAsync(userId, tripId, "viewer", TripModel);
     if (!access) {
-      return { success: false, error: "Trip not found or access denied", durationMs: Date.now() - start };
+      return {
+        success: false,
+        error: "Trip not found or access denied",
+        durationMs: Date.now() - start,
+      };
     }
     const doc = access.trip as any;
 
@@ -82,7 +89,11 @@ export async function tripHandler(args: {
             return {
               ...plain,
               activities: (plain?.activities || []).map(
-                ({ userVotes: _userVotes, ...activity }: any) => activity,
+                // Whether a stop is on the map is useful; the numbers only invite guesses.
+                ({ userVotes: _votes, lat, lon, latitude, longitude, ...activity }: any) => ({
+                  ...activity,
+                  hasMapLocation: (lat ?? latitude) != null && (lon ?? longitude) != null,
+                }),
               ),
             };
           }),

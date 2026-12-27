@@ -15,6 +15,7 @@ interface StreamDonePayload {
   toolsUsed: string[];
   structuredData?: unknown;
   pendingConfirmations?: PendingConfirmation[];
+  undo?: PendingConfirmation;
 }
 
 interface SSEMessage {
@@ -25,6 +26,7 @@ interface SSEMessage {
   toolsUsed?: string[];
   structuredData?: unknown;
   pendingConfirmations?: PendingConfirmation[];
+  undo?: PendingConfirmation;
   error?: string;
 }
 
@@ -89,6 +91,7 @@ function streamAgentChat(
         toolsUsed: parsed.toolsUsed ?? [],
         structuredData: parsed.structuredData,
         pendingConfirmations: parsed.pendingConfirmations,
+        undo: parsed.undo,
       });
       es.close();
     }
@@ -148,6 +151,7 @@ interface AgentStore {
   handleStructuredData: (data: AgentStructuredData) => void;
   confirmPendingAction: (messageId: string, pendingActionId: string) => Promise<void>;
   rejectPendingAction: (messageId: string, pendingActionId: string) => Promise<void>;
+  undoChange: (messageId: string, undoId: string) => Promise<void>;
 }
 
 // Phase 2B: both confirm and reject send ONLY { pendingActionId } — never tool
@@ -326,6 +330,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         toolsUsed: result.toolsUsed,
         timestamp: new Date().toISOString(),
         pendingConfirmations: result.pendingConfirmations,
+        undo: result.undo,
       };
       set((state) => ({
         messages: [...state.messages, assistantMsg],
@@ -417,6 +422,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
                     isStreaming: false,
                     toolsUsed: meta.toolsUsed,
                     pendingConfirmations: meta.pendingConfirmations,
+                    undo: meta.undo,
                   }
                 : m,
             ),
@@ -473,4 +479,33 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   rejectPendingAction: async (messageId, pendingActionId) =>
     resolvePendingAction("reject-action", messageId, pendingActionId, set),
+
+  // The server checks it like any other edit, and refuses if the item has changed since.
+  undoChange: async (messageId, undoId) => {
+    const busy = (on: boolean) => (state: AgentStore) => ({
+      pendingActionBusy: { ...state.pendingActionBusy, [undoId]: on },
+    });
+    set(busy(true));
+    let note: string;
+    let gone = true;
+    try {
+      const result: any = await apiRequestJson("POST", "/api/v1/agent/confirm-action", {
+        pendingActionId: undoId,
+      });
+      note = result?.success ? "Undone. It's back the way it was." : result?.error;
+    } catch (e: any) {
+      gone = e?.status === 404 || e?.status === 410;
+      note = gone
+        ? "This can't be undone any more."
+        : "That didn't get through. Check your connection and press Undo again.";
+    }
+    set((state) => ({
+      ...busy(false)(state),
+      messages: state.messages.map((m) =>
+        m.id === messageId
+          ? { ...m, undo: gone ? undefined : m.undo, content: `${m.content}\n\n${note}` }
+          : m,
+      ),
+    }));
+  },
 }));

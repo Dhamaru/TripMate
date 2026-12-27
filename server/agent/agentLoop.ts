@@ -14,6 +14,7 @@ import { prepareHistory } from "./historyContext";
 import { buildSystemPrompt } from "./systemPrompt";
 import { TRIPMATE_TOOLS } from "./tools/definitions";
 import { executeTool, type ExecutorDeps } from "./tools/executor";
+import { TripEdits, type Settled } from "./tripEdits";
 import { calculateFormalConfidence } from "./confidence";
 import {
   isProviderOpen,
@@ -166,6 +167,7 @@ export async function runAgentLoop(
   let successfulToolCalls = 0;
   let totalTokens = 0;
   let finalText = "";
+  let shown = ""; // what this step has already sent to the chat
   let finishReason: string | null | undefined;
   let currentFeasibilityScore: number | undefined = undefined;
   const pendingConfirmations: PendingConfirmation[] = [];
@@ -180,6 +182,15 @@ export async function runAgentLoop(
     });
   };
   const ran = new Set<string>();
+  // Trip changes wait here until Atlas has asked for all of them. See tripEdits.ts.
+  const edits = new TripEdits(input.context.userId || input.userId, deps);
+  const settle = async (cardOnly = false): Promise<Settled> => {
+    const settled = await edits.settle({ otherCards: pendingConfirmations.length, cardOnly });
+    pendingConfirmations.push(...settled.cards);
+    mutations.push(...settled.mutations);
+    if (settled.undo) for (const t of edits.tools) ran.add(t);
+    return settled;
+  };
   const mutations: Mutation[] = [];
   const groundingSignals = { mentions: 0, verified: 0 };
   let lastIteration = 0;
@@ -332,6 +343,7 @@ export async function runAgentLoop(
       }
 
       let fullContent = "";
+      shown = "";
       const toolCalls: any[] = [];
 
       let streamUsage = 0;
@@ -347,7 +359,12 @@ export async function runAgentLoop(
           const delta = chunk.choices[0]?.delta;
           if (delta?.content) {
             fullContent += delta.content;
-            input.onToken?.(delta.content);
+            // With a change waiting to be saved, what Atlas says about it is held back
+            // until that has worked.
+            if (!edits.count && !MAYBE_JSON.test(fullContent)) {
+              shown += delta.content;
+              input.onToken?.(delta.content);
+            }
           }
 
           if (delta?.tool_calls) {
@@ -443,12 +460,12 @@ export async function runAgentLoop(
             toolName,
             toolCall.function.arguments,
             input.context,
-            deps,
+            { ...deps, edits },
           );
 
           if (toolResult.success) {
             successfulToolCalls++;
-            ran.add(toolName);
+            if (!edits.tools.has(toolName)) ran.add(toolName);
             const data = toolResult.data as any;
             if (data?.feasibilityScore !== undefined) {
               currentFeasibilityScore = data.feasibilityScore;
@@ -463,18 +480,6 @@ export async function runAgentLoop(
             // Surfaced to the client so it can render a real
             // confirm/reject buttons — see server/agent/pendingActions.ts.
             waitFor(toolName, toolResult.data);
-          } else if (toolResult.error?.includes("infeasible")) {
-            // FEASIBILITY FAILURE: Provide a strong system hint for self-correction
-            const corrections = (toolResult.data as any)?.corrections || [];
-            messages.push({
-              role: "tool" as const,
-              tool_call_id: toolCall.id,
-              content: JSON.stringify({
-                ...toolResult,
-                _system_correction_hint: `The user's request resulted in a logistical impossibility: ${corrections.join(" ")}. You MUST now either explain this conflict to the user OR call tools to find a more feasible alternative (e.g. closer locations or different times).`,
-              }),
-            });
-            return null; // Handled specially
           }
 
           return {
@@ -484,9 +489,7 @@ export async function runAgentLoop(
           };
         });
 
-        const toolMessages = (await Promise.all(toolExecutionPromises)).filter(
-          (m) => m !== null,
-        ) as OpenAI.Chat.Completions.ChatCompletionMessageParam[];
+        const toolMessages = await Promise.all(toolExecutionPromises);
         messages.push(...toolMessages);
         continue;
       }
@@ -506,6 +509,9 @@ export async function runAgentLoop(
       step: lastIteration + 1,
       tools: toolsUsed,
     });
+
+    // It broke off, so nothing is saved on its word: what it had ready becomes a card.
+    await settle(true);
 
     // Last resort: both NVIDIA keys/models are down or exhausted. Rather than
     // hard-failing the whole conversation, try a single plain-text completion
@@ -554,6 +560,12 @@ export async function runAgentLoop(
     };
   }
 
+  // Out of turns before it had finished: ask, rather than save half of a request.
+  const structuredData = extractStructuredData(finalText);
+  const held = shown !== finalText;
+  finalText = withoutJson(finalText);
+  const { undo, failed } = await settle(!finalText && lastIteration === MAX_ITERATIONS - 1);
+  if (failed) finalText = failed;
   const empty = !finalText;
   if (empty) {
     logger.warn("ATLAS_EMPTY_REPLY", {
@@ -566,26 +578,17 @@ export async function runAgentLoop(
       totalToolCalls > 0
         ? pendingConfirmations.length > 0
           ? "Have a look at the change below, and press Confirm if it's right."
-          : "I couldn't finish that answer. Please ask me again."
+          : undo
+            ? "That's done."
+            : "I couldn't finish that answer. Please ask me again."
         : "I didn't get that. Could you ask it another way?";
   }
 
-  // Extract structured data from JSON code blocks
-  const structuredData = extractStructuredData(finalText);
-
-  // systemPrompt.ts explicitly permits ```json blocks in the reply for
-  // packing lists/budgets ("Other structured data ... can use a ```json
-  // block"), meant to travel via the structuredData side-channel above.
-  // But finalText is what's actually shown in the chat bubble (there's no
-  // markdown/JSON renderer on the client, just a plain whitespace-pre-wrap
-  // div) -- without stripping, the raw JSON block is displayed verbatim
-  // AND duplicated into structuredData. Strip it here so the model's own
-  // "Always summarize actions in plain language" prose is what the user
-  // sees, with the JSON reserved for whichever future UI actually renders
-  // structuredData.
-  if (Object.keys(structuredData).length > 0) {
-    const stripped = finalText.replace(/```json\s*[\s\S]*?```/g, "").trim();
-    finalText = stripped || "Done — see the details below.";
+  if (held) {
+    const rest = finalText.startsWith(shown.trim())
+      ? finalText.slice(shown.trim().length)
+      : `\n\n${finalText}`;
+    if (rest) input.onToken?.(shown ? rest : finalText);
   }
 
   // FORMAL CONFIDENCE CALCULATION
@@ -594,31 +597,6 @@ export async function runAgentLoop(
   const grounding =
     totalToolCalls === 0 ? 1.0 : Math.min(1, groundingSignals.verified / (totalToolCalls || 1));
   const coverage = finalText.length > 50 ? 1.0 : 0.5; // Heuristic for now
-
-  // RECOVERY TRIGGER: If model hallucinated JSON instead of tool call
-  if (structuredData.itineraryUpdate && !toolsUsed.includes("modify_itinerary")) {
-    console.log("[Atlas:Recovery] Hallucinated itinerary update detected. Executing fallback...");
-    const toolResult = await executeTool(
-      "modify_itinerary",
-      JSON.stringify(structuredData.itineraryUpdate),
-      input.context,
-      deps,
-    );
-    if (toolResult.success) {
-      toolsUsed.push("modify_itinerary (hallucinated-recovery)");
-      const data = toolResult.data as any;
-      if (data?.mutations) {
-        mutations.push(...data.mutations);
-      }
-    } else if ((toolResult.data as any)?.requiresConfirmation) {
-      // The gated recovery call created a DB pending action instead of
-      // executing; surface it so the user gets the confirm/reject buttons
-      // rather than an orphaned pending row that silently expires.
-      waitFor("modify_itinerary", toolResult.data);
-    } else {
-      console.error("[Atlas:Recovery] Fallback execution failed:", toolResult.error);
-    }
-  }
 
   const formalConfidence = calculateFormalConfidence({
     tools: toolSuccessRate,
@@ -633,7 +611,8 @@ export async function runAgentLoop(
     // The chat labels these "updated" or "saved", which isn't true of a change
     // still waiting for a click.
     toolsUsed: toolsUsed.filter(
-      (t) => ran.has(t) || !pendingConfirmations.some((p) => p.toolName === t),
+      (t) =>
+        ran.has(t) || !(edits.tools.has(t) || pendingConfirmations.some((p) => p.toolName === t)),
     ),
     structuredData: Object.keys(structuredData).length > 0 ? structuredData : undefined,
     confidence: formalConfidence,
@@ -641,7 +620,21 @@ export async function runAgentLoop(
     mutations: mutations.length > 0 ? mutations : undefined,
     tokensUsed: totalTokens,
     pendingConfirmations,
+    undo,
   };
+}
+
+/** A reply that opens like data, or has a code block: not shown until it has been checked. */
+const MAYBE_JSON = /^\s*[{[]|```/;
+
+/** Nobody should be shown data. What is left is "" when the reply was nothing else. */
+function withoutJson(text: string): string {
+  const rest = text.replace(/```(?:json)?\s*[{[][\s\S]*?(?:```|$)/g, "").trim();
+  try {
+    return typeof JSON.parse(rest) === "object" ? "" : rest;
+  } catch {
+    return rest;
+  }
 }
 
 /**
@@ -674,12 +667,6 @@ function extractStructuredData(text: string): AgentStructuredData {
       }
       if (parsed.accommodation !== undefined && parsed.buffer !== undefined) {
         result.budgetBreakdown = parsed;
-      }
-      if (parsed.activities && parsed.dayIndex !== undefined) {
-        result.itineraryUpdate = {
-          ...parsed,
-          action: parsed.action || "replace_day", // Default to replace_day for hallucinations
-        };
       }
       if (parsed.summary && parsed.results && Array.isArray(parsed.results)) {
         result.agentCollaboration = parsed;

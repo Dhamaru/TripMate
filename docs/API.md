@@ -128,13 +128,13 @@ All routes require auth.
 
 All routes require auth.
 
-| Method      | Path               | Description                                                        |
-| ----------- | ------------------ | ------------------------------------------------------------------ |
-| POST        | `/chat`            | **AI:** send a message                                             |
-| GET         | `/chat/stream`     | **AI:** SSE response stream (same-origin only)                     |
-| GET, DELETE | `/history/:tripId` | Read or clear a conversation                                       |
-| POST        | `/confirm-action`  | Confirm a pending destructive action (body: `{ pendingActionId }`) |
-| POST        | `/reject-action`   | Reject a pending destructive action (body: `{ pendingActionId }`)  |
+| Method      | Path               | Description                                                       |
+| ----------- | ------------------ | ----------------------------------------------------------------- |
+| POST        | `/chat`            | **AI:** send a message                                            |
+| GET         | `/chat/stream`     | **AI:** SSE response stream (same-origin only)                    |
+| GET, DELETE | `/history/:tripId` | Read or clear a conversation                                      |
+| POST        | `/confirm-action`  | Confirm a card, or press Undo (body: `{ pendingActionId }`)       |
+| POST        | `/reject-action`   | Reject a pending destructive action (body: `{ pendingActionId }`) |
 
 ## Orchestrator: `/orchestrator`
 

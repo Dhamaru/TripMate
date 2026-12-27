@@ -58,9 +58,11 @@ TripMate/
 ├── server/
 │   ├── agent/
 │   │   ├── agentLoop.ts         # Atlas: two Gemini model slots
+│   │   ├── tripChanges.ts       # What one Atlas change is, and when it needs a card (pure)
+│   │   ├── tripEdits.ts         # Collects, saves and undoes the changes of one question
 │   │   ├── tools/handlers/      # weatherHandler, currencyHandler, placesHandler,
-│   │   │                        # journalToolHandler, modifyItineraryHandler,
-│   │   │                        # expenseToolHandler, collaboratorToolHandler, etc.
+│   │   │                        # journalToolHandler, tripHandler,
+│   │   │                        # collaboratorToolHandler, etc.
 │   │   └── multiAgent/
 │   │       ├── MasterOrchestrator.ts
 │   │       └── agents/          # SuggestionAgent, HeroImageAgent, ItineraryAgent,
@@ -189,6 +191,7 @@ See [`API.md`](API.md) for the endpoint reference, grouped by router.
 
 - Canonical list: `CONTEXT.md` → "Security invariants (do not break)". Keep this summary aligned; do not duplicate full rules elsewhere.
 - Trip-scoped routes/tools/socket actions enforce server-side RBAC (viewer read-only; editor/owner mutations explicit; owner-only where coded).
+- The server decides which Atlas changes need a card: one small change is saved with an Undo, and removals, replacements or two or more changes in one question become one card.
 - Atlas destructive actions never trust model `confirmed:true`; server verifies DB-backed pending action (owner, pending, unexpired, hash match, RBAC, atomic single-use) before dispatch.
 - Zod allowlists strip/reject unknown keys; upload magic-byte signatures validated before storage; CSRF on by default except `NODE_ENV=test` (Bearer exempt); JWT HS256 + session revocation enforced.
 
@@ -488,7 +491,7 @@ Events:
 - Trip room (`trip:<id>`): `presence-update`, `trip-mutation` (with a `type` such as `itinerary-updated`), `atlas-thinking`
 - User room (`user:<id>`): `notification`, `notification-read`, `notification-deleted`
 
-Collaborative writes use atomic `$push`/`$pull`/`$set` rather than `.save()`, so concurrent edits don't overwrite each other. `modifyItineraryHandler.ts` is the exception and uses compare-and-swap on `updatedAt`.
+Collaborative writes use atomic `$push`/`$pull`/`$set` rather than `.save()`, so concurrent edits don't overwrite each other. Atlas's `tripEdits.ts` is the exception and uses compare-and-swap on `updatedAt`.
 
 ### Notifications
 

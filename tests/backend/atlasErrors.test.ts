@@ -116,20 +116,14 @@ const swap = (over: Record<string, unknown> = {}) =>
 
 describe("Atlas when something goes wrong", () => {
   it("changes a stop's cost on a day that has a stop without a time", async () => {
-    const { done } = await ask(swap(), { content: "Press Confirm." });
-    expect(done.pendingConfirmations.map((p: any) => p.summary)).toEqual([
-      'Change "Dinner" on Day 3 of Paris: cost from 900 to 400?',
-    ]);
-    await request(app)
-      .post("/api/v1/agent/confirm-action")
-      .set("Authorization", `Bearer ${token}`)
-      .send({ pendingActionId: done.pendingConfirmations[0].id })
-      .expect(200);
+    const { done, text } = await ask(swap(), { content: "Dinner is ₹400 now." });
+    expect(text).toBe("Dinner is ₹400 now.");
+    expect(done.pendingConfirmations).toEqual([]);
+    expect(done.undo.summary).toBe('Changed "Dinner" on Day 3: price from ₹900 to ₹400');
     const trip: any = await TripModel.findById(tripId).lean();
-    // Stops without a time stay after the timed ones.
     expect(trip.itinerary[2].activities.map((a: any) => [a.title, a.cost])).toEqual([
-      ["Louvre", 1500],
       ["Dinner", 400],
+      ["Louvre", 1500],
     ]);
   });
 
@@ -150,7 +144,7 @@ describe("Atlas when something goes wrong", () => {
   });
 
   it("points to the change when Atlas proposes one and says nothing", async () => {
-    const { text, done } = await ask(swap(), {});
+    const { text, done } = await ask(swap({ action: "remove_activity", activity: undefined }), {});
     expect(done.pendingConfirmations).toHaveLength(1);
     expect(done.message ?? text).toContain("press Confirm");
   });
@@ -186,7 +180,7 @@ describe("what the server logs", () => {
     await ask(swap({ activityId: "zz" }), { content: "Not found." });
     expect(entry("ATLAS_TOOL_FAILED")).toMatchObject({
       tool: "modify_itinerary",
-      error: expect.stringContaining('"zz" not found'),
+      error: expect.stringContaining("No such stop on Day 3"),
       requestId: expect.any(String),
     });
   });
@@ -254,6 +248,6 @@ describe("what the server logs", () => {
 
 it("is told to ask when a change could mean more than one thing", () => {
   const prompt = buildSystemPrompt({ tripId: "t1" } as any);
-  expect(prompt).toMatch(/could mean more than one stop or expense/);
-  expect(prompt).toMatch(/ask one short question/);
+  expect(prompt).toMatch(/two readings would change different things/);
+  expect(prompt).toMatch(/ask\s+one short question/);
 });

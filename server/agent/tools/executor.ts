@@ -13,12 +13,10 @@ import {
   translateHandler,
   budgetHandler,
   tripPlannerHandler,
-  modifyItineraryHandler,
   userPreferencesHandler,
   updateUserPreferencesHandler,
   packingListToolHandler,
   journalToolHandler,
-  expenseToolHandler,
   collaboratorToolHandler,
 } from "./handlers";
 
@@ -32,9 +30,13 @@ import { parseToolArgs } from "./toolSchemas";
 import { getMasterOrchestrator } from "../multiAgent/MasterOrchestrator";
 import { buildPendingSummary, createPendingAction, gatedActionForCall } from "../pendingActions";
 import { requireTripAccessAsync } from "./rbac";
+import { APPLY_CHANGES, TripEdits, applyChanges } from "../tripEdits";
+import type { Change } from "../tripChanges";
 import logger from "../../logger";
 
 export interface ExecutorDeps {
+  /** This question's trip changes, saved or asked about once Atlas has finished. */
+  edits?: TripEdits;
   openai: OpenAI | null;
   TripModel?: any;
   aiService: {
@@ -153,8 +155,14 @@ async function checkAndRunTool(
     };
   }
 
+  if (name === "modify_itinerary" || name === "manage_expense") {
+    return changeTrip(name, parsedArgs, context, deps);
+  }
+
   const gated = gatedActionForCall(name, parsedArgs);
-  if (gated) {
+  // A packing list of your own, with no trip, has nobody else to protect.
+  const personal = name === "manage_packing_list" && !parsedArgs.tripId && !context.tripId;
+  if (gated && !personal) {
     if (!context.userId) {
       return {
         success: false,
@@ -178,23 +186,6 @@ async function checkAndRunTool(
         error: "Trip not found or access denied",
         durationMs: Date.now() - start,
       };
-    }
-
-    // Try an edit without saving it, so the person is never asked to confirm
-    // one that can't work and Atlas can still correct itself.
-    if (name === "modify_itinerary") {
-      const trial = await modifyItineraryHandler(
-        { ...(parsedArgs as any), tripId },
-        context.userId,
-        { aiService: deps.aiService, TripModel: deps.TripModel, dryRun: true },
-      );
-      if (!trial.success) return trial;
-    }
-    if (
-      name === "manage_expense" &&
-      !(access.trip.expenses || []).some((e: any) => e?.id === parsedArgs.expenseId)
-    ) {
-      return { success: false, error: "Expense not found", durationMs: Date.now() - start };
     }
 
     // Server-generated from validated args + the trip doc we just authorized,
@@ -223,6 +214,32 @@ async function checkAndRunTool(
   }
 
   return dispatchTool(name, parsedArgs, context, deps, start);
+}
+
+/** Adds to this question's changes. Without a question around it, settles straight away. */
+async function changeTrip(
+  name: string,
+  args: Record<string, any>,
+  context: AgentContext,
+  deps: ExecutorDeps,
+): Promise<ToolResult> {
+  const edits = deps.edits ?? new TripEdits(context.userId || "", deps);
+  const tripId = args.tripId || context.tripId || "";
+  const result =
+    name === "modify_itinerary"
+      ? await edits.addStops(tripId, args.changes)
+      : await edits.addExpense(tripId, args);
+  if (deps.edits || !result.success) return result;
+
+  const { undo, cards, failed, mutations } = await edits.settle();
+  if (failed) return { success: false, error: failed };
+  if (undo) return { success: true, data: { message: `${undo.summary}.`, undo, mutations } };
+  const { id, ...card } = cards[0];
+  return {
+    success: false,
+    error: "Confirmation required: nothing has changed until they press the button shown.",
+    data: { requiresConfirmation: true, pendingActionId: id, ...card },
+  };
 }
 
 /** The actual per-tool dispatch, separated from executeTool so the
@@ -335,6 +352,10 @@ export async function dispatchTool(
           { tripId: (args as any).tripId || context.tripId || "", action: "get" },
           context.userId || "",
         );
+        {
+          const planned = deps.edits?.waiting(String((result.data as any)?.id ?? "")) ?? [];
+          if (planned.length) (result.data as any).notSavedYet = planned;
+        }
         break;
 
       case "finalize_trip_plan":
@@ -344,11 +365,12 @@ export async function dispatchTool(
         );
         break;
 
-      case "modify_itinerary":
-        result = await modifyItineraryHandler(
-          { ...(args as any), tripId: (args as any).tripId || context.tripId || "" },
+      case APPLY_CHANGES:
+        result = await applyChanges(
           context.userId || "",
-          { aiService: deps.aiService, TripModel: deps.TripModel },
+          context.tripId || "",
+          (args as { changes: Change[] }).changes,
+          deps.TripModel,
         );
         break;
 
@@ -369,13 +391,6 @@ export async function dispatchTool(
       case "create_journal_entry":
         result = await journalToolHandler(
           { ...(args as any), tripId: (args as any).tripId || context.tripId },
-          context.userId || "",
-        );
-        break;
-
-      case "manage_expense":
-        result = await expenseToolHandler(
-          { ...(args as any), tripId: (args as any).tripId || context.tripId || "" },
           context.userId || "",
         );
         break;
