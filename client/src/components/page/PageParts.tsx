@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { LogoSmall } from "@/components/TripMateLogo";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import "./parts.css";
 
 interface PageHeadProps {
   title: ReactNode;
@@ -27,13 +29,18 @@ interface EmptyProps {
   testId?: string;
   /** This is all there is on the page, so its line is the page title. */
   page?: boolean;
+  /** Nothing has been added yet: draw the trail. Leave it off when something failed. */
+  trail?: boolean;
+  /** The next step is on its way: the trail keeps walking until it's here. */
+  busy?: boolean;
 }
 
 /** Nothing here yet, or something failed: say so, then offer the way on. */
-export function Empty({ title, children, action, testId, page }: EmptyProps) {
+export function Empty({ title, children, action, testId, page, trail, busy }: EmptyProps) {
   const Title = page ? "h1" : "h2";
   return (
-    <div className="empty" data-testid={testId}>
+    <div className="empty" data-testid={testId} aria-busy={busy || undefined}>
+      {trail && <Trail busy={busy} />}
       <Title>{title}</Title>
       {children && <p>{children}</p>}
       {action}
@@ -41,13 +48,73 @@ export function Empty({ title, children, action, testId, page }: EmptyProps) {
   );
 }
 
-/** Loading, held still. */
-export function Still({ label }: { label: string }) {
+// 24 dots along a gentle wave, with a pin at each third of the way.
+const DOTS = Array.from({ length: 24 }, (_, i) => {
+  const x = 12 + i * 12;
+  return { x, y: 48 + Math.round(Math.sin(i / 3.4) * 9) };
+});
+const PINS = [3, 12, 21];
+
+/** A route drawing itself: dots, then three pins, then an outline card under each. */
+function Trail({ busy }: { busy?: boolean }) {
   return (
-    <div className="still py-6" role="status">
-      <p className="text-muted-foreground">{label}</p>
-      <span />
-      <span />
+    <svg
+      viewBox="0 0 300 118"
+      className="trail"
+      data-busy={busy || undefined}
+      data-testid="empty-trail"
+      aria-hidden="true"
+    >
+      {DOTS.map((d, i) => (
+        <circle key={d.x} cx={d.x} cy={d.y} r="1.8" style={{ "--i": i } as CSSProperties} />
+      ))}
+      {PINS.map((at, i) => {
+        const { x, y } = DOTS[at];
+        return (
+          <g key={at} style={{ "--i": i } as CSSProperties}>
+            <rect className="trail-card" x={x - 34} y={y + 12} width="68" height="42" rx="3" />
+            <path
+              className="trail-pin"
+              d={`M${x} ${y}c-5-9-11-13-11-22a11 11 0 1 1 22 0c0 9-6 13-11 22z`}
+            />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+// One wait often hands over to the next (the page's code, then its data). The
+// logo carries on from where it was instead of starting again.
+let since = 0;
+let left = -1000;
+
+/**
+ * The one sign that something is on its way: the logo, and nothing at all for the
+ * first 300ms. `small` sits inside a list, a panel or a map.
+ */
+export function Still({ label, small }: { label: string; small?: boolean }) {
+  const [start] = useState(() => {
+    const now = performance.now();
+    if (now - left > 250) since = now;
+    return since - now;
+  });
+  useEffect(
+    () => () => {
+      left = performance.now();
+    },
+    [],
+  );
+  return (
+    <div
+      className={small ? "still still-small" : "still"}
+      role="status"
+      data-testid="still"
+      style={{ "--from": `${Math.round(start)}ms` } as CSSProperties}
+    >
+      <LogoSmall />
+      <span className="sr-only">{label}</span>
+      {!small && <p aria-hidden="true">Still going. Your connection may be slow.</p>}
     </div>
   );
 }

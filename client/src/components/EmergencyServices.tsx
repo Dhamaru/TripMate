@@ -1,3 +1,4 @@
+import { ToolAbout } from "@/components/page/ToolAbout";
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PageHead, Still } from "@/components/page/PageParts";
@@ -260,7 +261,10 @@ export function EmergencyServices({
   return (
     <div data-testid="emergency-services" className="split">
       <section className="split-stay">
-        <PageHead title="Emergency" className="mb-5" />
+        <PageHead title="Emergency" />
+        <div className="mb-5">
+          <ToolAbout tool="emergency" />
+        </div>
         <button type="button" className="sos" onClick={handleSOSCall} data-testid="button-sos">
           <span>{sos ? `Emergency number in ${country}` : "Emergency number"}</span>
           <strong>Call {anyone}</strong>

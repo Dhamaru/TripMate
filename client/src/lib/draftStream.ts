@@ -1,14 +1,13 @@
 import type { DraftStage } from "@shared/draftStages";
 
-/** What each server step means to the person waiting. */
-export const STAGE_TEXT: Record<DraftStage, string> = {
-  costs: "Checking what this trip costs",
-  research: "Looking up what's there",
-  draft: "Writing your days",
-  check: "Your days are written. Checking they fit together",
-  redraft: "Some of it didn't fit. Writing those days again",
-  places: "Checking the places and where they are",
-  backup: "That draft didn't work out. Building a simpler one from places we can find",
+const STAGES: Record<DraftStage, true> = {
+  costs: true,
+  research: true,
+  draft: true,
+  check: true,
+  redraft: true,
+  places: true,
+  backup: true,
 };
 
 /**
@@ -30,7 +29,7 @@ export async function readDraft(
   const read = (line: string) => {
     if (!line.trim()) return;
     const said = JSON.parse(line);
-    if (said.stage in STAGE_TEXT) onStage(said.stage);
+    if (said.stage in STAGES) onStage(said.stage);
     if (said.plan) plan = said.plan;
   };
   try {

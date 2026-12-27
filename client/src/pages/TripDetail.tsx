@@ -1162,7 +1162,7 @@ export default function TripDetail() {
   if ((tripLoading || awaitingRetry) && !trip) {
     return (
       <div className="page">
-        <Still label="Loading trip details" />
+        <Still label="Opening your trip" />
       </div>
     );
   }
@@ -1600,7 +1600,17 @@ export default function TripDetail() {
               weather={weather}
               onShowHotels={() => handleViewInPlaces("hotels")}
             />
-            <Tabs value={activeMainTab} onValueChange={setActiveMainTab}>
+            <Tabs
+              value={activeMainTab}
+              onValueChange={(tab) => {
+                setActiveMainTab(tab);
+                // Further down, the new tab would open with its top under the bar.
+                if (tabsStuck)
+                  requestAnimationFrame(() =>
+                    document.querySelector(".tabs-top")?.scrollIntoView({ block: "start" }),
+                  );
+              }}
+            >
               <div className="tabs-top" ref={tabsTop} />
               <TabsList className="trip-tabs" data-stuck={tabsStuck || undefined}>
                 <TabsTrigger value="itinerary" data-testid="tab-itinerary">
@@ -1627,8 +1637,13 @@ export default function TripDetail() {
               )}
 
               <TabsContent value="itinerary" className={solo ? "trip-solo" : "room-split"}>
+                <p className="tab-note">
+                  {solo
+                    ? "Your day-by-day plan. Add, move or change any stop."
+                    : 'Your day-by-day plan. Tap "I\'m in" or "Skip" so the group knows.'}
+                </p>
                 {out && <OutNote tripId={String(trip.id)} />}
-                {!solo && !out && (
+                {!solo && !out && spots.length > 0 && (
                   <VotePrompt
                     total={spots.length}
                     left={unvoted.length}
@@ -1678,7 +1693,20 @@ export default function TripDetail() {
               </TabsContent>
 
               <TabsContent value="map" className="trip-tab">
-                <Suspense fallback={<Still label="Loading the map" />}>
+                <p className="tab-note">Your planned stops, in visiting order.</p>
+                {spots.length === 0 && (
+                  <Empty
+                    trail
+                    title="No stops on the map yet"
+                    testId="map-empty"
+                    action={
+                      <Button onClick={() => setActiveMainTab("itinerary")}>Go to the plan</Button>
+                    }
+                  >
+                    Stops you add to the plan get a pin here.
+                  </Empty>
+                )}
+                <Suspense fallback={<Still label="Opening the map" />}>
                   <TripMap
                     destination={trip.destination}
                     itinerary={Array.isArray(trip.itinerary) ? trip.itinerary : []}
@@ -1699,12 +1727,16 @@ export default function TripDetail() {
               </TabsContent>
 
               <TabsContent value="budget" className="trip-tab">
-                <Suspense fallback={<Still label="Loading the budget" />}>
+                <p className="tab-note">
+                  Estimates and what you've spent. These aren't booked prices.
+                </p>
+                <Suspense fallback={<Still label="Opening the budget" />}>
                   <BudgetTracker trip={trip} canEdit={canEditTrip} />
                 </Suspense>
               </TabsContent>
 
               <TabsContent value="places" className="trip-tab">
+                <p className="tab-note">Ideas nearby. Nothing joins your plan until you add it.</p>
                 <div id="suggested-places-section">
                   <h2>What are you looking for?</h2>
                   <div className="mt-4 flex flex-wrap gap-2">
@@ -1721,6 +1753,20 @@ export default function TripDetail() {
                       </button>
                     ))}
                   </div>
+                  {placeLists.every((l) => !l.on) && (
+                    <Empty
+                      trail
+                      title="Nothing showing yet"
+                      testId="places-empty"
+                      action={
+                        <Button onClick={() => setShowSpots(true)} data-testid="button-show-sights">
+                          Show sights
+                        </Button>
+                      }
+                    >
+                      Pick hotels, food or sights to see what's around {trip.destination}.
+                    </Empty>
+                  )}
                   {placeLists
                     .filter((l) => l.on)
                     .map((l) => {
@@ -1744,9 +1790,7 @@ export default function TripDetail() {
                             </p>
                           )}
                           {l.loading ? (
-                            <p className="py-4 text-muted-foreground">
-                              Looking for {l.label.toLowerCase()}
-                            </p>
+                            <Empty trail busy title={`Looking for ${l.label.toLowerCase()}`} />
                           ) : l.failed ? (
                             <div className="py-4" data-testid={`error-${l.key}`}>
                               <p className="mb-3">
@@ -1761,9 +1805,9 @@ export default function TripDetail() {
                               </Button>
                             </div>
                           ) : items.length === 0 ? (
-                            <p className="py-4 text-muted-foreground">
-                              No {l.label.toLowerCase()} found here.
-                            </p>
+                            <Empty trail title={`No ${l.label.toLowerCase()} found`}>
+                              The search worked, but nothing came back for {trip.destination}.
+                            </Empty>
                           ) : (
                             <ul className="rows mt-2">
                               {items.map((p: any) => (
@@ -1788,6 +1832,7 @@ export default function TripDetail() {
               </TabsContent>
 
               <TabsContent value="overview" className="trip-tab">
+                <p className="tab-note">Dates, travellers and notes, with tips for this place.</p>
                 <div className="flex items-center justify-between gap-3">
                   <h2>The trip</h2>
                   <TripStatusBadge status={trip.status} />

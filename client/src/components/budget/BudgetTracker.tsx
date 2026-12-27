@@ -1,3 +1,4 @@
+import { Empty } from "@/components/page/PageParts";
 import { useState, type FormEvent } from "react";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { formatOther } from "@/lib/expenseTotals";
@@ -384,7 +385,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       <section>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="h-tall">Expenses</h2>
-          {canEdit && !isAdding && (
+          {canEdit && !isAdding && expenses.length > 0 && (
             <Button
               variant="outline"
               onClick={() => setIsAdding(true)}
@@ -405,9 +406,18 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
           />
         )}
         {expenses.length === 0 && !isAdding && (
-          <p className="py-4 text-muted-foreground">
-            Nothing logged yet.{canEdit && " Add what you've paid so far."}
-          </p>
+          <Empty
+            trail
+            title="Nothing spent yet"
+            testId="budget-empty"
+            action={
+              canEdit && <Button onClick={() => setIsAdding(true)}>Add what you've paid</Button>
+            }
+          >
+            {canEdit
+              ? "Log a ticket, a room or a meal and it counts against your budget."
+              : "Expenses show up here once someone logs one."}
+          </Empty>
         )}
         <ul className="rows mt-2">
           {expenses.map((expense) =>

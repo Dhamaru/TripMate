@@ -1,9 +1,54 @@
-.packed-count {
-  font: 400 6rem/0.85 var(--tall);
+.case-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
 }
-.packed-count span {
-  margin-left: 0.625rem;
-  font: 500 1.125rem/1 var(--sans);
+.packed-count {
+  font: 400 2.5rem/1 var(--tall);
+}
+.suitcase {
+  flex: none;
+  width: 6rem;
+  overflow: visible;
+}
+.case-line {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 3;
+}
+.case-fill {
+  fill: var(--action);
+  transform-box: fill-box;
+  transform-origin: bottom;
+  transition: transform 300ms ease-out;
+}
+/* The straps close once everything is in. */
+.case-straps {
+  opacity: 0;
+  transition: opacity 300ms ease-out 200ms;
+}
+[data-full] .case-straps {
+  opacity: 1;
+}
+.pack-hop {
+  position: fixed;
+  z-index: 60;
+  max-width: 60vw;
+  overflow: hidden;
+  padding: 0.25rem 0.625rem;
+  border-radius: 4px;
+  background: var(--text);
+  color: var(--ground);
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .case-fill,
+  .case-straps {
+    transition: none;
+  }
 }
 .seasons {
   display: grid;
@@ -65,6 +110,19 @@
   color: var(--soft);
   text-decoration: line-through;
 }
+.pack-tick-only {
+  flex: none;
+  margin-right: 0.625rem;
+  min-width: 44px;
+}
+.pack-rename {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border-bottom: 2px solid var(--edge);
+  background: none;
+  font-size: 1rem;
+}
 .pack-name {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -119,7 +177,7 @@
   .tabbar,
   .pack-grip,
   .pack-quantity,
-  .packing .meter,
+  .pack-hop,
   .pack-head svg,
   body ol[tabindex] {
     display: none !important;

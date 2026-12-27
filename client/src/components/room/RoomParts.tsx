@@ -1,3 +1,4 @@
+import { Still } from "@/components/page/PageParts";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/components/layout/ThemeProvider";
@@ -408,9 +409,7 @@ export function RoomLoading({ label, testId }: { label: string; testId: string }
         <LogoLink />
       </div>
       <div className="notice-body">
-        <p className="loading-label">{label}</p>
-        <span className="loading-bar" />
-        <span className="loading-bar loading-bar-short" />
+        <Still label={label} />
       </div>
     </div>
   );

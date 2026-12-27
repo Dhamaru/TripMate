@@ -1,3 +1,4 @@
+import { ToolAbout } from "@/components/page/ToolAbout";
 import { useEffect, useRef, useState } from "react";
 import { Field, PageHead } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
@@ -294,7 +295,10 @@ export default function WeatherPage() {
     <div className="page">
       <div className="split">
         <div className="split-stay grid gap-6">
-          <PageHead title="Weather" />
+          <div>
+            <PageHead title="Weather" />
+            <ToolAbout tool="weather" />
+          </div>
           <form
             className="grid gap-3"
             onSubmit={(e) => {

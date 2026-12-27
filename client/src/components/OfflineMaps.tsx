@@ -1,3 +1,4 @@
+import { ToolAbout } from "@/components/page/ToolAbout";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { Field, PageHead } from "@/components/page/PageParts";
@@ -962,6 +963,7 @@ export function OfflineMaps() {
 
       <div className="maps-panel">
         <PageHead title="Maps" />
+        <ToolAbout tool="maps" />
         {offlineModeRegion && (
           <div className="maps-offline">
             <p>You're in your saved map of {offlineModeRegion.name}.</p>

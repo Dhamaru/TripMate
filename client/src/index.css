@@ -393,20 +393,6 @@ body [aria-invalid="true"]:is(input, textarea, select, button) {
     margin: 0.75rem 0 1.25rem;
     color: var(--soft);
   }
-  .still span {
-    display: block;
-    height: 1.5rem;
-    margin-top: 0.75rem;
-    background: var(--raise);
-  }
-  .still span:first-of-type {
-    width: 88%;
-    height: 4rem;
-  }
-  .still span:last-of-type {
-    width: 55%;
-  }
-
   .tag {
     display: inline-flex;
     align-items: center;

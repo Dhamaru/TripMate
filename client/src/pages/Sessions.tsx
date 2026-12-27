@@ -112,7 +112,9 @@ export default function Sessions() {
             Check your connection.
           </Empty>
         ) : sessions.length === 0 ? (
-          <Empty title="No devices">Nothing is signed in right now.</Empty>
+          <Empty trail title="No devices">
+            Nothing is signed in right now.
+          </Empty>
         ) : (
           <ul className="rows">
             {sessions.map((s) => (

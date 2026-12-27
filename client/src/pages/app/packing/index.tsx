@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Reorder } from "framer-motion";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Empty, Field, PageHead, Still } from "@/components/page/PageParts";
+import { ToolAbout } from "@/components/page/ToolAbout";
+import { ToastAction } from "@/components/ui/toast";
+import { Suitcase, hop } from "./Suitcase";
 import { SortablePackingItem } from "@/components/SortablePackingItem";
 import {
   AlertDialog,
@@ -229,6 +232,8 @@ export default function PackingChecklist() {
   // not — no data is ever silently lost by tab-switching mid-edit.
   const contextKey =
     selectedTripId !== "none" ? `trip:${selectedTripId}` : `season:${activeSeason}`;
+  const contextRef = useRef(contextKey);
+  contextRef.current = contextKey;
   const gearDraftsRef = useRef<Record<string, { items: PackingItem[]; dirty: boolean }>>({});
   const prevContextKeyRef = useRef<string | null>(null);
 
@@ -670,12 +675,26 @@ export default function PackingChecklist() {
     updateLocalItems(newItems);
   };
 
-  const handleToggle = (index: number) => {
+  const suitcase = useRef<SVGSVGElement>(null);
+  // Lists that have had their "All packed" already.
+  const cheered = useRef(new Set<string>());
+  const cheer = (now: PackingItem[]) => {
+    if (!now.length || !now.every((i) => i.packed) || cheered.current.has(contextKey)) return;
+    cheered.current.add(contextKey);
+    toast({ title: "All packed", description: "Save the list and you're ready to go." });
+  };
+
+  const handleToggle = (index: number, row: Element | null) => {
     const newItems = items.map((item, i) =>
       i === index ? { ...item, packed: !item.packed } : item,
     );
+    if (newItems[index].packed) hop(row, suitcase.current, newItems[index].name);
     updateLocalItems(newItems);
+    cheer(newItems);
   };
+
+  const handleRename = (index: number, name: string) =>
+    updateLocalItems(items.map((item, i) => (i === index ? { ...item, name } : item)));
 
   const toggleCategory = (cat: string) => {
     const newSet = new Set(collapsedCategories);
@@ -821,14 +840,40 @@ export default function PackingChecklist() {
       });
       return;
     }
-    const newItems = items.filter((_, i) => i !== index);
-    updateLocalItems(newItems);
+    const gone = items[index];
+    const from = contextKey;
+    updateLocalItems(items.filter((_, i) => i !== index));
+    toast({
+      title: `${gone.name} deleted`,
+      action: (
+        <ToastAction
+          altText={`Put ${gone.name} back`}
+          data-testid="undo-delete-item"
+          onClick={() => {
+            const back = (list: PackingItem[]) => {
+              const at = Math.max(0, index - localDocItems.length);
+              return [...list.slice(0, at), gone, ...list.slice(at)];
+            };
+            // Another list may be open by now: it goes back where it came from.
+            const draft = gearDraftsRef.current[from];
+            if (contextRef.current === from) {
+              setLocalGearItems(back);
+              setIsDirtyGear(true);
+            } else if (draft) {
+              gearDraftsRef.current[from] = { items: back(draft.items), dirty: true };
+            }
+          }}
+        >
+          Undo
+        </ToastAction>
+      ),
+    });
   };
 
   const handleAdd = () => {
     if (!newItemName.trim()) return;
     const newItem: IPackingListItem = {
-      name: newItemName,
+      name: newItemName.trim(),
       quantity: 1,
       packed: false,
       category: "Misc",
@@ -905,7 +950,11 @@ export default function PackingChecklist() {
 
   const dirty = isDirtyGear || isDirtyDocs;
   const saving = createListMutation.isPending || updateListMutation.isPending;
-  const setAll = (packed: boolean) => updateLocalItems(items.map((i) => ({ ...i, packed })));
+  const setAll = (packed: boolean) => {
+    const now = items.map((i) => ({ ...i, packed }));
+    updateLocalItems(now);
+    cheer(now);
+  };
 
   if (!packingLists) {
     return (
@@ -933,22 +982,22 @@ export default function PackingChecklist() {
     <div className="packing">
       <div className="split">
         <div className="split-stay grid gap-6">
-          <PageHead title="Packing" />
           <div>
-            <p className="packed-count" aria-live="polite">
-              {packedCount}
-              <span>of {items.length} packed</span>
-            </p>
+            <PageHead title="Packing" />
+            <ToolAbout tool="packing" />
+          </div>
+          <div>
+            <div className="case-row">
+              <Suitcase part={items.length ? packedCount / items.length : 0} at={suitcase} />
+              <p className="packed-count" aria-live="polite" data-testid="packed-count">
+                {packedCount} of {items.length} packed
+              </p>
+            </div>
             {!currentList && !documentsList && !dirty && (
               <p className="mt-2 text-muted-foreground">
                 A list to start from. Tick or change anything, then save it.
               </p>
             )}
-            <div className="meter mt-3">
-              <span
-                style={{ width: `${items.length ? (packedCount / items.length) * 100 : 0}%` }}
-              />
-            </div>
           </div>
 
           <div className="no-print grid gap-5">
@@ -1109,7 +1158,8 @@ export default function PackingChecklist() {
                               key={`${item.name}-${shown.slice(0, i).filter((s) => s.name === item.name).length}`}
                               item={item}
                               editing={editing}
-                              onToggle={() => handleToggle(at)}
+                              onToggle={(row) => handleToggle(at, row)}
+                              onRename={(name) => handleRename(at, name)}
                               onDelete={() => handleDelete(at)}
                               onQuantity={(qty) => handleQuantityChange(at, qty)}
                               onMove={(by) => moveItem(category, shown, item, by)}

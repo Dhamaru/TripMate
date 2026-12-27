@@ -1,3 +1,4 @@
+import { ToolAbout } from "@/components/page/ToolAbout";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Field, PageHead, Still } from "@/components/page/PageParts";
@@ -196,7 +197,10 @@ export function CurrencyConverter() {
   return (
     <div className="split" data-testid="currency-converter">
       <div className="split-stay grid gap-6">
-        <PageHead title="Currency">What a price is in your own money.</PageHead>
+        <div>
+          <PageHead title="Currency" />
+          <ToolAbout tool="currency" />
+        </div>
         <Field id="currency-amount" label="Amount">
           <Input
             id="currency-amount"

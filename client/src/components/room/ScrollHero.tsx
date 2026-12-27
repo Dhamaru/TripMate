@@ -76,7 +76,7 @@ export function ScrollHero({
 
   return (
     <div
-      className={`hero${poster ? " hero-poster" : ""}${compact ? " hero-compact" : ""}${reveal ? " hero-reveal" : ""}${/[gjpqy]/.test(place || "") ? " hero-low" : ""}`}
+      className={`hero${poster ? " hero-poster" : ""}${photo ? " hero-photo" : ""}${compact ? " hero-compact" : ""}${reveal ? " hero-reveal" : ""}${/[gjpqy]/.test(place || "") ? " hero-low" : ""}`}
       data-scrolled={scrolled || undefined}
       data-named={named || undefined}
       data-stuck={stuck || undefined}
@@ -105,7 +105,12 @@ export function ScrollHero({
         </div>
       )}
       <div className="hero-bar">
-        <span className="hero-fill" />
+        <span className="hero-fill">
+          {/* The same slice of the photo, so it stays in view while you read. */}
+          {photo && (
+            <img src={photo.sm} alt="" style={{ objectPosition: photo.focus }} aria-hidden="true" />
+          )}
+        </span>
         {lead}
         <span className="hero-slot">
           {!inApp && <LogoLink className="room-wordmark hero-mark" />}

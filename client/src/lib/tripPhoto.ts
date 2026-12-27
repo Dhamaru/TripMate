@@ -45,7 +45,7 @@ export function useTripPhoto(destination?: string, image?: TripImage) {
           alt: image?.imageCaption || destination || "",
           focus: "50% 50%",
           // Any sky, even a white one, still leaves 4.5:1 for the words on it.
-          veil: 0.65,
+          veil: 0.68,
           ...credit,
         }
       : null;
