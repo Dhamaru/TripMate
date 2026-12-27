@@ -39,7 +39,6 @@ export interface ExecutorDeps {
   TripModel?: any;
   aiService: {
     peekWeather?: (city: string) => any | null;
-    emergency: (location: string) => Promise<unknown>;
     searchPlaces: (query: string, timeoutMs?: number) => Promise<any[]>;
     calculateBudgetBreakdown: (
       totalBudget: number,
@@ -264,9 +263,7 @@ export async function dispatchTool(
         break;
 
       case "get_emergency_info":
-        result = await emergencyHandler(args as { destination: string; infoType?: string }, {
-          aiService: deps.aiService,
-        });
+        result = await emergencyHandler(args as { destination: string; infoType?: string });
         break;
 
       case "get_travel_hacks": {

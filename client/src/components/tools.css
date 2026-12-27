@@ -133,6 +133,9 @@
   gap: 0.875rem;
   padding: 1.25rem 0;
 }
+.near .btn {
+  white-space: nowrap;
+}
 @container page (min-width: 860px) {
   .tool-list a {
     grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);

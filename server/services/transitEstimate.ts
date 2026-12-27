@@ -17,7 +17,10 @@ const FARES: Record<string, [number, number]> = {
 };
 const CAR_PER_KM = 9;
 
-function haversineKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+export function haversineKm(
+  a: { lat: number; lon: number },
+  b: { lat: number; lon: number },
+): number {
   const rad = (d: number) => (d * Math.PI) / 180;
   const h =
     Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
@@ -111,7 +114,7 @@ async function photon(q: string): Promise<Coords | null> {
 const geocoded = new Map<string, Coords>();
 
 /** Known city table, then Nominatim, then Photon. Throws only if both services fail. */
-async function geocode(q: string): Promise<Coords | null> {
+export async function geocode(q: string): Promise<Coords | null> {
   const name = q.trim().toLowerCase();
   const seen = geocoded.get(name);
   if (seen) return seen;

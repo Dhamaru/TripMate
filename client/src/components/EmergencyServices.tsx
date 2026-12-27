@@ -26,7 +26,24 @@ export interface EmergencyService {
 
 interface EmergencyResponse {
   services: EmergencyService[];
+  /** Kinds of help the server couldn't look up: not the same as there being none. */
+  failed?: EmergencyService["type"][];
   countryCode?: string;
+}
+
+const PLURAL: Record<EmergencyService["type"], string> = {
+  hospital: "hospitals",
+  police: "police stations",
+  pharmacy: "pharmacies",
+  embassy: "embassies",
+  fire: "fire stations",
+};
+
+/** "Karimnagar, Telangana, India" is in IN. Only countries whose numbers we have. */
+export function countryInName(place: string): string {
+  const last = place.split(",").pop()!.trim();
+  const said = ({ UK: "United Kingdom", USA: "United States" } as Record<string, string>)[last];
+  return Object.keys(COUNTRY_SOS).find((code) => countryName(code) === (said ?? last)) ?? "";
 }
 
 /** The trip you're on, or else the next one. */
@@ -37,9 +54,13 @@ export function tripAhead(trips: Trip[] = [], today = new Date().toISOString().s
     .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)))[0];
 }
 
+const listOf = (words: string[]) => new Intl.ListFormat("en").format(words);
+
 interface EmergencyServicesProps {
   location?: string;
   coords?: { lat: number; lon: number } | null;
+  /** The place in full, country last. Gives the numbers when the lookup can't. */
+  fullName?: string;
   /** The place search, shown between the numbers and what's nearby. */
   children?: ReactNode;
 }
@@ -47,6 +68,7 @@ interface EmergencyServicesProps {
 export function EmergencyServices({
   location = "Current Location",
   coords: propCoords,
+  fullName = "",
   children,
 }: EmergencyServicesProps) {
   const { toast } = useToast();
@@ -78,34 +100,38 @@ export function EmergencyServices({
   // and search around the wrong town. Rounded to 3 decimals (~110m) so live
   // tracking reuses the server's cache instead of 4 Places calls per move.
   const query = coords ? `${coords.lat.toFixed(3)},${coords.lon.toFixed(3)}` : locString;
-  const { data, isLoading, isError, refetch, fetchStatus } = useQuery<EmergencyResponse>({
-    queryKey: ["/api/v1/emergency", query],
-    // "Current Location" is a placeholder, not a place -- searching it
-    // literally returned nothing; wait for the parent to resolve coords.
-    enabled: !!coords || (!!locString && !/^current location$/i.test(locString)),
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/v1/emergency/${encodeURIComponent(query)}`);
-      // A failed request used to fall through to "No services found nearby",
-      // which on an emergency page reads as "there's no hospital here".
-      if (!res.ok) throw new Error(`emergency lookup failed: ${res.status}`);
-      const json = await res.json();
-      // No country in this one, so no local numbers either.
-      if (Array.isArray(json)) return { services: json };
-      return json;
-    },
-    staleTime: 30_000,
-  });
+  const { data, isLoading, isFetching, isError, refetch, fetchStatus } =
+    useQuery<EmergencyResponse>({
+      queryKey: ["/api/v1/emergency", query],
+      // "Current Location" is a placeholder, not a place -- searching it
+      // literally returned nothing; wait for the parent to resolve coords.
+      enabled: !!coords || (!!locString && !/^current location$/i.test(locString)),
+      queryFn: async () => {
+        const res = await apiRequest("GET", `/api/v1/emergency/${encodeURIComponent(query)}`);
+        // A failed request used to fall through to "No services found nearby",
+        // which on an emergency page reads as "there's no hospital here".
+        if (!res.ok) throw new Error(`emergency lookup failed: ${res.status}`);
+        const json = await res.json();
+        // No country in this one, so no local numbers either.
+        if (Array.isArray(json)) return { services: json };
+        return json;
+      },
+      staleTime: 30_000,
+    });
 
   const emergencyServices = data?.services || [];
   // Where you are, or, when that isn't known, where your trip is. The server
   // sends "DEFAULT" when it can't tell which country this is.
-  const hereIn = countryName(data?.countryCode ?? "");
+  const hereCode = countryName(data?.countryCode ?? "")
+    ? data!.countryCode!
+    : countryInName(fullName);
+  const hereIn = countryName(hereCode);
   const { data: trips } = useQuery<Trip[]>({ queryKey: ["/api/v1/trips?light=true"] });
   const trip = hereIn ? undefined : tripAhead(Array.isArray(trips) ? trips : []);
   const away = useCountryOf(trip?.destination ?? "", !isLoading);
   const country = hereIn || away.country;
   // The same table "Before you go" reads, so the two can't disagree.
-  const sos = COUNTRY_SOS[hereIn ? data!.countryCode! : away.code];
+  const sos = COUNTRY_SOS[hereIn ? hereCode : away.code];
   const anyone = sos?.common ?? ANYWHERE_SOS;
 
   const servicesWithDistance = useMemo(() => {
@@ -204,6 +230,27 @@ export function EmergencyServices({
   };
 
   const near = locString && known ? locString : "you";
+  const failed: EmergencyService["type"][] = isError
+    ? ["hospital", "police"]
+    : (data?.failed ?? []);
+  const onMaps = (kind: EmergencyService["type"]) =>
+    coords
+      ? `https://www.google.com/maps/search/${encodeURIComponent(PLURAL[kind])}/@${coords.lat},${coords.lon},14z`
+      : `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: `${PLURAL[kind]} near ${locString}` })}`;
+  const searchMaps = (kind: EmergencyService["type"]) => (
+    <a
+      className="btn"
+      href={onMaps(kind)}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid="link-search-google-maps"
+    >
+      Search in Google Maps
+    </a>
+  );
+  const none = !failed.length && servicesWithDistance.length === 0;
+  const noHospital =
+    !failed.includes("hospital") && !servicesWithDistance.some((s) => s.type === "hospital");
   const numbers = sos && [
     ["Police", sos.police],
     ["Ambulance", sos.medical],
@@ -251,65 +298,85 @@ export function EmergencyServices({
           <div data-testid="emergency-loading">
             <Still label="Finding hospitals and police" />
           </div>
-        ) : isError ? (
-          <div role="alert" className="mt-3">
-            <p>Nearby hospitals and police didn't load. The numbers above still work.</p>
-            <Button variant="outline" onClick={() => refetch()} className="mt-3">
-              Try again
-            </Button>
-          </div>
-        ) : fetchStatus === "idle" && !data ? (
+        ) : fetchStatus === "idle" && !data && !isError ? (
           <p className="mt-3 text-muted-foreground">
             Share your location or search for a place to see nearby hospitals and police.
           </p>
-        ) : servicesWithDistance.length === 0 ? (
-          <p className="mt-3 text-muted-foreground">
-            We found nothing listed nearby. Call the number above.
-          </p>
         ) : (
           <>
+            {failed.length > 0 && (
+              <div role="alert" className="mt-3" data-testid="emergency-failed">
+                <p>
+                  We couldn't look up {listOf(failed.map((kind) => PLURAL[kind]))}. There may well
+                  be some nearby. The numbers above still work.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2.5">
+                  <Button
+                    variant="outline"
+                    onClick={() => refetch()}
+                    disabled={isFetching}
+                    data-testid="button-emergency-retry"
+                  >
+                    {isFetching ? "Looking" : "Retry"}
+                  </Button>
+                  {searchMaps(failed.includes("hospital") ? "hospital" : failed[0])}
+                </div>
+              </div>
+            )}
+            {(none || noHospital) && (
+              <div className="mt-3" data-testid="emergency-none">
+                <p className="text-muted-foreground">
+                  {none
+                    ? "Google Maps lists no hospital or police station within 25 km. Call the number above."
+                    : "Google Maps lists no hospital within 25 km."}
+                </p>
+                {!failed.length && <div className="mt-3">{searchMaps("hospital")}</div>}
+              </div>
+            )}
             {servicesWithDistance.some((s) => s.latitude != null) && (
               <Suspense fallback={<Still label="Loading the map" />}>
                 <EmergencyMap here={coords} services={servicesWithDistance} />
               </Suspense>
             )}
-            <ul className="rows near mt-2">
-              {servicesWithDistance.map((service) => (
-                <li key={service.id} data-testid={`emergency-service-${service.id}`}>
-                  <div className="min-w-0">
-                    <h3>{service.name}</h3>
-                    <p>
-                      {service.type.charAt(0).toUpperCase() + service.type.slice(1)}
-                      {service.distance && `, ${service.distance} away`}
-                    </p>
-                    <p className="text-muted-foreground">{service.address}</p>
-                  </div>
-                  <div className="flex gap-2.5">
-                    <Button
-                      onClick={() => handleCallService(service)}
-                      variant="outline"
-                      className="flex-1"
-                    >
-                      Call
-                    </Button>
-                    {service.latitude != null && service.longitude != null ? (
-                      <a
-                        href={directionsUrl({ lat: service.latitude, lon: service.longitude })}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn flex-1"
+            {servicesWithDistance.length > 0 && (
+              <ul className="rows near mt-2">
+                {servicesWithDistance.map((service) => (
+                  <li key={service.id} data-testid={`emergency-service-${service.id}`}>
+                    <div className="min-w-0">
+                      <h3>{service.name}</h3>
+                      <p>
+                        {service.type.charAt(0).toUpperCase() + service.type.slice(1)}
+                        {service.distance && `, ${service.distance} away`}
+                      </p>
+                      <p className="text-muted-foreground">{service.address}</p>
+                    </div>
+                    <div className="flex gap-2.5">
+                      <Button
+                        onClick={() => handleCallService(service)}
+                        variant="outline"
+                        className="flex-1"
                       >
-                        Directions
-                      </a>
-                    ) : (
-                      <Button disabled variant="outline" className="flex-1">
-                        Directions
+                        Call
                       </Button>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
+                      {service.latitude != null && service.longitude != null ? (
+                        <a
+                          href={directionsUrl({ lat: service.latitude, lon: service.longitude })}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn flex-1"
+                        >
+                          Directions
+                        </a>
+                      ) : (
+                        <Button disabled variant="outline" className="flex-1">
+                          Directions
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </>
         )}
       </section>
