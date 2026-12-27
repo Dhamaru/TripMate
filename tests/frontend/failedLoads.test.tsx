@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { server } from "../mocks/server";
@@ -238,3 +238,40 @@ it.each([
   ],
   ["curl/8", ""],
 ])("names the browser in %s", (agent, name) => expect(browserName(agent)).toBe(name));
+
+describe("packing", () => {
+  const open = async () => {
+    down = false;
+    window.HTMLElement.prototype.scrollIntoView = () => {};
+    show(
+      <>
+        <Packing />
+        <Toaster />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /^Documents/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Misc/ }));
+  };
+  const count = () => screen.getByTestId("packed-count").textContent?.trim();
+
+  it("keeps what was already ticked, and counts ticks that land together", async () => {
+    await open();
+    expect(count()).toBe("1 of 9 packed");
+    const boxes = screen.getAllByRole("checkbox").filter((b) => b.ariaChecked !== "true");
+    act(() => boxes.slice(0, 5).forEach((b) => b.click()));
+    expect(count()).toBe("6 of 9 packed");
+  });
+
+  it("renames, deletes, and puts back with its tick", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const name = screen.getByLabelText("Rename My own snorkel");
+    fireEvent.change(name, { target: { value: "Fins" } });
+    fireEvent.blur(name);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Fins" }));
+    expect(count()).toBe("0 of 8 packed");
+    fireEvent.click(await screen.findByTestId("undo-delete-item"));
+    expect(count()).toBe("1 of 9 packed");
+    expect(screen.getByLabelText("Rename Fins")).toBeTruthy();
+  });
+});

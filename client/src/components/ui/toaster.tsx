@@ -21,7 +21,7 @@ function keepClear(stack: HTMLElement) {
   const header = document.querySelector(".shell-top")?.getBoundingClientRect().bottom ?? 0;
   const taken = Array.from(
     document.querySelectorAll<HTMLElement>(
-      "button, a[href], input, select, textarea, h1, .spot h3, [role=dialog] h2",
+      "button, a[href], input, select, textarea, h1, .spot h3, .packed-count, [role=dialog] h2",
     ),
   )
     .filter((el) => !stack.contains(el) && el.checkVisibility?.())

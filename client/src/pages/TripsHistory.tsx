@@ -100,9 +100,11 @@ export default function TripsHistory() {
         <PageHead
           title="Your trips"
           actions={
-            <Link href="/app/planner" className="btn btn-main">
-              New trip
-            </Link>
+            trips?.length ? (
+              <Link href="/app/planner" className="btn btn-main">
+                New trip
+              </Link>
+            ) : undefined
           }
         />
         {tools && (

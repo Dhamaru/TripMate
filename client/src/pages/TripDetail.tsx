@@ -1878,15 +1878,15 @@ export default function TripDetail() {
                   {hacks?.hacks?.length > 0 || hacks?.economicalAlternatives?.length > 0 ? (
                     <Tips tips={hacks} tripId={id!} destination={trip.destination} />
                   ) : (
-                    <p className="mt-2 text-muted-foreground" aria-live="polite">
+                    <div className="mt-2 text-muted-foreground" aria-live="polite">
+                      {hacksLoading && <Still small label="Looking up tips" />}
                       {hacksLoading
-                        ? hacksTakingLong
-                          ? "Still writing tips. This usually takes 10 to 30 seconds."
-                          : "Looking up tips"
+                        ? hacksTakingLong &&
+                          "Still writing tips. This usually takes 10 to 30 seconds."
                         : hacksFailed
                           ? "Tips aren't available right now. Try again later."
                           : "No tips for this trip yet."}
-                    </p>
+                    </div>
                   )}
                 </section>
 
@@ -1911,15 +1911,14 @@ export default function TripDetail() {
                       ))}
                     </ul>
                   ) : (
-                    <p className="mt-2 text-muted-foreground" aria-live="polite">
+                    <div className="mt-2 text-muted-foreground" aria-live="polite">
+                      {quietLoading && <Still small label="Looking for quieter places" />}
                       {quietLoading
-                        ? quietTakingLong
-                          ? "Still looking. This usually takes 10 to 30 seconds."
-                          : "Looking for quieter places"
+                        ? quietTakingLong && "Still looking. This usually takes 10 to 30 seconds."
                         : quietFailed
                           ? "We couldn't look right now. Try again later."
                           : "No quieter places found near here."}
-                    </p>
+                    </div>
                   )}
                 </section>
               </TabsContent>

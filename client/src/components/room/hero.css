@@ -1,6 +1,6 @@
 /* The hero is a lit screen in both themes, like the stage. It has no box of
    its own, so the bar can stay stuck for the whole page.
-   `data-scrolled`: off the top. `data-named`: the name is under the bar.
+   `data-scrolled`: off the top. `data-top`: the bar is stuck there. `data-named`: the name is under the bar.
    `data-stuck`: the whole opening is. */
 .hero {
   --ground: #12100e;
@@ -53,6 +53,13 @@ html:has(.hero) {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+/* A short opening shows the whole photo, not just its sky. On wide screens the photo
+   runs down both sides of the page, so there it stays full height. */
+@media (max-width: 1199.98px) {
+  .hero-reveal :is(.hero-back, .hero-fill img) {
+    height: min(100lvh, max(20rem, 68vw));
+  }
 }
 /* Two layers of dark. `--veil` is always there and is all the words need; this one
    lifts gently on the first scroll. Nothing ever shows the photo at full. */
@@ -111,7 +118,7 @@ html:has(.hero) {
   content: "";
   position: absolute;
   inset: 0;
-  background: rgb(18 16 14 / max(var(--veil), 0.65));
+  background: rgb(18 16 14 / var(--veil));
 }
 .hero-fill:not(:has(img))::after {
   content: "";
@@ -120,7 +127,7 @@ html:has(.hero) {
   height: 1rem;
   background: linear-gradient(var(--ground), transparent);
 }
-[data-scrolled] .hero-fill {
+[data-top] .hero-fill {
   opacity: 1;
 }
 .hero-lead {
@@ -635,6 +642,16 @@ html:has(.trip-page) {
   }
 }
 
+.trip-page .room-sheet {
+  min-height: 100svh; /* a short tab doesn't throw you back to the top */
+}
+/* Where a new tab starts when you're already further down: right under the bar. */
+.tabs-top {
+  scroll-margin-top: -4.75rem;
+}
+.trip-tab > .tab-note {
+  margin: -0.75rem 0 1.25rem;
+}
 .tab-note {
   max-width: 46ch;
   color: var(--soft);
@@ -655,7 +672,8 @@ html:has(.trip-page) {
     );
   }
   .hero-photo .hero-open::after {
-    inset-inline: calc(var(--pad) - 3rem);
+    /* `cqi` means this box here, so the same sum in percent. */
+    inset-inline: max(0px, calc((100% - 65rem) / 2 - 3rem));
   }
   .trip-page .hero-photo ~ .room-sheet .trip-tabs {
     margin-inline: calc(var(--pad) - 3rem);

@@ -119,8 +119,7 @@
   flex: 1;
   min-width: 0;
   min-height: 44px;
-  border-bottom: 2px solid var(--edge);
-  background: none;
+  padding-inline: 0.5rem;
   font-size: 1rem;
 }
 .pack-name {

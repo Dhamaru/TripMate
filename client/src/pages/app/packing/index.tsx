@@ -334,8 +334,12 @@ export default function PackingChecklist() {
   // passes the result to updateLocalItems, which resplits it back into
   // the two underlying buckets by is_mandatory.
   const items = [...localDocItems, ...localGearItems];
+  // Two ticks can land before the page has redrawn once: each builds on the last.
+  const latest = useRef(items);
+  latest.current = items;
 
   const updateLocalItems = (newItems: PackingItem[]) => {
+    latest.current = newItems;
     const docs = newItems.filter((i) => i.is_mandatory);
     const gear = newItems.filter((i) => !i.is_mandatory);
     setLocalDocItems(docs);
@@ -685,7 +689,7 @@ export default function PackingChecklist() {
   };
 
   const handleToggle = (index: number, row: Element | null) => {
-    const newItems = items.map((item, i) =>
+    const newItems = latest.current.map((item, i) =>
       i === index ? { ...item, packed: !item.packed } : item,
     );
     if (newItems[index].packed) hop(row, suitcase.current, newItems[index].name);

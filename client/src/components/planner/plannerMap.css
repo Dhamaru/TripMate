@@ -183,7 +183,7 @@
   }
   /* Once it's being drafted, the photo of the place is behind the map here too. */
   .stage-compact:has(.planner-map-open):has(.stage-photo) {
-    height: 46svh;
+    height: 40svh;
   }
   .stage:has(.planner-map-open):has(.stage-photo) > :not(.stage-top) {
     display: block;
