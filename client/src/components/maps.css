@@ -152,6 +152,22 @@
 .map-drop-place circle {
   fill: #12100e;
 }
+/* The one you picked: red and bigger, growing from its tip. */
+.is-picked .map-drop {
+  fill: #cf1d17;
+  stroke: #f6f0e6;
+  transform: scale(1.35);
+  transform-origin: 50% 95%;
+}
+.is-picked .map-drop circle {
+  fill: #f6f0e6;
+}
+.maps-place[aria-current] {
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+  box-shadow: inset 4px 0 0 var(--action);
+  background: var(--raise);
+}
 @media (min-width: 768px) {
   .maps {
     display: grid;
@@ -216,6 +232,12 @@
 /* Pins are for looking at while you drive. */
 .map-nav .leaflet-marker-pane {
   pointer-events: none;
+}
+.map-sheet .btn[aria-disabled="true"],
+.leaflet-popup .btn[aria-disabled="true"],
+.maps-place .btn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
 }
 .map-nav .leaflet-popup {
   display: none;
