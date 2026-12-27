@@ -12,16 +12,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import {
-  isDesktopApp,
-  isPushSupported,
-  notificationsOn,
-  turnOffNotifications,
-  turnOnNotifications,
-} from "@/lib/push";
+import { DeviceAlerts } from "@/components/DeviceAlerts";
+import { NotificationKinds } from "@/components/NotificationKinds";
 import { apiRequest, apiRequestJson, getCsrfToken } from "@/lib/queryClient";
 import type { User } from "@shared/schema";
 import { NAME_MAX } from "@shared/constants";
@@ -94,33 +88,6 @@ export default function Profile() {
   });
 
   const [isExporting, setIsExporting] = useState<boolean>(false);
-  const [pushEnabled, setPushEnabled] = useState<boolean>(false);
-  const [pushBusy, setPushBusy] = useState<boolean>(false);
-  const pushSupported = useMemo(() => isPushSupported(), []);
-  const desktopApp = useMemo(() => isDesktopApp(), []);
-  useEffect(() => {
-    void notificationsOn().then(setPushEnabled);
-  }, []);
-  const togglePush = async (checked: boolean) => {
-    setPushBusy(true);
-    try {
-      const problem = checked ? await turnOnNotifications() : await turnOffNotifications();
-      if (!problem) setPushEnabled(checked);
-      toast(
-        problem
-          ? { title: "Notifications are still off", description: problem, variant: "destructive" }
-          : { title: checked ? "Notifications on" : "Notifications off" },
-      );
-    } catch {
-      toast({
-        title: "That didn't change",
-        description: "Try again in a moment.",
-        variant: "destructive",
-      });
-    } finally {
-      setPushBusy(false);
-    }
-  };
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string>("");
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [isUploading, setIsUploading] = useState<boolean>(false);
@@ -682,23 +649,14 @@ export default function Profile() {
           <section>
             <h2>This app</h2>
             <div className="mt-4">
-              {(pushSupported || desktopApp) && (
-                <Setting
-                  title="Notifications"
-                  body={
-                    desktopApp
-                      ? "Trip changes and reminders while the app is open, even in the background."
-                      : "Trip changes and reminders on this device, even when TripMate is closed."
-                  }
-                >
-                  <Switch
-                    checked={pushEnabled}
-                    disabled={pushBusy}
-                    onCheckedChange={togglePush}
-                    aria-label="Notifications"
-                  />
-                </Setting>
-              )}
+              <div className="setting-wide" id="notifications">
+                <h3>Notifications</h3>
+                <DeviceAlerts />
+                <details>
+                  <summary>Choose what you hear about</summary>
+                  <NotificationKinds />
+                </details>
+              </div>
               <Setting
                 title="Your data"
                 body="Trips, journal, packing lists and account details in one file."

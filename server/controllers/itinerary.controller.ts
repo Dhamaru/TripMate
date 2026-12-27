@@ -110,7 +110,7 @@ export const addActivity = asyncHandler(async (req: Request, res: Response, next
     type: "itinerary-updated",
     title: "Itinerary updated",
     message: `${newActivity.title || "A new activity"} was added to your trip to ${trip.destination}.`,
-    link: `/app/trips/${tripId}`,
+    link: `/app/trips/${tripId}?tab=itinerary`,
     tripId,
     groupKey: `itinerary-updated:${tripId}`,
   });
@@ -208,7 +208,7 @@ export const updateActivity = asyncHandler(
       type: "itinerary-updated",
       title: "Itinerary updated",
       message: `${activity?.title || "An activity"} was updated on your trip to ${trip.destination}.`,
-      link: `/app/trips/${tripId}`,
+      link: `/app/trips/${tripId}?tab=itinerary`,
       tripId,
       groupKey: `itinerary-updated:${tripId}`,
     });
@@ -255,7 +255,7 @@ export const deleteActivity = asyncHandler(
         type: "itinerary-updated",
         title: "Itinerary updated",
         message: `${removed.title || "An activity"} was removed from your trip to ${trip.destination}.`,
-        link: `/app/trips/${tripId}`,
+        link: `/app/trips/${tripId}?tab=itinerary`,
         tripId,
         groupKey: `itinerary-updated:${tripId}`,
       });
@@ -310,7 +310,7 @@ export const trimItinerary = asyncHandler(
         type: "itinerary-updated",
         title: "Itinerary updated",
         message: `Your trip to ${trip.destination} was shortened to ${days} day${days === 1 ? "" : "s"}.`,
-        link: `/app/trips/${tripId}`,
+        link: `/app/trips/${tripId}?tab=itinerary`,
         tripId,
         groupKey: `itinerary-updated:${tripId}`,
       });

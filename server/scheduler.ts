@@ -83,6 +83,8 @@ interface Milestone {
   days: number; // daysUntil(startDate) this fires at
   title: string;
   message: (trip: TripDoc) => Promise<string> | string;
+  /** Where a tap goes for members, if not the plan. */
+  link?: (trip: TripDoc) => string;
   /** For friends who joined to vote, when the usual words name something they can't open. */
   forFriends?: (trip: TripDoc) => string;
 }
@@ -103,6 +105,7 @@ const MILESTONES: Milestone[] = [
       const packing = await packingProgressLine(String(t._id));
       return `Your trip to ${t.destination} is in 3 days.${packing ? " " + packing : " Check your packing list and bookings."}`;
     },
+    link: (t) => `/app/packing?tripId=${String(t._id)}`,
     forFriends: (t) => `Your trip to ${t.destination} is in 3 days.`,
   },
   {
@@ -147,6 +150,8 @@ function totalSpent(trip: TripDoc): number {
     .filter((e: any) => normalizeCurrency(e.currency, home) === home)
     .reduce((sum, e) => sum + (e.amount || 0), 0);
 }
+
+const planOf = (trip: { _id: unknown }) => `/app/trips/${String(trip._id)}?tab=itinerary`;
 
 /** Which friends get it: null is not for them, undefined is the same words. */
 type ForFriends = { message?: string; link?: string } | null;
@@ -193,7 +198,7 @@ export async function runReminderSweep(now = new Date()): Promise<void> {
         type: "trip-reminder",
         title,
         message,
-        link: link ?? `/app/trips/${String(trip._id)}`,
+        link: link ?? planOf(trip),
         tripId: String(trip._id),
       },
       { forFriends, only },
@@ -218,8 +223,8 @@ export async function runReminderSweep(now = new Date()): Promise<void> {
         const key = `${m.key}:${id}`;
         if (trip.remindersSent?.some((k) => k === key || k === m.key)) continue;
         const friends = m.forFriends?.(trip);
-        const forFriends = friends ? { message: friends } : {};
-        await fire(trip, key, m.title, await m.message(trip), undefined, forFriends, id);
+        const forFriends = friends ? { message: friends, link: planOf(trip) } : {};
+        await fire(trip, key, m.title, await m.message(trip), m.link?.(trip), forFriends, id);
       }
       continue;
     }
@@ -307,7 +312,7 @@ export async function runReminderSweep(now = new Date()): Promise<void> {
         `/app/feedback?tripId=${String(trip._id)}&type=trip-experience&destination=${encodeURIComponent(trip.destination)}`,
         {
           message: `Hope ${trip.destination} was everything you hoped for.`,
-          link: `/app/trips/${String(trip._id)}`,
+          link: planOf(trip),
         },
       );
     }

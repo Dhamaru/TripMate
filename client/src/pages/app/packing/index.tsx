@@ -1,3 +1,4 @@
+import { useSearch } from "wouter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Reorder } from "framer-motion";
@@ -159,14 +160,15 @@ export default function PackingChecklist() {
     queryKey: ["/api/v1/trips?light=true"],
   });
 
+  const search = useSearch();
   // Deep-linked from a trip's own page (?tripId=...) — pre-select it
   // instead of leaving the user to hunt for it in the dropdown.
   useEffect(() => {
-    const tripId = new URLSearchParams(window.location.search).get("tripId");
+    const tripId = new URLSearchParams(search).get("tripId");
     if (tripId && userTrips?.some((t) => getId(t) === tripId)) {
       setSelectedTripId(tripId);
     }
-  }, [userTrips]);
+  }, [userTrips, search]);
 
   const {
     data: templates,

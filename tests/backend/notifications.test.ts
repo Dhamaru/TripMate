@@ -16,7 +16,14 @@ vi.mock("../../server/agent/tools/handlers/weatherHandler", () => ({
   })),
 }));
 
+// Atlas writes recaps and packing lists; these stand in for it.
+vi.mock("../../server/agent/agentLoop", async (orig) => ({
+  ...(await orig<object>()),
+  runAgentLoop: vi.fn(async () => ({ message: '{"title":"Our secret night","summary":"S"}' })),
+}));
+
 import request from "supertest";
+import { MasterOrchestrator } from "../../server/agent/multiAgent/MasterOrchestrator";
 import { NOTIFICATION_TYPES } from "@shared/constants";
 import {
   JournalEntryModel,
@@ -147,7 +154,7 @@ describe("trip notifications", () => {
     ]);
     for (const n of theirs) {
       expect(`${n.title} ${n.message}`).not.toMatch(PRIVATE);
-      expect(n.link).toBe(`/app/trips/${trip}`);
+      expect(n.link).toBe(`/app/trips/${trip}?tab=itinerary`);
     }
   });
 
@@ -381,26 +388,25 @@ describe("trip notifications", () => {
       push.send.mockClear();
     };
 
-    it("goes straight out by day, and waits for morning by night", async () => {
+    it("goes out by day, and waits for morning by night", async () => {
       await device(owner);
       const one = await note(owner, "One");
       await fresh();
-      await deliver(one, NOON);
+      await deliver(one);
+      await sendHeldPushes(NOON);
       expect(sent()).toMatchObject([{ title: "News", body: "One" }]);
       expect(push.send.mock.calls[0][2]).toMatchObject({ urgency: "high" });
 
       push.send.mockClear();
       const two = await note(owner, "Two");
       await fresh();
-      await deliver(one, NIGHT);
-      await deliver(two, NIGHT);
+      await deliver(one);
+      await deliver(two);
       await sendHeldPushes(NIGHT);
       expect(sent()).toEqual([]);
       const morning = new Date(NIGHT.getTime() + 9 * 3_600_000);
       await Promise.all([sendHeldPushes(morning), sendHeldPushes(morning)]);
-      expect(sent()).toMatchObject([
-        { title: "2 updates on your trip to Goa", body: "Latest: Two" },
-      ]);
+      expect(sent()).toMatchObject([{ title: "2 updates on your trip to Goa", body: "News" }]);
       await sendHeldPushes(morning);
       expect(sent()).toHaveLength(1);
     });
@@ -412,7 +418,7 @@ describe("trip notifications", () => {
         waiting.push(await note(p, "Held"));
       }
       await fresh();
-      for (const n of waiting) await deliver(n, NIGHT);
+      for (const n of waiting) await deliver(n);
       expect(await NotificationModel.countDocuments({ pushHeld: true })).toBe(3);
       await NotificationModel.updateOne({ userId: owner.id }, { $set: { read: true } });
       await TripModel.updateOne({ _id: trip }, {
@@ -425,6 +431,248 @@ describe("trip notifications", () => {
       await sendHeldPushes(NOON);
       expect(sent()).toEqual([]);
       expect(await NotificationModel.countDocuments({ pushHeld: true })).toBe(0);
+    });
+
+    it("makes one alert of several edits, and says nothing private in it", async () => {
+      await device(editor);
+      for (const title of ["Casino", "Clinic", "Bar"]) await addStop(owner, title);
+      await settled();
+      await sendHeldPushes(NOON);
+      expect(sent()).toEqual([
+        {
+          title: "Itinerary updated",
+          body: "Open TripMate to see 3 changes.",
+          url: `/app/trips/${trip}?tab=itinerary`,
+        },
+      ]);
+      // Still unread: the bell counts on, the phone stays quiet.
+      await addStop(owner, "Museum");
+      await settled();
+      await sendHeldPushes(NOON);
+      expect(sent()).toHaveLength(1);
+      expect((await notes(editor)).map((n) => n.count)).toEqual([4]);
+    });
+
+    it("makes one alert of a morning's reminders", async () => {
+      await device(owner);
+      await starts(-1, {
+        expenses: [{ id: "e", amount: 900, currency: "INR", category: "food", date: NOON }],
+      });
+      await runReminderSweep(NOON);
+      await settled();
+      await sendHeldPushes(NOON);
+      expect(sent()).toHaveLength(1);
+      expect(sent()[0].title).toBe("3 updates on your trip to Goa");
+      expect(sent()[0].body).toContain("Day 2 in Goa");
+      expect(JSON.stringify(sent())).not.toMatch(/90%|900|₹/);
+    });
+
+    it("sends a test only to the device that asked, day or night, for guests too", async () => {
+      await device(owner);
+      await device(ravi);
+      const ask = (who: Person, whose: Person) =>
+        request(app)
+          .post("/api/v1/push/test")
+          .set(who.auth)
+          .send({ endpoint: `https://fcm.googleapis.com/fcm/send/${whose.id}` });
+      expect((await ask(ravi, ravi)).status).toBe(200);
+      expect(sent()).toMatchObject([{ title: "Notifications work", test: true }]);
+      expect((await ask(ravi, owner)).status).toBe(404);
+      push.send.mockRejectedValueOnce({ statusCode: 410 });
+      expect((await ask(owner, owner)).status).toBe(404);
+      expect(await PushSubscriptionModel.countDocuments({ userId: owner.id })).toBe(0);
+      expect((await request(app).post("/api/v1/push/test").send({})).status).toBe(401);
+    });
+  });
+
+  const addStop = (who: Person, title: string) =>
+    request(app)
+      .post(`/api/v1/trips/${trip}/itinerary/activity`)
+      .set(who.auth)
+      .send({ dayIndex: 0, activity: { title } });
+
+  // One row a kind: what happens, who hears, where a tap goes, what the alert may say.
+  describe("every kind", () => {
+    const spend = { amount: 4321, currency: "INR", category: "Food" };
+    const plan = () => `/app/trips/${trip}?tab=itinerary`;
+    const journal = (title: string) =>
+      request(app)
+        .post("/api/v1/journal")
+        .set(owner.auth)
+        .send({ title, content: "c", tripId: trip });
+    type Row = [
+      string,
+      string,
+      () => Promise<unknown>,
+      "all" | "members",
+      () => RegExp | string,
+      string,
+    ];
+    const rows: Row[] = [
+      [
+        "a stop added",
+        "itinerary-updated",
+        () => addStop(owner, "Secret bar"),
+        "all",
+        plan,
+        "Secret bar",
+      ],
+      [
+        "a stop changed",
+        "itinerary-updated",
+        () =>
+          request(app)
+            .put(`/api/v1/trips/${trip}/itinerary/activity/a1`)
+            .set(owner.auth)
+            .send({ dayIndex: 0, data: { title: "Secret bar" } }),
+        "all",
+        plan,
+        "Stop a1",
+      ],
+      [
+        "a stop removed",
+        "itinerary-updated",
+        () =>
+          request(app)
+            .delete(`/api/v1/trips/${trip}/itinerary/activity/a1`)
+            .set(owner.auth)
+            .send({ dayIndex: 0 }),
+        "all",
+        plan,
+        "Stop a1",
+      ],
+      [
+        "an expense",
+        "expense-updated",
+        () => request(app).post(`/api/v1/trips/${trip}/expenses`).set(owner.auth).send(spend),
+        "members",
+        () => `/app/trips/${trip}?tab=budget`,
+        "4321",
+      ],
+      [
+        "the budget and dates",
+        "trip-updated",
+        () =>
+          request(app)
+            .put(`/api/v1/trips/${trip}`)
+            .set(owner.auth)
+            .send({ budget: 7777, days: 4, destination: "Goa" }),
+        "members",
+        () => `/app/trips/${trip}?tab=overview`,
+        "budget",
+      ],
+      [
+        "a journal entry",
+        "journal-updated",
+        () => journal("My diary"),
+        "members",
+        () => /^\/app\/journal\/\w+$/,
+        "My diary",
+      ],
+      [
+        "a recap",
+        "recap-generated",
+        async () => {
+          for (const t of ["1", "2", "3"]) await journal(t);
+          await settled();
+          await NotificationModel.deleteMany({});
+          return request(app).post(`/api/v1/journal/recap/${trip}`).set(owner.auth);
+        },
+        "members",
+        () => /^\/app\/journal\/\w+$/,
+        "Our secret night",
+      ],
+      [
+        "a packing list",
+        "packing-updated",
+        () => {
+          vi.spyOn(MasterOrchestrator.prototype, "run").mockResolvedValueOnce({
+            results: [
+              {
+                agent: "PackingAgent",
+                success: true,
+                data: { categories: [{ name: "A", items: [{ label: "Pills" }] }] },
+              },
+            ],
+          } as any);
+          return request(app).post(`/api/v1/packing/generate/${trip}`).set(owner.auth);
+        },
+        "members",
+        () => `/app/packing?tripId=${trip}`,
+        "Pills",
+      ],
+      ["a vote", "vote-updated", () => vote(owner, "a1", 1), "all", plan, "a1"],
+    ];
+
+    it.each(rows)("%s", async (_name, type, act, who, link, secret) => {
+      const everyone = [owner, editor, ravi, meera];
+      for (const p of everyone) await device(p);
+      const res: any = await act();
+      expect([200, 201, 204]).toContain(res.status);
+      await settled();
+      await sendHeldPushes(NOON);
+      const heard = who === "all" ? [editor, ravi, meera] : [editor];
+      for (const p of everyone) {
+        const got = await notes(p);
+        expect(got.map((n) => n.type)).toEqual(heard.includes(p) ? [type] : []);
+        for (const n of got)
+          expect(n.link).toEqual(link() instanceof RegExp ? expect.stringMatching(link()) : link());
+      }
+      const calls = push.send.mock.calls.map((c: any[]) => [c[0].endpoint.split("/").pop(), c[1]]);
+      expect(calls.map(([id]) => id).sort()).toEqual(heard.map((p) => p.id).sort());
+      for (const [, body] of calls) expect(body).not.toContain(secret);
+
+      // Switched off: nothing in the bell, nothing on the phone.
+      await NotificationModel.deleteMany({});
+      push.send.mockClear();
+      await UserModel.updateMany({}, { $set: { mutedNotificationTypes: [type] } });
+      if (type !== "vote-updated") await act();
+      await settled();
+      expect(await NotificationModel.countDocuments({ type })).toBe(0);
+    });
+
+    it("being added and taken off, to that person only, with a way in", async () => {
+      const kiran = await signUp("kiran@realmail.in");
+      await request(app)
+        .post(`/api/v1/trips/${trip}/collaborators`)
+        .set(owner.auth)
+        .send({ email: "kiran@realmail.in", role: "viewer" });
+      await settled();
+      expect(await notes(kiran, "collaborator-invite")).toMatchObject([
+        {
+          title: "Added to a trip",
+          message: "Test User added you as a viewer on their trip to Goa.",
+          link: plan(),
+        },
+      ]);
+      expect((await notes(ravi)).map((n) => n.type)).toEqual(["member-status"]);
+      expect(await notes(owner)).toEqual([]);
+      await NotificationModel.deleteMany({});
+      await device(kiran);
+      await request(app).delete(`/api/v1/trips/${trip}/collaborators/${kiran.id}`).set(owner.auth);
+      await settled();
+      expect(await notes(kiran)).toMatchObject([
+        { type: "collaborator-removed", link: "/app/trips" },
+      ]);
+      for (const p of [owner, editor, ravi]) expect(await notes(p)).toEqual([]);
+      // Not at 3am, though it isn't about a trip they're on any more.
+      await sendHeldPushes(NIGHT);
+      expect(push.send).not.toHaveBeenCalled();
+      await sendHeldPushes(NOON);
+      expect(push.send).toHaveBeenCalledTimes(1);
+    });
+
+    it("doesn't call it a change when the edit form sends the same details back", async () => {
+      const t: any = await TripModel.findById(trip).lean();
+      const res = await request(app).put(`/api/v1/trips/${trip}`).set(owner.auth).send({
+        destination: t.destination,
+        budget: t.budget,
+        days: t.days,
+        startDate: t.startDate,
+        notes: "Bring shoes",
+      });
+      expect(res.status).toBe(200);
+      expect(await notes(editor)).toEqual([]);
     });
   });
 

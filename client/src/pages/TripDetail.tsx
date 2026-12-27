@@ -58,7 +58,7 @@ import { haversineMeters } from "@/lib/geo";
 import { z } from "zod";
 import { logInfo, logError } from "@/lib/logger";
 import { isUnauthorizedError } from "@/lib/authUtils";
-import { Link, useParams, useLocation } from "wouter";
+import { Link, useParams, useLocation, useSearch } from "wouter";
 import { useAuthStore, useTripStore, useAgentStore } from "@/store";
 import type { Trip, JournalEntry } from "@/types/api.types";
 import { useTripFx } from "@/hooks/useTripFx";
@@ -779,12 +779,11 @@ export default function TripDetail() {
   // opens straight into the edit form — ONCE. Strip the param immediately so
   // it doesn't re-open the form every time `trip` refetches (e.g. right
   // after a successful save, which was reopening the editor).
-  const editDeepLinkHandled = useRef(false);
+  // Also when a notification for this trip is tapped with the trip already open.
+  const search = useSearch();
   const [startInvite, setStartInvite] = useState(false);
   useEffect(() => {
-    if (editDeepLinkHandled.current) return;
-    editDeepLinkHandled.current = true;
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(search);
     if (params.get("edit") === "1") {
       setIsEditing(true);
     }
@@ -798,7 +797,7 @@ export default function TripDetail() {
     if (params.get("edit") === "1" || params.get("invite") === "1" || tab) {
       window.history.replaceState(null, "", window.location.pathname);
     }
-  }, []);
+  }, [search]);
 
   const seededFor = useRef("");
   useEffect(() => {

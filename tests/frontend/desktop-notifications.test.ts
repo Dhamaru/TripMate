@@ -24,8 +24,10 @@ describe("desktop app notifications", () => {
     }
     vi.stubGlobal("Notification", FakeNotification);
     localStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2027, 2, 10, 12) });
   });
   afterEach(() => {
+    vi.useRealTimers();
     delete (window as any).chrome;
     vi.unstubAllGlobals();
   });
@@ -36,14 +38,21 @@ describe("desktop app notifications", () => {
   });
 
   it("shows a Windows notification only when enabled and the window is in the background", async () => {
-    const n = { id: "1", title: "Trip updated", message: "Day 2 changed" };
+    const n = { id: "1", type: "expense-updated", title: "Expense added", message: "₹900" };
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     showDesktopNotification(n, () => {});
     expect(shown).toHaveLength(0);
 
     expect(await setDesktopNotifications(true)).toBe("ok");
     showDesktopNotification(n, () => {});
-    expect(shown).toEqual([{ title: "Trip updated", body: "Day 2 changed" }]);
+    expect(shown).toEqual([{ title: "Expense added", body: "Open TripMate to see what changed." }]);
+
+    // Not again for the same burst, and not at night.
+    showDesktopNotification({ ...n, grouped: true, count: 2 }, () => {});
+    vi.setSystemTime(new Date(2027, 2, 10, 23));
+    showDesktopNotification(n, () => {});
+    vi.setSystemTime(new Date(2027, 2, 10, 12));
+    expect(shown).toHaveLength(1);
 
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     showDesktopNotification(n, () => {});

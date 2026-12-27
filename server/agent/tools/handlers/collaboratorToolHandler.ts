@@ -6,7 +6,7 @@ import { TripModel, UserModel } from "@shared/schema";
 import { socketService } from "../../../services/SocketService";
 import { closeLink } from "../../../services/leftTrip";
 import { removeVotes } from "../../../services/removeVotes";
-import { notifyUser, tellGroupAboutMember } from "../../../notifications";
+import { notifyUser, tellAdded, tellGroupAboutMember } from "../../../notifications";
 import { sendCollaboratorInviteEmail } from "../../../email";
 import { requireTripAccessAsync } from "../rbac";
 
@@ -89,7 +89,12 @@ export async function collaboratorToolHandler(
         data: updated,
         actorId: userId,
       });
-      if (updated) void tellGroupAboutMember(updated, userToAddId, "joined", userId);
+      if (updated) {
+        void tellGroupAboutMember(updated, userToAddId, "joined", userId);
+        tellAdded(userToAddId, userId, updated, args.role).catch((e) =>
+          console.error("[Atlas:Collaborator] invite notification failed:", e),
+        );
+      }
       setImmediate(async () => {
         try {
           const inviter = await UserModel.findById(userId);
@@ -105,16 +110,8 @@ export async function collaboratorToolHandler(
             access.trip._id,
             args.role || "editor",
           );
-          await notifyUser({
-            userId: userToAddId,
-            type: "collaborator-invite",
-            title: "Added to a trip",
-            message: `${inviterName} added you as a${args.role === "viewer" ? " viewer" : "n editor"} on their trip to ${destination}.`,
-            link: `/app/trips/${access.trip._id}`,
-            tripId: access.trip._id,
-          });
         } catch (e) {
-          console.error("[Atlas:Collaborator] Invite email/notification failed:", e);
+          console.error("[Atlas:Collaborator] Invite email failed:", e);
         }
       });
       return {
@@ -152,7 +149,8 @@ export async function collaboratorToolHandler(
         userId: args.collaboratorId,
         type: "collaborator-removed",
         title: "Removed from a trip",
-        message: `You were removed as a collaborator on the trip to ${access.trip.destination}.`,
+        message: `You were taken off the trip to ${access.trip.destination}.`,
+        link: "/app/trips",
       });
       return {
         success: true,

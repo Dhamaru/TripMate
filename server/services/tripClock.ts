@@ -36,6 +36,10 @@ export async function keepZone(userId: string, zone?: string) {
   );
 }
 
+/** Someone's own time zone, for news that isn't about a trip they're on. */
+export const homeZone = async (userId: string) =>
+  (await UserModel.findById(userId).select("timeZone").lean())?.timeZone ?? FALLBACK;
+
 /** Their own time zone, or the destination's if their device hasn't said. */
 export async function ownZone(trip: ZonedTrip, userId: string): Promise<string> {
   const person = await UserModel.findById(userId).select("timeZone").lean();

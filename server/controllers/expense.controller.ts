@@ -49,7 +49,7 @@ export const addExpense = asyncHandler(async (req: Request, res: Response, next:
     type: "expense-updated",
     title: "Expense added",
     message: `${newExpense.amount} ${newExpense.currency} (${newExpense.category}) added to your trip to ${trip.destination}.`,
-    link: `/app/trips/${tripId}`,
+    link: `/app/trips/${tripId}?tab=budget`,
     tripId,
     groupKey: `expense-updated:${tripId}`,
   });
@@ -88,7 +88,7 @@ export const updateExpense = asyncHandler(
       type: "expense-updated",
       title: "Expense updated",
       message: `An expense was updated on your trip to ${trip.destination}.`,
-      link: `/app/trips/${tripId}`,
+      link: `/app/trips/${tripId}?tab=budget`,
       tripId,
       groupKey: `expense-updated:${tripId}`,
     });
@@ -118,7 +118,7 @@ export const deleteExpense = asyncHandler(
       type: "expense-updated",
       title: "Expense removed",
       message: `An expense was removed from your trip to ${trip.destination}.`,
-      link: `/app/trips/${tripId}`,
+      link: `/app/trips/${tripId}?tab=budget`,
       tripId,
       groupKey: `expense-updated:${tripId}`,
     });

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import {
+  alertHelp,
+  alertSetup,
   answeredAboutNotifications,
   shouldAskAboutNotifications,
   turnOnNotifications,
@@ -19,11 +21,12 @@ export function NotifyPrompt() {
     };
   }, []);
 
+  const setup = alertSetup();
   const turnOn = async () => {
     setBusy(true);
     const wrong = await turnOnNotifications().catch(() => "Try again in a moment.");
     setBusy(false);
-    if (wrong) return setProblem(wrong);
+    if (wrong) return setProblem([wrong, ...alertHelp(alertSetup())].join(" "));
     answeredAboutNotifications(false);
     setOpen(false);
   };
@@ -37,6 +40,11 @@ export function NotifyPrompt() {
           Reminders before you go, and when friends vote or join. Between 8am and 8pm your time, or
           local time once the trip starts.
         </p>
+        {setup === "add-to-home" && (
+          <p data-testid="notify-iphone">
+            On iPhone and iPad this needs TripMate on your Home Screen. {alertHelp(setup).join(" ")}
+          </p>
+        )}
         {problem && (
           <p className="room-error" role="alert">
             {problem}
@@ -44,15 +52,17 @@ export function NotifyPrompt() {
         )}
       </div>
       <div className="notify-ask-row">
-        <button
-          type="button"
-          className="btn btn-main"
-          disabled={busy}
-          onClick={() => void turnOn()}
-          data-testid="notify-on"
-        >
-          Turn on
-        </button>
+        {setup !== "add-to-home" && (
+          <button
+            type="button"
+            className="btn btn-main"
+            disabled={busy}
+            onClick={() => void turnOn()}
+            data-testid="notify-on"
+          >
+            Turn on
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-ghost"

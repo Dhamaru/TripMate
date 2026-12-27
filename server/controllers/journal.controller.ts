@@ -99,7 +99,7 @@ export const createEntry = asyncHandler(async (req: Request, res: Response, next
       type: "journal-updated",
       title: "New journal entry",
       message: `A new entry was added to the journal for your trip to ${accessTrip.destination}.`,
-      link: `/app/journal`,
+      link: `/app/journal/${entry.id}`,
       tripId: entry.tripId.toString(),
       groupKey: `journal-updated:${entry.tripId.toString()}`,
     });

@@ -260,7 +260,7 @@ export const generateRecap = async (req: Request, res: Response, next: NextFunct
       type: "recap-generated",
       title: "Trip recap ready",
       message: `A new recap "${parsed.title}" was generated for your trip to ${trip.destination}.`,
-      link: `/app/trips/${tripId}`,
+      link: `/app/journal/${recapEntry.id}`,
       tripId,
     });
     return res.json({ success: true, data: { recap: recapEntry } });

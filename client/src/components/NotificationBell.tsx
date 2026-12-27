@@ -9,7 +9,8 @@ import { apiRequest, apiRequestJson } from "@/lib/queryClient";
 import { useSocket } from "@/hooks/useSocket";
 import { showDesktopNotification } from "@/lib/push";
 import { useToast } from "@/hooks/use-toast";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
+import { DeviceAlerts, useDeviceAlerts } from "@/components/DeviceAlerts";
 import { NotificationKinds } from "@/components/NotificationKinds";
 
 interface NotificationItem {
@@ -49,7 +50,11 @@ function timeAgo(iso: string): string {
 export function NotificationBell() {
   const queryClient = useQueryClient();
   const socketRef = useSocket();
-  const [location, navigate] = useLocation();
+  const [path, navigate] = useLocation();
+  const search = useSearch();
+  const location = search ? `${path}?${search}` : path;
+  const alerts = useDeviceAlerts();
+  const [open, setOpen] = useState(false);
   const { toast } = useToast();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -117,7 +122,8 @@ export function NotificationBell() {
           return { ...(prev as NotificationsPage), notifications: [notif, ...list] };
         });
       }
-      toast({ title: notif.title, description: notif.message });
+      // One message for a burst; the bell keeps count.
+      if (!notif.grouped) toast({ title: notif.title, description: notif.message });
     };
 
     const onRead = (payload: { id: string | "all" }) => {
@@ -178,6 +184,16 @@ export function NotificationBell() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socketRef, queryClient, toast]);
+
+  // The service worker asks before an alert, so this window doesn't say it twice.
+  useEffect(() => {
+    const sw = navigator.serviceWorker as ServiceWorkerContainer | undefined;
+    const onAsk = (e: MessageEvent) => {
+      if (e.data === "bell-on-screen") e.ports[0]?.postMessage(!!socketRef.current?.connected);
+    };
+    sw?.addEventListener("message", onAsk);
+    return () => sw?.removeEventListener("message", onAsk);
+  }, [socketRef]);
 
   // The list changes before the server answers; if it says no, show what's true.
   const settle = async (request: Promise<Response>, key = "/api/v1/notifications") => {
@@ -317,11 +333,14 @@ export function NotificationBell() {
   const handleOpen = (e: React.MouseEvent, link: string) => {
     e.stopPropagation();
     navigate(link);
+    setOpen(false);
   };
 
   return (
     <Popover
+      open={open}
       onOpenChange={(open) => {
+        setOpen(open);
         if (!open) {
           setSettingsOpen(false);
           setExpandedId(null);
@@ -382,8 +401,18 @@ export function NotificationBell() {
 
         {settingsOpen && (
           <div className="min-h-0 overflow-y-auto border-t border-border px-5 py-4">
-            <p className="mb-1 font-semibold">Notify me about</p>
+            <DeviceAlerts />
+            <p className="mb-1 mt-4 font-semibold">Notify me about</p>
             <NotificationKinds />
+          </div>
+        )}
+
+        {!settingsOpen && alerts.known && !alerts.on && alerts.setup !== "unsupported" && (
+          <div className="alerts-off" data-testid="alerts-off">
+            <p>Alerts are off on this device.</p>
+            <button type="button" className="btn btn-sm" onClick={() => setSettingsOpen(true)}>
+              {alerts.setup === "ready" ? "Turn on" : "How to turn on"}
+            </button>
           </div>
         )}
 
@@ -426,6 +455,7 @@ export function NotificationBell() {
                       <span className="min-w-0">
                         <span className={notif.read ? "" : "font-bold"}>
                           {notif.title}
+                          {(notif.count ?? 1) > 1 && ` (${notif.count} changes)`}
                           {!notif.read && <span className="sr-only"> (unread)</span>}
                         </span>
                         <span

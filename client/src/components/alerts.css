@@ -1,0 +1,47 @@
+/* Alerts on this device: the bell, Profile and a guest's room. */
+.alerts {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.alerts-row {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.alerts-note {
+  max-width: 52ch;
+  color: var(--soft);
+}
+.alerts-steps {
+  display: grid;
+  gap: 0.25rem;
+  padding-left: 1.25rem;
+  list-style: decimal;
+}
+.alerts-said:empty {
+  display: none;
+}
+.alerts-off {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem 0.5rem 1.25rem;
+  border-block: 1px solid var(--hair);
+}
+.setting-wide {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--hair);
+}
+.setting-wide summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+}

@@ -353,6 +353,11 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
     const toDay = (v: unknown) => (v ? new Date(v as any).toISOString().slice(0, 10) : "");
     startDateChanged = !!prev && toDay(prev.startDate) !== toDay(updates.startDate);
   }
+  const before: any = await TripModel.findOne(canEdit, "startDate endDate days destination budget")
+    .lean()
+    .catch(() => null);
+  const plain = (v: unknown) =>
+    v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? "").trim();
   // Another destination needs another photo.
   let placeChanged = false;
   if ("destination" in updates) {
@@ -420,16 +425,24 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
     String(userId),
   );
 
-  // Only notify collaborators about changes that actually matter to
-  // their planning — dates, destination, budget — not every field poke.
-  const MEANINGFUL = ["startDate", "endDate", "destination", "budget", "days"];
-  if (MEANINGFUL.some((f) => f in updates)) {
+  // Only what matters to their planning, and only if it's really different:
+  // the edit form sends every field back, changed or not.
+  const news = [
+    ["dates", ["startDate", "endDate", "days"]],
+    ["destination", ["destination"]],
+    ["budget", ["budget"]],
+  ]
+    .filter(([, fields]) =>
+      (fields as string[]).some((f) => f in updates && plain(before?.[f]) !== plain(trip.get(f))),
+    )
+    .map(([name]) => name as string);
+  if (news.length) {
     const tid = (trip as any)._id.toString();
     await notifyTripParticipants(trip, String(userId), {
       type: "trip-updated",
       title: "Trip details changed",
-      message: `The dates, destination, or budget for your trip to ${trip.destination} were updated.`,
-      link: `/app/trips/${tid}`,
+      message: `The ${news.join(" and ").replace(/ and (?=.* and )/, ", ")} changed on your trip to ${trip.destination}.`,
+      link: `/app/trips/${tid}?tab=overview`,
       tripId: tid,
       groupKey: `trip-updated:${tid}`,
     });
