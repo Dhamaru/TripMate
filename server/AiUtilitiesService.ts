@@ -21,6 +21,8 @@ import {
 } from "@shared/realPlaces";
 import { isStay, isTravel } from "@shared/planned";
 import { STOP_TYPES } from "./services/agents/FormattingAgent";
+import { isQuotaError } from "./services/agents/utils";
+import { tidyImportedPlan } from "./services/importedPlan";
 import { AppError } from "./errors";
 
 type CacheEntry<T> = { data: T; expiresAt: number };
@@ -2710,7 +2712,14 @@ Start: ${startDate || "not specified"} | Group: ${groupSize} | Budget: ${budget 
     const fallbackPrompt = `Return ONLY valid JSON, no other text. Same structure as before. Parse this schedule: ${scheduleText.slice(0, 1500)} | ${groupSize} people | ${budgetBracket} budget | Start ${startDate || "unspecified"}`;
     try {
       raw = await this.generateWithGemini(userPrompt, systemPrompt);
-    } catch {
+    } catch (err) {
+      // Same account, same allowance: a second request would only be refused too.
+      if (isQuotaError(err)) {
+        throw new AppError(
+          "Atlas can't read plans right now. Your text is still here, so please try again later.",
+          503,
+        );
+      }
       // Fallback to a second Gemini transport/model if the first fails —
       // was NVIDIA-then-OpenAI here; both removed along with every other
       // non-Google/Gemini LLM provider in this codebase.
@@ -2731,28 +2740,18 @@ Start: ${startDate || "not specified"} | Group: ${groupSize} | Budget: ${budget 
       }
     }
 
-    let parsed = this.parseJson(raw);
+    let parsed = tidyImportedPlan(this.parseJson(raw));
 
     // One retry with a shorter, stricter prompt if the first response didn't parse (truncation, stray prose) or is suspiciously incomplete (see isPlanSuspiciouslyShort).
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      !Array.isArray(parsed.itinerary) ||
-      parsed.itinerary.length === 0 ||
-      this.isPlanSuspiciouslyShort(parsed)
-    ) {
+    if (!parsed || this.isPlanSuspiciouslyShort(parsed)) {
       try {
         const retryRaw = await this.generateWithGemini(fallbackPrompt, systemPrompt);
-        const retryParsed = this.parseJson(retryRaw);
+        const retryParsed = tidyImportedPlan(this.parseJson(retryRaw));
         // Only replace the first attempt if the retry is actually more
         // complete — a short-input case where the model correctly (not
         // buggily) produced fewer days than initially guessed shouldn't
         // get overwritten by a worse or equally-short retry.
-        if (
-          retryParsed &&
-          Array.isArray(retryParsed.itinerary) &&
-          retryParsed.itinerary.length > (parsed?.itinerary?.length || 0)
-        ) {
+        if (retryParsed?.itinerary.length > (parsed?.itinerary.length || 0)) {
           parsed = retryParsed;
           usedModel = "gemini-3.5-flash-lite (retry)";
         }
@@ -2764,23 +2763,20 @@ Start: ${startDate || "not specified"} | Group: ${groupSize} | Budget: ${budget 
 
     onMeta?.({ model: usedModel, tokensUsed });
 
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      !Array.isArray(parsed.itinerary) ||
-      parsed.itinerary.length === 0
-    ) {
-      throw new Error("AI could not extract a valid itinerary from the schedule text");
+    if (!parsed) {
+      throw new AppError(
+        "We couldn't find a day-by-day plan in that text. Try one line per day, with place names.",
+        422,
+      );
     }
 
     // Ensure each activity has an id and duration, same backstop the
     // original implementation had — a model can omit a required field
     // even under an explicit schema instruction.
     for (const day of parsed.itinerary) {
-      if (!Array.isArray(day.activities)) day.activities = [];
       for (let i = 0; i < day.activities.length; i++) {
         if (!day.activities[i].id) {
-          day.activities[i].id = `act-${day.day ?? i + 1}-${i}`;
+          day.activities[i].id = `act-${day.day}-${i}`;
         }
         if (!day.activities[i].duration_minutes) {
           day.activities[i].duration_minutes = 60;

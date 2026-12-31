@@ -1,3 +1,4 @@
+import { importedTrip } from "@/lib/importedTrip";
 import { useState, useRef, useEffect } from "react";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -531,50 +532,9 @@ export default function TripPlanner() {
     }
   };
 
-  // Builds the actual createTrip payload from a parsed plan — split out
-  // from handleImportSchedule since it now runs at confirm-time (after
-  // the preview), not immediately on parse success.
-  const buildImportTripData = (parsed: any) => ({
-    origin:
-      importForm.scheduleText
-        .match(/from\s+([A-Za-z ]+)/i)?.[1]
-        ?.split(" to ")[0]
-        ?.trim() || "",
-    destination: parsed.destination || "Multi-city Trip",
-    budget: importForm.budget ? parseFloat(importForm.budget) : undefined,
-    days: parsed.days || parsed.itinerary.length,
-    groupSize: parseInt(importForm.groupSize) || 1,
-    travelStyle: "standard" as const,
-    currency: importForm.currency || "INR",
-    dietaryPreferences: tripForm.dietaryPreferences,
-    status: "planning" as const,
-    startDate: parsed.startDate
-      ? new Date(parsed.startDate)
-      : importForm.startDate
-        ? new Date(importForm.startDate)
-        : undefined,
-    notes: parsed.notes || "",
-    // Spread ...day first so the enrichment pass's day-level fields
-    // (theme, location, wakeUpTime, headlineExperience,
-    // departureReminder, dayBudget, weatherNote) survive — the explicit
-    // fields after override only what needs a real transform
-    // (dayIndex/day/date), not a full field rename.
-    itinerary: parsed.itinerary.map((day: any, idx: number) => ({
-      ...day,
-      dayIndex: idx,
-      day: day.day || idx + 1,
-      date: day.date ? new Date(day.date) : undefined,
-      activities: (day.activities || []).map((act: any) => ({
-        ...act,
-        title: act.title || "Activity",
-        address: act.address || act.to || act.from || "",
-      })),
-    })),
-  });
-
   const handleConfirmImportTrip = () => {
     if (!importPreview) return;
-    createTripMutation.mutate(buildImportTripData(importPreview));
+    createTripMutation.mutate(importedTrip(importPreview, importForm, tripForm.dietaryPreferences));
   };
 
   const handleCancelImportPreview = () => {
