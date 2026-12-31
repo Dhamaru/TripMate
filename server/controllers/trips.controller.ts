@@ -415,7 +415,9 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
             $unset: {
               ...(routeChanged ? { transitEstimate: "" } : {}),
               ...(costsStale ? { costBreakdown: "" } : {}),
-              ...(placeChanged ? { imageUrl: "", imageCaption: "", imageCredit: "" } : {}),
+              ...(placeChanged
+                ? { imageUrl: "", imageCaption: "", imageCredit: "", photoTriedAt: "" }
+                : {}),
             },
           }
         : {}),
@@ -680,7 +682,8 @@ export const forceUpdateImage = asyncHandler(
   },
 );
 
-/** Find and save a photo for a trip. Keeps what's there if nothing better turns up. */
+const PHOTO_RETRY_MS = 24 * 60 * 60 * 1000;
+/** Find and save a photo for a trip, trying once a day. Keeps what's there if nothing turns up. */
 async function fetchImageForTrip(
   tripId: string,
   destination: string,
@@ -689,7 +692,22 @@ async function fetchImageForTrip(
 ) {
   try {
     if (!tripId || handPicked(destination)) return;
-    const photo = await findPhoto(destination, user, { skip: skipCount });
+    // Claimed before looking, so two open pages don't both pay for a search.
+    const trip = await TripModel.findOneAndUpdate(
+      {
+        _id: tripId,
+        destination,
+        $or: [
+          { photoTriedAt: null },
+          { photoTriedAt: { $lt: new Date(Date.now() - PHOTO_RETRY_MS) } },
+        ],
+      },
+      { $set: { photoTriedAt: new Date() } },
+      { timestamps: false },
+    ).select("itinerary");
+    if (!trip) return;
+    const stops = (trip.itinerary ?? []).flatMap((d) => d.activities ?? []);
+    const photo = await findPhoto(destination, user, { skip: skipCount, stops });
     if (!photo) return;
     const { imageCredit, ...image } = photo;
     // The destination may have changed while we looked.

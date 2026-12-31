@@ -1,12 +1,15 @@
 // Photos for trips, best source first: hand-picked (in the client), Google until
-// its daily limit, Wikipedia, then the plain poster. Only landscape pictures big enough for a
+// its daily limit, Wikipedia, a landmark on Wikipedia, then the plain poster. Only landscape pictures big enough for a
 // banner, and only ones we can credit.
 
 import mongoose from "mongoose";
 import { TripModel, type ImageCredit } from "@shared/schema";
 import { FUNERAL } from "@shared/handPicked";
 import { config } from "../config";
+import { isFood, isStay, isTravel } from "@shared/planned";
+import { inReach, isStandIn, kmBetween } from "@shared/realPlaces";
 import { bump, googleFetch, type QuotaUser } from "./billedQuota";
+import { geocode } from "./transitEstimate";
 
 const MIN_WIDTH = 1200;
 const isBanner = (w?: number, h?: number) => !!w && !!h && w >= MIN_WIDTH && w > h;
@@ -35,13 +38,18 @@ export interface TripPhoto {
   imageCredit?: ImageCredit;
 }
 
-const wiki = async (host: string, params: Record<string, string>) =>
-  (
-    await fetch(
-      `https://${host}/w/api.php?${new URLSearchParams({ action: "query", format: "json", ...params })}`,
-      { headers: { "User-Agent": config.USER_AGENT }, signal: AbortSignal.timeout(8_000) },
-    )
-  ).json() as Promise<any>;
+/** A missing photo used to leave no trace of which step came up empty. */
+const say = (destination: string, why: string) =>
+  console.info(`[tripPhoto] ${destination.slice(0, 80)}: ${why}`);
+
+const wiki = async (host: string, params: Record<string, string>): Promise<any> => {
+  const res = await fetch(
+    `https://${host}/w/api.php?${new URLSearchParams({ action: "query", format: "json", ...params })}`,
+    { headers: { "User-Agent": config.USER_AGENT }, signal: AbortSignal.timeout(8_000) },
+  );
+  if (!res.ok) throw new Error(`${host} answered ${res.status}`);
+  return res.json();
+};
 
 /** The article's own picture, if it is on Commons with an author and licence. */
 export async function wikipediaPhoto(destination: string): Promise<TripPhoto | null> {
@@ -68,10 +76,13 @@ export async function wikipediaPhoto(destination: string): Promise<TripPhoto | n
     });
     if (found?.[1]?.[0]) page = await lead(found[1][0]);
   }
-  if (!page?.pageimage) return null;
+  return page?.pageimage ? commonsPhoto(page.pageimage, page.title || place) : null;
+}
 
+/** A picture on Commons, if it is a big landscape photo with an author and licence. */
+async function commonsPhoto(name: string, caption: string): Promise<TripPhoto | null> {
   const file = await wiki("commons.wikimedia.org", {
-    titles: `File:${page.pageimage}`,
+    titles: `File:${name}`,
     prop: "imageinfo",
     iiprop: "url|size|mime|extmetadata",
     iiurlwidth: "1280",
@@ -90,9 +101,101 @@ export async function wikipediaPhoto(destination: string): Promise<TripPhoto | n
   const licenseUrl = safeUrl(meta.LicenseUrl?.value);
   return {
     imageUrl,
-    imageCaption: page.title || place,
+    imageCaption: caption,
     imageCredit: { author, license, sourceUrl, ...(licenseUrl ? { licenseUrl } : {}) },
   };
+}
+
+export interface PhotoStop {
+  title?: string;
+  placeName?: string;
+  type?: string;
+  lat?: number;
+  lon?: number;
+}
+
+/** The first of these articles with a photo we can use, the longest one first: the best known. */
+async function landmarkPhoto(
+  ask: Record<string, string>,
+  fits: (at: { lat: number; lon: number }) => boolean = () => true,
+): Promise<TripPhoto | null> {
+  const data = await wiki("en.wikipedia.org", {
+    redirects: "1",
+    prop: "pageimages|coordinates|info",
+    piprop: "name",
+    pilimit: "50",
+    colimit: "50",
+    ...ask,
+  });
+  const pages = (Object.values(data?.query?.pages ?? {}) as any[])
+    // Only a place has coordinates: not a list, a person or a dish.
+    .filter((p) => p.pageimage && p.coordinates?.[0] && fits(p.coordinates[0]))
+    .filter((p) => /\.jpe?g$/i.test(p.pageimage) && !FUNERAL.test(p.title))
+    .sort((a, b) => (b.length || 0) - (a.length || 0));
+  for (const p of pages.slice(0, 5)) {
+    const photo = await commonsPhoto(p.pageimage, p.title);
+    if (photo) return photo;
+  }
+  return null;
+}
+
+/** A sight from the trip's own plan that has an article, in the place the trip goes to. */
+async function stopPhoto(destination: string, stops: PhotoStop[]): Promise<TripPhoto | null> {
+  const sights = stops.filter((s) => !isFood(s) && !isStay(s) && !isTravel(s));
+  const names = sights
+    .map((s) => (s.placeName || s.title || "").replace(/[|#<>[\]{}]/g, " ").trim())
+    .filter((n) => n.length < 100 && !isStandIn(n, destination));
+  if (!names.length) return null;
+  const pins = sights.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon));
+  const area = await geocode(destination).catch(() => null);
+  // Another place can share the name, so the article must be about one near here.
+  return landmarkPhoto(
+    { titles: [...new Set(names)].slice(0, 50).join("|") },
+    (at) =>
+      pins.some((s) => kmBetween({ lat: s.lat!, lon: s.lon! }, at) < 50) ||
+      (!!area && inReach(at, area)),
+  );
+}
+
+/** Every country's article leads with its flag, so take one of its landmarks instead. */
+async function countryPhoto(destination: string): Promise<TripPhoto | null> {
+  const data = await wiki("en.wikipedia.org", {
+    titles: destination,
+    redirects: "1",
+    prop: "pageimages",
+    piprop: "name",
+  });
+  const page = Object.values(data?.query?.pages ?? {})[0] as any;
+  if (!/^Flag[ _]of[ _]/i.test(page?.pageimage ?? "")) return null;
+  for (const kind of ["World Heritage Sites in", "National parks of", "Tourist attractions in"])
+    for (const the of ["", "the "]) {
+      const photo = await landmarkPhoto({
+        generator: "categorymembers",
+        gcmtitle: `Category:${kind} ${the}${page.title}`,
+        gcmnamespace: "0",
+        gcmlimit: "50",
+      });
+      if (photo) return photo;
+    }
+  return null;
+}
+
+/** Free photos, best first: the place itself, a sight on the plan, then the country's. */
+async function freePhoto(destination: string, stops: PhotoStop[] = []) {
+  for (const [step, look] of [
+    ["article", () => wikipediaPhoto(destination)],
+    ["plan", () => stopPhoto(destination, stops)],
+    ["country", () => countryPhoto(destination)],
+  ] as const) {
+    try {
+      const photo = await look();
+      if (photo) return photo;
+      say(destination, `Wikipedia has no usable photo (${step})`);
+    } catch (err) {
+      say(destination, `Wikipedia failed (${step}): ${(err as Error).message}`);
+    }
+  }
+  return null;
 }
 
 const PLACE_PHOTO = "/api/v1/places/photo?placeId=";
@@ -115,12 +218,13 @@ const placeIds = new Map<string, string[]>();
 export async function findPhoto(
   destination: string,
   user?: QuotaUser,
-  { skip = 0 } = {},
+  { skip = 0, stops = [] as PhotoStop[] } = {},
 ): Promise<TripPhoto | null> {
-  return (
-    (await googlePhoto(destination, skip, user).catch(() => null)) ??
-    (await wikipediaPhoto(destination).catch(() => null))
-  );
+  const google = await googlePhoto(destination, skip, user).catch((err) => {
+    say(destination, `Google failed: ${(err as Error).name}`);
+    return null;
+  });
+  return google ?? freePhoto(destination, stops);
 }
 
 /** A landmark with a usable photo. One paid search, the first time a destination is asked for. */
@@ -142,15 +246,24 @@ export async function googlePhoto(
       "famous monument",
     ]) {
       const q = encodeURIComponent(`${destination} ${kind}`);
-      if (!(await takePhotoCalls(1))) return null;
+      if (!(await takePhotoCalls(1))) {
+        say(destination, "past Google's daily photo limit");
+        return null;
+      }
       const res = await googleFetch(
         `https://maps.googleapis.com/maps/api/place/textsearch/json?query=${q}&type=tourist_attraction&key=${key}`,
         user,
       );
-      if (!res?.ok) return null;
+      if (!res?.ok) {
+        say(destination, `Google search ${res ? `answered ${res.status}` : "is past its limit"}`);
+        return null;
+      }
       const data = await res.json();
       // Refused or failed is not the same as "nothing there": don't remember it.
-      if (data.status && !["OK", "ZERO_RESULTS"].includes(data.status)) return null;
+      if (data.status && !["OK", "ZERO_RESULTS"].includes(data.status)) {
+        say(destination, `Google search said ${data.status}`);
+        return null;
+      }
       ids = ((data.results || []) as any[])
         .filter(
           (p) =>
@@ -180,7 +293,7 @@ export async function placePhoto(placeId: string, user?: QuotaUser): Promise<Pla
   // The route is open to signed-out visitors of a shared trip. Only places we
   // chose for a trip may be looked up, so nobody can spend on others.
   const trip = await TripModel.findOne({ imageUrl: placePhotoUrl(placeId) })
-    .select("destination")
+    .select("destination itinerary")
     .lean();
   const destination =
     trip?.destination ?? (user && [...placeIds].find(([, ids]) => ids.includes(placeId))?.[0]);
@@ -191,7 +304,10 @@ export async function placePhoto(placeId: string, user?: QuotaUser): Promise<Pla
     return null;
   });
   if (google) return google;
-  const wikipedia = await wikipediaPhoto(destination).catch(() => null);
+  const wikipedia = await freePhoto(
+    destination,
+    trip?.itinerary?.flatMap((d) => (d.activities ?? []) as PhotoStop[]),
+  );
   return wikipedia?.imageCredit ? { ...wikipedia.imageCredit, src: wikipedia.imageUrl } : null;
 }
 

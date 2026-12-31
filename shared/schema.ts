@@ -221,6 +221,7 @@ export interface ITrip extends Document {
   imageUrl?: string;
   imageCaption?: string;
   imageCredit?: ImageCredit;
+  photoTriedAt?: Date;
   currency?: string;
   budget?: number;
   days: number;
@@ -298,7 +299,7 @@ export interface Voting {
   /** Stops with a tie or no votes: the organiser's to settle. */
   toDecide?: string[];
   /** Stops taken out of the plan by the vote or the organiser, whole. */
-  skipped?: Array<{ dayIndex: number; activity: any }>;
+  skipped?: Array<{ dayIndex: number; activity: IItineraryActivity }>;
   /** Who has had the one reminder. Never sent to the browser. */
   reminded?: string[];
 }
@@ -316,6 +317,8 @@ const tripSchema = new Schema<ITrip>(
         { _id: false },
       ),
     },
+    // When a photo was last looked for, so a missing one is tried once a day.
+    photoTriedAt: { type: Date },
     currency: { type: String, default: "INR" },
     budget: { type: Number, min: 0 },
     days: { type: Number, required: true, min: 1 },

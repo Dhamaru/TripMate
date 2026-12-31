@@ -13,7 +13,12 @@ import { app } from "../../server/index";
 import { server } from "../mocks/server";
 import { connectDB, closeDB } from "../helpers/db";
 import { createUser, createTrip } from "../helpers/factories";
-import { googlePhoto, placePhotoUrl, wikipediaPhoto } from "../../server/services/tripPhoto";
+import {
+  findPhoto,
+  googlePhoto,
+  placePhotoUrl,
+  wikipediaPhoto,
+} from "../../server/services/tripPhoto";
 import { dropStoredGoogleContent } from "../../server/migrations";
 import { bump, takeGoogleQuota, UsageCounterModel } from "../../server/services/billedQuota";
 import { config } from "../../server/config";
@@ -211,6 +216,149 @@ describe("Trip photos", () => {
     expect(calls).toEqual(["details", "photo:wide"]);
     await request(app).get(url);
     expect(calls).toHaveLength(4);
+  });
+
+  describe("a country, whose article leads with its flag", () => {
+    const ANGEL = { lat: 5.97, lon: -62.54 };
+    const page = (title: string, pageimage: string, length: number, at?: any) => ({
+      title,
+      pageimage,
+      length,
+      ...(at ? { coordinates: [at] } : {}),
+    });
+    /** Commons: size and author by file name. Anything else is a good photo. */
+    const files: Record<string, any> = {
+      "Tall.jpg": { width: 2000, height: 3000 },
+      "Small.jpg": { width: 800, height: 500 },
+      "Nobody.jpg": { extmetadata: meta({ Artist: undefined }) },
+    };
+    let articles: any[];
+    let category: Record<string, any[]>;
+    let asked: string[];
+    beforeEach(async () => {
+      [articles, category, asked] = [[], {}, []];
+      await UsageCounterModel.deleteMany({});
+      await bump("google:photos", config.GOOGLE_DAILY_PHOTO_MAX); // Google's done for today
+      const list = (pages: any[]) => HttpResponse.json({ query: { pages: { ...pages } } });
+      server.use(
+        http.get("https://en.wikipedia.org/w/api.php", ({ request: r }) => {
+          const q = new URL(r.url).searchParams;
+          asked.push(q.get("gcmtitle") ?? q.get("titles") ?? "search");
+          if (q.get("gcmtitle")) return list(category[q.get("gcmtitle")!] ?? []);
+          if (q.get("prop") === "pageimages")
+            return list([page("Qqland", "Flag_of_Qqland.svg", 9)]);
+          return list(articles);
+        }),
+        http.get("https://commons.wikimedia.org/w/api.php", ({ request: r }) => {
+          const name = new URL(r.url).searchParams.get("titles")!.replace("File:", "");
+          asked.push(name);
+          return list([
+            {
+              imageinfo: [
+                {
+                  mime: name.endsWith(".svg") ? "image/svg+xml" : "image/jpeg",
+                  width: 4000,
+                  height: 2600,
+                  thumburl: `https://upload.wikimedia.org/thumb/1280px-${name}`,
+                  descriptionurl: `https://commons.wikimedia.org/wiki/File:${name}`,
+                  extmetadata: meta(),
+                  ...files[name],
+                },
+              ],
+            },
+          ]);
+        }),
+        http.get("https://nominatim.openstreetmap.org/search", () =>
+          HttpResponse.json([
+            {
+              lat: "8",
+              lon: "-66",
+              display_name: "Qqland",
+              boundingbox: ["0.6", "12.2", "-73.3", "-59.8"],
+            },
+          ]),
+        ),
+      );
+    });
+    afterAll(async () => void (await UsageCounterModel.deleteMany({})));
+
+    it("shows the best-known sight on the plan that has a usable photo", async () => {
+      articles = [
+        page("Small Hill", "Small.jpg", 900, ANGEL),
+        page("Tall Tower", "Tall.jpg", 800, ANGEL),
+        page("Uncredited Lake", "Nobody.jpg", 700, ANGEL),
+        page("Angel Falls", "Angel.jpg", 600, ANGEL),
+        page("Little Falls", "Little.jpg", 10, ANGEL),
+        // Same name, other side of the world; and a page that isn't a place.
+        page("Victoria Falls", "Far.jpg", 9000, { lat: -17.9, lon: 25.8 }),
+        page("Falls", "Band.jpg", 9999),
+      ];
+      const stops = [
+        { title: "Angel Falls", type: "sightseeing" },
+        { title: "Lunch", type: "restaurant" },
+        { title: "Hotel Qq", type: "hotel" },
+        { title: "City Museum", type: "museum" },
+      ];
+      const photo = await findPhoto("Qqland", undefined, { stops });
+      expect(photo).toMatchObject({
+        imageUrl: "https://upload.wikimedia.org/thumb/1280px-Angel.jpg",
+        imageCaption: "Angel Falls",
+        imageCredit: { author: "Asha & Co", license: "CC BY-SA 4.0" },
+      });
+      // Only the sight is looked up, and Google, past its limit, isn't asked.
+      expect(asked).toContain("Angel Falls");
+      expect(asked.some((q) => /Far|Band/.test(q))).toBe(false);
+      expect(calls).toEqual([]);
+    });
+
+    it("goes on to the country's own landmarks when the plan has none", async () => {
+      category = {
+        "Category:World Heritage Sites in Qqland": [page("Tall Tower", "Tall.jpg", 5, ANGEL)],
+        "Category:National parks of the Qqland": [page("Qq Park", "Park.jpg", 5, ANGEL)],
+      };
+      expect((await findPhoto("Qqland"))?.imageCaption).toBe("Qq Park");
+      category = {};
+      expect(await findPhoto("Qqland")).toBeNull();
+    });
+
+    it("tries a trip without a photo once a day, until its place changes", async () => {
+      const s = await request(app).post("/api/v1/auth/signup").send(createUser());
+      const auth = { Authorization: `Bearer ${s.body.token}` };
+      const trip = await TripModel.create({
+        ...createTrip(s.body.user.id),
+        destination: "Qqland",
+        itinerary: [{ dayIndex: 0, activities: [{ id: "a", title: "Angel Falls", type: "park" }] }],
+      });
+      const open = async () =>
+        (await request(app).post(`/api/v1/trips/${trip.id}/image`).set(auth)).body.imageUrl;
+      expect(await open()).toBeUndefined();
+      articles = [page("Angel Falls", "Angel.jpg", 600, ANGEL)];
+      asked = [];
+      expect(await open()).toBeUndefined();
+      expect(asked).toEqual([]);
+
+      const yesterday = new Date(Date.now() - 25 * 60 * 60 * 1000);
+      await TripModel.updateOne({ _id: trip.id }, { photoTriedAt: yesterday });
+      expect(await open()).toContain("Angel.jpg");
+      const before = Date.now();
+      await request(app).put(`/api/v1/trips/${trip.id}`).set(auth).send({ destination: "Qqtown" });
+      await vi.waitFor(async () =>
+        expect((await TripModel.findById(trip.id))?.photoTriedAt?.getTime()).toBeGreaterThanOrEqual(
+          before,
+        ),
+      );
+      await TripModel.deleteMany({ userId: s.body.user.id });
+    });
+
+    it("shows a landmark when a saved Google photo can't be loaded", async () => {
+      category = {
+        "Category:World Heritage Sites in Qqland": [page("Qq Fort", "Fort.jpg", 5, ANGEL)],
+      };
+      const url = placePhotoUrl("ChIJqqlandplace");
+      await TripModel.create({ ...createTrip("u-qq"), destination: "Qqland", imageUrl: url });
+      expect((await request(app).get(url)).body.src).toContain("Fort.jpg");
+      await TripModel.deleteMany({ userId: "u-qq" });
+    });
   });
 
   it("shows signed-out visitors Wikipedia's photo past the limit, and never pays for half a view", async () => {
