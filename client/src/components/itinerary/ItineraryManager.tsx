@@ -577,7 +577,7 @@ export function ItineraryManager({
           toDayIndex,
           replace,
           // The form's day numbers are from when it opened.
-          cities: (dialogOpen && editingActivity?.cities) || cityDays(trip),
+          cities: (dialogOpen && editingActivity?.cities) || cityDays(trip) || undefined,
         },
       );
       return parseOrThrow(response);

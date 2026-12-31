@@ -395,6 +395,17 @@ describe("PUT /trips/:id/places", () => {
     const now: any = await TripModel.findById(id).lean();
     expect(plan(now.itinerary)[0]).toBe(plan(seen.itinerary)[2]);
     expect((await send("post", "activity", { ...add, cities: cityDays(now) })).status).toBe(201);
+    // A page that has seen the change can move and rearrange as ever.
+    const fresh: any = await TripModel.findById(id).lean();
+    const itinerary = fresh.itinerary.map((d: any, i: number) => ({ ...d, dayIndex: i }));
+    itinerary[1].activities.reverse();
+    const moved = await send("put", "reorder", { itinerary, cities: cityDays(fresh) });
+    expect(moved.status).toBe(200);
+    const [first] = moved.body.itinerary[1].activities;
+    const to = { dayIndex: 1, toDayIndex: 4, data: { title: first.title } };
+    const put1 = (cities: string) => send("put", `activity/${first.id}`, { ...to, cities });
+    expect((await put1("x:1")).status).toBe(409);
+    expect((await put1(cityDays(fresh))).status).toBe(200);
   });
 
   it("keeps hotel and food figures people typed when only the order changes", async () => {
