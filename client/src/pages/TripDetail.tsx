@@ -829,12 +829,13 @@ export default function TripDetail() {
   }, [search]);
 
   const seededFor = useRef("");
+  const seeded = useRef(tripForm);
   useEffect(() => {
     // Only reseed from the store when the edit form is closed — a background refresh mid-edit (socket broadcast, query invalidation) would otherwise revert typed values.
     // The first load always seeds: ?edit=1 opens the form before the trip arrives.
     if (trip && (!isEditing || seededFor.current !== String(trip.id))) {
       seededFor.current = String(trip.id);
-      setTripForm({
+      const seed = {
         origin: trip.origin || "",
         destination: trip.destination,
         budget: trip.budget?.toString() || "",
@@ -851,7 +852,9 @@ export default function TripDetail() {
         notes: trip.notes || "",
         startDate: trip.startDate ? new Date(trip.startDate).toISOString().split("T")[0] : "",
         endDate: trip.endDate ? new Date(trip.endDate).toISOString().split("T")[0] : "",
-      });
+      };
+      seeded.current = seed;
+      setTripForm(seed);
       setAiBudget(trip.budget?.toString() || "");
       setAiGroupSize(trip.groupSize?.toString() || "");
       setAiNotes(trip.notes || "");
@@ -890,7 +893,7 @@ export default function TripDetail() {
       return;
     }
 
-    const updates = {
+    const all: TripChanges = {
       origin: tripForm.origin,
       destination: tripForm.destination,
       budget: parseFloat(tripForm.budget) || 0,
@@ -931,8 +934,27 @@ export default function TripDetail() {
         : { startDate: null, endDate: null }),
     };
 
+    // Only what was changed: a friend may have changed the rest since this opened.
+    const changed = (...fields: Array<keyof typeof tripForm>) =>
+      fields.some((f) => String(tripForm[f] ?? "") !== String(seeded.current[f] ?? ""));
+    const together: Partial<Record<string, Parameters<typeof changed>>> = {
+      travelStyle: ["travelStyles"],
+      days: ["days", "startDate", "endDate"],
+      startDate: ["days", "startDate", "endDate"],
+      endDate: ["days", "startDate", "endDate"],
+    };
+    const updates: TripChanges = Object.fromEntries(
+      Object.entries(all).filter(([key]) =>
+        changed(...(together[key] ?? [key as keyof typeof tripForm])),
+      ),
+    );
+    if (!Object.keys(updates).length) {
+      setIsEditing(false);
+      return;
+    }
+
     const newDays = parseInt(tripForm.days);
-    if (trip && trip.itinerary && newDays < trip.itinerary.length) {
+    if (updates.days && trip && trip.itinerary && newDays < trip.itinerary.length) {
       setTrimConfirm({ updates, newDays, droppedDays: trip.itinerary.length - newDays });
       return;
     }
@@ -991,29 +1013,8 @@ export default function TripDetail() {
     }
   };
 
-  const handleCancel = () => {
-    if (trip) {
-      setTripForm({
-        origin: trip.origin || "",
-        destination: trip.destination,
-        budget: trip.budget?.toString() || "",
-        days: trip.days.toString(),
-        groupSize: trip.groupSize?.toString() || "",
-        travelStyle: trip.travelStyle,
-        travelStyles:
-          Array.isArray((trip as any).travelStyles) && (trip as any).travelStyles.length > 0
-            ? (trip as any).travelStyles
-            : trip.travelStyle
-              ? [trip.travelStyle]
-              : [],
-        status: trip.status as "planning" | "active" | "completed",
-        notes: trip.notes || "",
-        startDate: trip.startDate ? new Date(trip.startDate).toISOString().split("T")[0] : "",
-        endDate: trip.endDate ? new Date(trip.endDate).toISOString().split("T")[0] : "",
-      });
-    }
-    setIsEditing(false);
-  };
+  // Closing the form puts the saved values back.
+  const handleCancel = () => setIsEditing(false);
 
   // TravelStyle's type allows both "Adventure" and "adventure" (the import-
   // schedule flow can produce either), but travelStyles' own ids are always
