@@ -138,7 +138,8 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "generate_packing_list",
-      description: "Generate a categorized packing list from destination, weather, and trip style.",
+      description:
+        "Generate a categorized packing list from destination, weather, and trip style. With a trip open, its items are added to that trip's list.",
       parameters: {
         type: "object",
         properties: {
@@ -162,7 +163,6 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
         properties: {
           content: { type: "string", description: "Raw journal text" },
           destination: { type: "string" },
-          dayOfTrip: { type: "integer" },
         },
         required: ["content"],
       },
@@ -173,7 +173,7 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
     function: {
       name: "get_budget_breakdown",
       description:
-        "Budget allocation by category (accommodation, food, transport, activities, buffer).",
+        "A suggested split of a total budget by category (accommodation, food, transport, activities, buffer). It knows nothing of what is planned or spent: read the trip for that.",
       parameters: {
         type: "object",
         properties: {
@@ -187,7 +187,7 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
           destination: { type: "string" },
           travelMedium: { type: "string", description: "flight, train, bus, car" },
         },
-        required: ["totalBudget", "travelStyle", "origin", "destination"],
+        required: ["totalBudget", "travelStyle", "destination"],
       },
     },
   },
@@ -222,7 +222,8 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "finalize_trip_plan",
-      description: "Save a proposed itinerary to the database once the user is satisfied.",
+      description:
+        "Save a whole new plan over the trip's plan. Send every day of the trip. For anything less, use modify_itinerary. The app asks them to confirm.",
       parameters: {
         type: "object",
         properties: {
@@ -389,7 +390,7 @@ export const TRIPMATE_TOOLS: ChatCompletionTool[] = [
     function: {
       name: "manage_collaborator",
       description:
-        "Add a collaborator by email, or remove one. Owner-only. Both actions need user confirmation first.",
+        "Add a collaborator by email, or remove one. Owner-only. The app asks them to confirm.",
       parameters: {
         type: "object",
         properties: {

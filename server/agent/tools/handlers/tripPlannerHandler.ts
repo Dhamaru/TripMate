@@ -2,8 +2,23 @@
 
 import type { ToolResult } from "../../types";
 import { TripModel } from "@shared/schema";
+import { hasCities } from "@shared/places";
 import { requireTripAccessAsync } from "../rbac";
 import { editDay } from "../../tripChanges";
+
+/** Which day of the trip this is, from 0. The model numbers them from 1, or not at all. */
+const placeOf = (day: any, i: number): number => day?.dayIndex ?? (day?.day ? day.day - 1 : i);
+
+/** Why this plan can't replace the trip's: days it leaves out would be lost. "" when it can. */
+export function wrongDays(trip: any, itinerary: unknown): string {
+  const sent = Array.isArray(itinerary) ? itinerary : [];
+  const has = Math.max(Number(trip.days) || 0, trip.itinerary?.length ?? 0);
+  const at = new Set(sent.map(placeOf));
+  const everyDayOnce = at.size === sent.length && sent.every((_, i) => at.has(i));
+  // More days than its cities have would belong to none of them.
+  if (everyDayOnce && (hasCities(trip) ? sent.length === has : sent.length >= has)) return "";
+  return `The trip has ${has} days and this plan has ${sent.length}. Nothing was changed. To change some of the days, use modify_itinerary. To replace the whole plan, send every day once.`;
+}
 
 export async function tripPlannerHandler(
   args: {
@@ -16,7 +31,9 @@ export async function tripPlannerHandler(
   try {
     const tripId = (args.tripId || "").trim();
     const userId = (contextUserId || "").trim();
-    const itinerary = args.itinerary;
+    const itinerary = args.itinerary
+      ?.map((day, i) => ({ ...day, dayIndex: placeOf(day, i) }))
+      .sort((a, b) => a.dayIndex - b.dayIndex);
     if (!tripId || !userId || !itinerary) {
       return {
         success: false,
@@ -33,6 +50,9 @@ export async function tripPlannerHandler(
         durationMs: Date.now() - start,
       };
     const doc = access.trip as any;
+    // Asked again here: the trip may have changed since the card was shown.
+    const refused = wrongDays(doc, itinerary);
+    if (refused) return { success: false, error: refused, durationMs: Date.now() - start };
 
     // A stop already on that day keeps its map pin, price and anything else left out.
     // New ones get theirs from the lookup getTrip starts.
@@ -47,10 +67,10 @@ export async function tripPlannerHandler(
     const cleanedItinerary = planned.map((day: any, dIdx: number) => ({
       dayIndex: day.dayIndex ?? dIdx,
       day: day.day || dIdx + 1,
-      activities: (day.activities || []).map((act: any, aIdx: number) => ({
+      activities: (day.activities || []).map((act: any) => ({
         ...act,
         id: act.id || Math.random().toString(36).substring(7),
-        time: act.time || `${String(8 + aIdx).padStart(2, "0")}:00 AM`,
+        time: act.time || "",
         title: act.title || "Activity",
         location: act.location || "",
         notes: act.notes || "",

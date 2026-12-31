@@ -5,11 +5,11 @@ import http from "http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import jwt from "jsonwebtoken";
 import request from "supertest";
-import { SessionModel, TripModel, UserModel } from "@shared/schema";
+import { PackingListModel, SessionModel, TripModel, UserModel } from "@shared/schema";
 import { clearDB, closeDB, connectDB } from "../helpers/db";
 import { createTrip } from "../helpers/factories";
 
-const model = vi.hoisted(() => ({ create: null as any }));
+const model = vi.hoisted(() => ({ create: null as any, plain: null as any }));
 vi.mock("openai", () => ({
   default: class {
     chat = { completions: { create: (...a: any[]) => model.create(...a) } };
@@ -18,7 +18,7 @@ vi.mock("openai", () => ({
 vi.mock("../../server/AiUtilitiesService", () => ({
   AiUtilitiesService: class {
     getProactiveInsights = async () => ({ insights: [], suggestedPackingItems: [] });
-    generateFallbackReply = async () => null;
+    generateFallbackReply = (...a: any[]) => model.plain(...a);
     resolveCoordinates = async () => null;
   },
 }));
@@ -27,9 +27,13 @@ vi.mock("../../server/config", async (orig) => {
   return { ...mod, config: { ...mod.config, GEMINI_API_KEY: "not-a-key" } };
 });
 
+import { runAgentLoop } from "../../server/agent/agentLoop";
 import { AtlasMemoryService } from "../../server/agent/memory";
 import { buildSystemPrompt } from "../../server/agent/systemPrompt";
+import { TRIPMATE_TOOLS } from "../../server/agent/tools/definitions";
+import { toolSchemas } from "../../server/agent/tools/toolSchemas";
 import { config } from "../../server/config";
+import * as notifications from "../../server/notifications";
 import { app } from "../../server/index";
 import logger from "../../server/logger";
 
@@ -67,6 +71,7 @@ beforeEach(async () => {
     itinerary: [day(1), day(2), day(3)],
   } as any);
   tripId = String(trip._id);
+  model.plain = vi.fn(async () => null);
   logged = [];
   for (const level of ["info", "warn", "error"] as const) {
     vi.spyOn(logger, level).mockImplementation(((name: string, data: any) => {
@@ -81,13 +86,16 @@ const call = (name: string, args: Record<string, unknown>) => ({
 });
 /** Send one message the way the app does, with these scripted replies from the model. */
 async function ask(...turns: any[]) {
-  model.create = async () => {
+  model.create = vi.fn(async () => {
     const delta = turns.shift();
     if (delta instanceof Error) throw delta;
     return (async function* () {
-      yield { choices: [{ delta, finish_reason: "stop" }] };
+      for (const part of Array.isArray(delta) ? delta : [delta]) {
+        if (part instanceof Error) throw part;
+        yield { choices: [{ delta: part, finish_reason: "stop" }] };
+      }
     })();
-  };
+  });
   const res = await request(app)
     .get("/api/v1/agent/chat/stream")
     .set("Authorization", `Bearer ${token}`)
@@ -98,11 +106,20 @@ async function ask(...turns: any[]) {
     .map((l) => JSON.parse(l.slice(6)));
   return {
     res,
-    text: events.map((e) => (e.type === "token" ? e.content : "")).join(""),
+    // As the chat shows it.
+    text: events.reduce(
+      (t, e) => (e.type === "token" ? t + e.content : e.type === "reset" ? e.content : t),
+      "",
+    ),
     done: events.find((e) => e.type === "done"),
     error: events.find((e) => e.type === "error"),
   };
 }
+const press = (pendingActionId: string, what = "confirm") =>
+  request(app)
+    .post(`/api/v1/agent/${what}-action`)
+    .set("Authorization", `Bearer ${token}`)
+    .send({ pendingActionId });
 const entry = (name: string) => logged.find((l) => l.name === name);
 const swap = (over: Record<string, unknown> = {}) =>
   call("modify_itinerary", {
@@ -115,13 +132,24 @@ const swap = (over: Record<string, unknown> = {}) =>
   });
 
 describe("Atlas when something goes wrong", () => {
-  it("changes a stop's cost on a day that has a stop without a time", async () => {
-    const { done, text } = await ask(swap(), { content: "Dinner is ₹400 now." });
-    expect(text).toBe("Dinner is ₹400 now.");
-    expect(done.pendingConfirmations).toEqual([]);
-    expect(done.undo.summary).toBe('Changed "Dinner" on Day 3: price from ₹900 to ₹400');
-    const trip: any = await TripModel.findById(tripId).lean();
-    expect(trip.itinerary[2].activities.map((a: any) => [a.title, a.cost])).toEqual([
+  it("asks before it changes a stop's price, then saves it", async () => {
+    const { done, text } = await ask(swap(), { content: "Dinner would be ₹400." });
+    expect(text).toBe("Dinner would be ₹400.");
+    expect(done.undo).toBeUndefined();
+    expect(done.pendingConfirmations[0].summary).toBe(
+      'Change "Dinner" on Day 3: price from ₹900 to ₹400, on your Paris trip?',
+    );
+    const costs = async () =>
+      ((await TripModel.findById(tripId).lean()) as any).itinerary[2].activities.map((a: any) => [
+        a.title,
+        a.cost,
+      ]);
+    expect(await costs()).toEqual([
+      ["Dinner", 900],
+      ["Louvre", 1500],
+    ]);
+    expect((await press(done.pendingConfirmations[0].id)).body.success).toBe(true);
+    expect(await costs()).toEqual([
       ["Dinner", 400],
       ["Louvre", 1500],
     ]);
@@ -175,6 +203,265 @@ describe("Atlas when something goes wrong", () => {
   });
 });
 
+describe("how much Atlas asks of the model", () => {
+  const spent = (status: number) => Object.assign(new Error("used up"), { status });
+  const long = () =>
+    AtlasMemoryService.addMessages(
+      tripId,
+      "asha",
+      Array.from({ length: 12 }, (_, i) => ({
+        role: i % 2 ? ("assistant" as const) : ("user" as const),
+        content: "x".repeat(1600),
+      })),
+    );
+
+  it.each([429, 402])(
+    "asks once when the allowance is gone (%s), however long the chat",
+    async (n) => {
+      expect((await ask(spent(n))).text).toMatch(/temporarily unavailable/);
+      expect(model.create).toHaveBeenCalledTimes(1);
+      await long();
+      expect((await ask(spent(n), { content: "no" })).text).toMatch(/temporarily unavailable/);
+      expect(model.create).toHaveBeenCalledTimes(1);
+      expect(model.plain).not.toHaveBeenCalled();
+    },
+  );
+
+  it("knows the open trip without looking it up", async () => {
+    await TripModel.updateOne(
+      { _id: tripId },
+      { $set: { groupSize: "4", collaborators: [{ userId: "ravi", role: "viewer" }] } },
+    );
+    await ask({ content: "Four of you, for three days." });
+    const { messages } = model.create.mock.calls[0][0];
+    for (const fact of ["Destination: Paris", "Duration: 3 days", "90000 INR", "People going: 4"])
+      expect(messages[0].content).toContain(fact);
+    expect(messages[0].content).not.toMatch(/Destination: Unknown|Budget: Not set/);
+  });
+
+  it("tries again when the connection fails", async () => {
+    const { text } = await ask(new Error("Connection error."), { content: "Here I am." });
+    expect(text).toBe("Here I am.");
+  });
+});
+
+describe("a model that stops answering", () => {
+  const until = (signal: AbortSignal) =>
+    new Promise<never>((_, no) =>
+      signal.addEventListener("abort", () => no(new Error("Request was aborted."))),
+    );
+  it.each([
+    ["before its first word", async (_: any, o: any) => until(o.signal)],
+    [
+      "halfway",
+      async (_: any, o: any) =>
+        (async function* () {
+          yield { choices: [{ delta: { content: "One moment" } }] };
+          // The real client ends an aborted stream without an error.
+          await until(o.signal).catch(() => {});
+        })(),
+    ],
+  ])("is given up on before the chat gives up on us (%s)", async (_, create) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const made = vi.fn(create);
+      const plain = vi.fn(async () => "never asked for");
+      const answer = runAgentLoop({ message: "hi", userId: "asha", context: { userId: "asha" } }, {
+        openai: { chat: { completions: { create: made } } },
+        aiService: { generateFallbackReply: plain },
+      } as any);
+      await vi.waitFor(() => expect(made).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(41_000);
+      expect((await answer).message).toMatch(/temporarily unavailable/);
+      expect(made).toHaveBeenCalledTimes(1);
+      expect(plain).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("what reaches the chat", () => {
+  it("starts an answer again when it was cut off, instead of repeating it", async () => {
+    const cut = [{ content: "Day 1 starts at " }, new Error("terminated")];
+    const { text } = await ask(cut, { content: "Day 1 starts at the Louvre." });
+    expect(text).toBe("Day 1 starts at the Louvre.");
+  });
+
+  it("keeps what it says before and after looking something up apart", async () => {
+    const { text } = await ask(
+      [{ content: "Let me check your trip." }, call("get_trip_details", {})],
+      { content: "Dinner has no time yet." },
+    );
+    expect(text).toBe("Let me check your trip.\n\nDinner has no time yet.");
+  });
+
+  it.each([
+    [["Here you go: ", '{"hotels":[{"name":"Ritz"}]}'], /^I didn't get that/],
+    [["Try the Ritz. [", '{"name":"Ritz"}] It has a view.'], /^Try the Ritz\.\s+It has a view\.$/],
+    [["Try {", '"name": "Ri'], /^Try$/],
+    [
+      ["Open 9 to 5 [closed Mondays] {ask first}."],
+      /^Open 9 to 5 \[closed Mondays\] \{ask first\}\.$/,
+    ],
+  ])("shows no data in the middle of a reply: %j", async (parts, shown) => {
+    const { text } = await ask(parts.map((content) => ({ content })));
+    expect(text).toMatch(shown);
+  });
+
+  it("shows no data in the plain reply either", async () => {
+    model.plain = async () => 'Two ideas:\n- Louvre\n{"places":[1]}';
+    const { text } = await ask(Object.assign(new Error("bad request"), { status: 400 }));
+    expect(text).toBe("Two ideas:\n- Louvre");
+  });
+});
+
+describe("changes that could be made twice, or lost", () => {
+  const add = () =>
+    call("modify_itinerary", {
+      changes: [
+        { action: "add_activity", dayIndex: 0, activity: { title: "Orsay", time: "3 PM" } },
+      ],
+    });
+  const bin = call("modify_itinerary", {
+    changes: [{ action: "remove_activity", dayIndex: 0, activityId: "louvre1" }],
+  });
+  const stops = async () =>
+    ((await TripModel.findById(tripId).lean()) as any).itinerary.map((d: any) =>
+      d.activities.map((a: any) => a.title),
+    );
+
+  it("saves nothing once the person has gone", async () => {
+    let step = 0;
+    let started = () => {};
+    const waiting = new Promise<void>((done) => (started = done));
+    let answer = () => {};
+    model.create = vi.fn(async () => {
+      if (++step === 2) {
+        started();
+        await new Promise<void>((done) => (answer = done));
+      }
+      const delta = step === 1 ? add() : { content: "Added." };
+      return (async function* () {
+        yield { choices: [{ delta }] };
+      })();
+    });
+    const server = app.listen(0);
+    try {
+      const req = http.get({
+        port: (server.address() as any).port,
+        path: `/api/v1/agent/chat/stream?message=hello&currentTripId=${tripId}`,
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      req.on("error", () => {});
+      await waiting;
+      req.destroy();
+      await vi.waitFor(() => expect(entry("ATLAS_REPLY")).toMatchObject({ outcome: "dropped" }));
+      answer();
+      await new Promise((r) => setTimeout(r, 300));
+      expect(await stops()).toEqual(Array(3).fill(["Dinner", "Louvre"]));
+      expect(model.create).toHaveBeenCalledTimes(2);
+      expect(model.plain).not.toHaveBeenCalled();
+      expect(logged.filter((l) => l.name === "ATLAS_REPLY")).toHaveLength(1);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("leaves one card when the same change is asked for twice, and tells Atlas what was pressed", async () => {
+    const [first, second] = [await ask(bin, {}), await ask(bin, {})].map(
+      (r) => r.done.pendingConfirmations[0].id,
+    );
+    expect((await press(first)).status).toBe(404);
+    expect((await press(second)).body.success).toBe(true);
+    expect((await stops())[0]).toEqual(["Dinner"]);
+    await ask({ content: "Yes, it's gone." });
+    const heard = JSON.stringify(model.create.mock.calls[0][0].messages);
+    expect(heard).toContain("Confirmed and saved: ");
+
+    const { done } = await ask(swap(), {});
+    await press(done.pendingConfirmations[0].id, "reject");
+    await ask({ content: "All right." });
+    expect(JSON.stringify(model.create.mock.calls[0][0].messages)).toContain(
+      "Declined, so not changed: ",
+    );
+  });
+
+  it("keeps a different card that's still waiting", async () => {
+    const { done } = await ask(bin, {});
+    await ask(swap(), {});
+    expect((await press(done.pendingConfirmations[0].id)).body.success).toBe(true);
+  });
+
+  it("won't replace a plan with fewer days than the trip has", async () => {
+    const day = { activities: [{ title: "Orsay" }] };
+    const finalize = (...itinerary: object[]) => call("finalize_trip_plan", { itinerary });
+    for (const plan of [
+      [day],
+      [
+        { day: 1, ...day },
+        { day: 3, ...day },
+        { day: 3, ...day },
+      ],
+    ]) {
+      const { done } = await ask(finalize(...plan), { content: "That's one day." });
+      expect(done.pendingConfirmations).toEqual([]);
+    }
+    const { done } = await ask(
+      finalize(
+        { day: 2, activities: [{ title: "Seine" }] },
+        { day: 1, ...day },
+        { day: 3, ...day },
+      ),
+      {},
+    );
+    expect(done.pendingConfirmations[0].summary).toBe(
+      "Finalize the 3-day itinerary for Paris? These stops would go: Dinner, Louvre, Dinner and 3 more.",
+    );
+    expect((await press(done.pendingConfirmations[0].id)).body.success).toBe(true);
+    expect(await stops()).toEqual([["Orsay"], ["Seine"], ["Orsay"]]);
+  });
+
+  it("puts two things to pack on one list", async () => {
+    const pack = (itemName: string, index: number) => ({
+      index,
+      id: `p${index}`,
+      function: {
+        name: "manage_packing_list",
+        arguments: JSON.stringify({ tripId, action: "add_item", itemName }),
+      },
+    });
+    await ask({ tool_calls: [pack("Hat", 0), pack("Sunscreen", 1)] }, { content: "Both added." });
+    const lists = await PackingListModel.find({ tripId }).lean();
+    expect(lists.map((l) => l.items.map((i: any) => i.name))).toEqual([["Hat", "Sunscreen"]]);
+  });
+
+  it("still offers Undo when telling the others fails", async () => {
+    vi.spyOn(notifications, "notifyTripParticipants").mockRejectedValue(new Error("no luck"));
+    const { done } = await ask(add(), { content: "Added." });
+    expect(done.undo.summary).toContain("Orsay");
+    expect((await stops())[0]).toContain("Orsay");
+  });
+
+  it("can list their trips", async () => {
+    await ask(call("list_trips", {}), { content: "Paris." });
+    const heard = model.create.mock.calls[1][0].messages.find(
+      (m: any) => m.role === "tool",
+    ).content;
+    expect(JSON.parse(heard).data.trips).toMatchObject([{ destination: "Paris" }]);
+  });
+});
+
+it("is offered nothing its own checks refuse", () => {
+  for (const { function: tool } of TRIPMATE_TOOLS as any[]) {
+    const known = Object.keys((toolSchemas[tool.name] as any).shape ?? {});
+    if (known.length)
+      expect(known, tool.name).toEqual(
+        expect.arrayContaining(Object.keys(tool.parameters.properties)),
+      );
+  }
+});
+
 describe("what the server logs", () => {
   it("says why a tool failed", async () => {
     await ask(swap({ activityId: "zz" }), { content: "Not found." });
@@ -222,7 +509,6 @@ describe("what the server logs", () => {
       req.destroy();
       await vi.waitFor(() => expect(entry("ATLAS_REPLY")).toMatchObject({ outcome: "dropped" }));
       answer();
-      await vi.waitFor(() => expect(entry("ATLAS_MODEL_ERROR")).toBeTruthy());
       await new Promise((r) => setTimeout(r, 200));
       expect(logged.filter((l) => l.name === "ATLAS_REPLY")).toHaveLength(1);
     } finally {

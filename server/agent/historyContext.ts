@@ -1,3 +1,4 @@
+import { isQuotaError } from "../services/agents/utils";
 import type { Message } from "./types";
 
 // Older turns get folded into a stored summary once this many unsummarized
@@ -51,6 +52,8 @@ export async function prepareHistory(
       ...(summaryThrough ? { updated: { summary, summaryThrough } } : {}),
     };
   } catch (err) {
+    // The answer would hit the same used-up allowance, so asking for it is a wasted call.
+    if (isQuotaError(err)) throw err;
     // Only an optimization: degrade to the longer context, never fail the reply.
     console.warn("[Atlas:Loop] Context summarization failed, using full history:", err);
     return { context: [...withSummary(prior.summary), ...pending, ...recent] };

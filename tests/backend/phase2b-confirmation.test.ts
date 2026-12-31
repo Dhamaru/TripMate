@@ -40,6 +40,10 @@ vi.mock("../../server/models/PendingAgentAction", () => {
       const row = filter?._id ? pendingRows.get(String(filter._id)) : null;
       return row ? { ...row } : null;
     }),
+    find: (f: any) => ({
+      lean: async () => [...pendingRows.values()].filter((r) => r.toolName === f.toolName),
+    }),
+    updateMany: vi.fn(async () => ({ modifiedCount: 0 })),
     updateOne: vi.fn(async (filter: any, update: any) => {
       const row = filter?._id ? pendingRows.get(String(filter._id)) : null;
       if (!row || row.status !== filter.status) return { modifiedCount: 0 };
@@ -516,6 +520,8 @@ describe("Phase 2B — server-verified confirmation (DB-backed, single-use)", ()
       { tripId: "trip1", itinerary: [{ day: 1, activities: [] }] },
       "owner1",
     );
-    expect((finalize.res.data as any).summary).toBe("Finalize the 1-day itinerary for Goa?");
+    expect((finalize.res.data as any).summary).toBe(
+      "Finalize the 1-day itinerary for Goa? These stops would go: Beach Walk.",
+    );
   });
 });

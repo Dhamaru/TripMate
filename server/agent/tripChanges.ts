@@ -44,10 +44,12 @@ export class ChangeError extends Error {}
 
 const RISKY = new Set<Change["kind"]>(["removeStop", "replaceDay", "editExpense", "removeExpense"]);
 
-/** One small change that Undo can take back is just made. Anything more is asked about first. */
+const setsPrice = (c: Change) => "set" in c && !!c.set && PRICES.some((k) => k in c.set!);
+
+/** One small change that Undo can take back is just made. Anything more, or a price, is asked about first. */
 export const needsCard = (changes: Change[], otherCards = 0) =>
   changes.length + otherCards > 1 ||
-  changes.some((c) => RISKY.has(c.kind) || (c.kind === "editStop" && c.replace));
+  changes.some((c) => RISKY.has(c.kind) || (c.kind === "editStop" && c.replace) || setsPrice(c));
 
 // ---- Reading and comparing ----
 

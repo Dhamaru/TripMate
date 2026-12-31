@@ -16,6 +16,7 @@ import {
   rejectPendingAction,
 } from "../agent/pendingActions";
 import { requireTripAccessAsync } from "../agent/tools/rbac";
+import { whenClosed } from "../services/untilCancelled";
 import { TripModel } from "@shared/schema";
 import logger from "../logger";
 import { reportError } from "../services/errorReporting";
@@ -105,12 +106,15 @@ export const chat = asyncHandler(async (req: Request, res: Response, next: NextF
       },
       conversationHistory: history,
       conversationKey,
+      signal: whenClosed(res),
     },
     {
       openai: emptyOpenai,
       aiService: aiService as any,
     },
   );
+
+  if (result.outcome === "dropped") return logReply(req, start, "dropped");
 
   // 3. Save new messages to history
   if (result.message) {
@@ -221,6 +225,10 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
           tokensSent = true;
           res.write(`data: ${JSON.stringify({ type: "token", content: token })}\n\n`);
         },
+        signal: whenClosed(res),
+        onReset: (text) => {
+          res.write(`data: ${JSON.stringify({ type: "reset", content: text })}\n\n`);
+        },
         onTool: (toolName) => {
           res.write(`data: ${JSON.stringify({ type: "tool", tool: toolName })}\n\n`);
         },
@@ -230,6 +238,9 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
         aiService: aiService as any,
       },
     );
+
+    // They've gone: "dropped" is logged already, and there's nobody to tell.
+    if (result.outcome === "dropped") return res.end();
 
     // 3. Save new messages to history
     if (result.message) {
@@ -363,9 +374,20 @@ export const confirmAction = asyncHandler(
       },
     );
 
+    const { success, data, error } = result as { success: boolean; data?: any; error?: string };
+    await remember(
+      pending,
+      success
+        ? `${pending.action === "undo" ? "Undone" : "Confirmed and saved"}: ${data?.saved?.join(". ") || pending.summary}`
+        : `That wasn't saved: ${error}`,
+    );
     res.json(result);
   },
 );
+
+/** Atlas can't see the buttons, so what was pressed goes into the conversation. */
+const remember = (pending: any, content: string) =>
+  AtlasMemoryService.addMessages(pending.tripId, pending.userId, [{ role: "assistant", content }]);
 
 export const rejectAction = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
@@ -373,8 +395,10 @@ export const rejectAction = asyncHandler(
     if (!userId) throw new UnauthorizedError();
 
     const { pendingActionId } = req.body;
+    const pending = await loadVerifiedPending(pendingActionId, userId);
     const rejected = await rejectPendingAction(pendingActionId, userId);
     if (!rejected) throw new NotFoundError(GENERIC_PENDING_ERROR);
+    if (pending) await remember(pending, `Declined, so not changed: ${pending.summary}`);
 
     res.json({ success: true });
   },

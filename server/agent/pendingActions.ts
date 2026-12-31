@@ -176,7 +176,18 @@ export async function buildPendingSummary(
 
   if (toolName === "finalize_trip_plan") {
     const days = Array.isArray(args.itinerary) ? args.itinerary.length : 0;
-    return oneLine(`Finalize the ${days}-day itinerary for ${destination}?`);
+    const titles = (list: unknown) =>
+      (Array.isArray(list) ? list : [])
+        .flatMap((day: any) => day?.activities ?? [])
+        .map((s: any) => String(s?.title ?? "").trim())
+        .filter(Boolean);
+    const kept = new Set(titles(args.itinerary).map((t) => t.toLowerCase()));
+    const gone = titles(trip?.itinerary).filter((t) => !kept.has(t.toLowerCase()));
+    const names =
+      gone.slice(0, 3).join(", ") + (gone.length > 3 ? ` and ${gone.length - 3} more` : "");
+    return oneLine(
+      `Finalize the ${days}-day itinerary for ${destination}?${gone.length ? ` These stops would go: ${names}.` : ""}`,
+    );
   }
 
   return oneLine(`Confirm this action on ${destination}?`);

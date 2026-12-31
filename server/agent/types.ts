@@ -22,7 +22,11 @@ export interface AgentContext {
   tripCurrency?: string;
   tripStyle?: string;
   tripStatus?: string;
-  collaborators?: Array<{ userId: string; role: string; name?: string }>;
+  /** First day, as YYYY-MM-DD. */
+  tripStart?: string;
+  tripPeople?: number | string;
+  /** Who can open the trip here, its owner included. */
+  tripMembers?: number;
   currentPage?: AppRoute | string;
   preferences?: Record<string, unknown>;
   /** Ties what Atlas logs to the request that asked. */
@@ -133,7 +137,7 @@ export interface PendingConfirmation {
 
 export interface AgentResponse {
   /** How it went, for the log: anything but "ok" has its reason logged too. */
-  outcome?: "ok" | "empty" | "busy" | "model_error" | "model_error_plain_reply";
+  outcome?: "ok" | "dropped" | "empty" | "busy" | "model_error" | "model_error_plain_reply";
   message: string;
   toolsUsed: string[];
   structuredData?: AgentStructuredData;

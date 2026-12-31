@@ -178,7 +178,11 @@ export function ChatMessageList() {
           </div>
         ),
       )}
-      {showTyping && <TypingIndicator />}
+      {showTyping && (
+        <TypingIndicator
+          tool={lastMessage?.isStreaming ? lastMessage.toolsUsed?.at(-1) : undefined}
+        />
+      )}
       <div ref={bottomRef} aria-hidden="true" />
     </div>
   );

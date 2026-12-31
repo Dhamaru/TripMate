@@ -2,6 +2,7 @@
 
 import OpenAI from "openai";
 import type {
+  AgentContext,
   AgentInput,
   AgentResponse,
   AgentStructuredData,
@@ -26,11 +27,18 @@ import {
   estimateTokens,
 } from "./providerHealth";
 import { TripModel } from "../../shared/schema";
-import { cityToday } from "../../shared/places";
+import { hasCities, placesOf } from "../../shared/places";
+import { isQuotaError } from "../services/agents/utils";
+import { untilCancelled } from "../services/untilCancelled";
 import { config } from "../config";
 import logger from "../logger";
 
 const MAX_ITERATIONS = 6;
+/** How long one model call may take to start answering. */
+const CALL_MS = 20_000;
+// The chat gives up after 45 seconds without a sign of life (agentStore.ts). Stopping
+// first means it's told, and nothing goes on behind it.
+const QUIET_MS = 40_000;
 // Atlas runs on Google Gemini via its OpenAI-compatible endpoint (billed
 // account, function-calling verified live 2026-09-10). The old free-tier
 // chain (OpenRouter / Groq / NVIDIA ×2) was pulled — providers kept
@@ -68,7 +76,9 @@ function classifyFallbackError(err: any): { shouldFallback: boolean; reason: str
   const isTimeoutOrConnection =
     err?.name === "APIConnectionTimeoutError" ||
     err?.name === "APIConnectionError" ||
-    /timeout|timed out|econnreset|econnrefused|etimedout|aborted/i.test(msg);
+    /timeout|timed out|econnreset|econnrefused|etimedout|aborted|connection error|terminated|premature close/i.test(
+      msg,
+    );
   const isGone = err?.status === 410;
   // OpenRouter (added as MODELS[0]) surfaces upstream-provider failures in
   // shapes the checks above never anticipated — "Provider returned an
@@ -100,6 +110,10 @@ export async function runAgentLoop(
   input: AgentInput & {
     onToken?: (token: string) => void;
     onTool?: (toolName: string) => void;
+    /** What this step had shown is taken back: the reply so far is `text`. */
+    onReset?: (text: string) => void;
+    /** Aborts once nobody is waiting for the answer. */
+    signal?: AbortSignal;
   },
   deps: ExecutorDeps,
 ): Promise<AgentResponse> {
@@ -112,39 +126,36 @@ export async function runAgentLoop(
       new OpenAI({
         apiKey: MODEL_KEYS[i] || config.GEMINI_API_KEY || "",
         baseURL: MODEL_BASE_URLS[i],
-        timeout: 25_000, // fail fast instead of hanging when the provider stalls under quota exhaustion
+        timeout: CALL_MS, // fail fast instead of hanging when the provider stalls under quota exhaustion
         maxRetries: 0, // we handle model fallback ourselves; the SDK's own retries would just multiply the hang
       }),
   );
   const openai = clientsByModel[0];
 
-  // FETCH PROACTIVE CONTEXT
-  let proactiveBuffer = "";
-  if (input.context.tripId) {
-    try {
-      const trip = await TripModel.findById(input.context.tripId);
-      if (trip) {
-        // Cap this at 3s — it's a nice-to-have context enrichment, not worth
-        // stalling the entire chat response (and time-to-first-token) on a
-        // slow weather API call.
-        const city = cityToday(trip);
-        const insights = await Promise.race([
-          deps.aiService.getProactiveInsights(city, trip.itinerary || []),
-          new Promise<{ insights: string[]; suggestedPackingItems: string[] }>((resolve) =>
-            setTimeout(() => resolve({ insights: [], suggestedPackingItems: [] }), 3000),
-          ),
-        ]);
-        if (insights.insights.length > 0) {
-          proactiveBuffer = `\n\nPROACTIVE INTELLIGENCE:\n- Destination: ${city}\n- Insights: ${insights.insights.join(" | ")}\n- Suggested Packing: ${insights.suggestedPackingItems.join(", ")}`;
-        }
-      }
-    } catch (e) {
-      console.warn("[Atlas:Proactive] Failed to fetch insights", e);
-    }
-  }
+  const quiet = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The person has just seen something happen. */
+  const alive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => quiet.abort(new Error("Nothing to show for too long")), QUIET_MS);
+    timer.unref?.();
+  };
+  alive();
+  const signal = input.signal ? AbortSignal.any([input.signal, quiet.signal]) : quiet.signal;
 
-  const systemPrompt =
-    buildSystemPrompt(input.context, await todayFor(input.context.userId)) + proactiveBuffer;
+  // The trip itself, not what the browser says about it.
+  const trip = input.context.tripId
+    ? await TripModel.findById(input.context.tripId)
+        .select(
+          "destination places days startDate budget currency travelStyle status groupSize collaborators.role",
+        )
+        .lean()
+        .catch(() => null)
+    : null;
+  const systemPrompt = buildSystemPrompt(
+    trip ? { ...input.context, ...tripFacts(trip) } : input.context,
+    await todayFor(input.context.userId),
+  );
 
   // Initial message history
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
@@ -171,7 +182,19 @@ export async function runAgentLoop(
   let successfulToolCalls = 0;
   let totalTokens = 0;
   let finalText = "";
-  let shown = ""; // what this step has already sent to the chat
+  let before = ""; // what earlier steps have sent to the chat
+  let shown = ""; // what this step has already sent
+  const say = (text: string) => {
+    if (!shown && before && text.trim()) text = `\n\n${text.trimStart()}`;
+    shown += text;
+    alive();
+    input.onToken?.(text);
+  };
+  /** Takes back what this step has shown: it starts again, or what follows isn't for reading. */
+  const unsay = () => {
+    if (shown) input.onReset?.(before);
+    shown = "";
+  };
   let finishReason: string | null | undefined;
   let currentFeasibilityScore: number | undefined = undefined;
   const pendingConfirmations: PendingConfirmation[] = [];
@@ -189,6 +212,8 @@ export async function runAgentLoop(
   // Trip changes wait here until Atlas has asked for all of them. See tripEdits.ts.
   const edits = new TripEdits(input.context.userId || input.userId, deps);
   const settle = async (cardOnly = false): Promise<Settled> => {
+    // Nobody would see the change or its Undo, and they'd ask for it again.
+    input.signal?.throwIfAborted();
     const settled = await edits.settle({ otherCards: pendingConfirmations.length, cardOnly });
     pendingConfirmations.push(...settled.cards);
     mutations.push(...settled.mutations);
@@ -242,24 +267,27 @@ export async function runAgentLoop(
         input.conversationHistory,
         prior,
         async (previousSummary, turns) => {
-          const res = await (deps.openai ?? openai).chat.completions.create({
-            model: MODELS[0],
-            messages: [
-              {
-                role: "system",
-                content:
-                  "Summarize this conversation in 3 sentences, preserving key decisions, trip details, and data. Build on the earlier summary if there is one.",
-              },
-              {
-                role: "user",
-                content: [
-                  ...(previousSummary ? [`Earlier summary: ${previousSummary}`] : []),
-                  ...turns.map((m) => `${m.role}: ${m.content ?? JSON.stringify(m.tool_calls)}`),
-                ].join("\n"),
-              },
-            ],
-            max_tokens: 2048, // thinking counts too
-          });
+          const res = await (deps.openai ?? openai).chat.completions.create(
+            {
+              model: MODELS[0],
+              messages: [
+                {
+                  role: "system",
+                  content:
+                    "Summarize this conversation in 3 sentences, preserving key decisions, trip details, and data. Build on the earlier summary if there is one.",
+                },
+                {
+                  role: "user",
+                  content: [
+                    ...(previousSummary ? [`Earlier summary: ${previousSummary}`] : []),
+                    ...turns.map((m) => `${m.role}: ${m.content ?? JSON.stringify(m.tool_calls)}`),
+                  ].join("\n"),
+                },
+              ],
+              max_tokens: 2048, // thinking counts too
+            },
+            { signal, timeout: CALL_MS },
+          );
           return res.choices[0].message.content ?? "";
         },
       );
@@ -270,6 +298,7 @@ export async function runAgentLoop(
     }
     for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
       lastIteration = iteration;
+      signal.throwIfAborted();
 
       // Circuit breaker: skip a provider that's failed 3+ requests in a
       // row without spending its 25s timeout on a request it's very
@@ -304,19 +333,23 @@ export async function runAgentLoop(
       let stream;
       let iterationTokens = 0;
       try {
-        stream = await (deps.openai ?? clientsByModel[currentModelIndex]).chat.completions.create({
-          model: MODELS[currentModelIndex],
-          messages: messages,
-          tools: TRIPMATE_TOOLS as any,
-          // The model's thinking counts too: at 1024 an edit was cut off halfway and
-          // the person got no answer. Only what is used is paid for.
-          max_tokens: 4096,
-          temperature: 0.2,
-          top_p: 0.7,
-          stream: true,
-          stream_options: { include_usage: true },
-        });
+        stream = await (deps.openai ?? clientsByModel[currentModelIndex]).chat.completions.create(
+          {
+            model: MODELS[currentModelIndex],
+            messages: messages,
+            tools: TRIPMATE_TOOLS as any,
+            // The model's thinking counts too: at 1024 an edit was cut off halfway and
+            // the person got no answer. Only what is used is paid for.
+            max_tokens: 4096,
+            temperature: 0.2,
+            top_p: 0.7,
+            stream: true,
+            stream_options: { include_usage: true },
+          },
+          { signal, timeout: CALL_MS },
+        );
       } catch (apiErr: any) {
+        signal.throwIfAborted();
         const { shouldFallback, reason } = classifyFallbackError(apiErr);
         if (shouldFallback) {
           if (retryGuardIndex !== currentModelIndex) {
@@ -347,6 +380,7 @@ export async function runAgentLoop(
       }
 
       let fullContent = "";
+      before += shown;
       shown = "";
       const toolCalls: any[] = [];
 
@@ -366,8 +400,7 @@ export async function runAgentLoop(
             // With a change waiting to be saved, what Atlas says about it is held back
             // until that has worked.
             if (!edits.count && !MAYBE_JSON.test(fullContent)) {
-              shown += delta.content;
-              input.onToken?.(delta.content);
+              say(delta.content);
             }
           }
 
@@ -400,7 +433,11 @@ export async function runAgentLoop(
             }
           }
         }
+        // The SDK ends an aborted stream as if it had finished.
+        signal.throwIfAborted();
       } catch (streamErr: any) {
+        signal.throwIfAborted();
+        unsay();
         // The completion call above can succeed and start streaming,
         // then the connection itself 410s/times out partway through
         // (observed live, right after a tool-call round-trip) — that
@@ -458,6 +495,7 @@ export async function runAgentLoop(
             toolsUsed.push(toolName);
           }
           totalToolCalls++;
+          alive();
           input.onTool?.(toolName);
 
           const toolResult = await executeTool(
@@ -503,6 +541,16 @@ export async function runAgentLoop(
       break;
     }
   } catch (err: any) {
+    if (input.signal?.aborted) {
+      clearTimeout(timer);
+      return {
+        outcome: "dropped",
+        message: "",
+        toolsUsed,
+        confidence: { score: 0, level: "low" },
+        tokensUsed: totalTokens,
+      };
+    }
     logger.error("ATLAS_MODEL_ERROR", {
       requestId: input.context.requestId,
       model: MODELS[currentModelIndex],
@@ -517,12 +565,11 @@ export async function runAgentLoop(
     // It broke off, so nothing is saved on its word: what it had ready becomes a card.
     await settle(true);
 
-    // Last resort: both NVIDIA keys/models are down or exhausted. Rather than
-    // hard-failing the whole conversation, try a single plain-text completion
-    // on whichever other provider is actually configured (OpenAI, else Gemini —
-    // separate quota from NVIDIA) so the user still gets an answer. No
-    // tool-calling on this path, just a direct response.
+    // Last resort: one plain-text reply without tools. Not after a used-up allowance,
+    // which the same key would only hit again, nor once the time is up.
     try {
+      if (isQuotaError(err)) throw err;
+      signal.throwIfAborted();
       const priorTurns = messages
         .filter(
           (m): m is { role: "user" | "assistant"; content: string } =>
@@ -531,14 +578,18 @@ export async function runAgentLoop(
             m.content.length > 0,
         )
         .slice(-8);
-      const fallbackText = await deps.aiService.generateFallbackReply(
-        input.message,
-        systemPrompt +
-          "\n\nNote: live trip data/tools are temporarily unavailable — answer from general travel knowledge, using the conversation so far for context, and say so if the question needs live data. Never reply with raw JSON; format any list as plain bullet points.",
-        priorTurns,
+      const reply = await untilCancelled(signal, () =>
+        deps.aiService.generateFallbackReply(
+          input.message,
+          systemPrompt +
+            "\n\nNote: live trip data/tools are temporarily unavailable — answer from general travel knowledge, using the conversation so far for context, and say so if the question needs live data. Never reply with raw JSON; format any list as plain bullet points.",
+          priorTurns,
+        ),
       );
+      const fallbackText = withoutJson(reply ?? "");
       if (fallbackText) {
-        input.onToken?.(fallbackText);
+        unsay();
+        say(fallbackText);
         return {
           outcome: "model_error_plain_reply",
           message: fallbackText,
@@ -549,7 +600,9 @@ export async function runAgentLoop(
         };
       }
     } catch (fallbackErr: any) {
-      console.error("[Atlas:Loop] Fallback reply also failed:", fallbackErr.message);
+      console.error("[Atlas:Loop] No fallback reply:", fallbackErr.message);
+    } finally {
+      clearTimeout(timer);
     }
 
     return {
@@ -564,6 +617,7 @@ export async function runAgentLoop(
     };
   }
 
+  clearTimeout(timer);
   // Out of turns before it had finished: ask, rather than save half of a request.
   const structuredData = extractStructuredData(finalText);
   const held = shown !== finalText;
@@ -589,10 +643,13 @@ export async function runAgentLoop(
   }
 
   if (held) {
-    const rest = finalText.startsWith(shown.trim())
-      ? finalText.slice(shown.trim().length)
-      : `\n\n${finalText}`;
-    if (rest) input.onToken?.(shown ? rest : finalText);
+    if (finalText.startsWith(shown.trim())) {
+      const rest = finalText.slice(shown.trim().length);
+      if (rest) say(rest);
+    } else {
+      unsay();
+      say(finalText);
+    }
   }
 
   // FORMAL CONFIDENCE CALCULATION
@@ -628,17 +685,62 @@ export async function runAgentLoop(
   };
 }
 
-/** A reply that opens like data, or has a code block: not shown until it has been checked. */
-const MAYBE_JSON = /^\s*[{[]|```/;
+/** A reply with a code block, or that turns into data: not shown until it has been checked. */
+const MAYBE_JSON = /^\s*[{[]|```|\{\s*("|$)|\[\s*([{"]|$)/;
+
+/** Where the data opening at `from` ends, or the end of the text if it was cut off. */
+function endOfJson(text: string, from: number): number {
+  let depth = 0;
+  let quoted = false;
+  for (let i = from; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === "\\") i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === "{" || c === "[") depth++;
+    else if ((c === "}" || c === "]") && !--depth) return i + 1;
+  }
+  return text.length;
+}
 
 /** Nobody should be shown data. What is left is "" when the reply was nothing else. */
-function withoutJson(text: string): string {
-  const rest = text.replace(/```(?:json)?\s*[{[][\s\S]*?(?:```|$)/g, "").trim();
+export function withoutJson(text: string): string {
+  let rest = text.replace(/```(?:json)?\s*[{[][\s\S]*?(?:```|$)/g, "");
+  let cut = rest !== text;
+  for (
+    let at;
+    (at = rest.search(/\{\s*"[^"]*"\s*:|\[\s*(\{\s*"|"[^"]*"\s*[,\]])/)) >= 0;
+    cut = true
+  )
+    rest = rest.slice(0, at) + rest.slice(endOfJson(rest, at));
+  rest = rest.trim();
+  // "Here you go:" on its own introduces nothing.
+  if (cut && /^[^\n]*:$/.test(rest)) return "";
   try {
     return typeof JSON.parse(rest) === "object" ? "" : rest;
   } catch {
     return rest;
   }
+}
+
+/** What the prompt says about the open trip, so a plain question needs no lookup. */
+function tripFacts(trip: any): Partial<AgentContext> {
+  return {
+    tripDestination: hasCities(trip)
+      ? placesOf(trip)
+          .map((p) => `${p.name} (${p.days} ${p.days === 1 ? "day" : "days"})`)
+          .join(", then ")
+      : trip.destination,
+    tripDays: trip.days,
+    tripStart: trip.startDate ? new Date(trip.startDate).toISOString().slice(0, 10) : undefined,
+    tripBudget: trip.budget,
+    tripCurrency: trip.currency,
+    tripStyle: trip.travelStyle,
+    tripStatus: trip.status,
+    tripPeople: trip.groupSize,
+    tripMembers: 1 + (trip.collaborators?.length ?? 0),
+  };
 }
 
 /**

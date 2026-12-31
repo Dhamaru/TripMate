@@ -13,6 +13,7 @@ import {
   translateHandler,
   budgetHandler,
   tripPlannerHandler,
+  wrongDays,
   userPreferencesHandler,
   updateUserPreferencesHandler,
   packingListToolHandler,
@@ -187,6 +188,9 @@ async function checkAndRunTool(
       };
     }
 
+    const refused = name === "finalize_trip_plan" && wrongDays(access.trip, parsedArgs.itinerary);
+    if (refused) return { success: false, error: refused, durationMs: Date.now() - start };
+
     // Server-generated from validated args + the trip doc we just authorized,
     // never from model text. Only Zod-parsed args are persisted.
     const summary = await buildPendingSummary(name, gated.action, parsedArgs, access.trip);
@@ -339,9 +343,7 @@ export async function dispatchTool(
         break;
 
       case "list_trips":
-        result = await tripsListHandler({
-          userId: context.userId || "",
-        });
+        result = await tripsListHandler({}, context.userId || "");
         break;
 
       case "get_trip_details":

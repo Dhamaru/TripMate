@@ -506,7 +506,9 @@ describe("what gets saved", () => {
   });
 
   it("puts a new price in the field the stop already uses", async () => {
-    await ask([[edit(change(1, "museum", { cost: 80 }))]]);
+    const res = await ask([[edit(change(1, "museum", { cost: 80 }))]]);
+    expect((await stop("museum")).entryFee).toBe(50);
+    await press(res.cards[0].id);
     const museum = await stop("museum");
     expect([museum.entryFee, museum.cost]).toEqual([80, undefined]);
   });
@@ -620,8 +622,13 @@ it("a helper agent's single call, with no chat around it, follows the same rules
       { userId: "asha", tripId } as any,
       { TripModel, aiService: {}, openai: null } as any,
     );
-  expect(await run(change(2, "dinner", { cost: 700 }))).toMatchObject({ success: true });
-  expect((await stop("dinner")).cost).toBe(700);
+  expect(await run(change(2, "dinner", { time: "8:00 PM" }))).toMatchObject({ success: true });
+  expect((await stop("dinner")).time).toBe("8:00 PM");
+  expect(await run(change(2, "dinner", { cost: 700 }))).toMatchObject({
+    success: false,
+    data: { requiresConfirmation: true },
+  });
+  expect((await stop("dinner")).cost).toBeUndefined();
   expect(await run({ action: "remove_activity", dayIndex: 1, activityId: "dinner" })).toMatchObject(
     { success: false, data: { requiresConfirmation: true } },
   );
