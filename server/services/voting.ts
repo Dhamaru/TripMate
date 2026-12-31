@@ -186,7 +186,7 @@ export async function runVotingSweep(now = new Date()): Promise<void> {
   const soon = await TripModel.find({
     ...open,
     "voting.closesAt": { $gt: now, $lte: new Date(now.getTime() + DAY_MS) },
-  }).select("+voting.reminded +timeZone");
+  }).select("+voting.reminded +timeZone +timeZones");
   for (const trip of soon) {
     const stops = stopsOf(trip.itinerary);
     if (!stops.length) continue;

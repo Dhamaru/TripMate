@@ -251,6 +251,8 @@ export interface ITrip extends Document {
   endDate?: Date;
   remindersSent?: string[];
   timeZone?: { place: string; name: string };
+  /** The same for each city of a trip with several. */
+  timeZones?: { place: string; name: string }[];
   itinerary?: IItineraryDay[];
   // Guard so the background coordinate-backfill (AI-generated activities
   // have no lat/lon until geocoded — see backfillActivityCoords in
@@ -378,6 +380,11 @@ const tripSchema = new Schema<ITrip>(
     // The destination's time zone and the destination it was looked up for
     // (server/services/tripClock.ts). Never sent to the browser.
     timeZone: { type: { place: String, name: String }, _id: false, select: false },
+    timeZones: {
+      type: [{ place: String, name: String, _id: false }],
+      default: undefined,
+      select: false,
+    },
     itinerary: { type: Schema.Types.Mixed },
     coordsBackfillAttempted: { type: Boolean, default: false },
     coordsBackfillActivityCount: { type: Number, default: 0 },

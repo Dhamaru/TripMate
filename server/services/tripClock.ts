@@ -1,7 +1,8 @@
 // Whose clock a notification goes by. Before a trip each person's own, from day 1
-// the destination's, and their own again once it's over. Phones hear from us from
+// the day's city's, and their own again once it's over. Phones hear from us from
 // 8am to 8pm on that clock, and "tomorrow" means tomorrow on it.
 import { TripModel, UserModel } from "@shared/schema";
+import { hasCities, placeOn, placesOf, type Place } from "@shared/places";
 
 // Used when the lookup fails, and tried again next time.
 const FALLBACK = "Asia/Kolkata";
@@ -11,6 +12,8 @@ type ZonedTrip = {
   destination: string;
   itinerary?: any;
   timeZone?: { place: string; name: string } | null;
+  timeZones?: { place: string; name: string }[] | null;
+  places?: Place[] | null;
   startDate?: Date | string | null;
   days?: number;
 };
@@ -59,11 +62,24 @@ export async function todayFor(userId: string, now = new Date()): Promise<string
 /** The time zone to reach someone by about this trip, now. */
 export async function zoneFor(trip: ZonedTrip, userId: string, now: Date): Promise<string> {
   if (trip.startDate) {
-    const there = await tripZone(trip);
-    const started = -daysUntil(trip.startDate, localClock(there, now).day);
-    if (started >= 0 && started < (trip.days || 1)) return there;
+    const { zone, dayIndex } = await tripNow(trip, now);
+    if (dayIndex >= 0 && dayIndex < (trip.days || 1)) return zone;
   }
   return ownZone(trip, userId);
+}
+
+/** Which day of the trip it is there, from 0, and the clock of the city that day is in. */
+export async function tripNow(
+  trip: ZonedTrip,
+  now: Date,
+): Promise<{ zone: string; dayIndex: number }> {
+  const at = (zone: string) => 0 - daysUntil(trip.startDate!, localClock(zone, now).day);
+  const zone = await tripZone(trip);
+  const dayIndex = at(zone);
+  if (!hasCities(trip) || dayIndex < 1) return { zone, dayIndex };
+  // The first city's clock says which city it is; that city's clock says which day.
+  const there = await tripZone(trip, dayIndex);
+  return { zone: there, dayIndex: at(there) };
 }
 
 /** Where the trip's first stop with a location is, as "lat,lon". */
@@ -79,13 +95,32 @@ export function firstSpot(trip: { itinerary?: any }): string | null {
   return null;
 }
 
+/** The trip as if it only went to one of its cities. */
+function onlyIn(
+  trip: Pick<ZonedTrip, "destination" | "places" | "itinerary"> & { days: number },
+  dayIndex: number,
+) {
+  const { id, name } = placeOn(trip, dayIndex);
+  let first = 0;
+  for (const p of placesOf(trip)) {
+    if (p.id === id) {
+      const days = Array.isArray(trip.itinerary) ? trip.itinerary : [];
+      return { destination: name, itinerary: days.slice(first, first + p.days) };
+    }
+    first += p.days;
+  }
+  return { destination: name };
+}
+
 async function ask(url: string): Promise<any> {
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`time zone lookup ${res.status}`);
   return res.json();
 }
 
-async function lookUp(trip: ZonedTrip): Promise<string | undefined> {
+async function lookUp(
+  trip: Pick<ZonedTrip, "destination" | "itinerary">,
+): Promise<string | undefined> {
   const spot = firstSpot(trip);
   if (spot) {
     const [lat, lon] = spot.split(",");
@@ -107,16 +142,25 @@ async function lookUp(trip: ZonedTrip): Promise<string | undefined> {
   return found?.timezone;
 }
 
-/** The destination's time zone, looked up once and kept with the trip. */
-export async function tripZone(trip: ZonedTrip): Promise<string> {
-  if (trip.timeZone?.place === trip.destination) return trip.timeZone.name;
+/** The time zone of a day's city, looked up once and kept with the trip. */
+export async function tripZone(trip: ZonedTrip, dayIndex = 0): Promise<string> {
+  const several = hasCities(trip);
+  // Named one by one: a Mongoose document can't be spread.
+  const { destination, places, itinerary, days = 1 } = trip;
+  const whole = { destination, places, itinerary, days };
+  const place = several ? placeOn(whole, dayIndex).name : destination;
+  const known = [trip.timeZone, ...(trip.timeZones ?? [])].find((z) => z?.place === place);
+  if (known) return known.name;
   try {
-    const name = await lookUp(trip);
+    const name = await lookUp(several ? onlyIn(whole, dayIndex) : trip);
     if (!name) return FALLBACK;
     localClock(name, new Date()); // throws on a name this server doesn't know
     await TripModel.updateOne(
       { _id: trip._id },
-      { $set: { timeZone: { place: trip.destination, name } } },
+      several
+        ? // The last ten: enough for every city, whatever they were called before.
+          { $push: { timeZones: { $each: [{ place, name }], $slice: -10 } } }
+        : { $set: { timeZone: { place, name } } },
       { timestamps: false },
     );
     return name;

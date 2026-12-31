@@ -40,6 +40,81 @@ const show = (destination: string, weather?: any, onShowHotels = vi.fn()) => {
 };
 const open = () => fireEvent.click(screen.getByTestId("before-you-go"));
 
+describe("a trip through two countries", () => {
+  const trip: any = {
+    destination: "Delhi",
+    days: 3,
+    startDate: "2027-03-10",
+    places: [
+      { id: "d", name: "Delhi", days: 1 },
+      { id: "b", name: "Bangkok", days: 2 },
+    ],
+    itinerary: [],
+  };
+  const forecast = (low: number) => ({
+    source: "openweather",
+    current: { temperature: low, condition: "Clear" },
+    forecast: ["2027-03-10", "2027-03-11", "2027-03-12"].map((date) => ({
+      date,
+      low,
+      high: low + 5,
+      condition: "Clear",
+    })),
+  });
+
+  it("reads each day's forecast from its own city", () => {
+    const days = tripForecast(trip, null, (c) => (c === "Delhi" ? forecast(10) : forecast(30)));
+    expect(days.map((d: any) => [d.city, d.low])).toEqual([
+      ["Delhi", 10],
+      ["Bangkok", 30],
+      ["Bangkok", 30],
+    ]);
+    // One city without an answer leaves only its own days out.
+    expect(tripForecast(trip, null, (c) => (c === "Delhi" ? forecast(10) : null))).toHaveLength(1);
+  });
+
+  it("gives each country's money and numbers, and says which city it couldn't place", async () => {
+    let lost = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        const code = u.includes("Delhi") ? "in" : "th";
+        const body = u.includes("/geocode")
+          ? lost && code === "th"
+            ? []
+            : [{ address: { country_code: code } }]
+          : u.includes("/weather")
+            ? forecast(20)
+            : { rate: 2.61 };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    const view = () =>
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <BeforeYouGo trip={trip} onShowHotels={vi.fn()} />
+        </QueryClientProvider>,
+      );
+    const first = view();
+    open();
+    await waitFor(() => expect(screen.getAllByTestId("ready-emergency")).toHaveLength(2));
+    const [here, there] = screen.getAllByTestId("ready-emergency");
+    expect(here).toHaveTextContent("112");
+    expect(there).toHaveTextContent("Police191");
+    expect(screen.getAllByRole("heading", { name: "Thailand" })).toHaveLength(2);
+    first.unmount();
+
+    lost = true;
+    view();
+    open();
+    expect(await screen.findByTestId("ready-lookup-failed")).toHaveTextContent(
+      "which country Bangkok is in",
+    );
+    expect(screen.getAllByTestId("ready-emergency")).toHaveLength(1);
+  });
+});
+
 describe("Before you go", () => {
   it("asks for nothing until it's opened, and never calls the translator or the billed lookups", async () => {
     country = { country: "Thailand", country_code: "th" };

@@ -41,7 +41,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
-import { useCountryOf } from "@/hooks/useCountryOf";
+import { useCountriesOf, useCountryOf } from "@/hooks/useCountryOf";
+import { cityNames, short } from "@shared/places";
 import { useToast } from "@/hooks/use-toast";
 import {
   editPacking,
@@ -237,6 +238,8 @@ export default function PackingChecklist() {
   const selectedTrip = userTrips?.find((t) => getId(t) === selectedTripId);
   const destination = selectedTrip?.destination ?? "";
   const place = useCountryOf(destination, !!destination);
+  // Any city abroad needs the passport, not only the first.
+  const others = useCountriesOf(selectedTrip ? cityNames(selectedTrip).slice(1) : [], true);
   const activeSeason = tapped[selectedTripId] ?? seasonFor(place.lat, selectedTrip?.startDate);
 
   // Trip lists by trip, the others by season. Each saves itself (lib/packingSaves.ts).
@@ -258,7 +261,7 @@ export default function PackingChecklist() {
     };
   }, [userTrips, selectedTripId, activeSeason]);
   // When the lookup can't say, they stay: better one too many than no passport.
-  const abroad = !!destination && !place.isFetching && place.code !== "IN";
+  const abroad = !!destination && [place, ...others].some((p) => !p.isFetching && p.code !== "IN");
   // A new list waits for the season, so it can't swap items as you tick one.
   const starting = place.isFetching && !currentList && !drafts[slot] && !tapped[selectedTripId];
 
@@ -506,31 +509,37 @@ export default function PackingChecklist() {
       const trip = userTrips?.find((t) => getId(t) === selectedTripId);
       if (trip && trip.destination) {
         try {
+          const cities = cityNames(trip);
           toast({
-            title: `Checking the weather in ${trip.destination}`,
+            title: `Checking the weather in ${cities.map(short).join(", ")}`,
           });
-          const data = await fetchWeather(trip.destination);
-
-          const cond = String(data?.current?.condition || "").toLowerCase();
-          const temp = Number(data?.current?.temperature ?? 22);
+          // One city not answering is no reason to forget the others.
+          const answers = (await Promise.allSettled(cities.map((c) => fetchWeather(c)))).flatMap(
+            (a) => (a.status === "fulfilled" ? [a.value] : []),
+          );
+          if (!answers.length) throw new Error("no weather for any city");
+          const now = answers.map((data) => ({
+            cond: String(data?.current?.condition || "").toLowerCase(),
+            temp: Number(data?.current?.temperature ?? 22),
+          }));
 
           const weatherAdditions: { name: string; category: string }[] = [];
 
-          if (cond.includes("rain") || cond.includes("drizzle")) {
+          if (now.some(({ cond }) => cond.includes("rain") || cond.includes("drizzle"))) {
             weatherAdditions.push(
               { name: "Umbrella", category: "Weather Gear" },
               { name: "Raincoat / Poncho", category: "Weather Gear" },
               { name: "Waterproof Shoes", category: "Footwear" },
             );
           }
-          if (temp < 15) {
+          if (now.some(({ temp }) => temp < 15)) {
             weatherAdditions.push(
               { name: "Heavy Jacket", category: "Clothing" },
               { name: "Gloves", category: "Accessories" },
               { name: "Warm Beanie", category: "Accessories" },
             );
           }
-          if (temp > 28) {
+          if (now.some(({ temp }) => temp > 28)) {
             weatherAdditions.push(
               { name: "Sunscreen (High SPF)", category: "Toiletries" },
               { name: "Sun Hat", category: "Accessories" },

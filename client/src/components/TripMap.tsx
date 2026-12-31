@@ -15,6 +15,7 @@ import { PlaceBox } from "@/components/maps/PlaceBox";
 import { useFollowMe } from "@/hooks/useFollowMe";
 import { useLiveDirections, type Destination } from "@/hooks/useLiveDirections";
 import { startsWithNumber } from "@/hooks/useNearbyPlaces";
+import { useTripDestinationCoords } from "@/hooks/useTripDestinationCoords";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import {
   goTo,
@@ -71,6 +72,8 @@ const pinIcon = (pin: Pin) =>
 
 interface TripMapProps {
   destination: string;
+  /** Which city a day is in, on a trip with several: where a day without pins opens. */
+  cityOf?: (dayIndex: number) => string;
   itinerary?: any[];
   startDate?: string | Date;
   onAddActivity?: (activity: any, dayNumber: number) => Promise<void>;
@@ -94,6 +97,7 @@ interface TripMapProps {
 
 export function TripMap({
   destination,
+  cityOf,
   itinerary,
   startDate,
   onAddActivity,
@@ -638,6 +642,15 @@ export function TripMap({
     L.polyline(line, { color: "#ffffff", weight: 7, opacity: 0.9 }).addTo(layer);
     L.polyline(line, { color: ROUTE_INK, weight: 3, dashArray: "6, 8" }).addTo(layer);
   }, [day, placed, coords]);
+
+  // A day without pins has nothing to fit, so it opens on its own city.
+  const bare = day !== "all" && !placed.length && cityOf ? cityOf(day) : "";
+  const bareAt = useTripDestinationCoords(bare || undefined);
+  useEffect(() => {
+    if (!bareAt || !mapInstanceRef.current || fittedRef.current === day) return;
+    mapInstanceRef.current.setView([bareAt.lat, bareAt.lon], 12, { animate: false });
+    fittedRef.current = day;
+  }, [bareAt?.lat, bareAt?.lon, day, coords]);
 
   const showFound = (place: FoundPlace) => {
     const map = mapInstanceRef.current;

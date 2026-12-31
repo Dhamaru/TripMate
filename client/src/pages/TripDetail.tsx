@@ -24,7 +24,15 @@ import { notIncluded, tripMoney } from "@shared/tripMoney";
 import { TRIP_STYLES, tripStyleName } from "@shared/tripStyles";
 import { fetchWeather, keptSince } from "@/lib/weather";
 import { CitiesDialog } from "@/components/trip/CitiesDialog";
-import { cityDays, hasCities, routeLine } from "@shared/places";
+import {
+  cityDays,
+  cityNames,
+  cityToday,
+  hasCities,
+  placeOn,
+  routeLine,
+  short,
+} from "@shared/places";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { NotifyPrompt } from "@/components/trip/NotifyPrompt";
 import { useSocket } from "@/hooks/useSocket";
@@ -348,8 +356,21 @@ export default function TripDetail() {
   const targetOf = (kind: PlaceKind) => (placesTarget?.category === kind ? placesTarget.name : "");
   const showPlaces = (kind: PlaceKind) =>
     setPicked((all) => [...all.filter((k) => k !== kind), kind]);
-  const handleViewInPlaces = (category: PlaceKind, placeName?: string) => {
+  // Which city to look in, on a trip with several: today's until they pick another.
+  const [pickedCity, setPickedCity] = useState("");
+  const cities = trip && hasCities(trip) ? cityNames(trip) : [];
+  const near = !cities.length
+    ? tripForm.destination
+    : cities.includes(pickedCity)
+      ? pickedCity
+      : (cities.find((c) => c === cityToday(trip!)) ?? cities[0]);
+  /** The day a find joins: the first one there. */
+  const nearDay = cities.length
+    ? Array.from({ length: trip!.days }, (_, i) => placeOn(trip!, i).name).indexOf(near)
+    : 0;
+  const handleViewInPlaces = (category: PlaceKind, placeName?: string, dayIndex?: number) => {
     setActiveMainTab("places");
+    if (cities.length && dayIndex !== undefined) setPickedCity(placeOn(trip!, dayIndex).name);
     setPlacesTarget(placeName ? { name: placeName, category } : null);
     showPlaces(category);
   };
@@ -399,12 +420,12 @@ export default function TripDetail() {
     isError: hotelsError,
     refetch: refetchHotels,
   } = useQuery<any>({
-    queryKey: ["places_hotels", id, tripForm.destination, targetOf("hotels")],
-    enabled: showsPlaces("hotels") && !!tripForm.destination,
+    queryKey: ["places_hotels", id, near, targetOf("hotels")],
+    enabled: showsPlaces("hotels") && !!near,
     queryFn: async () => {
       const hotelQuery = targetOf("hotels")
-        ? `${targetOf("hotels")} ${tripForm.destination || ""}`
-        : "hotels near " + String(tripForm.destination || "");
+        ? `${targetOf("hotels")} ${near || ""}`
+        : "hotels near " + String(near || "");
       return fetchPlaces(hotelQuery);
     },
   });
@@ -413,27 +434,18 @@ export default function TripDetail() {
   const cuisinePrefs = (trip as any)?.cuisinePreferences as string[] | undefined;
   const dietaryPrefs = (trip as any)?.dietaryPreferences as string[] | undefined;
   const restaurantQuery = [...(cuisinePrefs || []), ...(dietaryPrefs || [])].join(" ").trim()
-    ? `${[...(cuisinePrefs || []), ...(dietaryPrefs || [])].join(" ")} restaurants near ${tripForm.destination || ""}`
-    : `restaurants near ${tripForm.destination || ""}`;
+    ? `${[...(cuisinePrefs || []), ...(dietaryPrefs || [])].join(" ")} restaurants near ${near || ""}`
+    : `restaurants near ${near || ""}`;
   const {
     data: foodResults,
     isLoading: foodLoading,
     isError: foodError,
     refetch: refetchFood,
   } = useQuery<any>({
-    queryKey: [
-      "places_food",
-      id,
-      tripForm.destination,
-      cuisinePrefs,
-      dietaryPrefs,
-      targetOf("food"),
-    ],
-    enabled: showsPlaces("food") && !!tripForm.destination,
+    queryKey: ["places_food", id, near, cuisinePrefs, dietaryPrefs, targetOf("food")],
+    enabled: showsPlaces("food") && !!near,
     queryFn: async () => {
-      const query = targetOf("food")
-        ? `${targetOf("food")} ${tripForm.destination || ""}`
-        : restaurantQuery;
+      const query = targetOf("food") ? `${targetOf("food")} ${near || ""}` : restaurantQuery;
       return fetchPlaces(query);
     },
   });
@@ -444,28 +456,29 @@ export default function TripDetail() {
     isError: sightsError,
     refetch: refetchSights,
   } = useQuery<any>({
-    queryKey: ["places_sights", id, tripForm.destination, targetOf("sights")],
-    enabled: showsPlaces("sights") && !!tripForm.destination,
+    queryKey: ["places_sights", id, near, targetOf("sights")],
+    enabled: showsPlaces("sights") && !!near,
     queryFn: async () => {
       // Use the generic search endpoint which is more reliable (uses Google Places + fallbacks)
       // instead of the dedicated tourist-attractions endpoint which uses Overpass and can be flaky (502 errors)
       return fetchPlaces(
         targetOf("sights")
-          ? `${targetOf("sights")} ${tripForm.destination || ""}`
-          : "tourist attractions in " + String(tripForm.destination || ""),
+          ? `${targetOf("sights")} ${near || ""}`
+          : "tourist attractions in " + String(near || ""),
       );
     },
   });
 
+  const weatherCity = cities.length ? cityToday(trip!) : tripForm.destination;
   const {
     data: weather,
     isLoading: weatherLoading,
     isError: weatherError,
     refetch: loadWeather,
   } = useQuery<any>({
-    queryKey: ["weather_forecast", tripForm.destination],
-    enabled: !!tripForm.destination && !isRoomGuest,
-    queryFn: () => fetchWeather(String(tripForm.destination)),
+    queryKey: ["weather_forecast", weatherCity],
+    enabled: !!weatherCity && !isRoomGuest,
+    queryFn: () => fetchWeather(String(weatherCity)),
     refetchOnWindowFocus: false,
   });
 
@@ -735,7 +748,7 @@ export default function TripDetail() {
   // Itinerary tab's own "View on map" button uses.
   const addPlaceToItinerary = (place: any, type: "accommodation" | "food" | "sightseeing") => {
     addActivityMutation.mutate({
-      dayIndex: 0,
+      dayIndex: nearDay,
       activity: {
         title: place.name || place.title || "Untitled place",
         placeName: place.name || place.title,
@@ -761,7 +774,7 @@ export default function TripDetail() {
             data-testid="button-add-place-to-itinerary"
             className="btn btn-sm"
           >
-            Add to day 1
+            Add to day {nearDay + 1}
           </button>
         )}
         {hasCoords && (
@@ -1264,7 +1277,8 @@ export default function TripDetail() {
     ["Getting there", trip.transportMode || ""],
     ["From", trip.origin || ""],
     [
-      keptSince(weather) ? "Weather" : "Weather now",
+      (keptSince(weather) ? "Weather" : "Weather now") +
+        (cities.length ? ` in ${short(weatherCity)}` : ""),
       weatherSource(weather)
         ? `${Math.round(weather.current.temperature)}°C, ${weather.current.condition}` +
           (keptSince(weather) && ` at ${keptSince(weather)}`)
@@ -1809,6 +1823,7 @@ export default function TripDetail() {
                 <Suspense fallback={<Still label="Opening the map" />}>
                   <TripMap
                     destination={trip.destination}
+                    cityOf={cities.length ? (i) => placeOn(trip, i).name : undefined}
                     itinerary={Array.isArray(trip.itinerary) ? trip.itinerary : []}
                     startDate={trip.startDate}
                     onAddActivity={canEditTrip ? handleMapAddActivity : undefined}
@@ -1842,6 +1857,29 @@ export default function TripDetail() {
               <TabsContent value="places" className="trip-tab">
                 <p className="tab-note">Ideas nearby. Nothing joins your plan until you add it.</p>
                 <div id="suggested-places-section" ref={placesRef}>
+                  {cities.length > 0 && (
+                    <div
+                      className="mb-6 flex flex-wrap gap-2"
+                      role="group"
+                      aria-label="City to look in"
+                    >
+                      {cities.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          className="btn btn-sm"
+                          aria-pressed={c === near}
+                          onClick={() => {
+                            setPickedCity(c);
+                            setPlacesTarget(null);
+                          }}
+                          data-testid={`button-places-city-${short(c)}`}
+                        >
+                          {short(c)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <h2>What are you looking for?</h2>
                   <div
                     className={placeColumns ? "mt-4 flex flex-wrap gap-2" : "tabline mt-2"}
@@ -1864,7 +1902,7 @@ export default function TripDetail() {
                   {!picked.length && (
                     <Empty trail title="Nothing showing yet" testId="places-empty">
                       Pick hotels, restaurants or sights above to see what's around{" "}
-                      {trip.destination}.
+                      {cities.length ? short(near) : trip.destination}.
                     </Empty>
                   )}
                   <div
@@ -1914,7 +1952,8 @@ export default function TripDetail() {
                               </div>
                             ) : items.length === 0 ? (
                               <Empty trail title={`No ${l.label.toLowerCase()} found`}>
-                                The search worked, but nothing came back for {trip.destination}.
+                                The search worked, but nothing came back for{" "}
+                                {cities.length ? short(near) : trip.destination}.
                               </Empty>
                             ) : (
                               <ul className="rows mt-2">
@@ -1986,7 +2025,11 @@ export default function TripDetail() {
                 <section className="mt-10">
                   <h2>Good to know</h2>
                   {hacks?.hacks?.length > 0 || hacks?.economicalAlternatives?.length > 0 ? (
-                    <Tips tips={hacks} tripId={id!} destination={trip.destination} />
+                    <Tips
+                      tips={hacks}
+                      tripId={id!}
+                      destination={cities.length ? cityToday(trip) : trip.destination}
+                    />
                   ) : (
                     <div className="mt-2 text-muted-foreground" aria-live="polite">
                       {hacksLoading && <Still small label="Looking up tips" />}

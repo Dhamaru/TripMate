@@ -7,13 +7,14 @@ import { useTripFx } from "@/hooks/useTripFx";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequestJson } from "@/lib/queryClient";
 import { notIncluded, tripMoney } from "@shared/tripMoney";
+import { cityToday } from "@shared/places";
 import type { PackingList } from "@shared/schema";
 import type { Trip } from "@/types/api.types";
 
 /** The next trip in one look: the place, then the tools that go with it. */
 export function Glance({ trip }: { trip: Trip }) {
   const id = String(trip.id || trip._id);
-  const facts = usePlaceFacts(trip.destination);
+  const facts = usePlaceFacts(cityToday(trip));
   const {
     data: lists,
     isError: listsFailed,

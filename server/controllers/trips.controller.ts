@@ -44,7 +44,7 @@ import { hearStages, stageStream } from "../services/draftStages";
 import { planPlaces } from "../services/planPlaces";
 import { config } from "../config";
 import { insertTripSchema, placesSchema } from "@shared/schema";
-import { hasCities, placeOn, type Place } from "@shared/places";
+import { cityToday, hasCities, placeOn, type Place } from "@shared/places";
 import { nanoid } from "nanoid";
 
 // AI-generated itineraries (planTrip pipeline) never assign an activity id —
@@ -706,7 +706,7 @@ export const getHacks = asyncHandler(async (req: Request, res: Response, next: N
   if (!trip) throw new NotFoundError("Trip not found");
 
   const aiService = new AiUtilitiesService();
-  const tips = await aiService.getTravelHacks(trip.destination, trip.travelStyle);
+  const tips = await aiService.getTravelHacks(cityToday(trip), trip.travelStyle);
   res.json({
     // Tickets and passes come and go, and we can't check one is still sold.
     ...checkableTips(tips),
@@ -721,7 +721,7 @@ export const getQuietPlaces = asyncHandler(
     if (!trip) throw new NotFoundError("Trip not found");
 
     const aiService = new AiUtilitiesService();
-    const spots = await aiService.getQuietPlaceSuggestions(trip.destination);
+    const spots = await aiService.getQuietPlaceSuggestions(cityToday(trip));
     res.json({ spots });
   },
 );
