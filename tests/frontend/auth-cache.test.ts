@@ -38,6 +38,20 @@ describe("sign-out clears cached user data", () => {
   });
 });
 
+it("drops the last person's copies when a fresh page finds someone else signed in", async () => {
+  const del = vi.fn().mockResolvedValue(true);
+  vi.stubGlobal("caches", { delete: del });
+  useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: true });
+  localStorage.setItem("tripmate-last-user", JSON.stringify({ id: "u1", firstName: "Qa" }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ id: "u2", firstName: "Other" })),
+  );
+  await useAuthStore.getState().checkSession();
+  expect(useAuthStore.getState().user?.id).toBe("u2");
+  expect(del).toHaveBeenCalledWith("trips-api-cache");
+});
+
 describe("offline cold start", () => {
   it("keeps the last signed-in user when the device is offline", async () => {
     useAuthStore.setState({ user: { id: "u1", firstName: "Qa" } as any, isAuthenticated: true });

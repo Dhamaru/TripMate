@@ -89,8 +89,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     try {
       const user = await apiRequestJson<AuthUser>("GET", "/api/v1/auth/profile");
       setLogsSuppressed(Boolean((user as any)?.isRoomGuest));
-      // Another tab may have signed in as someone else.
-      const before = get().user;
+      // Another tab, or Google's page, may have signed in as someone else.
+      const before = get().user ?? readRememberedUser();
       if (before && before.id !== user.id) clearUserCaches();
       set({ user, isAuthenticated: true, isLoading: false, guestEnded: false });
     } catch (err) {
