@@ -6,6 +6,7 @@ import {
   Crew,
   DayName,
   Room,
+  placeLine,
   SpotTime,
   Stage,
   dayDate,
@@ -179,9 +180,7 @@ export default function Home() {
                   <SpotTime time={a.time} />
                   <div className="min-w-0">
                     <h3>{a.title || a.placeName || "Stop"}</h3>
-                    {a.title && a.placeName && a.placeName !== a.title && (
-                      <p className="spot-place">{a.placeName}</p>
-                    )}
+                    {placeLine(a) && <p className="spot-place">{placeLine(a)}</p>}
                   </div>
                 </li>
               ))}

@@ -95,7 +95,7 @@ export default function TripsHistory() {
   const filtering = tools && (Boolean(searchQuery) || statusFilter !== "all");
 
   return (
-    <div className="split">
+    <div className="split trips">
       <div className="split-stay">
         <PageHead
           title="Your trips"
@@ -108,7 +108,7 @@ export default function TripsHistory() {
           }
         />
         {tools && (
-          <div className="mt-6 grid gap-4 min-[340px]:grid-cols-2">
+          <div className="trip-tools mt-6 grid gap-4 min-[340px]:grid-cols-2">
             <div className="col-span-full">
               <Label htmlFor="trip-search">Find a trip</Label>
               <Input
@@ -192,7 +192,7 @@ export default function TripsHistory() {
               : "Start one, then send your friends the link."}
           </Empty>
         ) : (
-          <div className="trip-cards">
+          <div className="trip-cards" data-trips={trips?.length}>
             {filteredTrips.map((trip) => (
               <TripCard key={trip.id} trip={trip as CardTrip} />
             ))}

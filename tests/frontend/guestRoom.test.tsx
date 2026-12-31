@@ -216,6 +216,10 @@ describe("guest room overview", () => {
   it("doesn't repeat a spot's name as its place", () => {
     expect(placeLine({ title: "Mecca Masjid", placeName: " mecca masjid" })).toBe("");
     expect(placeLine({ title: "Dinner", placeName: "Anjuna" })).toBe("Anjuna");
+    // The name already says where it is.
+    expect(placeLine({ title: "Lunch at Britto’s", placeName: "Britto's" })).toBe("");
+    expect(placeLine({ title: "Comfort stop", placeName: "Fort" })).toBe("Fort");
+    expect(placeLine({ title: "चारमीनार की सैर", placeName: "चारमीनार" })).toBe("");
     expect(placeLine({ placeName: "Anjuna" })).toBe("");
   });
 

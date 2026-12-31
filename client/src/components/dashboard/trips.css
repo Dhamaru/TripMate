@@ -144,6 +144,57 @@
   color: var(--soft);
 }
 
+/* Your trips on a wide page: title and button on one line, any filters under it, then
+   cards that share the full width. One trip gets all of it. */
+@container page (min-width: 860px) {
+  .split.trips {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .split.trips > .split-stay {
+    position: static;
+  }
+  .trips .page-head {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 2rem;
+  }
+  .trips .page-actions {
+    margin-top: 0;
+  }
+  .trip-tools {
+    grid-template-columns: 2fr 1fr 1fr;
+  }
+  .trip-tools > :first-child {
+    grid-column: auto;
+  }
+  .trip-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .trip-cards[data-trips="1"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trip-cards[data-trips="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-trips="1"] .trip-photo {
+    aspect-ratio: 3 / 1;
+  }
+  [data-trips="1"] h3 {
+    font-size: 5.5rem;
+  }
+  .trip-card-do {
+    justify-content: flex-start;
+  }
+  .trips .empty {
+    padding-block: 3rem;
+    text-align: center;
+  }
+  .trips .empty :is(p, .trail) {
+    margin-inline: auto;
+  }
+}
+
 /* Home before the first trip. */
 .place-form {
   display: grid;
