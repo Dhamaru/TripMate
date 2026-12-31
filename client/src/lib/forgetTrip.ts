@@ -1,3 +1,4 @@
+import { OFFLINE_CACHE } from "@/lib/keptOffline";
 import { queryClient } from "@/lib/queryClient";
 import { forgetHost } from "@/lib/roomHost";
 
@@ -17,10 +18,10 @@ export async function forgetTrip(id: string) {
   });
   if (typeof caches === "undefined") return;
   try {
-    const saved = await caches.open("trips-api-cache");
+    const saved = await caches.open(OFFLINE_CACHE);
     for (const request of await saved.keys()) {
       const { pathname } = new URL(request.url);
-      if (about(pathname) || pathname === "/api/v1/trips") await saved.delete(request);
+      if (about(pathname) || /\/(trips|packing-lists)$/.test(pathname)) await saved.delete(request);
     }
   } catch {
     /* no storage: nothing was kept */

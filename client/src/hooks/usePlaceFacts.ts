@@ -38,6 +38,7 @@ export function usePlaceFacts(place: string, enabled = true) {
   const {
     data: weather,
     isError: weatherFailed,
+    isLoading: weatherLoading,
     refetch: retryWeather,
   } = useQuery<any>({
     queryKey: ["/api/v1/weather", place, "metric"],
@@ -51,6 +52,7 @@ export function usePlaceFacts(place: string, enabled = true) {
   return {
     looking: isFetching,
     weatherFailed: weatherFailed && !weather,
+    weatherLoading,
     retryWeather,
     country,
     /** True when there is nothing to exchange. */
