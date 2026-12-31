@@ -1,3 +1,4 @@
+import { cityLine, hasCities, routeLine, type Place } from "@shared/places";
 import { Empty } from "@/components/page/PageParts";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -15,6 +16,7 @@ import { askAboutNotifications } from "@/lib/push";
 import { EverybodysIn } from "@/components/room/EverybodysIn";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
+  DayName,
   Crew,
   RoomLoading,
   RoomNotice,
@@ -30,6 +32,7 @@ interface InvitePreview {
   /** Only sent to someone who has already joined. */
   tripId?: string;
   destination: string;
+  places?: Place[];
   /** A Wikipedia photo, always with its credit. */
   imageUrl?: string;
   imageCredit?: ImageCredit;
@@ -249,6 +252,7 @@ export default function TripRoomJoin() {
         <p className="stage-line">
           {host && host !== "Guest" ? `${host} wants you on this trip.` : "You're invited."}
           <span>{tripDates(room.days, room.startDate, room.endDate)}</span>
+          {hasCities(room) && <span data-testid="trip-route">{routeLine(room)}</span>}
         </p>
       </ScrollHero>
 
@@ -329,7 +333,7 @@ export default function TripRoomJoin() {
             return (
               <div className="plan-day" key={index}>
                 <header>
-                  <h2>Day {d.day ?? index + 1}</h2>
+                  <DayName n={d.day ?? index + 1} city={cityLine(room, index)} />
                   <p className="plan-date">{dayDate(room.startDate, index)}</p>
                 </header>
                 <ol>

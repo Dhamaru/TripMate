@@ -1,5 +1,7 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 import { z } from "zod";
+import { DAYS_MAX, MONEY_MAX, PLACES_MAX } from "./constants";
+import { sameCity, type Place } from "./places";
 
 const baseToJSON = {
   virtuals: true,
@@ -217,7 +219,10 @@ export interface ITrip extends Document {
   id: string;
   userId: string;
   origin?: string;
+  /** The first place. Its cities, when there are several, are in `places`. */
   destination: string;
+  /** Two to five cities in order. Unset for a trip to one place. See shared/places.ts. */
+  places?: Place[];
   imageUrl?: string;
   imageCaption?: string;
   imageCredit?: ImageCredit;
@@ -298,6 +303,7 @@ export interface Voting {
   /** Stops with a tie or no votes: the organiser's to settle. */
   toDecide?: string[];
   /** Stops taken out of the plan by the vote or the organiser, whole. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   skipped?: Array<{ dayIndex: number; activity: any }>;
   /** Who has had the one reminder. Never sent to the browser. */
   reminded?: string[];
@@ -308,6 +314,10 @@ const tripSchema = new Schema<ITrip>(
     userId: { type: String, required: true, ref: "User", index: true },
     origin: { type: String },
     destination: { type: String, required: true },
+    places: {
+      type: [{ _id: false, id: String, name: String, days: Number, fare: Number }],
+      default: undefined,
+    },
     imageUrl: { type: String },
     imageCaption: { type: String },
     imageCredit: {
@@ -459,10 +469,36 @@ tripSchema.index({ "voting.closesAt": 1 }, { sparse: true });
 
 export const TripModel: Model<ITrip> = mongoose.model<ITrip>("Trip", tripSchema);
 
+/** The cities of a trip as someone sends them. New ones have no id yet. */
+export const placesSchema = z
+  .array(
+    z.object({
+      id: z.string().max(40).optional(),
+      name: z.string().trim().min(1, "Name every city.").max(200),
+      days: z.coerce.number().int().min(1, "Each city needs at least one day.").max(DAYS_MAX),
+      fare: z.coerce.number().min(0).max(MONEY_MAX, "That fare is too big.").optional(),
+    }),
+  )
+  .min(1)
+  .max(PLACES_MAX, `A trip can have up to ${PLACES_MAX} cities.`)
+  .refine((all) => all.reduce((n, p) => n + p.days, 0) <= DAYS_MAX, {
+    message: `A trip can be up to ${DAYS_MAX} days.`,
+  })
+  .refine((all) => all.every((p, i) => !i || !sameCity(p.name, all[i - 1].name)), {
+    message: "The same city is there twice in a row. Give it more days instead.",
+  })
+  .refine(
+    (all) => new Set(all.flatMap((p) => p.id ?? [])).size === all.filter((p) => p.id).length,
+    {
+      message: "A city is there twice.",
+    },
+  );
+
 export const insertTripSchema = z.object({
   userId: z.string().min(1),
   origin: z.string().optional(),
   destination: z.string().min(1),
+  places: placesSchema.optional(),
   imageUrl: z.string().url().optional(),
   currency: z.string().default("INR").optional(),
   budget: z.coerce.number().min(0).optional(),

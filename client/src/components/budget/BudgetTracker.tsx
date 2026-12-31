@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { formatOther } from "@shared/expenseTotals";
 import { notIncluded, tripMoney } from "@shared/tripMoney";
+import { hasCities, placesOf, short } from "@shared/places";
 import { useTripFx } from "@/hooks/useTripFx";
 import type { Trip } from "@/types/api.types";
 import { type IExpense } from "@shared/schema";
@@ -28,11 +29,13 @@ interface BudgetTrackerProps {
   trip: Trip;
   // View-only collaborators: the server refuses their edits, so hide the controls.
   canEdit?: boolean;
+  /** Opens where fares between cities are typed. */
+  onFares?: () => void;
 }
 
 const CATEGORIES = ["Accommodation", "Food", "Transport", "Activities", "Shopping", "Other"];
 
-export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
+export function BudgetTracker({ trip, canEdit = true, onFares }: BudgetTrackerProps) {
   const { toast } = useToast();
   const [isAdding, setIsAdding] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -284,6 +287,25 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             {notIncluded(spending)}, so this isn't the whole cost of the trip.
           </p>
         )}
+        {spending.missingFares.length > 0 && (
+          <div className="mt-2" data-testid="missing-fares">
+            <p>
+              No fare yet:{" "}
+              {spending.missingFares.map((l) => `${short(l.from)} to ${short(l.to)}`).join(", ")}.
+            </p>
+            {canEdit && onFares && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={onFares}
+                data-testid="button-add-fares"
+              >
+                Add the fares
+              </Button>
+            )}
+          </div>
+        )}
         {canEdit &&
           (missing.length > 0 ||
             spending.someMeals ||
@@ -319,7 +341,8 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
           >
             <p>
               Includes about {fx.both(transit)} to get from {trip.origin} to {trip.destination} and
-              back, a rough estimate.
+              back{hasCities(trip) && ` from ${short(placesOf(trip).at(-1)!.name)}`}, a rough
+              estimate.
             </p>
             {canEdit && (
               <button

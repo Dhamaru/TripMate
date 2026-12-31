@@ -28,6 +28,7 @@ import { isOtherPlace, type stopAt } from "@shared/dietCheck";
 import { isStay, stopLabel } from "@/lib/stopType";
 import { DAY_TRIP_KM, taxiMinutes } from "@shared/realPlaces";
 import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
+import { cityLine, placeOn } from "@shared/places";
 import { DayName, SpotTime, placeLine, sortByTime } from "@/components/room/RoomParts";
 import { apiRequest } from "@/lib/queryClient";
 import { ActivityFormDialog } from "./ActivityFormDialog";
@@ -735,7 +736,7 @@ export function ItineraryManager({
         return (
           <section key={dayIdx} className="plan-day" id={`day-${n}`} data-day={dayIdx}>
             <header>
-              <DayName n={n} day={day} />
+              <DayName n={n} day={day} city={cityLine(trip, dayIdx)} />
               <p className="plan-date">{getDayLabel(dayIdx, day)}</p>
             </header>
             {day.activities.length === 0 && !blank && (
@@ -778,7 +779,7 @@ export function ItineraryManager({
                       onViewInPlaces={onViewInPlaces}
                       money={fx.both}
                       solo={solo}
-                      destination={trip.destination}
+                      destination={placeOn(trip, dayIdx).name}
                       onReplace={(updates) =>
                         updateActivityMutation.mutate({
                           dayIndex: dayIdx,
@@ -816,7 +817,7 @@ export function ItineraryManager({
               {canEdit && day.activities.length > 0 && (
                 <AtlasDayButton
                   dayIndex={dayIdx}
-                  destination={trip.destination}
+                  destination={placeOn(trip, dayIdx).name}
                   activities={
                     (day.activities || []).map((a) => ({
                       id: String(a.id),
@@ -845,7 +846,7 @@ export function ItineraryManager({
         dayCount={itinerary.length}
         onSave={handleSaveActivity}
         currency={trip.currency}
-        destination={trip.destination}
+        destination={placeOn(trip, editingActivity?.dayIndex || 0).name}
       />
     </div>
   );

@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { hasCities, type Place } from "@shared/places";
 import { votingView } from "./votingView";
 
 function toPlain(doc: any): any {
@@ -85,6 +86,12 @@ export function sanitizeItineraryForGuest(itinerary: any, viewerUserId?: string 
   }));
 }
 
+/** Names and days only: what the group pays between cities is for members. */
+export const citiesForGuest = (trip: any) =>
+  hasCities(trip)
+    ? { places: trip.places.map(({ id, name, days }: Place) => ({ id, name, days })) }
+    : {};
+
 /** A stop as a guest sees it: what and when, the counts, and their own vote. */
 const stopForGuest = (viewerUserId?: string | null) => {
   const voteKey = viewerUserId ? Buffer.from(String(viewerUserId)).toString("base64url") : null;
@@ -151,6 +158,7 @@ export function sanitizeTripForGuest(trip: any, viewerUserId?: string | null): a
     id: plain.id || String(plain._id || ""),
     destination: plain.destination,
     days: plain.days,
+    ...citiesForGuest(plain),
     ...(plain.startDate ? { startDate: plain.startDate } : {}),
     ...(plain.endDate ? { endDate: plain.endDate } : {}),
     groupSize: plain.groupSize,

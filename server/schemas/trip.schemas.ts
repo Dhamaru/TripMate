@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DAYS_MAX, GROUP_MAX, MONEY_MAX } from "@shared/constants";
+import { placesSchema } from "@shared/schema";
 
 // This only re-declared the handful of fields the very first version of
 // trip creation had. Every field the client has added since (AI-generated
@@ -18,6 +19,7 @@ export const createTripSchema = z.object({
   body: z.object({
     origin: z.string().optional(),
     destination: z.string().min(1, "Destination is required"),
+    places: placesSchema.optional(),
     days: z.coerce
       .number()
       .int()
@@ -140,6 +142,18 @@ export const updateTripSchema = z.object({
         .refine((v) => JSON.stringify(v).length <= 20000, "costBreakdown is too large"),
     })
     .partial(),
+});
+
+export const putPlacesSchema = z.object({
+  params: z.object({ id: z.string().min(1, "Trip ID is required") }),
+  body: z.object({
+    places: placesSchema,
+    /** The cities, by id, as this form was opened with them. */
+    base: z.array(z.string().max(40)).max(10).optional(),
+    /** What to do with stops whose day is going, and which ones that was said about. */
+    stops: z.enum(["move", "delete"]).optional(),
+    lost: z.array(z.string().max(60)).max(2000).optional(),
+  }),
 });
 
 // "Import My Plan" (parse-schedule) — was validated client-side only

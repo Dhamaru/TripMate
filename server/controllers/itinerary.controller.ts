@@ -10,6 +10,7 @@ import { countedVotes, voteKeyOf } from "../services/removeVotes";
 import { countTripEvent } from "../services/dailyCounts";
 import { ACTIVITY_FIELD_NAMES } from "../schemas/itinerary.schemas";
 import { slotOf } from "@shared/dietCheck";
+import { hasCities } from "@shared/places";
 import {
   shouldSanitizeTripForUser,
   sanitizeTripForGuest,
@@ -300,8 +301,11 @@ export const trimItinerary = asyncHandler(
 
     const before = await TripModel.findOne(editorAccessFilter(tripId, String(userId)), {
       itinerary: 1,
+      places: 1,
     });
     if (!before) throw new NotFoundError("Trip not found or access denied");
+    if (hasCities(before))
+      throw new ConflictError("This trip has several cities. Change them under Cities.");
     const droppedCount = Math.max(0, (before.itinerary || []).length - days);
 
     // Keep the first `days` days by position. Pulling by dayIndex did nothing

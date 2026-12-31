@@ -5,6 +5,8 @@ import { formatMoney } from "@/lib/currency";
 import "./draftSteps.css";
 
 interface DraftAsk {
+  /** Every city, when there are several. */
+  route?: string;
   destination: string;
   days: number;
   budget?: number;
@@ -21,7 +23,7 @@ type Step = (typeof ORDER)[number];
 export function draftSteps(seen: DraftStage[], ask: DraftAsk) {
   const now = seen[seen.length - 1];
   const at: Step | undefined = now === "redraft" || now === "backup" ? "draft" : now;
-  const place = ask.destination.split(",")[0].trim();
+  const place = ask.route ?? ask.destination.split(",")[0].trim();
   const days = ask.days === 1 ? "one day" : `${ask.days} days`;
   const money = ask.budget ? formatMoney(ask.budget, ask.currency) : "";
   const backup = seen.includes("backup");

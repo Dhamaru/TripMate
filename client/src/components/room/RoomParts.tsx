@@ -208,8 +208,11 @@ export function dayDate(start: string | Date | undefined, index: number): string
 export function DayName({
   n,
   day,
+  city,
 }: {
   n: number | string;
+  /** "Agra", or "Jaipur to Agra". Only on a trip through several cities. */
+  city?: string;
   day?: { reasoning?: string; theme?: string };
 }) {
   const about = (day?.theme || day?.reasoning || "").trim();
@@ -218,6 +221,12 @@ export function DayName({
   return (
     <h2>
       Day {n}
+      {city && (
+        <>
+          <span className="sr-only">, </span>
+          <span className="plan-city">{city}</span>
+        </>
+      )}
       {title && (
         <>
           <span className="sr-only">: </span>

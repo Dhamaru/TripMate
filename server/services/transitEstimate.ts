@@ -6,6 +6,7 @@ import { config } from "../config";
 import { TripModel } from "@shared/schema";
 import { socketService } from "./SocketService";
 import { CITIES_COORD_MAP } from "../AiUtilitiesService";
+import { placesOf } from "@shared/places";
 import { isListedCity, type CostInputs, type Fares } from "@shared/tripCost";
 
 // INR per person, one way: [base, per km]. Rough Indian fares (3AC train,
@@ -232,14 +233,19 @@ export async function refreshTransitEstimate(tripId: string): Promise<void> {
     if (!trip || !trip.origin || trip.transitEstimate !== undefined) return;
     const from = await geocode(trip.origin);
     const to = await geocode(trip.destination);
+    // Several cities: there to the first, and home from the last.
+    const cities = placesOf(trip);
+    const last = cities.length > 1 ? await geocode(cities[cities.length - 1].name) : to;
     let amount = 0;
-    if (from && to) {
-      const inr = estimateTransitINR(
-        haversineKm(from, to),
-        trip.groupSize,
-        trip.transportMode,
-        trip.isInternational || mustFly(from, to),
-      );
+    if (from && to && last) {
+      const andBack = (p: typeof to) =>
+        estimateTransitINR(
+          haversineKm(from, p),
+          trip.groupSize,
+          trip.transportMode,
+          trip.isInternational || mustFly(from, p),
+        );
+      const inr = last === to ? andBack(to) : Math.round((andBack(to) + andBack(last)) / 2);
       if (inr > 0) amount = Math.round(inr * (await inrTo((trip.currency || "INR").toUpperCase())));
     }
     // Only fill if still unset and the route inputs haven't changed meanwhile.
@@ -249,6 +255,8 @@ export async function refreshTransitEstimate(tripId: string): Promise<void> {
         transitEstimate: { $exists: false },
         origin: trip.origin,
         destination: trip.destination,
+        // $eq: a bare list here would match any one city in it.
+        places: trip.places ? { $eq: trip.places } : { $exists: false },
         currency: trip.currency,
         groupSize: trip.groupSize,
         transportMode: trip.transportMode,
