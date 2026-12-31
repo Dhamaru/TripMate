@@ -169,12 +169,18 @@
     grid-column: auto;
   }
   .trip-cards {
-    grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .trip-card:only-child .trip-photo {
+  .trip-cards[data-trips="1"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trip-cards[data-trips="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-trips="1"] .trip-photo {
     aspect-ratio: 3 / 1;
   }
-  .trip-card:only-child h3 {
+  [data-trips="1"] h3 {
     font-size: 5.5rem;
   }
   .trip-card-do {

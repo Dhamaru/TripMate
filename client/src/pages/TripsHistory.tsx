@@ -192,7 +192,7 @@ export default function TripsHistory() {
               : "Start one, then send your friends the link."}
           </Empty>
         ) : (
-          <div className="trip-cards">
+          <div className="trip-cards" data-trips={trips?.length}>
             {filteredTrips.map((trip) => (
               <TripCard key={trip.id} trip={trip as CardTrip} />
             ))}
