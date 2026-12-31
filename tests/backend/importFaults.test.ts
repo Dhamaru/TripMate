@@ -5,6 +5,7 @@ import { app } from "../../server/index";
 import { config } from "../../server/config";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
 import { createUser } from "../helpers/factories";
+import { tidyImportedPlan } from "../../server/services/importedPlan";
 import { importedTrip } from "@/lib/importedTrip";
 
 const TEXT = "Day 1 - Baga Beach\nDay 2 - Fort Aguada, then the flight home";
@@ -54,7 +55,7 @@ const PLAN = {
           to: null,
           notes: null,
           address: null,
-          lat: "15.55",
+          lat: "15.550",
           lon: "73.75",
           cost: "₹1,500",
           entryFee: null,
@@ -121,6 +122,17 @@ describe("a pasted plan", () => {
     expect(calls).toHaveLength(1);
     expect(res.status).toBe(503);
     expect(res.body.error).toMatch(/your text is still here/i);
+  });
+  it.each([
+    ["1.500,00 €", 1500],
+    ["₹1,500-2,000", 1500],
+    ["Rs. 12.50", 12.5],
+    ["1.500 €", 1500],
+    ["12,50", 12.5],
+    [75, 75],
+  ])("reads the price %s", (cost, amount) => {
+    const plan = { itinerary: [{ activities: [{ title: "x", cost }] }] };
+    expect(tidyImportedPlan(plan).itinerary[0].activities[0].cost).toBe(amount);
   });
   it("says so when there's no plan in the text", async () => {
     model(says({ destination: "", itinerary: [] }));

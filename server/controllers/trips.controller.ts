@@ -1305,7 +1305,9 @@ export const parseSchedule = asyncHandler(
       const cached = await ImportPlanCacheModel.findOne({ hash })
         .lean()
         .catch(() => null);
-      if (cached) {
+      // Plans read before the tidying still need it.
+      const kept = cached && tidyImportedPlan(cached.structuredJson);
+      if (kept) {
         // Fire-and-forget — a logging write must never delay or fail the
         // response to the user (same reasoning as the cache-miss path
         // below and the account-export/delete-cascade pattern elsewhere
@@ -1317,9 +1319,7 @@ export const parseSchedule = asyncHandler(
           durationMs: Date.now() - startedAt,
           aiModel: "cache",
         }).catch((e) => console.error("[TripsController] request log write failed:", e.message));
-        // Plans read before the tidying still need it.
-        const plan = cached.structuredJson as any;
-        return res.json({ ...plan, ...tidyImportedPlan(plan) });
+        return res.json(kept);
       }
 
       let loggedMeta: { model: string; tokensUsed?: number } = { model: "unknown" };

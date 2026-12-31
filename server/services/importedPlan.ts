@@ -4,10 +4,13 @@ const dateOf = (v: unknown) => {
   const s = typeof v === "string" ? v.slice(0, 10) : "";
   return /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(Date.parse(s)) ? s : undefined;
 };
-/** "₹1,500" and "15.5" are numbers too. */
-const numberOf = (v: unknown) => {
-  const n = typeof v === "string" ? parseFloat(v.replace(/[^\d.-]/g, "")) : v;
-  return typeof n === "number" && Number.isFinite(n) ? n : undefined;
+/** "₹1,500", "Rs. 12.50" and the European "1.500,00" are prices; "15.123" on its own is not 15,123. */
+const numberOf = (v: unknown, price = false) => {
+  let s = typeof v === "string" ? (v.match(/-?\d[\d.,]*/)?.[0] ?? "") : String(v);
+  if (price && /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^\d+,\d{1,2}$/.test(s)) s = s.replace(",", ".");
+  const n = parseFloat(s.replace(/,/g, ""));
+  return Number.isFinite(n) ? n : undefined;
 };
 const NUMBERS = ["cost", "entryFee", "duration_minutes", "travelTimeFromPreviousMinutes"];
 const TEXTS = ["id", "time", "title", "placeName", "location", "address", "notes"];
@@ -18,7 +21,7 @@ const filled = (o: Record<string, any>) =>
 function tidyStop(raw: Record<string, any>) {
   const stop: Record<string, any> = filled(raw);
   for (const k of NUMBERS) {
-    const n = numberOf(stop[k]);
+    const n = numberOf(stop[k], k === "cost" || k === "entryFee");
     if (n !== undefined && n >= 0) stop[k] = n;
     else delete stop[k];
   }
