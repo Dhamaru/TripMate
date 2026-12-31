@@ -487,6 +487,7 @@ export default function TripPlanner() {
         groupSize: parseInt(importForm.groupSize) || 1,
         budget: importForm.budget ? parseFloat(importForm.budget) : undefined,
         currency: importForm.currency || "INR",
+        dietaryPreferences: tripForm.dietaryPreferences,
       });
       const parsed = await res.json().catch(() => null);
 
@@ -544,6 +545,7 @@ export default function TripPlanner() {
     groupSize: parseInt(importForm.groupSize) || 1,
     travelStyle: "standard" as const,
     currency: importForm.currency || "INR",
+    dietaryPreferences: tripForm.dietaryPreferences,
     status: "planning" as const,
     startDate: parsed.startDate
       ? new Date(parsed.startDate)
@@ -1075,6 +1077,7 @@ export default function TripPlanner() {
             plan={importPreview}
             money={fx.both}
             isCreating={createTripMutation.isPending}
+            onChange={setImportPreview}
             onConfirm={handleConfirmImportTrip}
             onCancel={handleCancelImportPreview}
           />

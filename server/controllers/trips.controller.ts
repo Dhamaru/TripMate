@@ -32,6 +32,7 @@ import {
 import { googleFetch, type QuotaUser } from "../services/billedQuota";
 import { findPhoto } from "../services/tripPhoto";
 import { handPicked } from "@shared/handPicked";
+import { dietNeeds, dietNote, keepDietMarks } from "@shared/dietCheck";
 import { settleVoting, votingDue } from "../services/voting";
 import { countTripEvent } from "../services/dailyCounts";
 import { requireConsent } from "../utils/consent";
@@ -1233,6 +1234,7 @@ export const parseSchedule = asyncHandler(
       // here is content sanitization: strip any HTML the textarea would
       // otherwise pass straight through into the AI prompt unchanged.
       const { scheduleText, startDate, groupSize, budget, currency } = req.body;
+      const needs = dietNeeds(req.body.dietaryPreferences);
       const sanitizedScheduleText = String(scheduleText)
         .replace(/<[^>]*>/g, "")
         .trim();
@@ -1285,11 +1287,13 @@ export const parseSchedule = asyncHandler(
       // otherwise get served to a user who asked for Nov-15.
       // The leading number is the prompt's: raise it when the instructions change what
       // is saved, so plans read under the old ones aren't handed back. 2: prices are
-      // for one person.
+      // for one person. Food needs are added only when there are some: they decide which
+      // stops are marked.
+      const diet = needs.length ? `|${needs.join(",").toLowerCase()}` : "";
       const hash = crypto
         .createHash("sha256")
         .update(
-          `2|${sanitizedScheduleText}|${groupSize}|${budgetBracket}|${normalizedCurrency.toUpperCase()}|${startDateStr || "none"}`,
+          `2|${sanitizedScheduleText}|${groupSize}|${budgetBracket}|${normalizedCurrency.toUpperCase()}|${startDateStr || "none"}${diet}`,
         )
         .digest("hex");
 
@@ -1314,7 +1318,7 @@ export const parseSchedule = asyncHandler(
       let loggedMeta: { model: string; tokensUsed?: number } = { model: "unknown" };
       const result = await aiService.parseSchedule(
         {
-          scheduleText: sanitizedScheduleText,
+          scheduleText: sanitizedScheduleText + dietNote(needs),
           startDate: startDateStr,
           groupSize,
           budget,
@@ -1324,6 +1328,7 @@ export const parseSchedule = asyncHandler(
           loggedMeta = meta;
         },
       );
+      keepDietMarks(result, needs);
 
       // Best-effort — per the original spec's own instruction ("if the DB
       // insert fails, still return the itinerary to the user"), neither of

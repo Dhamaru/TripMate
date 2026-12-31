@@ -27,6 +27,8 @@ const activityFields = {
   lon: z.number().nullable().optional(),
   from: z.string().optional(),
   to: z.string().optional(),
+  // Food needs this stop may not meet (shared/dietCheck.ts). Empty: checked, it's fine.
+  dietCheck: z.array(z.string().max(50)).max(50).optional(),
 };
 
 // itinerary.controller.ts's updateActivity needs its own allowlist of
@@ -69,6 +71,8 @@ export const updateActivitySchema = z.object({
     data: z.object(activityFields).partial(),
     /** Moves the stop to this day, along with any changes in `data`. */
     toDayIndex: z.coerce.number().int().min(0).optional(),
+    /** `data` is another place for this slot: only the time and length stay. */
+    replace: z.boolean().optional(),
   }),
 });
 
