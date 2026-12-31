@@ -267,10 +267,13 @@ describe("places far away", () => {
     expect(got.costBreakdown.activities).toBe(100);
   }, 20000);
 
-  it("times a longer road at 50 km/h", () => {
+  it("counts only the road past 30 km at 50 km/h, so further never reads as quicker", () => {
     expect(taxiMinutes(10)).toBe(35);
     expect(taxiMinutes(30)).toBe(75);
-    expect(taxiMinutes(100)).toBe(135);
+    expect(taxiMinutes(31)).toBe(76);
+    expect(taxiMinutes(80)).toBe(135);
+    expect(taxiMinutes(200)).toBe(279);
+    for (let km = 1; km <= 200; km++) expect(taxiMinutes(km)).toBeGreaterThan(taxiMinutes(km - 1));
   });
 
   it("gives an added stop no pin rather than a far one", async () => {

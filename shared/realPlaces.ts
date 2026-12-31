@@ -150,8 +150,9 @@ export function placeTogether<T extends Point>(options: T[][], home?: Point | nu
   }
 }
 
-/** Minutes by taxi: 30 km/h around town, 50 on a longer road, plus 15 to find a ride and park. */
-export const taxiMinutes = (km: number) => Math.round((km / (km > 30 ? 50 : 30)) * 60 + 15);
+/** Minutes by taxi: 30 km/h for the first 30 km, 50 past that, plus 15 to find a ride and park. */
+export const taxiMinutes = (km: number) =>
+  Math.round((Math.min(km, 30) / 30 + Math.max(km - 30, 0) / 50) * 60 + 15);
 
 /**
  * How far each stop is from the one before, estimated in a straight line from
