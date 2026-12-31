@@ -1133,6 +1133,7 @@ export default function TripPlanner() {
                 type="button"
                 aria-pressed={planMode === "import"}
                 onClick={() => setPlanMode("import")}
+                data-testid="button-have-plan"
               >
                 I have a plan
               </button>
@@ -1174,12 +1175,14 @@ export default function TripPlanner() {
                 }}
                 rows={8}
                 required
+                data-testid="textarea-import"
               />
             </Field>
             <div className="trip-form-pair">
               <Field id="import-group-size" label="How many of you?" error={importErrors.groupSize}>
                 <GroupSizeSelect
                   id="import-group-size"
+                  testId="select-import-group-size"
                   value={importForm.groupSize}
                   invalid={!!importErrors.groupSize}
                   options={[...GROUP_SIZES, ["15", "10 to 20 people"], ["30", "More than 20"]]}
@@ -1223,7 +1226,7 @@ export default function TripPlanner() {
                 />
               </div>
             </Field>
-            <Button type="submit" size="lg" disabled={isParsing}>
+            <Button type="submit" size="lg" disabled={isParsing} data-testid="button-read-plan">
               {isParsing ? "Reading your plan" : "Read my plan"}
             </Button>
           </form>
