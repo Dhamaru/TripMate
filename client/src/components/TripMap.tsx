@@ -586,6 +586,12 @@ export function TripMap({
   // `coords` is real state, so including it here re-fires this effect once
   // the map (and its markers, built in the same effect as coords) is
   // actually ready.
+  // A day without pins has nothing to fit, so it opens on its own city.
+  const bare = day !== "all" && !placed.length && cityOf ? cityOf(day) : "";
+  const bareKey = bare && `${day} ${bare}`;
+  const shownBareRef = useRef("");
+  const bareAt = useTripDestinationCoords(bare || undefined);
+
   useEffect(() => {
     if (!focusTarget || !mapInstanceRef.current || focusedRef.current === focusTarget) return;
     const key = pinKey(Number(focusTarget.lat), Number(focusTarget.lon));
@@ -615,6 +621,7 @@ export function TripMap({
     }
 
     if (stop) return goToStop(stop, 16);
+    shownBareRef.current = bareKey; // the camera goes to the place, not the day's city
 
     // Live-reported: "View on Map" from the Places tab flew the camera to
     // the right coordinates but showed no pin and no name at all. Root
@@ -643,14 +650,21 @@ export function TripMap({
     L.polyline(line, { color: ROUTE_INK, weight: 3, dashArray: "6, 8" }).addTo(layer);
   }, [day, placed, coords]);
 
-  // A day without pins has nothing to fit, so it opens on its own city.
-  const bare = day !== "all" && !placed.length && cityOf ? cityOf(day) : "";
-  const bareAt = useTripDestinationCoords(bare || undefined);
   useEffect(() => {
-    if (!bareAt || !mapInstanceRef.current || fittedRef.current === day) return;
-    mapInstanceRef.current.setView([bareAt.lat, bareAt.lon], 12, { animate: false });
-    fittedRef.current = day;
-  }, [bareAt?.lat, bareAt?.lon, day, coords]);
+    const map = mapInstanceRef.current;
+    if (!bareKey) shownBareRef.current = "";
+    if (!map || !bareKey || shownBareRef.current === bareKey) return;
+    if (bareAt) {
+      map.setView([bareAt.lat, bareAt.lon], 12, { animate: false });
+      shownBareRef.current = bareKey;
+      fittedRef.current = null; // whichever day has pins next, this one included, is fitted
+      return;
+    }
+    // Moved by hand while the city was being looked up: leave it there.
+    const moved = () => (shownBareRef.current = bareKey);
+    map.on("dragstart", moved);
+    return () => void map.off("dragstart", moved);
+  }, [bareAt?.lat, bareAt?.lon, bareKey, coords]);
 
   const showFound = (place: FoundPlace) => {
     const map = mapInstanceRef.current;

@@ -17,40 +17,31 @@ const cache = new Map<string, Coords | null>();
 export function useTripDestinationCoords(
   destination: string | undefined,
 ): Coords | null | undefined {
-  const [coords, setCoords] = useState<Coords | null | undefined>(
-    destination ? cache.get(destination) : null,
-  );
+  const [, redraw] = useState(0);
 
   useEffect(() => {
-    if (!destination) {
-      setCoords(null);
-      return;
-    }
-    if (cache.has(destination)) {
-      setCoords(cache.get(destination));
-      return;
-    }
+    if (!destination || cache.has(destination)) return;
     let cancelled = false;
-    setCoords(undefined);
     fetch(`/api/v1/geocode?q=${encodeURIComponent(destination)}`)
       .then((r) => r.json())
       .then((data) => {
         const first = Array.isArray(data) ? data[0] : null;
-        const result: Coords | null =
+        cache.set(
+          destination,
           first && first.lat && first.lon
             ? { lat: Number(first.lat), lon: Number(first.lon) }
-            : null;
-        cache.set(destination, result);
-        if (!cancelled) setCoords(result);
+            : null,
+        );
       })
-      .catch(() => {
-        cache.set(destination, null);
-        if (!cancelled) setCoords(null);
+      .catch(() => cache.set(destination, null))
+      .finally(() => {
+        if (!cancelled) redraw((n) => n + 1);
       });
     return () => {
       cancelled = true;
     };
   }, [destination]);
 
-  return coords;
+  // Read here, not kept in state: right after a change, state still holds the last city's.
+  return destination ? cache.get(destination) : null;
 }

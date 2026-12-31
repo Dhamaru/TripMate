@@ -317,7 +317,43 @@ describe("trip notifications", () => {
       // Midnight in Tokyo, so it's the 11th there.
       expect(await at(1)).toEqual({ zone: "Asia/Tokyo", dayIndex: 0 });
       expect(await at(-1)).toEqual({ zone: "America/New_York", dayIndex: 1 });
-      expect(await at(-3)).toEqual({ zone: "Europe/London", dayIndex: 3 });
+      // The 11th in Tokyo, but still the last day in New York.
+      expect(await at(-3)).toEqual({ zone: "America/New_York", dayIndex: 3 });
+      expect(await at(-4)).toEqual({ zone: "Europe/London", dayIndex: 4 });
+    });
+
+    it("leaves each city by that city's own clock", async () => {
+      // Two days in Tokyo, one in Los Angeles, two in Tokyo, starting on 1 March.
+      const there = {
+        _id: trip,
+        destination: "Tokyo",
+        days: 5,
+        startDate: new Date("2027-03-01"),
+        places: [
+          { id: "t", name: "Tokyo", days: 2 },
+          { id: "a", name: "Los Angeles", days: 1 },
+          { id: "b", name: "Tokyo", days: 2 },
+        ],
+        timeZones: [
+          { place: "Tokyo", name: "Asia/Tokyo" },
+          { place: "Los Angeles", name: "America/Los_Angeles" },
+        ],
+      };
+      const seen = new Set<string>();
+      for (let h = 0; h < 6 * 24; h++) {
+        const now = new Date(Date.UTC(2027, 1, 28, 15 + h));
+        const { zone, dayIndex } = await tripNow(there, now);
+        if (isDaytime(zone, now)) seen.add(`${dayIndex} ${zone}`);
+      }
+      expect([...seen]).toEqual(
+        expect.arrayContaining([
+          "0 Asia/Tokyo",
+          "1 Asia/Tokyo",
+          "2 America/Los_Angeles",
+          "3 Asia/Tokyo",
+          "4 Asia/Tokyo",
+        ]),
+      );
     });
 
     it("names the day's city, and both on the day they travel", async () => {
@@ -354,7 +390,12 @@ describe("trip notifications", () => {
         const itinerary = [{ activities: [{ lat: 35.6, lon: 139.7 }] }, {}, {}, {}, {}].map(
           (d: any, i) => ({
             dayIndex: i,
-            activities: i === 3 ? [{ lat: 40.7, lon: -74 }] : (d.activities ?? []),
+            activities:
+              i === 3
+                ? [{ lat: 40.7, lon: -74 }]
+                : i === 2
+                  ? [{ type: "flight", lat: 35.5, lon: 139.8 }]
+                  : (d.activities ?? []),
           }),
         );
         await TripModel.updateOne(
@@ -362,7 +403,8 @@ describe("trip notifications", () => {
           { $set: { destination: "Tokyo", days: 5, places, itinerary }, $unset: { timeZone: 1 } },
         );
         const get = () => TripModel.findById(trip).select("+timeZone +timeZones").lean() as any;
-        expect(await tripZone(await get(), 2)).toBe("America/New_York");
+        const once = await get();
+        for (let i = 0; i < 3; i++) expect(await tripZone(once, 2)).toBe("America/New_York");
         expect(String(lookUp.mock.calls[0][0])).toContain("latitude=40.7&longitude=-74");
         expect(await tripZone(await get(), 3)).toBe("America/New_York");
         expect(lookUp).toHaveBeenCalledTimes(1);

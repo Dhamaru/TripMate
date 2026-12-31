@@ -1,6 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import { fetchWeather } from "@/lib/weather";
-import { cityNames } from "@shared/places";
+import { cityNames, sameCity } from "@shared/places";
 
 /** Each city's weather, asked for once however many days are spent there. */
 export function useCityWeather(
@@ -18,7 +18,7 @@ export function useCityWeather(
     })),
   });
   return {
-    weatherOf: (city) => answers[cities.indexOf(city)]?.data,
+    weatherOf: (city) => answers[cities.findIndex((c) => sameCity(c, city))]?.data,
     failed: cities.filter((_, i) => answers[i].isError && !answers[i].data),
     retry: () => answers.forEach((a) => a.isError && void a.refetch()),
   };

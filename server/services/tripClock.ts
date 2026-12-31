@@ -3,6 +3,7 @@
 // 8am to 8pm on that clock, and "tomorrow" means tomorrow on it.
 import { TripModel, UserModel } from "@shared/schema";
 import { hasCities, placeOn, placesOf, type Place } from "@shared/places";
+import { isTravel } from "@shared/planned";
 
 // Used when the lookup fails, and tried again next time.
 const FALLBACK = "Asia/Kolkata";
@@ -74,12 +75,19 @@ export async function tripNow(
   now: Date,
 ): Promise<{ zone: string; dayIndex: number }> {
   const at = (zone: string) => 0 - daysUntil(trip.startDate!, localClock(zone, now).day);
-  const zone = await tripZone(trip);
-  const dayIndex = at(zone);
-  if (!hasCities(trip) || dayIndex < 1) return { zone, dayIndex };
-  // The first city's clock says which city it is; that city's clock says which day.
-  const there = await tripZone(trip, dayIndex);
-  return { zone: there, dayIndex: at(there) };
+  let zone = await tripZone(trip);
+  if (!hasCities(trip)) return { zone, dayIndex: at(zone) };
+  const { destination, places, days = 1 } = trip;
+  const cities = placesOf({ destination, places, days });
+  // They leave each city when its own days are over, by its own clock.
+  let end = 0;
+  for (const city of cities.slice(0, -1)) {
+    zone = await tripZone(trip, end);
+    end += city.days;
+    if (at(zone) < end) return { zone, dayIndex: at(zone) };
+  }
+  zone = await tripZone(trip, end);
+  return { zone, dayIndex: at(zone) };
 }
 
 /** Where the trip's first stop with a location is, as "lat,lon". */
@@ -105,7 +113,11 @@ function onlyIn(
   for (const p of placesOf(trip)) {
     if (p.id === id) {
       const days = Array.isArray(trip.itinerary) ? trip.itinerary : [];
-      return { destination: name, itinerary: days.slice(first, first + p.days) };
+      // A flight there can be pinned at the airport they left from.
+      const itinerary = days.slice(first, first + p.days).map((d: any) => ({
+        activities: (d?.activities ?? []).filter((a: any) => a && !isTravel(a)),
+      }));
+      return { destination: name, itinerary };
     }
     first += p.days;
   }
@@ -156,13 +168,16 @@ export async function tripZone(trip: ZonedTrip, dayIndex = 0): Promise<string> {
     if (!name) return FALLBACK;
     localClock(name, new Date()); // throws on a name this server doesn't know
     await TripModel.updateOne(
-      { _id: trip._id },
+      // Two lookups at once keep it once.
+      { _id: trip._id, ...(several && { "timeZones.place": { $ne: place } }) },
       several
         ? // The last ten: enough for every city, whatever they were called before.
           { $push: { timeZones: { $each: [{ place, name }], $slice: -10 } } }
         : { $set: { timeZone: { place, name } } },
       { timestamps: false },
     );
+    // The same trip is asked about once per person.
+    if (several) trip.timeZones = [...(trip.timeZones ?? []), { place, name }];
     return name;
   } catch (e: any) {
     console.warn("[tripClock] time zone not found, using India's:", e?.message);
