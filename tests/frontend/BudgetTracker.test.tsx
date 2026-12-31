@@ -103,6 +103,18 @@ describe("BudgetTracker abroad", () => {
   const row = (name: string) => screen.getByTestId(`spend-${name}`);
   const bar = (name: string) => row(name).querySelector<HTMLElement>(".meter > *")!.style.width;
 
+  it("lists the costs as a list a screen reader can read", () => {
+    abroad({
+      currency: "EUR",
+      budget: 1000,
+      itinerary: [{ activities: [{ type: "museum", entryFee: 30 }] }],
+    });
+    const item = screen.getAllByTestId(/^spend-/)[0];
+    expect(item.tagName).toBe("LI");
+    expect(item.parentElement!.tagName).toBe("UL");
+    expect(item.querySelector("dt, dd")).toBeNull();
+  });
+
   it("leads with rupees on a trip kept in euros, at the total's rate", () => {
     vi.mocked(guessHomeCurrency).mockReturnValue("INR");
     const stops = [
