@@ -101,7 +101,9 @@ export function placesFromDays(days: { location?: unknown }[]): {
   places: Omit<Place, "id">[];
   others: string[];
 } {
-  const names = days.map((d) => (typeof d?.location === "string" ? d.location.trim() : ""));
+  const names = days.map((d) =>
+    typeof d?.location === "string" ? d.location.trim().slice(0, 200).trim() : "",
+  );
   const places: Omit<Place, "id">[] = [];
   const others: string[] = [];
   let now = names.find(Boolean) ?? "";
@@ -109,7 +111,7 @@ export function placesFromDays(days: { location?: unknown }[]): {
     if (name) now = name;
     const last = places[places.length - 1];
     if (last && sameCity(last.name, now)) last.days++;
-    else if (places.length < PLACES_MAX) places.push({ name: now.slice(0, 200), days: 1 });
+    else if (places.length < PLACES_MAX) places.push({ name: now, days: 1 });
     else {
       last.days++;
       if (!others.some((o) => sameCity(o, now))) others.push(now);
@@ -170,9 +172,16 @@ export function cityLine(
   return from ? `${short(from)} to ${short(name)}` : short(name);
 }
 
-/** Typed twice, or picked with its country the second time. */
+/** Typed twice, with or without its accents, or picked with its country the second time. */
 export const sameCity = (a: string, b: string) => {
-  const [x, y] = [a, b].map((n) => n.trim().toLowerCase());
+  const [x, y] = [a, b].map((n) =>
+    n
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      // Latin accents only: in Hindi and Tamil the marks are the vowels.
+      .replace(/[\u0300-\u036f]/g, ""),
+  );
   return x === y || (short(x) === short(y) && (!x.includes(",") || !y.includes(",")));
 };
 

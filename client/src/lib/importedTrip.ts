@@ -9,12 +9,15 @@ interface ImportForm {
   currency: string;
 }
 
+/** The cities and their days, to tell whether they've been changed. */
+export const citiesText = (rows: CityRow[]) => rows.map((r) => `${r.name}:${r.days}`).join("|");
+
 /** A pasted plan with the cities found in it, to check before saving. Unchanged if there's one. */
 export function withCities(plan: any) {
   const { places, others } = placesFromDays(plan.itinerary);
   if (places.length < 2) return plan;
   const cities: CityRow[] = places.map((p) => newRow({ name: p.name, days: String(p.days) }));
-  return { ...plan, cities, others, joined: places[places.length - 1].name };
+  return { ...plan, cities, others, asRead: citiesText(cities) };
 }
 
 /** A pasted plan, as read by Atlas, turned into the trip to save. */
