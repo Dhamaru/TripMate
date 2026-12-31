@@ -342,12 +342,12 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
               Each bar is a share of the {fx.both(totalSpent)} {kindOf(paid, estimated)}.
             </p>
           )}
-          <dl className="mt-3 grid gap-4">
+          <ul className="mt-3 grid gap-4">
             {chartData.map((d) => (
-              <div key={d.name} data-testid={`spend-${d.name}`}>
+              <li key={d.name} data-testid={`spend-${d.name}`}>
                 <div className="flex items-baseline justify-between gap-4">
-                  <dt>{d.name}</dt>
-                  <dd className="text-right">
+                  <span>{d.name}</span>
+                  <div className="text-right">
                     {d.value > 0 ? (
                       <>
                         <span className="num text-2xl">{fx.main(d.value)}</span>
@@ -359,7 +359,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                     ) : (
                       <span className="font-semibold">Not included</span>
                     )}
-                  </dd>
+                  </div>
                 </div>
                 {d.value > 0 && (
                   <div className="meter mt-1.5" aria-hidden="true">
@@ -367,17 +367,17 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                   </div>
                 )}
                 {(unpriced[d.name] || (d.name === "Food" && spending.someMeals)) && (
-                  <dd className="mt-1 text-muted-foreground">
+                  <div className="mt-1 text-muted-foreground">
                     {d.value > 0
                       ? "Only some meals are counted. The rest have no price yet."
                       : d.name === "Food"
                         ? "We don't have meal prices for this trip."
                         : "We don't have room prices for this trip."}
-                  </dd>
+                  </div>
                 )}
-              </div>
+              </li>
             ))}
-          </dl>
+          </ul>
         </section>
       )}
 
