@@ -54,7 +54,13 @@ export function placesOf(trip: Pick<PlacesTrip, "destination" | "days" | "places
   for (const p of list) {
     if (rest < 1) break;
     const days = Math.min(Math.max(1, p.days), rest);
-    cities.push({ ...p, days });
+    // Field by field: spreading a Mongoose subdocument copies its insides, not its fields.
+    cities.push({
+      id: p.id,
+      name: p.name,
+      days,
+      ...(p.fare === undefined || p.fare === null ? {} : { fare: p.fare }),
+    });
     rest -= days;
   }
   cities[0].name = trip.destination;
