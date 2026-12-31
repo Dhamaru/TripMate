@@ -13,7 +13,7 @@ import {
 import { TranslationActions } from "@/components/Translation";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { friendlyMessage, apiRequest } from "@/lib/queryClient";
 import "./tools.css";
 
 const LANGUAGES = [
@@ -53,7 +53,7 @@ async function runTranslate(
     const message =
       res.status === 429
         ? "Too many translations at once. Wait a moment and try again."
-        : body?.error || body?.message || `Translation failed (${res.status}).`;
+        : body?.error || body?.message || friendlyMessage(res.status, "");
     throw new Error(message);
   }
   const data = await res.json();

@@ -7,7 +7,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/useAuth";
-import { toast } from "@/hooks/use-toast";
 
 /** Your photo, or your initial. */
 export function Face() {
@@ -23,14 +22,6 @@ export function Face() {
 /** For people with an account. Guests have no account to manage. */
 export default function AccountMenu(): JSX.Element | null {
   const { logout } = useAuth();
-  const signOut = () =>
-    logout().catch(() =>
-      toast({
-        title: "We couldn't finish signing you out",
-        description: "Check your connection, open TripMate again and sign out there.",
-        variant: "destructive",
-      }),
-    );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -47,7 +38,7 @@ export default function AccountMenu(): JSX.Element | null {
         <DropdownMenuItem asChild>
           <Link href="/app/trips">My trips</Link>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void signOut()}>Sign out</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void logout()}>Sign out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

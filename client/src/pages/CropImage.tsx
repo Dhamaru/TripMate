@@ -12,7 +12,7 @@ import { Field, PageHead } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { friendlyMessage, apiRequest } from "@/lib/queryClient";
 import { useAuthStore } from "@/store";
 import "./profile.css";
 
@@ -405,13 +405,13 @@ export default function CropImagePage() {
       const fd = new FormData();
       fd.append("image", finalBlob, "avatar.jpg");
       const res = await apiRequest("POST", "/api/v1/auth/user/avatar", fd);
-      const updated = await res.json();
+      const updated = await res.json().catch(() => null);
       // apiRequest never throws on non-2xx — without this check a failed
       // upload's error envelope ({success:false, error, code}) would get
       // written into the user-profile cache as if it were the user object,
       // wiping the avatar field and showing the fallback letter while
       // still reporting success below.
-      if (!res.ok) throw new Error(updated?.error || "Upload failed");
+      if (!res.ok) throw new Error(updated?.error || friendlyMessage(res.status, ""));
       queryClient.setQueryData(["/api/v1/auth/user"], updated);
       // The sidebar/topbar/bottom-nav read the Zustand authStore, not this
       // query cache — refresh it so the new picture shows everywhere, not

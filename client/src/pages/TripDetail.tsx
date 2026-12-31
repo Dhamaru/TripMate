@@ -59,7 +59,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { DownloadMap } from "@/components/maps/DownloadMap";
-import { apiRequest, apiRequestJson, invalidateTrips } from "@/lib/queryClient";
+import { friendlyMessage, apiRequest, apiRequestJson, invalidateTrips } from "@/lib/queryClient";
 import { haversineMeters } from "@/lib/geo";
 import { z } from "zod";
 import { logInfo, logError } from "@/lib/logger";
@@ -634,7 +634,7 @@ export default function TripDetail() {
       // days/itinerary mismatch this feature exists to prevent.
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data?.error || `Failed to trim itinerary (${response.status})`);
+        throw new Error(data?.error || friendlyMessage(response.status, ""));
       }
       return data;
     },
@@ -651,7 +651,7 @@ export default function TripDetail() {
       // handling was written to catch.
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data?.error || `Failed to update trip (${response.status})`);
+        throw new Error(data?.error || friendlyMessage(response.status, ""));
       }
       return data;
     },

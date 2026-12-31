@@ -66,7 +66,10 @@ export const errorHandler = (err: Error, req: Request, res: Response, _next: Nex
   // entity.parse.failed) carry their own status/statusCode — honor it
   // instead of always collapsing to a generic 500.
   const nativeStatus = (err as any).status ?? (err as any).statusCode;
-  if (typeof nativeStatus === "number" && nativeStatus >= 400 && nativeStatus < 500) {
+  // Only errors meant for the person (`expose`) or a bad web address: the AI
+  // provider's own refusals carry a status too, and are ours to explain.
+  const theirs = (err as any).expose || err instanceof URIError;
+  if (theirs && nativeStatus >= 400 && nativeStatus < 500) {
     return res.status(nativeStatus).json({
       success: false,
       error: err.message || "Request error",
@@ -79,7 +82,10 @@ export const errorHandler = (err: Error, req: Request, res: Response, _next: Nex
   reportError(err, req.originalUrl);
   return res.status(500).json({
     success: false,
-    error: config.NODE_ENV === "production" ? "Internal server error" : err.message,
+    error:
+      config.NODE_ENV === "production"
+        ? "Something went wrong on our side. Please try again."
+        : err.message,
     code: "INTERNAL_ERROR",
     requestId: req.requestId,
   });

@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiRequest } from "@/lib/queryClient";
+import { friendlyMessage, apiRequest } from "@/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
 import { useTripStore } from "@/store";
 import { Pencil } from "lucide-react";
@@ -120,7 +120,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error || `Failed to add expense (${res.status})`);
+        throw new Error(body?.error || friendlyMessage(res.status, ""));
       }
       useTripStore.getState().fetchTrip(trip.id!);
       setIsAdding(false);
@@ -175,7 +175,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       );
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error || `Failed to update expense (${res.status})`);
+        throw new Error(body?.error || friendlyMessage(res.status, ""));
       }
       useTripStore.getState().fetchTrip(trip.id!);
       cancelEdit();
@@ -193,7 +193,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       const res = await apiRequest("DELETE", `/api/v1/trips/${trip.id}/expenses/${id}`);
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error || `Failed to delete expense (${res.status})`);
+        throw new Error(body?.error || friendlyMessage(res.status, ""));
       }
       useTripStore.getState().fetchTrip(trip.id!);
     } catch (error) {
