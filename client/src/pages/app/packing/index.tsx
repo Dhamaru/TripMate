@@ -216,7 +216,9 @@ export default function PackingChecklist() {
   // class as the itinerary one fixed alongside this. usePresence joins the
   // socket room for the currently-selected trip (a no-op when no trip is
   // selected, i.e. "none" — the hook itself skips on a falsy tripId).
-  usePresence(selectedTripId !== "none" ? selectedTripId : "");
+  usePresence(selectedTripId !== "none" ? selectedTripId : "", () => {
+    void queryClient.invalidateQueries({ queryKey: ["/api/v1/packing-lists"] });
+  });
   const socketRef = useSocket();
   useEffect(() => {
     const socket = socketRef.current;

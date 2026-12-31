@@ -1,7 +1,9 @@
 /** @vitest-environment node */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import jwt from "jsonwebtoken";
 import request from "supertest";
-import { NotificationModel, TripModel } from "@shared/schema";
+import { NotificationModel, SessionModel, TripModel, UserModel } from "@shared/schema";
+import { config } from "../../server/config";
 import { app } from "../../server/index";
 import { runVotingSweep } from "../../server/services/voting";
 import { removeVotes } from "../../server/services/removeVotes";
@@ -77,6 +79,43 @@ async function room(over = {}) {
     pass,
   };
 }
+
+async function signAs(id: string) {
+  await UserModel.create({ _id: id, email: id, firstName: "Friend" } as any);
+  await SessionModel.create({
+    sessionId: `s-${id}`,
+    tokenHash: `s-${id}`,
+    userId: id,
+    expiresAt: new Date(Date.now() + HOUR),
+    revoked: false,
+  });
+  const token = jwt.sign({ sub: id, sid: `s-${id}` }, config.JWT_SECRET, { algorithm: "HS256" });
+  return { Authorization: `Bearer ${token}` };
+}
+
+describe("everyone voting at once", () => {
+  beforeAll(async () => await connectDB());
+  afterAll(async () => await closeDB());
+  beforeEach(async () => await clearDB());
+
+  it("counts every vote", async () => {
+    const r = await room();
+    const crowd = Array.from({ length: 12 }, (_, i) => `crowd-${i}@example.com`);
+    await TripModel.updateOne(
+      { _id: r.id },
+      { $push: { collaborators: { $each: crowd.map((userId) => ({ userId, role: "viewer" })) } } },
+    );
+    const tokens = await Promise.all(crowd.map(signAs));
+    const answers = await Promise.all(
+      tokens.map((as, i) => r.vote(as, i % 2, i % 2 ? "beach" : "fort", 1)),
+    );
+    expect(answers.map((a) => a.status)).toEqual(crowd.map(() => 200));
+    const trip: any = await TripModel.findById(r.id).lean();
+    expect(trip.itinerary[0].activities[0].votes).toBe(6);
+    expect(trip.itinerary[1].activities[0].votes).toBe(6);
+  });
+});
+
 const names = (t: any) => t.itinerary.map((d: any) => d.activities.map((a: any) => a.id));
 
 describe("voting closes", () => {

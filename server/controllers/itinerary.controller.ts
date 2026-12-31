@@ -467,8 +467,10 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
 
   // Read-modify-write is required here (need the caller's *previous* vote
   // to compute the delta) — mitigated the same way modifyItineraryHandler
-  // is: optimistic concurrency with a retry, not a bare overwrite.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // is: optimistic concurrency with a retry, not a bare overwrite. Only one of a
+  // group voting together gets through at a time, so the rest wait a moment and look again.
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, Math.random() * 25 * Math.min(attempt, 8)));
     const current = await TripModel.findOne(accessFilter, {
       itinerary: { $elemMatch: { dayIndex } },
       collaborators: 1,
@@ -553,5 +555,5 @@ export const toggleVote = asyncHandler(async (req: Request, res: Response, next:
     // Lost the race (someone else updated the trip between our read and
     // write) — retry with a fresh read.
   }
-  throw new BadRequestError("Trip was modified by someone else at the same time. Please retry.");
+  throw new ConflictError("The trip kept changing. Tap again.");
 });

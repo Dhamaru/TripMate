@@ -37,6 +37,38 @@ interface ActivityFormDialogProps {
   defaultTime?: string;
 }
 
+const emptyStop = (time: string) => ({
+  title: "",
+  time,
+  placeName: "",
+  address: "",
+  type: "sightseeing",
+  cost: 0,
+  entryFee: 0,
+  duration_minutes: 60,
+  lat: undefined as number | null | undefined,
+  lon: undefined as number | null | undefined,
+  from: "",
+  to: "",
+  notes: "",
+});
+
+const stopFields = (activity: any): ReturnType<typeof emptyStop> => ({
+  title: activity.title || "",
+  time: activity.time || "", // none stays none
+  placeName: activity.placeName || "",
+  address: activity.address || "",
+  type: activity.type || "sightseeing",
+  cost: activity.cost || 0,
+  entryFee: activity.entryFee || 0,
+  duration_minutes: activity.duration_minutes || 60,
+  lat: activity.lat ?? activity.latitude,
+  lon: activity.lon ?? activity.lng ?? activity.longitude,
+  from: activity.from || "",
+  to: activity.to || "",
+  notes: activity.notes || "",
+});
+
 export function ActivityFormDialog({
   open,
   onOpenChange,
@@ -48,21 +80,7 @@ export function ActivityFormDialog({
   destination,
   defaultTime = "09:00 AM",
 }: ActivityFormDialogProps) {
-  const [formData, setFormData] = useState({
-    title: "",
-    time: defaultTime,
-    placeName: "",
-    address: "",
-    type: "sightseeing",
-    cost: 0,
-    entryFee: 0,
-    duration_minutes: 60,
-    lat: undefined as number | null | undefined,
-    lon: undefined as number | null | undefined,
-    from: "",
-    to: "",
-    notes: "",
-  });
+  const [formData, setFormData] = useState(() => emptyStop(defaultTime));
 
   const [toDay, setToDay] = useState(dayIndex);
   const [searchTerm, setSearchTerm] = useState("");
@@ -77,43 +95,17 @@ export function ActivityFormDialog({
   useEffect(() => {
     setToDay(dayIndex);
     if (activity) {
-      setFormData({
-        title: activity.title || "",
-        time: activity.time || "", // none stays none
-        placeName: activity.placeName || "",
-        address: activity.address || "",
-        type: activity.type || "sightseeing",
-        cost: activity.cost || 0,
-        entryFee: activity.entryFee || 0,
-        duration_minutes: activity.duration_minutes || 60,
-        lat: activity.lat ?? activity.latitude,
-        lon: activity.lon ?? activity.lng ?? activity.longitude,
-        from: activity.from || "",
-        to: activity.to || "",
-        notes: activity.notes || "",
-      });
+      setFormData(stopFields(activity));
       setSearchTerm(activity.placeName || "");
     } else {
       // Reset for create mode
-      setFormData({
-        title: "",
-        time: defaultTime,
-        placeName: "",
-        address: "",
-        type: "sightseeing",
-        cost: 0,
-        entryFee: 0,
-        duration_minutes: 60,
-        lat: undefined,
-        lon: undefined,
-        from: "",
-        to: "",
-        notes: "",
-      });
+      setFormData(emptyStop(defaultTime));
       setSearchTerm("");
     }
     setShowSuggestions(false);
-  }, [activity, open, defaultTime, dayIndex]);
+    // defaultTime moves when a friend adds a stop, which must not wipe what's being typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activity, open, dayIndex]);
 
   const handleSearch = (val: string) => {
     setSearchTerm(val);
@@ -151,7 +143,16 @@ export function ActivityFormDialog({
     if (!formData.title.trim() || saving) return;
     setSaving(true);
     try {
-      await onSave(formData, activity ? toDay : undefined);
+      if (activity) {
+        // Only what was changed: a friend may have changed the rest since this opened.
+        const before: Record<string, unknown> = stopFields(activity);
+        const changed = Object.fromEntries(
+          Object.entries(formData).filter(([key, value]) => value !== before[key]),
+        );
+        if ("lat" in changed || "lon" in changed)
+          Object.assign(changed, { lat: formData.lat, lon: formData.lon });
+        if (toDay !== dayIndex || Object.keys(changed).length) await onSave(changed, toDay);
+      } else await onSave(formData);
       onOpenChange(false);
     } catch {
       // The save already said why; keep what was typed.

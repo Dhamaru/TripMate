@@ -231,7 +231,8 @@ describe("TripDetailPage", () => {
     expect(field("end-date").value).toBe("");
     fireEvent.submit(screen.getByTestId("trip-edit-form"));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ budget: 0, startDate: null, endDate: null });
+    // And nothing else: a friend may have changed the rest since the form opened.
+    expect(sent[0]).toEqual({ budget: 0, days: 2, startDate: null, endDate: null });
     fetchSpy.mockRestore();
     window.history.replaceState({}, "", "/");
   });

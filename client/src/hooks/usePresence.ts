@@ -34,8 +34,14 @@ export const usePresence = (tripId: string, onReconnect?: () => void) => {
     if (socket.connected) onConnect();
     socket.on("connect", onConnect);
     socket.on("presence-update", setMembers);
+    // Your own changes aren't sent back to you, so another phone or tab asks when you return.
+    const onLook = () => {
+      if (document.visibilityState === "visible") onReconnect?.();
+    };
+    document.addEventListener("visibilitychange", onLook);
 
     return () => {
+      document.removeEventListener("visibilitychange", onLook);
       socket.emit("leave-trip", { tripId });
       socket.off("connect", onConnect);
       socket.off("presence-update", setMembers);

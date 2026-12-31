@@ -622,7 +622,7 @@ export function ItineraryManager({
         // Somewhere else now, so the old place's food warning goes.
         updates:
           editingActivity.activity.dietCheck?.length &&
-          isOtherPlace(editingActivity.activity, activity)
+          isOtherPlace(editingActivity.activity, { ...editingActivity.activity, ...activity })
             ? { ...activity, dietCheck: [] }
             : activity,
         toDayIndex,
