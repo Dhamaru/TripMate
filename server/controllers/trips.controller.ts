@@ -1362,7 +1362,7 @@ export const getBudgetForecast = asyncHandler(
     const trip = await TripModel.findOne({
       _id: req.params.id,
       ...fullTripReadFilter(userId),
-    });
+    }).lean();
     if (!trip) throw new NotFoundError("Trip not found");
 
     const aiService = new AiUtilitiesService();

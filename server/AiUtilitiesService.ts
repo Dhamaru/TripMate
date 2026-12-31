@@ -9,7 +9,8 @@ import { PlanValidator } from "./services/PlanValidator";
 import { geocode, getCostInputs } from "./services/transitEstimate";
 import { AiFallbackEventModel } from "@shared/schema";
 import { COUNTRY_SOS } from "@shared/emergencyNumbers";
-import { applyCosts, checkBudget, plannedSpending, type BudgetCheck } from "@shared/tripCost";
+import { applyCosts, checkBudget, type BudgetCheck } from "@shared/tripCost";
+import { tripMoney } from "@shared/tripMoney";
 import {
   addLegs,
   dropStandIns,
@@ -213,14 +214,12 @@ export class AiUtilitiesService {
           : stop.lat !== undefined && stop.lon !== undefined
             ? [{ name, lat: stop.lat, lon: stop.lon }]
             : await this.findOnMap(name, plan.destination);
-        found.push(
-          matches.filter((m, i) => i === 0 || sameName(name, m.name, plan.destination)),
-        );
+        found.push(matches.filter((m, i) => i === 0 || sameName(name, m.name, plan.destination)));
       }
       const near = found.map((matches) => matches.filter((m) => inReach(m, area)));
       const leaves = stops.findIndex(isTravel);
       const spots: ({ lat: number; lon: number } | undefined)[] = [];
-      for (let from = 0; from < stops.length; ) {
+      for (let from = 0; from < stops.length;) {
         const next = stops.findIndex((s, i) => i > from && isTravel(s));
         const to = next < 0 ? stops.length : next;
         spots.push(...placeTogether(near.slice(from, to), area));
@@ -990,47 +989,26 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
   }> {
     const budget = trip.budget || 0;
     const totalDays = trip.days || 1;
-    const expenses = trip.expenses || [];
-    const itinerary = trip.itinerary || [];
-
-    // 1. Calculate Manual Spent
-    const manualSpent = expenses.reduce(
-      (acc: number, curr: any) => acc + (Number(curr.amount) || 0),
-      0,
-    );
-
-    // 2. Calculate Planned Itinerary Cost (Activities)
-    let itineraryCost = 0;
-    if (Array.isArray(itinerary)) {
-      itinerary.forEach((day: any) => {
-        if (Array.isArray(day.activities)) {
-          day.activities.forEach((act: any) => {
-            itineraryCost += Number(act.cost || act.entryFee || 0);
-          });
-        }
-      });
-    }
-
-    // 3. Estimate Fixed Costs (Accommodation/Transit if not in expenses)
-    const breakdown = trip.costBreakdown || {};
-    const estimatedAccommodation = Number(
-      breakdown.accommodation || breakdown.accommodationINR || 0,
-    );
-    const estimatedTransit = Number(breakdown.transport || breakdown.transportINR || 0);
-
-    // Trips drafted with calculated costs use the same total as the Budget tab.
-    const planned = plannedSpending(trip, expenses);
-    const totalSpent = manualSpent + itineraryCost;
-    const estimatedFinalCost = planned
-      ? planned.total
-      : totalSpent + estimatedAccommodation + estimatedTransit;
+    // The same sums as the Budget tab: yen are never added to rupees, and a price per
+    // person is counted for everyone.
+    const { paid: manualSpent, total: estimatedFinalCost } = tripMoney(trip);
+    const start = trip.startDate ? new Date(trip.startDate).getTime() : null;
+    // Paid for the whole trip at once, or before it began: neither says anything about pace.
+    const upFront = tripMoney({
+      ...trip,
+      expenses: (trip.expenses || []).filter(
+        (e: any) =>
+          e.category === "Accommodation" ||
+          (start !== null && e.date && new Date(e.date).getTime() < start),
+      ),
+    }).paid;
     // No budget set (0, the field's default) isn't "already over budget" --
     // it's "nothing to compare against yet". Treating 0 as a real target
     // made every fresh trip with any planned cost immediately read as over
     // budget, and fed a near-zero denominator into the burn-rate calc below.
     const hasBudget = budget > 0;
     const isOverBudget = hasBudget && estimatedFinalCost > budget;
-    const remainingBudget = Math.max(0, budget - totalSpent);
+    const remainingBudget = Math.max(0, budget - manualSpent);
 
     // 4. Calculate Burn Rate (Proportional)
     // Only money really spent, on a trip that has started, says anything about pace.
@@ -1045,12 +1023,12 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     }
 
     const daysRemaining = Math.max(0, totalDays - currentDay);
-    const expectedDailyBudget = budget / totalDays;
-    const actualDailySpent = manualSpent / currentDay;
+    const expectedDailyBudget = Math.max(0, budget - upFront) / totalDays;
+    const actualDailySpent = (manualSpent - upFront) / currentDay;
     // With no budget set, there's no target to compare spending against --
     // burnRate stays 0 (not Infinity-via-the-old-"|| 1"-fallback) so none of
     // the alerts below fire on a trip that was never given a budget.
-    const burnRate = hasBudget && started ? actualDailySpent / expectedDailyBudget : 0;
+    const burnRate = started && expectedDailyBudget ? actualDailySpent / expectedDailyBudget : 0;
 
     // 5. Generate Intelligent Alerts & Pivots
     const alerts: string[] = [];
@@ -1065,11 +1043,16 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       pivots.push("Eat at local places instead of restaurants for a few meals.");
     }
 
-    if (hasBudget && manualSpent > budget * 0.7 && currentDay < totalDays / 2) {
+    if (started && hasBudget && manualSpent > budget * 0.7 && currentDay < totalDays / 2) {
       alerts.push("You have used 70% of the budget in less than half the trip.");
     }
 
-    if (!isOverBudget && remainingBudget < expectedDailyBudget * 0.5 && daysRemaining > 1) {
+    if (
+      started &&
+      !isOverBudget &&
+      remainingBudget < expectedDailyBudget * 0.5 &&
+      daysRemaining > 1
+    ) {
       alerts.push("What is left may not cover the days still to come.");
     }
 

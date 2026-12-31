@@ -177,3 +177,25 @@ describe("BudgetTracker abroad", () => {
     expect(screen.getByText("about ₹1,250")).toBeInTheDocument();
   });
 });
+
+describe("BudgetTracker saving", () => {
+  it("a double tap on Save expense saves it once", async () => {
+    let finish = (_: Response) => {};
+    vi.mocked(apiRequest).mockClear();
+    vi.mocked(apiRequest).mockImplementationOnce(
+      () => new Promise<Response>((resolve) => (finish = resolve)),
+    );
+    renderTracker();
+    fireEvent.click(screen.getByTestId("button-add-expense"));
+    fireEvent.change(document.getElementById("expense-amount")!, { target: { value: "250" } });
+    const what = document.querySelector<HTMLInputElement>("form input:not([type=number])")!;
+    fireEvent.change(what, { target: { value: "Taxi" } });
+    const save = screen.getByRole("button", { name: "Save expense" });
+    fireEvent.submit(save.closest("form")!);
+    fireEvent.submit(save.closest("form")!);
+    expect(save).toBeDisabled();
+    finish(new Response("{}"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save expense" })).toBeNull());
+    expect(vi.mocked(apiRequest)).toHaveBeenCalledTimes(1);
+  });
+});

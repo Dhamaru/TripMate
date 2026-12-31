@@ -35,6 +35,7 @@ const CATEGORIES = ["Accommodation", "Food", "Transport", "Activities", "Shoppin
 export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
   const { toast } = useToast();
   const [isAdding, setIsAdding] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [newExpense, setNewExpense] = useState<Partial<IExpense>>({
     amount: 0,
     currency: normalizeCurrency(trip.currency),
@@ -91,6 +92,11 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
     useTripStore.getState().fetchTrip(trip.id!);
   };
 
+  const reload = () => {
+    useTripStore.getState().fetchTrip(trip.id!);
+    loadPace();
+  };
+
   const handleAdd = async () => {
     if (!newExpense.amount || !newExpense.description) {
       toast({
@@ -109,6 +115,8 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       return;
     }
 
+    if (saving) return;
+    setSaving(true);
     try {
       // apiRequest() never throws on a non-2xx response, so the server's
       // 400 on an invalid amount was previously read as success — the
@@ -122,7 +130,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body?.error || `Failed to add expense (${res.status})`);
       }
-      useTripStore.getState().fetchTrip(trip.id!);
+      reload();
       setIsAdding(false);
       setNewExpense({
         amount: 0,
@@ -136,6 +144,8 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -167,6 +177,8 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
       return;
     }
 
+    if (saving) return;
+    setSaving(true);
     try {
       const res = await apiRequest(
         "PUT",
@@ -177,7 +189,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body?.error || `Failed to update expense (${res.status})`);
       }
-      useTripStore.getState().fetchTrip(trip.id!);
+      reload();
       cancelEdit();
     } catch (error) {
       toast({
@@ -185,6 +197,8 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -195,7 +209,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body?.error || `Failed to delete expense (${res.status})`);
       }
-      useTripStore.getState().fetchTrip(trip.id!);
+      reload();
     } catch (error) {
       toast({
         title: "We couldn't delete that",
@@ -391,11 +405,6 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
               </li>
             ))}
           </ul>
-          {forecast?.estimatedFinalCost != null && (
-            <p className="mt-2 text-muted-foreground">
-              Atlas expects the trip to end up around {fx.both(forecast.estimatedFinalCost)}.
-            </p>
-          )}
         </section>
       )}
 
@@ -418,6 +427,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
             value={newExpense}
             fx={fx}
             onChange={setNewExpense}
+            saving={saving}
             onSave={handleAdd}
             onCancel={() => setIsAdding(false)}
           />
@@ -445,6 +455,7 @@ export function BudgetTracker({ trip, canEdit = true }: BudgetTrackerProps) {
                   value={editExpense}
                   fx={fx}
                   onChange={setEditExpense}
+                  saving={saving}
                   onSave={handleSaveEdit}
                   onCancel={cancelEdit}
                 />
@@ -582,11 +593,12 @@ interface ExpenseFieldsProps {
   value: Partial<IExpense>;
   fx: ReturnType<typeof useTripFx>;
   onChange: (next: Partial<IExpense>) => void;
+  saving: boolean;
   onSave: () => void;
   onCancel: () => void;
 }
 
-function ExpenseFields({ id, value, fx, onChange, onSave, onCancel }: ExpenseFieldsProps) {
+function ExpenseFields({ id, value, fx, saving, onChange, onSave, onCancel }: ExpenseFieldsProps) {
   const currency = normalizeCurrency(value.currency, fx.own);
   const choices = [...new Set([fx.own, fx.other, currency])].filter(Boolean);
   return (
@@ -661,7 +673,7 @@ function ExpenseFields({ id, value, fx, onChange, onSave, onCancel }: ExpenseFie
         </Field>
       </div>
       <div className="flex gap-3">
-        <Button type="submit" variant="secondary">
+        <Button type="submit" variant="secondary" disabled={saving}>
           Save expense
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>

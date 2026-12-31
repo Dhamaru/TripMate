@@ -137,7 +137,7 @@ router.put(
 // AI Suggestions & Content
 router.get("/:id/hacks", aiLimiter, tripsController.getHacks);
 router.get("/:id/quiet-places", aiLimiter, tripsController.getQuietPlaces);
-router.get("/:id/budget-forecast", aiLimiter, tripsController.getBudgetForecast);
+router.get("/:id/budget-forecast", tripsController.getBudgetForecast);
 router.post("/:id/discover", aiLimiter, tripsController.discoverPlaces);
 router.post("/:id/ai-recommendations", aiLimiter, tripsController.getAiRecommendations);
 router.post("/:id/image", tripImageLimiter, tripsController.forceUpdateImage);

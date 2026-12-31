@@ -97,6 +97,10 @@ async function fetchPlaces(q: string) {
   return Array.isArray(j?.items) ? j.items : [];
 }
 
+// null takes a date off the trip.
+type TripChanges = Omit<Partial<Trip>, "startDate" | "endDate"> &
+  Partial<Record<"startDate" | "endDate", string | null>>;
+
 type PlaceKind = "hotels" | "food" | "sights";
 /** Room for three readable columns, in rem. With less, the Places buttons are tabs. */
 const THREE_COLUMNS = 43;
@@ -254,7 +258,7 @@ export default function TripDetail() {
 
   const [isEditing, setIsEditing] = useState(false);
   const [trimConfirm, setTrimConfirm] = useState<{
-    updates: Partial<Trip>;
+    updates: TripChanges;
     newDays: number;
     droppedDays: number;
   } | null>(null);
@@ -641,7 +645,7 @@ export default function TripDetail() {
   });
 
   const updateTripMutation = useMutation({
-    mutationFn: async (updates: Partial<Trip>) => {
+    mutationFn: async (updates: TripChanges) => {
       const response = await apiRequest("PUT", `/api/v1/trips/${id}`, updates);
       // apiRequest() doesn't throw on a non-2xx response (same footgun as
       // trimItineraryMutation above) -- without this, confirmTrimAndSave's
@@ -854,6 +858,23 @@ export default function TripDetail() {
     }
   }, [trip, isEditing]);
 
+  // The two dates and the number of days say the same thing, so changing one moves the other.
+  const setDates = (change: { startDate?: string; endDate?: string; days?: string }) =>
+    setTripForm((prev) => {
+      const next = { ...prev, ...change };
+      const start = Date.parse(next.startDate);
+      const days = parseInt(next.days);
+      if (change.endDate) {
+        const span = Math.round((Date.parse(next.endDate) - start) / 86_400_000) + 1;
+        if (span > 0) next.days = String(span);
+      } else if (!next.startDate) {
+        next.endDate = "";
+      } else if (days > 0 && days <= 365) {
+        next.endDate = new Date(start + (days - 1) * 86_400_000).toISOString().slice(0, 10);
+      }
+      return next;
+    });
+
   const handleSave = () => {
     if (
       !tripForm.destination ||
@@ -872,7 +893,7 @@ export default function TripDetail() {
     const updates = {
       origin: tripForm.origin,
       destination: tripForm.destination,
-      budget: tripForm.budget ? parseFloat(tripForm.budget) : undefined,
+      budget: parseFloat(tripForm.budget) || 0,
       days: parseInt(tripForm.days),
       groupSize: parseInt(tripForm.groupSize),
       travelStyle: tripForm.travelStyles[0] as
@@ -907,7 +928,7 @@ export default function TripDetail() {
               return e.toISOString();
             })(),
           }
-        : {}),
+        : { startDate: null, endDate: null }),
     };
 
     const newDays = parseInt(tripForm.days);
@@ -1468,7 +1489,7 @@ export default function TripDetail() {
                   id="edit-start-date"
                   type="date"
                   value={tripForm.startDate}
-                  onChange={(e) => setTripForm((prev) => ({ ...prev, startDate: e.target.value }))}
+                  onChange={(e) => setDates({ startDate: e.target.value })}
                   data-testid="input-edit-start-date"
                 />
               </div>
@@ -1479,7 +1500,7 @@ export default function TripDetail() {
                   type="date"
                   min={tripForm.startDate || undefined}
                   value={tripForm.endDate}
-                  onChange={(e) => setTripForm((prev) => ({ ...prev, endDate: e.target.value }))}
+                  onChange={(e) => setDates({ endDate: e.target.value })}
                   data-testid="input-edit-end-date"
                 />
               </div>
@@ -1493,7 +1514,7 @@ export default function TripDetail() {
                   min="1"
                   max="365"
                   value={tripForm.days}
-                  onChange={(e) => setTripForm((prev) => ({ ...prev, days: e.target.value }))}
+                  onChange={(e) => setDates({ days: e.target.value })}
                   data-testid="input-edit-duration"
                   required
                 />
