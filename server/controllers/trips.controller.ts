@@ -699,7 +699,12 @@ async function fetchImageForTrip(
       { returnDocument: "after", timestamps: false },
     );
     if (updated) {
-      socketService.broadcastMutation(tripId, { type: "trip-updated", data: updated });
+      // Nobody did this: open pages take the photo without a message about a friend.
+      socketService.broadcastMutation(tripId, {
+        type: "trip-updated",
+        data: updated,
+        silent: true,
+      });
     }
   } catch (err) {
     console.error(`[fetchImageForTrip] Failed for trip ${tripId}:`, err);

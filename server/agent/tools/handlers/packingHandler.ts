@@ -104,7 +104,11 @@ Example format:
         await list.save();
         saved = true;
         addedCount = added.length;
-        socketService.broadcastMutation(String(tripId), { type: "packing-updated", data: list });
+        socketService.broadcastMutation(String(tripId), {
+          type: "packing-updated",
+          data: list,
+          actorId: String(userId),
+        });
       }
       // if no access, do not save; still return generated list
     }
