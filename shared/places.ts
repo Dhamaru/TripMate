@@ -110,6 +110,30 @@ export function placeOn(
   return cities[0];
 }
 
+/** Which day of the trip it is, from 0: the first before it starts, the last once it's over. */
+export function dayToday(
+  trip: { startDate?: Date | string | null; days?: number },
+  now = new Date(),
+): number {
+  if (!trip.startDate) return 0;
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = Math.floor((today - new Date(trip.startDate).getTime()) / 86_400_000);
+  return Math.min(Math.max(0, day || 0), Math.max(0, (Number(trip.days) || 1) - 1));
+}
+
+type Dated = Pick<PlacesTrip, "destination" | "days" | "places"> & {
+  startDate?: Date | string | null;
+};
+
+/** The city you're in today, or the first one while the trip is still ahead. */
+export const cityToday = (trip: Dated, now?: Date) => placeOn(trip, dayToday(trip, now)).name;
+
+/** Every city once, in order, however often the trip returns to it. */
+export const cityNames = (trip: Pick<PlacesTrip, "destination" | "days" | "places">): string[] => {
+  const names = placesOf(trip).map((p) => p.name);
+  return names.filter((n, i) => names.findIndex((m) => sameCity(m, n)) === i);
+};
+
 /** "Agra", or "Jaipur to Agra" on the day you travel. Nothing for a trip to one place. */
 export function cityLine(
   trip: Pick<PlacesTrip, "destination" | "days" | "places">,

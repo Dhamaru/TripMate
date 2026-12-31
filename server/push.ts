@@ -86,7 +86,8 @@ export async function sendTest(userId: string, endpoint: string): Promise<boolea
   );
 }
 
-const TRIP_FIELDS = "destination startDate days itinerary timeZone userId collaborators.userId";
+const TRIP_FIELDS =
+  "destination startDate days places itinerary timeZone timeZones userId collaborators.userId";
 
 // Several edits in a row, or three reminders at once, make one alert.
 const GATHER_MS = 20_000;

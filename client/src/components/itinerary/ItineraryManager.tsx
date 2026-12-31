@@ -61,7 +61,7 @@ interface ItineraryManagerProps {
   // the Places tab is where the actual useful info (ratings, address,
   // website) lives. Sightseeing/temple/museum/park/market still go to the
   // map, which is what they're actually well-served by.
-  onViewInPlaces?: (category: "food" | "hotels", placeName?: string) => void;
+  onViewInPlaces?: (category: "food" | "hotels", placeName?: string, dayIndex?: number) => void;
   /** Nobody else on the trip, so there is nothing to vote on. */
   solo?: boolean;
 }
@@ -117,7 +117,7 @@ function SortableActivity({
   canEdit: boolean;
   onViewOnMap?: (lat: number, lon: number) => void;
   isHighlighted?: boolean;
-  onViewInPlaces?: (category: "food" | "hotels", placeName?: string) => void;
+  onViewInPlaces?: (category: "food" | "hotels", placeName?: string, dayIndex?: number) => void;
   money: (amount: number) => string;
   solo?: boolean;
   onVoted?: (activityId: string) => void;
@@ -249,7 +249,11 @@ function SortableActivity({
           {isFoodOrStay && onViewInPlaces ? (
             <Button
               onClick={() =>
-                onViewInPlaces(stay ? "hotels" : "food", activity.placeName || activity.title)
+                onViewInPlaces(
+                  stay ? "hotels" : "food",
+                  activity.placeName || activity.title,
+                  dayIndex,
+                )
               }
               variant="ghost"
               size="sm"

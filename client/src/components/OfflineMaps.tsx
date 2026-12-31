@@ -46,6 +46,7 @@ import {
 import { apiRequest } from "@/lib/queryClient";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import { useQuery } from "@tanstack/react-query";
+import { cityToday } from "@shared/places";
 import type { Trip } from "@shared/schema";
 import L from "leaflet";
 
@@ -681,7 +682,7 @@ export function OfflineMaps() {
         .filter((t) => t.endDate && new Date(t.endDate).getTime() > Date.now())
         .sort((a, b) => +new Date(a.startDate ?? 0) - +new Date(b.startDate ?? 0))[0])
     : undefined;
-  const tripCoords = useTripDestinationCoords(nextTrip?.destination);
+  const tripCoords = useTripDestinationCoords(nextTrip && cityToday(nextTrip));
 
   // --- Existing Fetch/Utility Logic (Briefly retained/adapted) --- //
   function parsePlaceItem(it: any): PlaceResult | null {
@@ -850,7 +851,9 @@ export function OfflineMaps() {
     if (!map) return;
     const goal = live.to;
     const show = (layer: L.Layer | null | undefined, on: boolean) => {
-      if (layer && map.hasLayer(layer) !== on) on ? layer.addTo(map) : layer.remove();
+      if (!layer || map.hasLayer(layer) === on) return;
+      if (on) layer.addTo(map);
+      else layer.remove();
     };
     show(resultsRef.current, !goal && activeTab !== "saved");
     show(markerRef.current, !goal && activeTab !== "saved");

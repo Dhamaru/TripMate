@@ -40,6 +40,7 @@ import {
   isDaytime,
   localClock,
   todayFor,
+  tripNow,
   tripZone,
   zoneFor,
 } from "../../server/services/tripClock";
@@ -295,6 +296,124 @@ describe("trip notifications", () => {
     } finally {
       lookUp.mockRestore();
     }
+  });
+
+  describe("on a trip through several cities", () => {
+    const places = [
+      { id: "t", name: "Tokyo", days: 2 },
+      { id: "n", name: "New York", days: 2 },
+      { id: "l", name: "London", days: 1 },
+    ];
+    const timeZones = [
+      { place: "Tokyo", name: "Asia/Tokyo" },
+      { place: "New York", name: "America/New_York" },
+      { place: "London", name: "Europe/London" },
+    ];
+    const tour = { destination: "Tokyo", days: 5, places, timeZones };
+
+    it("goes by the clock of the day's city", async () => {
+      const at = (days: number) =>
+        tripNow({ _id: trip, ...tour, startDate: from(days) }, new Date("2027-03-10T15:00:00Z"));
+      // Midnight in Tokyo, so it's the 11th there.
+      expect(await at(1)).toEqual({ zone: "Asia/Tokyo", dayIndex: 0 });
+      expect(await at(-1)).toEqual({ zone: "America/New_York", dayIndex: 1 });
+      // The 11th in Tokyo, but still the last day in New York.
+      expect(await at(-3)).toEqual({ zone: "America/New_York", dayIndex: 3 });
+      expect(await at(-4)).toEqual({ zone: "Europe/London", dayIndex: 4 });
+    });
+
+    it("leaves each city by that city's own clock", async () => {
+      // Two days in Tokyo, one in Los Angeles, two in Tokyo, starting on 1 March.
+      const there = {
+        _id: trip,
+        destination: "Tokyo",
+        days: 5,
+        startDate: new Date("2027-03-01"),
+        places: [
+          { id: "t", name: "Tokyo", days: 2 },
+          { id: "a", name: "Los Angeles", days: 1 },
+          { id: "b", name: "Tokyo", days: 2 },
+        ],
+        timeZones: [
+          { place: "Tokyo", name: "Asia/Tokyo" },
+          { place: "Los Angeles", name: "America/Los_Angeles" },
+        ],
+      };
+      const seen = new Set<string>();
+      for (let h = 0; h < 6 * 24; h++) {
+        const now = new Date(Date.UTC(2027, 1, 28, 15 + h));
+        const { zone, dayIndex } = await tripNow(there, now);
+        if (isDaytime(zone, now)) seen.add(`${dayIndex} ${zone}`);
+      }
+      expect([...seen]).toEqual(
+        expect.arrayContaining([
+          "0 Asia/Tokyo",
+          "1 Asia/Tokyo",
+          "2 America/Los_Angeles",
+          "3 Asia/Tokyo",
+          "4 Asia/Tokyo",
+        ]),
+      );
+    });
+
+    it("names the day's city, and both on the day they travel", async () => {
+      const titles = async () =>
+        (await notes(owner, "trip-reminder"))
+          .map((n) => [n.title, n.message])
+          .filter(([title]) => /day/i.test(title));
+      const daytime = new Date("2027-03-10T14:00:00Z"); // 10am in New York, 2pm in London
+      await starts(-2, tour);
+      await runReminderSweep(daytime);
+      expect(await titles()).toEqual([
+        ["Day 3 in New York", "Today you go from Tokyo to New York."],
+      ]);
+      await NotificationModel.deleteMany({});
+      await starts(-3, tour);
+      await runReminderSweep(daytime);
+      expect((await titles())[0][0]).toBe("Day 4 in New York");
+      await NotificationModel.deleteMany({});
+      await starts(-4, tour);
+      await runReminderSweep(daytime);
+      expect(await titles()).toEqual([
+        [
+          "Last day of your trip",
+          "Today you go from New York to London, and it's the last day of your trip.",
+        ],
+      ]);
+    });
+
+    it("looks each city up once, by its own stops only, and shows the zones to nobody", async () => {
+      const lookUp = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async () => Response.json({ timezone: "America/New_York" }));
+      try {
+        const itinerary = [{ activities: [{ lat: 35.6, lon: 139.7 }] }, {}, {}, {}, {}].map(
+          (d: any, i) => ({
+            dayIndex: i,
+            activities:
+              i === 3
+                ? [{ lat: 40.7, lon: -74 }]
+                : i === 2
+                  ? [{ type: "flight", lat: 35.5, lon: 139.8 }]
+                  : (d.activities ?? []),
+          }),
+        );
+        await TripModel.updateOne(
+          { _id: trip },
+          { $set: { destination: "Tokyo", days: 5, places, itinerary }, $unset: { timeZone: 1 } },
+        );
+        const get = () => TripModel.findById(trip).select("+timeZone +timeZones").lean() as any;
+        const once = await get();
+        for (let i = 0; i < 3; i++) expect(await tripZone(once, 2)).toBe("America/New_York");
+        expect(String(lookUp.mock.calls[0][0])).toContain("latitude=40.7&longitude=-74");
+        expect(await tripZone(await get(), 3)).toBe("America/New_York");
+        expect(lookUp).toHaveBeenCalledTimes(1);
+        const seen = await request(app).get(`/api/v1/trips/${trip}`).set(owner.auth);
+        expect(seen.text).not.toContain("America/New_York");
+      } finally {
+        lookUp.mockRestore();
+      }
+    });
   });
 
   it("tells the group about a new vote once a visit, and never the voter", async () => {

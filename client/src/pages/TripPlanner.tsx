@@ -812,14 +812,24 @@ export default function TripPlanner() {
     const basePackingList = ["Phone Charger", "Toothbrush", "First Aid Kit", "Travel Documents"];
     let packingList = [...basePackingList];
 
-    // Add international items
-    if (tripForm.isInternational) {
+    // One city abroad is enough to need these. When the lookup can't say, they stay
+    // on a trip through several cities, and a trip to one place goes without, as before.
+    const stopovers = (ask.places ?? [{ name: dest }]).map((p) => p.name);
+    const codes = await Promise.all(
+      stopovers.map((name) =>
+        apiRequestJson<any[]>("GET", `/api/v1/geocode?q=${encodeURIComponent(name)}`)
+          .then((found) => String(found?.[0]?.address?.country_code ?? "").toUpperCase())
+          .catch(() => ""),
+      ),
+    );
+    if (codes.some((code) => (code || (ask.places ? "" : "IN")) !== "IN")) {
       packingList.push("Passport", "Visa Documents", "Travel Adapter");
     }
 
     // Add weather-based items
-    try {
-      const weatherData = await fetchWeather(dest);
+    for (const name of stopovers) {
+      const weatherData = await fetchWeather(name).catch(() => null);
+      if (!weatherData) continue;
       const temp = Number(weatherData?.current?.temperature ?? 22);
       const cond = String(weatherData?.current?.condition || "").toLowerCase();
       const hum = Number(weatherData?.current?.humidity ?? 60);
@@ -836,7 +846,7 @@ export default function TripPlanner() {
       if (hum >= 70) {
         packingList.push("Mosquito Repellent", "Anti-chafing Powder");
       }
-    } catch {}
+    }
 
     // Add transport-specific items
     if (travelMedium === "flight") {

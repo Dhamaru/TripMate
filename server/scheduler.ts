@@ -20,6 +20,7 @@ import {
 import { deleteUserData } from "./services/deleteUserData";
 import { keptGuestIds } from "./services/guestKeeping";
 import { normalizeCurrency } from "@shared/currency";
+import { hasCities, placeOn, short } from "@shared/places";
 import { notifyTripParticipants } from "./notifications";
 import { sendHeldPushes } from "./push";
 import { runVotingSweep } from "./services/voting";
@@ -29,7 +30,7 @@ import {
   isDaytime,
   localClock,
   ownZone,
-  tripZone,
+  tripNow,
 } from "./services/tripClock";
 import { weatherHandler } from "./agent/tools/handlers/weatherHandler";
 
@@ -168,7 +169,7 @@ export async function runReminderSweep(now = new Date()): Promise<void> {
   const trips = await TripModel.find({
     status: { $ne: "completed" },
     startDate: { $ne: null, $gte: lookback, $lte: horizon },
-  }).select("+timeZone");
+  }).select("+timeZone +timeZones");
 
   let sent = 0;
   const fire = async (
@@ -209,8 +210,8 @@ export async function runReminderSweep(now = new Date()): Promise<void> {
 
   for (const trip of trips) {
     if (!trip.startDate) continue;
-    const zone = await tripZone(trip as any);
-    const d = daysUntil(trip.startDate, localClock(zone, now).day);
+    const { zone, dayIndex } = await tripNow(trip as any, now);
+    const d = -dayIndex;
 
     // ── Pre-trip: each person by their own clock ─────────────────────
     if (d > 0) {
@@ -254,11 +255,16 @@ export async function runReminderSweep(now = new Date()): Promise<void> {
     if (dayOfTrip > 0 && dayOfTrip < trip.days - 1) {
       // A real middle day of a multi-day trip.
       const activity = firstActivityLine(trip, dayOfTrip);
+      const { name, from } = placeOn(trip, dayOfTrip);
+      const city = short(name);
       await fire(
         trip,
         `day-${dayOfTrip}`,
-        `Day ${dayOfTrip + 1} in ${trip.destination}`,
-        activity || `Hope ${trip.destination} is treating you well today!`,
+        `Day ${dayOfTrip + 1} in ${hasCities(trip) ? city : trip.destination}`,
+        from
+          ? [`Today you go from ${short(from)} to ${city}.`, activity].filter(Boolean).join(" ")
+          : activity ||
+              `Hope ${hasCities(trip) ? city : trip.destination} is treating you well today!`,
       );
 
       // Each of these fires at most once across the whole trip, on
@@ -296,11 +302,15 @@ export async function runReminderSweep(now = new Date()): Promise<void> {
       }
     } else if (dayOfTrip === trip.days - 1 && trip.days > 1) {
       // Last day.
+      const { name, from } = placeOn(trip, dayOfTrip);
+      const last = hasCities(trip) ? short(name) : trip.destination;
       await fire(
         trip,
         "last-day",
-        `Last day in ${trip.destination}`,
-        `It's your last day in ${trip.destination} — anything left on the list? Make it count.`,
+        from ? "Last day of your trip" : `Last day in ${last}`,
+        from
+          ? `Today you go from ${short(from)} to ${last}, and it's the last day of your trip.`
+          : `It's your last day in ${last} — anything left on the list? Make it count.`,
       );
     } else if (dayOfTrip === trip.days) {
       // The day after checkout — a warm send-off, and an invitation to

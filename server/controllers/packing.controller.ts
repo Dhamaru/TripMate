@@ -14,6 +14,7 @@ import { OrchestratorInput } from "../agent/multiAgent/types";
 import { fullTripReadFilter } from "../utils/tripSanitizer";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants } from "../notifications";
+import { routeLine } from "@shared/places";
 
 const orchestrator = new MasterOrchestrator();
 
@@ -78,7 +79,7 @@ export const generatePackingList = asyncHandler(
       context: {
         trip: {
           id: String(tripId),
-          destination: trip.destination,
+          destination: routeLine(trip) || trip.destination,
           startDate: trip.startDate ? trip.startDate.toISOString() : new Date().toISOString(),
           endDate: trip.endDate ? trip.endDate.toISOString() : new Date().toISOString(),
           budget: trip.budget || 0,

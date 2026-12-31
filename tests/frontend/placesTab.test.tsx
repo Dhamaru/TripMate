@@ -170,3 +170,45 @@ it("says when a search failed or found nothing, in its own list", async () => {
   fireEvent.click(screen.getByTestId("button-retry-hotels"));
   expect(await screen.findByText("Inn 1")).toBeTruthy();
 });
+
+it("looks in the city they pick, and adds a find to that city's first day", async () => {
+  const trip = useTripStore.getState().currentTrip as any;
+  useTripStore.setState({
+    currentTrip: {
+      ...trip,
+      days: 5,
+      places: [
+        { id: "g", name: "Goa", days: 2 },
+        { id: "h", name: "Hampi, Karnataka", days: 2 },
+        { id: "g2", name: "Goa, India", days: 1 },
+      ],
+      itinerary: [0, 1, 2, 3, 4].map((i) => ({ day: i + 1, dayIndex: i, activities: [] })),
+    },
+  } as any);
+  const added: any[] = [];
+  server.use(
+    http.post("*/api/v1/trips/t1/itinerary/activity", async ({ request }) => {
+      added.push(await request.json());
+      return HttpResponse.json({});
+    }),
+  );
+  render(
+    <QueryClientProvider client={queryClient}>
+      <TripDetail />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(lookUp).toBeTypeOf("function"));
+  // Looking up a stop goes to the city its day is in.
+  act(() => (lookUp as any)("hotels", "The Mandovi", 3));
+  await waitFor(() => expect(asked).toEqual(["The Mandovi Hampi, Karnataka"]));
+  expect(screen.getByTestId("button-places-city-Hampi")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click((await screen.findAllByTestId("button-add-place-to-itinerary"))[0]);
+  await waitFor(() => expect(added[0]).toMatchObject({ dayIndex: 2 }));
+  fireEvent.click(screen.getByTestId("button-places-city-Goa"));
+  await waitFor(() => expect(asked.at(-1)).toBe("hotels near Goa"));
+  expect((await screen.findAllByText("Add to day 1")).length).toBeGreaterThan(0);
+  // Back in Goa on day 5, written another way: the same button.
+  act(() => (lookUp as any)("hotels", "The Mandovi", 3));
+  act(() => (lookUp as any)("hotels", "The Mandovi", 4));
+  expect(screen.getByTestId("button-places-city-Goa")).toHaveAttribute("aria-pressed", "true");
+});

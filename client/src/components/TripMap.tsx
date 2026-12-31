@@ -15,6 +15,7 @@ import { PlaceBox } from "@/components/maps/PlaceBox";
 import { useFollowMe } from "@/hooks/useFollowMe";
 import { useLiveDirections, type Destination } from "@/hooks/useLiveDirections";
 import { startsWithNumber } from "@/hooks/useNearbyPlaces";
+import { useTripDestinationCoords } from "@/hooks/useTripDestinationCoords";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import {
   goTo,
@@ -71,6 +72,8 @@ const pinIcon = (pin: Pin) =>
 
 interface TripMapProps {
   destination: string;
+  /** Which city a day is in, on a trip with several: where a day without pins opens. */
+  cityOf?: (dayIndex: number) => string;
   itinerary?: any[];
   startDate?: string | Date;
   onAddActivity?: (activity: any, dayNumber: number) => Promise<void>;
@@ -94,6 +97,7 @@ interface TripMapProps {
 
 export function TripMap({
   destination,
+  cityOf,
   itinerary,
   startDate,
   onAddActivity,
@@ -582,6 +586,12 @@ export function TripMap({
   // `coords` is real state, so including it here re-fires this effect once
   // the map (and its markers, built in the same effect as coords) is
   // actually ready.
+  // A day without pins has nothing to fit, so it opens on its own city.
+  const bare = day !== "all" && !placed.length && cityOf ? cityOf(day) : "";
+  const bareKey = bare && `${day} ${bare}`;
+  const shownBareRef = useRef("");
+  const bareAt = useTripDestinationCoords(bare || undefined);
+
   useEffect(() => {
     if (!focusTarget || !mapInstanceRef.current || focusedRef.current === focusTarget) return;
     const key = pinKey(Number(focusTarget.lat), Number(focusTarget.lon));
@@ -611,6 +621,7 @@ export function TripMap({
     }
 
     if (stop) return goToStop(stop, 16);
+    shownBareRef.current = bareKey; // the camera goes to the place, not the day's city
 
     // Live-reported: "View on Map" from the Places tab flew the camera to
     // the right coordinates but showed no pin and no name at all. Root
@@ -638,6 +649,22 @@ export function TripMap({
     L.polyline(line, { color: "#ffffff", weight: 7, opacity: 0.9 }).addTo(layer);
     L.polyline(line, { color: ROUTE_INK, weight: 3, dashArray: "6, 8" }).addTo(layer);
   }, [day, placed, coords]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!bareKey) shownBareRef.current = "";
+    if (!map || !bareKey || shownBareRef.current === bareKey) return;
+    if (bareAt) {
+      map.setView([bareAt.lat, bareAt.lon], 12, { animate: false });
+      shownBareRef.current = bareKey;
+      fittedRef.current = null; // whichever day has pins next, this one included, is fitted
+      return;
+    }
+    // Moved by hand while the city was being looked up: leave it there.
+    const moved = () => (shownBareRef.current = bareKey);
+    map.on("dragstart", moved);
+    return () => void map.off("dragstart", moved);
+  }, [bareAt?.lat, bareAt?.lon, bareKey, coords]);
 
   const showFound = (place: FoundPlace) => {
     const map = mapInstanceRef.current;

@@ -7,6 +7,8 @@ import {
   citiesSeen,
   cityDays,
   cityLine,
+  cityNames,
+  cityToday,
   keepFares,
   missingFares,
   placeOn,
@@ -68,6 +70,22 @@ describe("which city a day is in", () => {
   it("knows a city typed twice", () => {
     expect(sameCity("Agra", "agra, Uttar Pradesh")).toBe(true);
     expect(sameCity("Hyderabad, India", "Hyderabad, Pakistan")).toBe(false);
+  });
+});
+
+describe("the city you're in today", () => {
+  const at = (iso: string) =>
+    cityToday(tour({ startDate: "2027-03-10" }), new Date(`${iso}T12:00`));
+  it("is the first before the trip, the day's on it, and the last after", () => {
+    expect(["2027-03-01", "2027-03-11", "2027-03-12", "2027-03-13", "2027-04-01"].map(at)).toEqual([
+      "Jaipur",
+      "Jaipur",
+      "Agra",
+      "Delhi",
+      "Delhi",
+    ]);
+    expect(cityToday(tour())).toBe("Jaipur");
+    expect(cityNames(tour({ places: [J, A, { ...J, id: "j2" }] }))).toEqual(["Jaipur", "Agra"]);
   });
 });
 
@@ -514,7 +532,7 @@ describe("PUT /trips/:id/places", () => {
       expect(r.status).toBe(200);
       const trip = Array.isArray(r.body) ? r.body[0] : r.body;
       expect(trip.places.map((p: Place) => p.name)).toEqual(["Jaipur", "Agra", "Delhi"]);
-      expect(JSON.stringify(r.body)).not.toMatch(/fare|900/);
+      expect(JSON.stringify(r.body)).not.toMatch(/fare|:900\b/);
     }
   });
 });

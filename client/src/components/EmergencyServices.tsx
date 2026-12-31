@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PageHead, Still } from "@/components/page/PageParts";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { cityToday, short } from "@shared/places";
 import { countryName, useCountryOf } from "@/hooks/useCountryOf";
 import { part } from "@/lib/appUpdate";
 import { directionsUrl } from "@/lib/directions";
@@ -136,7 +137,7 @@ export function EmergencyServices({
   const hereIn = countryName(hereCode);
   const { data: trips } = useQuery<Trip[]>({ queryKey: ["/api/v1/trips?light=true"] });
   const trip = hereIn ? undefined : tripAhead(Array.isArray(trips) ? trips : []);
-  const away = useCountryOf(trip?.destination ?? "", !isLoading);
+  const away = useCountryOf(trip ? cityToday(trip) : "", !isLoading);
   const country = hereIn || away.country;
   // The same table "Before you go" reads, so the two can't disagree.
   const sos = COUNTRY_SOS[hereIn ? hereCode : away.code];
@@ -304,7 +305,7 @@ export function EmergencyServices({
         )}
         {sos && trip && (
           <p className="mt-2.5" data-testid="sos-for-trip">
-            For your trip to {trip.destination.split(",")[0]}. Somewhere else? Search for it here.
+            For your trip to {short(cityToday(trip))}. Somewhere else? Search for it here.
           </p>
         )}
         <Button variant="outline" onClick={handleShareLocation} className="mt-2.5 w-full">
