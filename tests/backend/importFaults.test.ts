@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { app } from "../../server/index";
+import { AiUtilitiesService } from "../../server/AiUtilitiesService";
 import { config } from "../../server/config";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
 import { createUser } from "../helpers/factories";
@@ -181,4 +182,14 @@ describe("a pasted plan", () => {
   ])("finds where they set off: %s", (scheduleText, origin) => {
     expect(importedTrip(PLAN, { ...form, scheduleText }, []).origin).toBe(origin);
   });
+});
+
+it.each([429, 402])("a used-up allowance (%s) is never asked for twice", async (status) => {
+  model(() => new Response("{}", { status }));
+  const ai = new AiUtilitiesService("stand-in");
+  expect(await ai.generateFallbackReply("hello", "Be brief.")).toBeNull();
+  expect(calls).toHaveLength(1);
+  calls = [];
+  await expect(ai.augmentJournalEntry("A day at the beach")).rejects.toThrow(/unavailable/);
+  expect(calls).toHaveLength(1);
 });

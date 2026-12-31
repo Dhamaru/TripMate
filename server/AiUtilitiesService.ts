@@ -2244,6 +2244,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
           });
           rawContent = completion.choices?.[0]?.message?.content?.trim() || "";
         } catch (e) {
+          // Same key, same used-up allowance: another try can't work.
+          if (isQuotaError(e)) throw e;
           console.error(
             "[AiUtilities] augmentJournalEntry: first Gemini attempt failed, retrying:",
             e,
@@ -2305,6 +2307,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       }
     } catch (e) {
       console.error("[AiUtilities] Fallback reply via OpenAI failed:", e);
+      if (isQuotaError(e)) return null;
     }
 
     try {
