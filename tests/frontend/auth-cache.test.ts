@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
 import { useAuthStore } from "@/store/authStore";
 import { queryClient } from "@/lib/queryClient";
 
@@ -36,6 +39,17 @@ describe("sign-out clears cached user data", () => {
     expect(del).toHaveBeenCalledWith("trips-api-cache");
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
   });
+});
+
+it("says so when signing out didn't reach the server, from every sign-out button", async () => {
+  vi.stubGlobal("caches", { delete: vi.fn().mockResolvedValue(true) });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("{}", { status: 500 })),
+  );
+  const { result } = renderHook(() => ({ auth: useAuth(), told: useToast() }));
+  await act(() => result.current.auth.logout());
+  expect(result.current.told.toasts[0].title).toBe("We couldn't finish signing you out");
 });
 
 describe("offline cold start", () => {

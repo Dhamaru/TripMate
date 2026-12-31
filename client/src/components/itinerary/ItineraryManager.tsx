@@ -29,7 +29,7 @@ import { isStay, stopLabel } from "@/lib/stopType";
 import { DAY_TRIP_KM, taxiMinutes } from "@shared/realPlaces";
 import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
 import { DayName, SpotTime, placeLine, sortByTime } from "@/components/room/RoomParts";
-import { apiRequest } from "@/lib/queryClient";
+import { friendlyMessage, apiRequest } from "@/lib/queryClient";
 import { ActivityFormDialog } from "./ActivityFormDialog";
 import { useMutation } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -517,7 +517,7 @@ export function ItineraryManager({
   async function parseOrThrow(response: Response) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(data?.error || `Request failed (${response.status})`);
+      throw new Error(data?.error || friendlyMessage(response.status, ""));
     }
     return data;
   }
