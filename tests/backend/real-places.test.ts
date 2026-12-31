@@ -1,5 +1,7 @@
 /** @vitest-environment node */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { server } from "../mocks/server";
 import { AiUtilitiesService } from "../../server/AiUtilitiesService";
 import { addLegs, dropStandIns, isStandIn, spreadOver } from "../../shared/realPlaces";
 import { plannedSpending } from "../../shared/tripCost";
@@ -13,6 +15,11 @@ const found = (name: string, i: number, types = ["tourist_attraction"]) => ({
   geometry: { location: { lat: 22.3 + i / 100, lng: 73.18 } },
 });
 const backup = async (sights: any[], eats: any[], days: number) => {
+  server.use(
+    http.get("https://nominatim.openstreetmap.org/search", () =>
+      HttpResponse.json([{ lat: "22.3072", lon: "73.1812", display_name: "Vadodara, India" }]),
+    ),
+  );
   const svc: any = new AiUtilitiesService();
   svc.searchPlaces = vi.fn(async (q: string) =>
     q.includes("restaurants") ? eats : q.includes("hotels") ? [] : sights,

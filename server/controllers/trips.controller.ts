@@ -25,6 +25,7 @@ import {
 import { AppError, BadRequestError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
 import {
+  geocode,
   getCostInputs,
   nominatimSearch,
   refreshTransitEstimate,
@@ -36,6 +37,7 @@ import { dietNeeds, dietNote, keepDietMarks } from "@shared/dietCheck";
 import { settleVoting, votingDue } from "../services/voting";
 import { countTripEvent } from "../services/dailyCounts";
 import { requireConsent } from "../utils/consent";
+import { inReach } from "@shared/realPlaces";
 import { whenClosed } from "../services/untilCancelled";
 import { hearStages, stageStream } from "../services/draftStages";
 import { config } from "../config";
@@ -747,6 +749,7 @@ export async function backfillActivityCoords(tripId: string, destination: string
       return;
     }
 
+    const area = await geocode(destination).catch(() => null);
     for (const act of missing) {
       try {
         const query = `${act.location || act.title}, ${destination}`;
@@ -756,7 +759,8 @@ export async function backfillActivityCoords(tripId: string, destination: string
           if (Array.isArray(results) && results.length > 0) {
             const lat = Number(results[0].lat);
             const lon = Number(results[0].lon);
-            if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+            // Too far away to be the one they meant: no pin beats a wrong one.
+            if (!Number.isNaN(lat) && !Number.isNaN(lon) && inReach({ lat, lon }, area)) {
               // Write just this activity's coords. Geocoding takes ~1s per
               // activity, and saving the whole itinerary read at the start
               // wiped any edit made in the meantime. Matches only if the

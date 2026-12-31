@@ -101,8 +101,8 @@ describe("trip cost", () => {
     const meals = plan.itinerary.flatMap((d: any) =>
       d.activities.filter((a: any) => a.type === "restaurant"),
     );
-    // Over the limit, so no price is shown; a smaller one would be made up.
-    expect(meals.every((m: any) => m.cost === 0 && m.entryFee === 0)).toBe(true);
+    // Over the limit, so there is no price; a smaller one would be made up.
+    expect(meals.every((m: any) => m.cost === undefined && m.entryFee === 0)).toBe(true);
   });
 
   it("says a low budget can't work and what would", () => {

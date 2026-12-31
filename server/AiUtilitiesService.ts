@@ -6,11 +6,21 @@ import { z } from "zod";
 import { MultiAgentOrchestrator } from "./services/MultiAgentOrchestrator";
 import { FeasibilityModeler } from "./services/FeasibilityModeler";
 import { PlanValidator } from "./services/PlanValidator";
-import { getCostInputs } from "./services/transitEstimate";
+import { geocode, getCostInputs } from "./services/transitEstimate";
 import { AiFallbackEventModel } from "@shared/schema";
 import { COUNTRY_SOS } from "@shared/emergencyNumbers";
 import { applyCosts, checkBudget, plannedSpending, type BudgetCheck } from "@shared/tripCost";
-import { addLegs, dropStandIns, spreadOver } from "@shared/realPlaces";
+import {
+  addLegs,
+  dropStandIns,
+  inReach,
+  isStandIn,
+  placeTogether,
+  sameName,
+  spreadOver,
+} from "@shared/realPlaces";
+import { isStay, isTravel } from "@shared/planned";
+import { STOP_TYPES } from "./services/agents/FormattingAgent";
 import { AppError } from "./errors";
 
 type CacheEntry<T> = { data: T; expiresAt: number };
@@ -181,16 +191,54 @@ export class AiUtilitiesService {
     return R * c;
   }
 
-  /** Looks up where each stop is, when the draft doesn't say. */
+  /**
+   * Looks up where each stop is. A match too far from the destination, or from the rest
+   * of the day, is passed over for a nearer place of the same name. When the only place
+   * with that name is far away, the stop isn't part of this trip and comes out. When the
+   * match was some other place, the stop stays without a pin.
+   *
+   * A flight or other journey can really take them far, so the stops before and after one
+   * are held apart, and none after it comes out: at worst it has no pin.
+   */
   private async locateStops(plan: any): Promise<any> {
-    for (const activity of plan.itinerary.flatMap((day: any) => day.activities || [])) {
-      if (activity.lat !== undefined && activity.lon !== undefined) continue;
-      throwIfCancelled();
-      const coords = await this.resolveCoordinates(
-        activity.placeName || activity.title,
-        plan.destination,
-      );
-      if (coords) Object.assign(activity, { lat: coords.lat, lon: coords.lon });
+    const area = await geocode(plan.destination).catch(() => null);
+    for (const day of plan.itinerary) {
+      const stops: any[] = day.activities || [];
+      const found: { name: string; lat: number; lon: number }[][] = [];
+      for (const stop of stops) {
+        throwIfCancelled();
+        const name = stop.placeName || stop.title;
+        const matches = isTravel(stop)
+          ? []
+          : stop.lat !== undefined && stop.lon !== undefined
+            ? [{ name, lat: stop.lat, lon: stop.lon }]
+            : await this.findOnMap(name, plan.destination);
+        found.push(
+          matches.filter((m, i) => i === 0 || sameName(name, m.name, plan.destination)),
+        );
+      }
+      const near = found.map((matches) => matches.filter((m) => inReach(m, area)));
+      const leaves = stops.findIndex(isTravel);
+      const spots: ({ lat: number; lon: number } | undefined)[] = [];
+      for (let from = 0; from < stops.length; ) {
+        const next = stops.findIndex((s, i) => i > from && isTravel(s));
+        const to = next < 0 ? stops.length : next;
+        spots.push(...placeTogether(near.slice(from, to), area));
+        from = to;
+      }
+      const kept = stops.filter((stop, i) => {
+        delete stop.lat;
+        delete stop.lon;
+        const spot = spots[i];
+        if (spot) Object.assign(stop, { lat: spot.lat, lon: spot.lon });
+        const best = found[i][0];
+        const name = stop.placeName || stop.title;
+        const travelled = leaves >= 0 && i > leaves;
+        return spot || travelled || !best || !sameName(name, best.name, plan.destination);
+      });
+      if (kept.length < stops.length) plan.fewPlaces = true;
+      // A day with nothing left would throw the whole draft away: keep it, without pins.
+      if (kept.length) day.activities = kept;
     }
     return plan;
   }
@@ -1232,16 +1280,9 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
                   title: z.string(),
                   placeName: z.string().optional(),
                   address: z.string(),
-                  type: z.enum([
-                    "sightseeing",
-                    "restaurant",
-                    "cafe",
-                    "market",
-                    "museum",
-                    "temple",
-                    "park",
-                  ]),
-                  entryFee: z.number(),
+                  type: z.enum(STOP_TYPES),
+                  // Left out when nobody knows it. 0 means free.
+                  entryFee: z.number().optional(),
                   cost: z.number().optional(),
                   duration_minutes: z.number(),
                   localFoodRecommendations: z.array(z.string()).default([]),
@@ -1663,8 +1704,12 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
 
     // Only places the search really returned. When they run out, days get fewer
     // stops and the plan says so.
+    const area = await geocode(destination).catch(() => null);
+    const here = ({ geometry }: any) =>
+      !geometry?.location ||
+      inReach({ lat: geometry.location.lat, lon: geometry.location.lng }, area);
     const named = (ps: any[]) => [
-      ...new Map(ps.filter((p) => p.name).map((p) => [p.name, p])).values(),
+      ...new Map(ps.filter((p) => p.name && here(p)).map((p) => [p.name, p])).values(),
     ];
     const notSights = ["lodging", "travel_agency", "restaurant", "food"];
     const sights = named(realPlaces).filter(
@@ -1679,7 +1724,6 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
       placeName: p.name,
       address: p.formatted_address || "",
       type,
-      entryFee: 0,
       duration_minutes,
       lat: p.geometry?.location?.lat,
       lon: p.geometry?.location?.lng,
@@ -1964,7 +2008,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
           type === "cafe" ||
           title.toLowerCase().includes("lunch") ||
           title.toLowerCase().includes("dinner");
-        if (isFood || !title) continue;
+        // The same hotel each night isn't a sight said twice, nor is the flight back.
+        if (isFood || !title || isStay(activity) || isTravel(activity)) continue;
 
         const distinguishing = this.distinguishingTokens(title, destinationWords);
         if (distinguishing.size === 0) {
@@ -2032,31 +2077,6 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     // finalizeAttractionDedup, which runs unconditionally afterward
     // regardless of whether grounding ran at all.
 
-    // Generic terms that should trigger replacement
-    const genericRestaurantTerms = [
-      "top rated",
-      "local restaurant",
-      "best cafe",
-      "famous",
-      "popular",
-      "restaurant",
-      "cafe",
-      "lunch",
-      "dinner",
-      "breakfast",
-      "eatery",
-    ];
-    const genericAttractionTerms = [
-      "tourist spot",
-      "famous place",
-      "landmark",
-      "attraction",
-      "sightseeing",
-      "top place",
-      "city park",
-      "local market",
-    ];
-
     for (const day of plan.itinerary) {
       if (!day.activities) continue;
 
@@ -2074,13 +2094,12 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
             name.includes("dinner") ||
             name.includes("breakfast");
 
-          // Check if this is a generic name that needs replacement
-          const isGenericRestaurant =
-            isFood && genericRestaurantTerms.some((term) => name.includes(term));
-          const isGenericAttraction =
-            !isFood && genericAttractionTerms.some((term) => name.includes(term));
+          // A named place stays as it is, whether or not it's on our short list.
+          if (!isStandIn(activity.placeName || activity.title, plan.destination)) continue;
+          // Nor does a hotel or a journey turn into a sight.
+          if (isStay(activity) || isTravel(activity)) continue;
 
-          if (isGenericRestaurant && realRestaurants.length > 0) {
+          if (isFood && realRestaurants.length > 0) {
             // Pick next real restaurant
             const real = realRestaurants[restaurantIndex % realRestaurants.length];
             if (real && !usedRestaurants.has(real.name)) {
@@ -2090,10 +2109,12 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
               if (real.cuisine) activity.cuisine = real.cuisine;
               usedRestaurants.add(real.name);
               restaurantIndex++;
-              // A different place now, so the old price says nothing about it.
-              activity.cost = 0;
+              // A different place now, so the old price says nothing about it. Left
+              // out, not 0: that would say it's free.
+              delete activity.cost;
+              delete activity.entryFee;
             }
-          } else if (isGenericAttraction && realAttractions.length > 0) {
+          } else if (!isFood && realAttractions.length > 0) {
             // Pick next real attraction
             const real = realAttractions[attractionIndex % realAttractions.length];
             if (real && !usedAttractions.has(real.name)) {
@@ -2102,27 +2123,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
               activity.address = real.address || `${plan.destination}`;
               usedAttractions.add(real.name);
               attractionIndex++;
-              activity.entryFee = 0;
-              activity.cost = 0;
-            }
-          } else if (isFood && !isGenericRestaurant && realRestaurants.length > 0) {
-            // Even for non-generic food entries, verify it's a real place
-            const matchingReal = realRestaurants.find(
-              (r) =>
-                r.name.toLowerCase().includes(name.split(" ")[0]) ||
-                name.includes(r.name.toLowerCase().split(" ")[0]),
-            );
-            if (!matchingReal && !usedRestaurants.has(activity.title || activity.placeName)) {
-              // If we can't verify it, replace with a real one
-              const real = realRestaurants[restaurantIndex % realRestaurants.length];
-              if (real && !usedRestaurants.has(real.name)) {
-                activity.title = real.name;
-                activity.placeName = real.name;
-                activity.address = real.address || `${plan.destination}`;
-                usedRestaurants.add(real.name);
-                restaurantIndex++;
-                activity.cost = 0;
-              }
+              delete activity.entryFee;
+              delete activity.cost;
             }
           }
         } catch (e) {
@@ -2404,18 +2406,35 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
     }
 
     try {
-      const places = await this.searchPlaces(`${name}, ${destination}`);
-      if (places && places.length > 0 && places[0].geometry?.location) {
-        const coords = {
-          lat: places[0].geometry.location.lat,
-          lon: places[0].geometry.location.lng,
-        };
-        return this.setCached(key, coords);
-      }
+      const matches = await this.findOnMap(name, destination);
+      const area =
+        destination && matches.length ? await geocode(destination).catch(() => null) : null;
+      const match = matches.find(
+        (m, i) => inReach(m, area) && (i === 0 || sameName(name, m.name, destination)),
+      );
+      if (match) return this.setCached(key, { lat: match.lat, lon: match.lon });
     } catch (e) {
       console.warn(`[resolveCoordinates] Failed for ${name}:`, e);
     }
     return null;
+  }
+
+  /** Everywhere the map search finds for a name, best match first. */
+  private async findOnMap(
+    name: string,
+    destination: string,
+  ): Promise<{ name: string; lat: number; lon: number }[]> {
+    const key = `findOnMap:${name}:${destination}`;
+    const cached = this.getCached<any>(key);
+    if (cached) return cached;
+    const found = (await this.searchPlaces(`${name}, ${destination}`))
+      .filter((p) => p.geometry?.location)
+      .map((p) => ({
+        name: p.name || "",
+        lat: p.geometry.location.lat,
+        lon: p.geometry.location.lng,
+      }));
+    return found.length ? this.setCached(key, found) : found;
   }
 
   /**

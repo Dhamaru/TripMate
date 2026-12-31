@@ -1,6 +1,26 @@
 import { withoutTicketNames } from "../../utils/ticketNames";
 import { z } from "zod";
+import { isTravel } from "@shared/planned";
 import { withRetries } from "./utils";
+
+/** "Flight to Canaima", when it was filed as a sight. */
+const TRIP_LEG = /\b(flight|fly) (back )?(to|from) |^(train|bus|ferry) (back )?(to|from) /i;
+
+/** What a stop can be. Anything else the model writes counts as a sight. */
+export const STOP_TYPES = [
+  "sightseeing",
+  "restaurant",
+  "cafe",
+  "market",
+  "museum",
+  "temple",
+  "park",
+  "hotel",
+  "travel",
+] as const;
+
+const priceOf = (v: unknown) =>
+  v == null || v === "" || !(Number(v) >= 0) ? undefined : Number(v);
 
 // The strict schema enforced by the TripMate frontend UI
 export const zTripPlan = z.object({
@@ -59,17 +79,9 @@ export const zTripPlan = z.object({
             title: z.string(),
             placeName: z.string().optional(),
             address: z.string(),
-            type: z.enum([
-              "sightseeing",
-              "restaurant",
-              "cafe",
-              "market",
-              "museum",
-              "temple",
-              "park",
-              "hotel",
-            ]),
-            entryFee: z.number(),
+            type: z.enum(STOP_TYPES),
+            // Left out when nobody knows it. 0 means free.
+            entryFee: z.number().optional(),
             cost: z.number().optional(),
             duration_minutes: z.number(),
             localFoodRecommendations: z.array(z.string()).default([]),
@@ -204,25 +216,17 @@ export class FormattingAgent {
                   given,
                 )
                   ? "hotel"
-                  : given;
-                const validTypes = [
-                  "sightseeing",
-                  "restaurant",
-                  "cafe",
-                  "market",
-                  "museum",
-                  "temple",
-                  "park",
-                  "hotel",
-                ];
+                  : isTravel({ type: given }) || TRIP_LEG.test(act.name || act.title || "")
+                    ? "travel"
+                    : given;
 
                 return {
                   title: act.name || act.title || act.placeName || "",
                   placeName: act.name || act.placeName || act.title || "",
                   address: act.address || act.location || "",
-                  type: validTypes.includes(mappedType) ? mappedType : "sightseeing",
-                  entryFee: act.entryFee || 0,
-                  cost: Number(act.cost) || Number(act.estimatedCost) || 0,
+                  type: STOP_TYPES.includes(mappedType) ? mappedType : "sightseeing",
+                  entryFee: priceOf(act.entryFee),
+                  cost: priceOf(act.cost) || priceOf(act.estimatedCost),
                   duration_minutes: Number(act.duration_minutes) || Number(act.duration) || 60,
                   time: act.time || act.timeOfDay || "09:00 AM",
                   lat: act.lat || act.latitude || (act.coords && act.coords.lat),

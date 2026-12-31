@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { DietCheck } from "@/components/DietCheck";
 import { isOtherPlace, type stopAt } from "@shared/dietCheck";
 import { isStay, stopLabel } from "@/lib/stopType";
+import { DAY_TRIP_KM, taxiMinutes } from "@shared/realPlaces";
 import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
 import { DayName, SpotTime, placeLine, sortByTime } from "@/components/room/RoomParts";
 import { apiRequest } from "@/lib/queryClient";
@@ -159,16 +160,27 @@ function SortableActivity({
   // and from "Restaurant". Those have no real places at their ends, so skip them.
   const leg = activity.routeFromPrevious;
   const route = leg && !/^(hotel|restaurant)$/i.test(leg.from) && leg.to !== "Restaurant" && leg;
+  // Worked out from the distance, so trips saved with the old, slower estimate read right too.
+  const byTaxi = route && route.mode === "taxi" && route.distance_km > 0;
+  const minutes = byTaxi ? taxiMinutes(route.distance_km) : route && route.travel_time_minutes;
+  // Further than any day trip: one of the two was put in the wrong place.
+  const lostLeg =
+    route &&
+    /\b(taxi|cab|car)\b/i.test(route.mode) &&
+    (route.distance_km > 0
+      ? route.distance_km > DAY_TRIP_KM
+      : route.travel_time_minutes > taxiMinutes(DAY_TRIP_KM));
   const facts = [
     stopLabel(type, title),
     Number(activity.duration_minutes) > 0 && `${activity.duration_minutes} min`,
-    cost > 0 && `about ${money(cost)}`,
+    cost > 0
+      ? `about ${money(cost)}`
+      : /^(food|restaurant|cafe|bar)$/.test(type) && "price not known",
     activity.bookingRequired && "book ahead",
+    lostLeg && "far from the last stop, check this place",
     route &&
-      `about ${route.travel_time_minutes} min by ${route.mode} from the last stop`.replace(
-        "by walk",
-        "on foot",
-      ),
+      !lostLeg &&
+      `about ${minutes} min by ${route.mode} from the last stop`.replace("by walk", "on foot"),
   ].filter(Boolean);
 
   const more = (
