@@ -65,6 +65,27 @@ export function placesOf(trip: Pick<PlacesTrip, "destination" | "days" | "places
 export const hasCities = (trip: { places?: unknown }) =>
   Array.isArray(trip.places) && trip.places.length > 1;
 
+/** Which days belong to which city. Different once a day number means another day. */
+export const cityDays = (trip: Pick<PlacesTrip, "destination" | "days" | "places">) =>
+  hasCities(trip)
+    ? placesOf(trip)
+        .map((p) => `${p.id}:${p.days}`)
+        .join("|")
+    : "";
+
+/** Everything the Cities form shows, to tell whether a friend changed it since. */
+export const citiesSeen = (
+  trip: Pick<PlacesTrip, "destination" | "days" | "places"> & {
+    currency?: string;
+    groupSize?: unknown;
+  },
+) =>
+  JSON.stringify([
+    placesOf(trip).map((p) => [p.id, p.name, p.days, p.fare ?? null]),
+    trip.currency || "INR",
+    Number(trip.groupSize) || 1,
+  ]);
+
 /** The city a day is in. `from` is set on the day you travel there. */
 export function placeOn(
   trip: Pick<PlacesTrip, "destination" | "days" | "places">,

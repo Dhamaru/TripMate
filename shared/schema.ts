@@ -475,8 +475,8 @@ export const placesSchema = z
     z.object({
       id: z.string().max(40).optional(),
       name: z.string().trim().min(1, "Name every city.").max(200),
-      days: z.coerce.number().int().min(1, "Each city needs at least one day.").max(DAYS_MAX),
-      fare: z.coerce.number().min(0).max(MONEY_MAX, "That fare is too big.").optional(),
+      days: z.number().int().min(1, "Each city needs at least one day.").max(DAYS_MAX),
+      fare: z.number().min(0).max(MONEY_MAX, "That fare is too big.").optional(),
     }),
   )
   .min(1)

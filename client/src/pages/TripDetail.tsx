@@ -24,7 +24,7 @@ import { notIncluded, tripMoney } from "@shared/tripMoney";
 import { TRIP_STYLES, tripStyleName } from "@shared/tripStyles";
 import { fetchWeather, keptSince } from "@/lib/weather";
 import { CitiesDialog } from "@/components/trip/CitiesDialog";
-import { hasCities, routeLine } from "@shared/places";
+import { cityDays, hasCities, routeLine } from "@shared/places";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { NotifyPrompt } from "@/components/trip/NotifyPrompt";
 import { useSocket } from "@/hooks/useSocket";
@@ -711,6 +711,7 @@ export default function TripDetail() {
       return apiRequestJson("POST", `/api/v1/trips/${id}/itinerary/activity`, {
         dayIndex,
         activity,
+        cities: trip ? cityDays(trip) : undefined,
       });
     },
     onSuccess: () => {
@@ -951,9 +952,13 @@ export default function TripDetail() {
       startDate: ["days", "startDate", "endDate"],
       endDate: ["days", "startDate", "endDate"],
     };
+    // Several cities: these follow from the cities, and the server works them out.
+    const fromCities = trip && hasCities(trip) ? ["destination", "days", "endDate"] : [];
     const updates: TripChanges = Object.fromEntries(
-      Object.entries(all).filter(([key]) =>
-        changed(...(together[key] ?? [key as keyof typeof tripForm])),
+      Object.entries(all).filter(
+        ([key]) =>
+          !fromCities.includes(key) &&
+          changed(...(together[key] ?? [key as keyof typeof tripForm])),
       ),
     );
     if (!Object.keys(updates).length) {

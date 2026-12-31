@@ -10,7 +10,7 @@ import { countedVotes, voteKeyOf } from "../services/removeVotes";
 import { countTripEvent } from "../services/dailyCounts";
 import { ACTIVITY_FIELD_NAMES } from "../schemas/itinerary.schemas";
 import { slotOf } from "@shared/dietCheck";
-import { hasCities } from "@shared/places";
+import { cityDays, hasCities } from "@shared/places";
 import {
   shouldSanitizeTripForUser,
   sanitizeTripForGuest,
@@ -34,10 +34,25 @@ const editorAccessFilter = (tripId: string, userId: string) => ({
   $or: [{ userId }, { collaborators: { $elemMatch: { userId, role: "editor" } } }],
 });
 
+/** Refuses a change that names days as they were before the cities changed. */
+function sameCities(trip: any, seen: string | undefined) {
+  if (seen !== undefined && seen !== cityDays(trip))
+    throw new ConflictError(
+      "The cities on this trip just changed, so the days did too. Nothing was saved; look again and retry.",
+    );
+}
+
 export const addActivity = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const { dayIndex, activity } = req.body;
+  const { dayIndex, activity, cities } = req.body;
   const tripId = req.params.id;
   const userId = req.user!._id;
+  if (cities !== undefined) {
+    const now = await TripModel.findOne(
+      editorAccessFilter(tripId, String(userId)),
+      "destination days places",
+    ).lean();
+    if (now) sameCities(now, cities);
+  }
 
   const newActivity = { ...activity, id: nanoid() };
 
@@ -131,14 +146,18 @@ async function moveActivity(
   to: number,
   changes: Record<string, unknown>,
   replace = false,
+  cities?: string,
 ) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await TripModel.findOne(editorAccessFilter(tripId, userId), {
       itinerary: 1,
       days: 1,
+      destination: 1,
+      places: 1,
       updatedAt: 1,
     });
     if (!current) throw new NotFoundError("Trip not found or access denied");
+    sameCities(current, cities);
     const days: any[] = (current.toObject().itinerary as any[]) || [];
     if (to >= Math.max(current.days ?? 0, days.length))
       throw new BadRequestError("That day is outside this trip's dates.");
@@ -165,7 +184,7 @@ async function moveActivity(
 
 export const updateActivity = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
-    const { dayIndex, data, toDayIndex = dayIndex, replace } = req.body;
+    const { dayIndex, data, toDayIndex = dayIndex, replace, cities } = req.body;
     const { id: tripId, activityId } = req.params;
     const userId = req.user!._id;
     const moving = toDayIndex !== dayIndex || replace;
@@ -198,6 +217,7 @@ export const updateActivity = asyncHandler(
           toDayIndex,
           changes,
           replace,
+          cities,
         )
       : await TripModel.findOneAndUpdate(
           {
@@ -380,8 +400,16 @@ export const reorderItinerary = asyncHandler(
     const ids = (days: any[]) =>
       days.flatMap((d) => (d?.activities || []).map((a: any) => a?.id)).sort();
     for (let attempt = 0; attempt < 3; attempt++) {
-      const current = await TripModel.findOne(accessFilter, { itinerary: 1, updatedAt: 1 });
+      const current = await TripModel.findOne(accessFilter, {
+        itinerary: 1,
+        updatedAt: 1,
+        destination: 1,
+        days: 1,
+        places: 1,
+      });
       if (!current) throw new NotFoundError("Trip not found or access denied");
+      // A page that doesn't say which days it saw can't move them on a trip with several cities.
+      sameCities(current, req.body.cities ?? "");
       const stored: any[] = (current.toObject().itinerary as any[]) || [];
 
       const sent = ids(itinerary);

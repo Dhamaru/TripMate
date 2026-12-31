@@ -4,6 +4,8 @@ import request from "supertest";
 import { NotificationModel, TripModel } from "@shared/schema";
 import {
   arrangePlaces,
+  citiesSeen,
+  cityDays,
   cityLine,
   keepFares,
   missingFares,
@@ -216,6 +218,19 @@ describe("fares in the budget", () => {
     expect(unset.missingFares).toEqual([]);
   });
 
+  it("adds a priced train to the local travel worked out for a drafted trip", () => {
+    const costBreakdown = { gettingThere: 0, transport: 2000, accommodation: 1, food: 1 };
+    const itinerary = [
+      day(0),
+      day(1),
+      { activities: [stop("train", { type: "train", cost: 900 })] },
+    ];
+    const places = [J, { ...A, fare: undefined }, D];
+    expect(money({ costBreakdown }).byCategory.Transport).toBe(2900);
+    expect(money({ costBreakdown, itinerary, places }).byCategory.Transport).toBe(2900);
+    expect(money({ costBreakdown, itinerary }).byCategory.Transport).toBe(2900);
+  });
+
   it("uses what was paid once that's more", () => {
     const expenses = [{ category: "Transport", amount: 1500, currency: "INR" }];
     expect(money({ expenses }).byCategory.Transport).toBe(1500);
@@ -333,10 +348,60 @@ describe("PUT /trips/:id/places", () => {
   });
 
   it("is refused when a friend changed the cities first", async () => {
-    const { put, cities } = await setUp();
-    const base = cities.map((p) => p.id);
-    expect((await put([cities[1], cities[0], cities[2]], { base })).status).toBe(200);
+    const { made, put, cities } = await setUp();
+    const base = citiesSeen(made.body);
+    // Same cities, another fare: still newer than the form that's open elsewhere.
+    const dearer = [cities[0], { ...cities[1], fare: 3000 }, cities[2]];
+    expect((await put(dearer, { base })).status).toBe(200);
     expect((await put([cities[2], cities[0], cities[1]], { base })).status).toBe(409);
+  });
+
+  it("doesn't bring back a fare in the old money", async () => {
+    const { made, id, owner, put, cities } = await setUp();
+    await request(app).put(`/api/v1/trips/${id}`).set(owner.as).send({ currency: "USD" });
+    expect((await put(cities, { base: citiesSeen(made.body) })).status).toBe(409);
+  });
+
+  it("refuses a change that names a day from before the cities moved", async () => {
+    const { made, id, owner, put, cities } = await setUp({
+      itinerary: [day(0, "a", "b"), day(1, "c"), day(2, "d"), day(3), day(4)],
+    });
+    const seen = { itinerary: made.body.itinerary, cities: cityDays(made.body) };
+    expect((await put([cities[1], cities[0], cities[2]])).status).toBe(200);
+    const send = (verb: "put" | "post", path: string, body: object) =>
+      request(app)[verb](`/api/v1/trips/${id}/itinerary/${path}`).set(owner.as).send(body);
+    expect((await send("put", "reorder", seen)).status).toBe(409);
+    expect((await send("put", "reorder", { itinerary: seen.itinerary })).status).toBe(409);
+    const add = { dayIndex: 2, activity: { title: "Lunch" } };
+    expect((await send("post", "activity", { ...add, cities: seen.cities })).status).toBe(409);
+    const now: any = await TripModel.findById(id).lean();
+    expect(plan(now.itinerary)[0]).toBe(plan(seen.itinerary)[2]);
+    expect((await send("post", "activity", { ...add, cities: cityDays(now) })).status).toBe(201);
+  });
+
+  it("keeps hotel and food figures people typed when only the order changes", async () => {
+    const { id, put, cities } = await setUp();
+    const costBreakdown = { ownHotel: 12000, ownFood: 0, gettingThere: 5 };
+    await TripModel.updateOne({ _id: id }, { $set: { costBreakdown } });
+    await put([cities[1], cities[0], cities[2]]);
+    const saved: any = await TripModel.findById(id).lean();
+    expect(saved.costBreakdown).toEqual({ ownHotel: 12000, ownFood: 0 });
+  });
+
+  it("counts another city of the same length and name as a new one", async () => {
+    const { put, cities } = await setUp();
+    const swapped = [cities[0], { name: "Agra", days: 1 }, cities[2]];
+    const asked = await put(swapped);
+    expect(asked.status).toBe(409);
+    const lost = asked.body.stops.map((s: any) => s.id);
+    const r = await put(swapped, { stops: "delete", lost });
+    expect(plan(r.body.trip.itinerary)[2]).toBe("");
+  });
+
+  it("doesn't read an empty fare as free", async () => {
+    const { put, cities } = await setUp();
+    for (const fare of [null, "", [], true, -1])
+      expect((await put([cities[0], { ...cities[1], fare }])).status).toBe(400);
   });
 
   it("goes back to one place, and that trip is like any other", async () => {

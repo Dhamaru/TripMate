@@ -69,7 +69,7 @@ export function tripMoney(trip: MoneyTrip, rates: Record<string, number> = {}, t
   const transit = num(trip.transitEstimate);
   // Fares between cities. A priced journey among that day's stops is the same fare.
   const legs = hasCities(trip) ? legsOf(trip as PlacesTrip) : [];
-  const fares = legs.reduce((sum, l) => sum + num(l.fare), 0);
+  const fares = legs.reduce((sum, l) => sum + Math.max(num(l.fare), l.stops), 0);
   const beyondStops = legs.reduce((sum, l) => sum + Math.max(0, num(l.fare) - l.stops), 0);
   // Trips drafted with calculated costs also count the stay, food and so on.
   const planned = plannedSpending(

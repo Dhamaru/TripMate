@@ -148,8 +148,8 @@ export const putPlacesSchema = z.object({
   params: z.object({ id: z.string().min(1, "Trip ID is required") }),
   body: z.object({
     places: placesSchema,
-    /** The cities, by id, as this form was opened with them. */
-    base: z.array(z.string().max(40)).max(10).optional(),
+    /** What this form was opened with (`citiesSeen`). */
+    base: z.string().max(5000).optional(),
     /** What to do with stops whose day is going, and which ones that was said about. */
     stops: z.enum(["move", "delete"]).optional(),
     lost: z.array(z.string().max(60)).max(2000).optional(),

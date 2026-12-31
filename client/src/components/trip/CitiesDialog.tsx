@@ -11,7 +11,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, friendlyMessage, invalidateTrips } from "@/lib/queryClient";
 import { useTripStore } from "@/store";
-import { placesOf, short, type LostStop, type Place } from "@shared/places";
+import { citiesSeen, placesOf, short, type LostStop, type Place } from "@shared/places";
 import type { Trip } from "@/types/api.types";
 import { PlacesEditor, placesProblem, toPlaces, toRows } from "./PlacesEditor";
 
@@ -48,14 +48,13 @@ export function CitiesDialog({
   const id = String(trip.id || trip._id);
   const [rows, setRows] = useState(() => toRows(placesOf(trip)));
   // The cities when this opened: a friend may change them meanwhile.
-  const [base, setBase] = useState<string[]>([]);
+  const [base, setBase] = useState("");
   const [lost, setLost] = useState<LostStop[] | null>(null);
   const [problem, setProblem] = useState("");
   useEffect(() => {
     if (!open) return;
-    const now = placesOf(trip);
-    setRows(toRows(now));
-    setBase(now.map((p) => p.id));
+    setRows(toRows(placesOf(trip)));
+    setBase(citiesSeen(trip));
     setLost(null);
     setProblem("");
     // Only when it opens: a refresh behind it must not undo what's being typed.

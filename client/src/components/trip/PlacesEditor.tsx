@@ -46,6 +46,7 @@ export function placesProblem(rows: CityRow[]): string {
   if (places.some((p) => !p.name)) return "Name every city, or remove the empty one.";
   if (places.some((p) => p.days < 1)) return "Give every city at least one day.";
   if (places.reduce((n, p) => n + p.days, 0) > 365) return "A trip can be up to 365 days.";
+  if (rows.some((r, i) => i && Number(r.fare) < 0)) return "A fare can't be less than zero.";
   const twice = places.find((p, i) => i && sameCity(p.name, places[i - 1].name));
   return twice ? `${short(twice.name)} is there twice in a row. Give it more days instead.` : "";
 }
@@ -223,6 +224,10 @@ function CityName({
     setOpen(false);
   };
   const keys = usePlaceSearchKeys(suggestions, open, pick, () => setOpen(false), isLoading);
+  const finish = () => {
+    if (was.current.trim() && !sameCity(was.current, row.name)) onRenamed(was.current);
+    was.current = row.name;
+  };
   return (
     <Field id={`city-name-${row.id}`} label={n === 1 ? "First city" : `City ${n}`}>
       <div className="relative">
@@ -238,10 +243,14 @@ function CityName({
             onName(e.target.value);
             setOpen(e.target.value.trim().length >= 3);
           }}
-          onKeyDown={keys.onKeyDown}
+          onKeyDown={(e) => {
+            // Enter can save the form without leaving the box.
+            if (e.key === "Enter") finish();
+            keys.onKeyDown(e);
+          }}
           onBlur={() => {
             setTimeout(() => setOpen(false), 150);
-            if (was.current.trim() && !sameCity(was.current, row.name)) onRenamed(was.current);
+            finish();
           }}
           data-testid={`input-city-${n - 1}`}
         />

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useState } from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { citiesSeen } from "@shared/places";
 import { CitiesDialog, movedText } from "@/components/trip/CitiesDialog";
 import {
   PlacesEditor,
@@ -59,6 +60,15 @@ describe("the list of cities", () => {
     expect(screen.queryByTestId("button-add-city")).toBeNull();
   });
 
+  it("drops the fare of a renamed city on Enter, which saves without leaving the box", () => {
+    wrap(<Editor start={three()} />);
+    const box = screen.getByTestId("input-city-1");
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: "Goa" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(rows.map((r) => r.fare)).toEqual(["", "", ""]);
+  });
+
   it("says what's wrong before anything is sent", () => {
     expect(placesProblem([newRow({ name: "Agra", days: "1" }), newRow({ days: "1" })])).toMatch(
       /Name every city/,
@@ -67,6 +77,7 @@ describe("the list of cities", () => {
     expect(
       placesProblem([newRow({ name: "Agra", days: "1" }), newRow({ name: "agra", days: "1" })]),
     ).toMatch(/twice in a row/);
+    expect(placesProblem(three().map((r) => ({ ...r, fare: "-5" })))).toMatch(/less than zero/);
     expect(placesProblem(three())).toBe("");
     // A blank fare is unknown, not free.
     expect(toPlaces(three().map((r) => ({ ...r, fare: "" })))[1]).not.toHaveProperty("fare");
@@ -112,7 +123,7 @@ describe("saving the cities", () => {
     expect(apiRequest.mock.calls[1][2]).toMatchObject({
       stops: "move",
       lost: ["taj"],
-      base: ["j", "a", "d"],
+      base: citiesSeen(trip),
     });
   });
 

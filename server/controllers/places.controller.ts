@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { asyncHandler } from "../middleware/asyncHandler";
 import { TripModel } from "@shared/schema";
-import { arrangePlaces, placesOf, short, type Place } from "@shared/places";
+import { arrangePlaces, citiesSeen, placesOf, short, type Place } from "@shared/places";
 import { ConflictError, NotFoundError } from "../errors";
 import { PendingAgentActionModel } from "../models/PendingAgentAction";
 import { notifyTripParticipants } from "../notifications";
@@ -30,9 +30,8 @@ export const putPlaces = asyncHandler(async (req: Request, res: Response) => {
     const trip: any = await TripModel.findOne(canEdit).lean();
     if (!trip) throw new NotFoundError("Trip not found or access denied");
     const before = placesOf(trip);
-    // Someone else added or removed a city since this form was opened.
-    const base = req.body.base as string[] | undefined;
-    if (base && base.join() !== before.map((p) => p.id).join())
+    // The form sends every city and fare, so an old one would undo a friend's change.
+    if (req.body.base !== undefined && req.body.base !== citiesSeen(trip))
       throw new ConflictError("The cities on this trip just changed. Look again before you save.");
 
     const plan = arrangePlaces(trip, next, stops);
@@ -48,11 +47,20 @@ export const putPlaces = asyncHandler(async (req: Request, res: Response) => {
       return;
     }
 
-    const shape = (list: Place[]) => list.map((p) => [p.name, p.days]).join("|");
+    const shape = (list: Place[]) => list.map((p) => [p.id, p.name, p.days]).join("|");
     const changed = shape(before) !== shape(plan.places);
     const first = plan.places[0].name;
     const newFirst = first !== trip.destination;
     const several = plan.places.length > 1;
+    // Hotel and food figures people typed themselves are for the whole trip, whatever the order.
+    const { ownHotel, ownFood } = trip.costBreakdown ?? {};
+    const own =
+      plan.days === trip.days && (ownHotel !== undefined || ownFood !== undefined)
+        ? {
+            ...(ownHotel !== undefined ? { ownHotel } : {}),
+            ...(ownFood !== undefined ? { ownFood } : {}),
+          }
+        : null;
     const saved = await TripModel.findOneAndUpdate(
       { ...canEdit, updatedAt: trip.updatedAt },
       {
@@ -62,12 +70,13 @@ export const putPlaces = asyncHandler(async (req: Request, res: Response) => {
           ...(several ? { places: plan.places } : {}),
           ...(changed ? { itinerary: plan.itinerary } : {}),
           ...(changed && trip.startDate ? { endDate: lastDay(trip.startDate, plan.days) } : {}),
+          ...(changed && own ? { costBreakdown: own } : {}),
           ...(plan.skipped ? { "voting.skipped": plan.skipped } : {}),
         },
         $unset: {
           ...(several ? {} : { places: "" }),
           // Worked out for other cities or another number of days.
-          ...(changed ? { costBreakdown: "" } : {}),
+          ...(changed && !own ? { costBreakdown: "" } : {}),
           ...(changed && trip.transitEstimate !== 0 ? { transitEstimate: "" } : {}),
           ...(newFirst ? { imageUrl: "", imageCaption: "", imageCredit: "" } : {}),
         },
