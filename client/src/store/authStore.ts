@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { AuthUser } from "../types/api.types";
 import { ApiRequestError, apiRequestJson, queryClient } from "../lib/queryClient";
+import { OFFLINE_CACHE } from "../lib/keptOffline";
 import { setLogsSuppressed } from "../lib/logger";
 import { forgetDevice, notificationsOn, turnOffNotifications } from "../lib/push";
 import { useTripStore } from "./tripStore";
@@ -32,7 +33,7 @@ function clearUserCaches(hadUser = true) {
     queryClient.clear();
     useTripStore.setState({ trips: [], currentTrip: null, error: null, errorStatus: null });
   }
-  if (typeof caches !== "undefined") caches.delete("trips-api-cache").catch(() => {});
+  if (typeof caches !== "undefined") caches.delete(OFFLINE_CACHE).catch(() => {});
 }
 
 export const useAuthStore = create<AuthStore>((set, get) => ({

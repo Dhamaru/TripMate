@@ -12,13 +12,15 @@ interface PlaceFactsProps {
 export function PlaceFacts({ facts, budget }: PlaceFactsProps) {
   const { weather, language, sos } = facts;
   const money = budget && facts.sameMoney ? "" : facts.money;
+  // Next to the budget, its place is kept, so the page doesn't jump when it arrives.
+  const holdWeather = budget && facts.weatherLoading;
   if (!weather && !money && !language && !sos && !budget) return null;
   return (
     <dl className="place-facts" data-testid="place-facts">
-      {weather && (
+      {(weather || holdWeather) && (
         <div>
           <dt>Weather</dt>
-          <dd>{weather}</dd>
+          <dd>{weather || "Checking"}</dd>
         </div>
       )}
       {budget && (

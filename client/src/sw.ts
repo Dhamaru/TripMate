@@ -21,6 +21,7 @@ import { registerRoute, NavigationRoute } from "workbox-routing";
 import { CacheFirst, NetworkFirst } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
+import { OFFLINE_CACHE, keptOffline } from "./lib/keptOffline";
 
 // A new version waits until no open window would lose anything (lib/appUpdate.ts).
 // With every window closed, the browser switches by itself.
@@ -65,14 +66,14 @@ registerRoute(
 );
 
 registerRoute(
-  ({ url }) => /\/api\/v1\/trips.*/i.test(url.pathname),
+  ({ url }) => url.origin === self.location.origin && keptOffline(url.pathname),
   new NetworkFirst({
-    cacheName: "trips-api-cache",
+    cacheName: OFFLINE_CACHE,
     // On a weak connection, show the saved copy after 15s instead of the full
     // network timeout. (5s served stale copies of slow-but-working requests.)
     networkTimeoutSeconds: 15,
     plugins: [
-      new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 * 7 }),
+      new ExpirationPlugin({ maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 7 }),
       new CacheableResponsePlugin({ statuses: [0, 200] }),
     ],
   }),
