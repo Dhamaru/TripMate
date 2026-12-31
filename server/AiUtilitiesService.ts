@@ -2751,11 +2751,7 @@ Start: ${startDate || "not specified"} | Group: ${groupSize} | Budget: ${budget 
         // complete — a short-input case where the model correctly (not
         // buggily) produced fewer days than initially guessed shouldn't
         // get overwritten by a worse or equally-short retry.
-        if (
-          retryParsed &&
-          Array.isArray(retryParsed.itinerary) &&
-          retryParsed.itinerary.length > (parsed?.itinerary?.length || 0)
-        ) {
+        if (retryParsed?.itinerary.length > (parsed?.itinerary.length || 0)) {
           parsed = retryParsed;
           usedModel = "gemini-3.5-flash-lite (retry)";
         }
