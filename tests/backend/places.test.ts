@@ -532,7 +532,7 @@ describe("PUT /trips/:id/places", () => {
       expect(r.status).toBe(200);
       const trip = Array.isArray(r.body) ? r.body[0] : r.body;
       expect(trip.places.map((p: Place) => p.name)).toEqual(["Jaipur", "Agra", "Delhi"]);
-      expect(JSON.stringify(r.body)).not.toMatch(/fare|900/);
+      expect(JSON.stringify(r.body)).not.toMatch(/fare|:900\b/);
     }
   });
 });

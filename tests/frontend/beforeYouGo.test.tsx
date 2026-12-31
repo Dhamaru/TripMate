@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BeforeYouGo, tripForecast, areasByDay } from "@/components/trip/BeforeYouGo";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
+import { useCityWeather } from "@/hooks/useCityWeather";
 
 vi.mock("@/lib/homeCurrency", () => ({ guessHomeCurrency: vi.fn(() => "INR") }));
 
@@ -113,6 +114,29 @@ describe("a trip through two countries", () => {
     );
     expect(screen.getAllByTestId("ready-emergency")).toHaveLength(1);
   });
+});
+
+it("has the forecast for a city they return to, written another way", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ source: "openweather", current: { temperature: 20 } })),
+  );
+  const trip = {
+    destination: "Paris, France",
+    days: 3,
+    places: [
+      { id: "a", name: "Paris, France", days: 1 },
+      { id: "b", name: "Oslo", days: 1 },
+      { id: "c", name: "Paris", days: 1 },
+    ],
+  };
+  const { result } = renderHook(() => useCityWeather(trip, true), {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+    ),
+  });
+  await waitFor(() => expect(result.current.weatherOf("Paris")).toBeTruthy());
+  expect(result.current.weatherOf("Paris")).toBe(result.current.weatherOf("Paris, France"));
 });
 
 describe("Before you go", () => {

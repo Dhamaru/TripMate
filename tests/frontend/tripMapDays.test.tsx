@@ -135,6 +135,63 @@ describe("days on a map", () => {
   });
 });
 
+describe("days without pins, on a trip through several cities", () => {
+  const WHERE: Record<string, [number, number]> = { Tokyo: [35.7, 139.7], Rome: [41.9, 12.5] };
+  const near = (at: [number, number]) =>
+    expect.objectContaining([expect.closeTo(at[0], 1), expect.closeTo(at[1], 1)]);
+  const open = () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const q = decodeURIComponent(String(url).split("q=")[1] ?? "");
+        const [lat, lon] = WHERE[q] ?? [48.85, 2.35];
+        return Response.json(
+          String(url).includes("geocode") ? [{ lat, lon, display_name: q }] : { reports: [] },
+        );
+      }),
+    );
+    const cityOf = (i: number) => ["Paris", "Tokyo", "Rome"][i];
+    const map = (days: any[]) => <TripMap destination="Paris" cityOf={cityOf} itinerary={days} />;
+    const first = itinerary[0];
+    const shown = render(map([first, { activities: [] }, { activities: [] }]));
+    return { again: (days: any[]) => shown.rerender(map([first, ...days])) };
+  };
+  const day = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("open on their own city, each time", async () => {
+    const view = vi.spyOn(L.Map.prototype, "setView");
+    open();
+    const last = () => view.mock.calls.at(-1)?.[0];
+    await waitFor(() => expect(view).toHaveBeenCalled());
+    for (const [n, city] of [
+      ["Day 2", "Tokyo"],
+      ["Day 3", "Rome"],
+      ["Day 2", "Tokyo"],
+      ["Day 3", "Rome"],
+    ]) {
+      day(n);
+      await waitFor(() => expect(last()).toEqual(near(WHERE[city])));
+      await new Promise((done) => setTimeout(done, 20));
+      expect(last()).toEqual(near(WHERE[city]));
+    }
+    view.mockRestore();
+  });
+
+  it("show a stop once it's added", async () => {
+    const view = vi.spyOn(L.Map.prototype, "setView");
+    const fit = vi.spyOn(L.Map.prototype, "fitBounds");
+    const { again } = open();
+    await waitFor(() => expect(view).toHaveBeenCalled());
+    day("Day 3");
+    await waitFor(() => expect(view.mock.calls.at(-1)?.[0]).toEqual(near(WHERE.Rome)));
+    fit.mockClear();
+    again([{ activities: [] }, { activities: [at("Forum", "10:00", 41.89, 12.48)] }]);
+    await waitFor(() => expect(fit).toHaveBeenCalled());
+    view.mockRestore();
+    fit.mockRestore();
+  });
+});
+
 describe("trip map, one day at a time", () => {
   it("shows a day with its line and list, or every day by D number and legend", async () => {
     const { container } = render(

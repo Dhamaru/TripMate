@@ -176,12 +176,13 @@ it("looks in the city they pick, and adds a find to that city's first day", asyn
   useTripStore.setState({
     currentTrip: {
       ...trip,
-      days: 4,
+      days: 5,
       places: [
         { id: "g", name: "Goa", days: 2 },
         { id: "h", name: "Hampi, Karnataka", days: 2 },
+        { id: "g2", name: "Goa, India", days: 1 },
       ],
-      itinerary: [0, 1, 2, 3].map((i) => ({ day: i + 1, dayIndex: i, activities: [] })),
+      itinerary: [0, 1, 2, 3, 4].map((i) => ({ day: i + 1, dayIndex: i, activities: [] })),
     },
   } as any);
   const added: any[] = [];
@@ -206,4 +207,8 @@ it("looks in the city they pick, and adds a find to that city's first day", asyn
   fireEvent.click(screen.getByTestId("button-places-city-Goa"));
   await waitFor(() => expect(asked.at(-1)).toBe("hotels near Goa"));
   expect((await screen.findAllByText("Add to day 1")).length).toBeGreaterThan(0);
+  // Back in Goa on day 5, written another way: the same button.
+  act(() => (lookUp as any)("hotels", "The Mandovi", 3));
+  act(() => (lookUp as any)("hotels", "The Mandovi", 4));
+  expect(screen.getByTestId("button-places-city-Goa")).toHaveAttribute("aria-pressed", "true");
 });

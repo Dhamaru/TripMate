@@ -31,6 +31,7 @@ import {
   hasCities,
   placeOn,
   routeLine,
+  sameCity,
   short,
 } from "@shared/places";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
@@ -359,14 +360,16 @@ export default function TripDetail() {
   // Which city to look in, on a trip with several: today's until they pick another.
   const [pickedCity, setPickedCity] = useState("");
   const cities = trip && hasCities(trip) ? cityNames(trip) : [];
+  // "Paris" and "Paris, France" are one button.
+  const listed = (name: string) => cities.find((c) => sameCity(c, name));
   const near = !cities.length
     ? tripForm.destination
-    : cities.includes(pickedCity)
-      ? pickedCity
-      : (cities.find((c) => c === cityToday(trip!)) ?? cities[0]);
+    : ((pickedCity && listed(pickedCity)) ?? listed(cityToday(trip!)) ?? cities[0]);
   /** The day a find joins: the first one there. */
   const nearDay = cities.length
-    ? Array.from({ length: trip!.days }, (_, i) => placeOn(trip!, i).name).indexOf(near)
+    ? Array.from({ length: trip!.days }, (_, i) => placeOn(trip!, i).name).findIndex((c) =>
+        sameCity(c, near),
+      )
     : 0;
   const handleViewInPlaces = (category: PlaceKind, placeName?: string, dayIndex?: number) => {
     setActiveMainTab("places");

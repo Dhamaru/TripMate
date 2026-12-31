@@ -772,7 +772,8 @@ export default function TripPlanner() {
     const basePackingList = ["Phone Charger", "Toothbrush", "First Aid Kit", "Travel Documents"];
     let packingList = [...basePackingList];
 
-    // One city abroad is enough to need these. When the lookup can't say, they stay.
+    // One city abroad is enough to need these. When the lookup can't say, they stay
+    // on a trip through several cities, and a trip to one place goes without, as before.
     const stopovers = (ask.places ?? [{ name: dest }]).map((p) => p.name);
     const codes = await Promise.all(
       stopovers.map((name) =>
@@ -781,7 +782,7 @@ export default function TripPlanner() {
           .catch(() => ""),
       ),
     );
-    if (codes.some((code) => code !== "IN")) {
+    if (codes.some((code) => (code || (ask.places ? "" : "IN")) !== "IN")) {
       packingList.push("Passport", "Visa Documents", "Travel Adapter");
     }
 
