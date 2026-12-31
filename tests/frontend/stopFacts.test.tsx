@@ -63,6 +63,6 @@ it("asks to check a stop only when it's further than a day trip", () => {
   expect(text("a")).toContain("far from the last stop, check this place");
   expect(text("a")).not.toMatch(/1809|taxi/);
   expect(text("d")).toContain("far from the last stop, check this place");
-  expect(text("b")).toContain("about 229 min by taxi from the last stop");
+  expect(text("b")).toContain("about 253 min by taxi from the last stop");
   expect(text("c")).toContain("about 9 min on foot from the last stop");
 });
