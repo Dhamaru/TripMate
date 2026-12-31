@@ -48,12 +48,16 @@ export const ACTIVITY_FIELD_NAMES = Object.keys(activityFields) as Array<
   keyof typeof activityFields
 >;
 
+/** `cityDays` as this page last saw it: after a change of cities, day 3 is another day. */
+const cities = z.string().max(500).optional();
+
 export const addActivitySchema = z.object({
   params: z.object({
     id: z.string().min(1, "Trip ID is required"),
   }),
   body: z.object({
     dayIndex: z.coerce.number().int().min(0),
+    cities,
     activity: z.object({
       ...activityFields,
       title: z.string().min(1, "Title is required"),
@@ -71,6 +75,7 @@ export const updateActivitySchema = z.object({
     data: z.object(activityFields).partial(),
     /** Moves the stop to this day, along with any changes in `data`. */
     toDayIndex: z.coerce.number().int().min(0).optional(),
+    cities,
     /** `data` is another place for this slot: only the time and length stay. */
     replace: z.boolean().optional(),
   }),
@@ -103,6 +108,7 @@ export const reorderItinerarySchema = z.object({
   }),
   body: z.object({
     itinerary: z.array(reorderDaySchema),
+    cities,
     // Kept for older clients; not used (any trip write changes updatedAt,
     // so it caused false conflicts).
     baseUpdatedAt: z.string().optional(),

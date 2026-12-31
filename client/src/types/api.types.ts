@@ -1,3 +1,4 @@
+import type { Place } from "@shared/places";
 // Task 4 — API type definitions matching backend schemas
 import type { IExpense } from "@shared/schema";
 
@@ -118,7 +119,9 @@ export interface Trip {
   /** The organiser's first name; sent to everyone but the organiser. */
   organiserName?: string;
   origin?: string;
+  /** The first place, when there are several. */
   destination: string;
+  places?: Place[];
   startDate: string | Date;
   endDate: string | Date;
   totalBudget: number;

@@ -1,7 +1,7 @@
 // What a saved trip is set to cost. Kept apart from tripCost.ts so a page that
 // only needs this doesn't load the city price table.
 
-interface PlannedStop {
+export interface PlannedStop {
   type?: string;
   cost?: number;
   entryFee?: number;

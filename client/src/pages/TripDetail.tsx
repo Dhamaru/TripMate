@@ -23,6 +23,8 @@ import { weatherSource } from "@/hooks/usePlaceFacts";
 import { notIncluded, tripMoney } from "@shared/tripMoney";
 import { TRIP_STYLES, tripStyleName } from "@shared/tripStyles";
 import { fetchWeather, keptSince } from "@/lib/weather";
+import { CitiesDialog } from "@/components/trip/CitiesDialog";
+import { cityDays, hasCities, routeLine } from "@shared/places";
 import { GuestRoomView } from "@/components/trip/GuestRoomView";
 import { NotifyPrompt } from "@/components/trip/NotifyPrompt";
 import { useSocket } from "@/hooks/useSocket";
@@ -659,11 +661,16 @@ export default function TripDetail() {
       }
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (saved: Trip) => {
+      const fares = (t?: Trip | null) => t?.places?.filter((p) => p.fare !== undefined).length ?? 0;
+      const cleared = fares(trip) > fares(saved);
       fetchTrip(id);
       invalidateTrips();
       toast({
         title: "Changes saved",
+        description: cleared
+          ? "The fares between cities were for the old group or currency, so they're cleared. Add them again under Budget."
+          : undefined,
       });
       setIsEditing(false);
     },
@@ -704,6 +711,7 @@ export default function TripDetail() {
       return apiRequestJson("POST", `/api/v1/trips/${id}/itinerary/activity`, {
         dayIndex,
         activity,
+        cities: trip ? cityDays(trip) : undefined,
       });
     },
     onSuccess: () => {
@@ -811,6 +819,7 @@ export default function TripDetail() {
   // Also when a notification for this trip is tapped with the trip already open.
   const search = useSearch();
   const [startInvite, setStartInvite] = useState(false);
+  const [citiesOpen, setCitiesOpen] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(search);
     if (params.get("edit") === "1") {
@@ -943,9 +952,13 @@ export default function TripDetail() {
       startDate: ["days", "startDate", "endDate"],
       endDate: ["days", "startDate", "endDate"],
     };
+    // Several cities: these follow from the cities, and the server works them out.
+    const fromCities = trip && hasCities(trip) ? ["destination", "days", "endDate"] : [];
     const updates: TripChanges = Object.fromEntries(
-      Object.entries(all).filter(([key]) =>
-        changed(...(together[key] ?? [key as keyof typeof tripForm])),
+      Object.entries(all).filter(
+        ([key]) =>
+          !fromCities.includes(key) &&
+          changed(...(together[key] ?? [key as keyof typeof tripForm])),
       ),
     );
     if (!Object.keys(updates).length) {
@@ -1417,6 +1430,14 @@ export default function TripDetail() {
                       Edit trip details
                     </DropdownMenuItem>
                   )}
+                  {canEditTrip && (
+                    <DropdownMenuItem
+                      onSelect={() => setCitiesOpen(true)}
+                      data-testid="button-trip-cities"
+                    >
+                      {hasCities(trip) ? "Change the cities" : "Add another city"}
+                    </DropdownMenuItem>
+                  )}
                   {isOwner && (
                     <DropdownMenuItem
                       onSelect={() => setShareDialogOpen(true)}
@@ -1449,7 +1470,10 @@ export default function TripDetail() {
           )
         }
       >
-        <p className="stage-line">{tripDates(trip.days, trip.startDate, trip.endDate)}</p>
+        <p className="stage-line">
+          {tripDates(trip.days, trip.startDate, trip.endDate)}
+          {hasCities(trip) && <span data-testid="trip-route">{routeLine(trip)}</span>}
+        </p>
       </ScrollHero>
 
       <div className="room-sheet">
@@ -1464,7 +1488,23 @@ export default function TripDetail() {
             }}
           >
             <h2 className="side-title">Edit trip</h2>
-            <div>
+            {hasCities(trip) && (
+              <div data-testid="edit-cities">
+                <h3>{routeLine(trip)}</h3>
+                <p className="mt-1 text-muted-foreground">
+                  {trip.days} days in all. The number of days comes from the cities.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-3"
+                  onClick={() => setCitiesOpen(true)}
+                >
+                  Change the cities
+                </Button>
+              </div>
+            )}
+            <div hidden={hasCities(trip)}>
               <Label htmlFor="trip-destination">Destination</Label>
               <Input
                 id="trip-destination"
@@ -1494,7 +1534,7 @@ export default function TripDetail() {
                   data-testid="input-edit-start-date"
                 />
               </div>
-              <div>
+              <div hidden={hasCities(trip)}>
                 <Label htmlFor="edit-end-date">Last day</Label>
                 <Input
                   id="edit-end-date"
@@ -1507,7 +1547,7 @@ export default function TripDetail() {
               </div>
             </div>
             <div className="trip-form-pair">
-              <div>
+              <div hidden={hasCities(trip)}>
                 <Label htmlFor="trip-days">Number of days</Label>
                 <Input
                   id="trip-days"
@@ -1791,7 +1831,11 @@ export default function TripDetail() {
                   Estimates and what you've spent. These aren't booked prices.
                 </p>
                 <Suspense fallback={<Still label="Opening the budget" />}>
-                  <BudgetTracker trip={trip} canEdit={canEditTrip} />
+                  <BudgetTracker
+                    trip={trip}
+                    canEdit={canEditTrip}
+                    onFares={() => setCitiesOpen(true)}
+                  />
                 </Suspense>
               </TabsContent>
 
@@ -2045,6 +2089,8 @@ export default function TripDetail() {
           </>
         )}
       </div>
+
+      {canEditTrip && <CitiesDialog trip={trip} open={citiesOpen} onOpenChange={setCitiesOpen} />}
 
       <AlertDialog open={!!trimConfirm} onOpenChange={(open) => !open && setTrimConfirm(null)}>
         <AlertDialogContent>

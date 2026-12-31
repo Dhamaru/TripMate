@@ -1,3 +1,4 @@
+import { routeLine } from "@shared/places";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -66,7 +67,7 @@ export default function TripsHistory() {
   const filteredTrips = (trips ?? [])
     .filter((trip) => {
       if (!tools) return true;
-      const dest = (trip?.destination ?? "").toLowerCase();
+      const dest = `${trip?.destination ?? ""}, ${routeLine(trip)}`.toLowerCase();
       const status = trip?.status ?? "planning";
       return (
         dest.includes(searchQuery.toLowerCase()) &&

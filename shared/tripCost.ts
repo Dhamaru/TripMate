@@ -110,6 +110,8 @@ export interface Fares {
 }
 
 export interface CostInputs {
+  /** Set when they travel on instead of home: every day in this city has a night. */
+  nights?: number;
   destination: string;
   days: number;
   people: number;
@@ -142,6 +144,7 @@ export interface CostBreakdown {
 }
 
 export const nightsFor = (days: number) => Math.max(0, days - 1);
+const nightsOf = (c: CostInputs) => c.nights ?? nightsFor(c.days);
 export const roomsFor = (people: number) => Math.ceil(Math.max(1, people) / 2);
 
 const CHEAPEST: Choice = { room: 0, food: 0, transport: 0, cheapFare: true };
@@ -151,7 +154,7 @@ function cost(c: CostInputs, choice: Choice, entryFees = 0): CostBreakdown {
   const r = ratesFor(c.destination);
   const money = (inr: number) => Math.round(inr * c.fx);
   const parts = {
-    accommodation: money(r.room[choice.room] * nightsFor(c.days) * roomsFor(c.people)),
+    accommodation: money(r.room[choice.room] * nightsOf(c) * roomsFor(c.people)),
     food: money(r.food[choice.food] * c.people * c.days),
     transport: money(r.transport[choice.transport] * c.people * c.days),
     gettingThere: money(
@@ -253,6 +256,8 @@ export interface PlanCost {
   perMeal: number;
   /** Null: not in the total. Empty: already there, so it costs nothing. */
   gettingThereBy: string | null;
+  /** Fares between cities that are already known. Not in costBreakdown: the budget adds them. */
+  fares?: number;
   /** What was made cheaper to stay within the budget, in plain words. */
   swaps: string[];
 }
@@ -362,7 +367,7 @@ export function applyCosts<T extends CostedPlan>(plan: T, c: CostInputs | null):
           .replace(/,/g, "")
           .match(/\d+/)?.[0],
       );
-      return !from || nightsFor(c.days) === 0 || from <= perRoomNight;
+      return !from || nightsOf(c) === 0 || from <= perRoomNight;
     });
   }
 
@@ -379,7 +384,7 @@ export function applyCosts<T extends CostedPlan>(plan: T, c: CostInputs | null):
     budgetSuggested: check.suggested,
     fits: !!choice,
     lowestTotal: check.lowestTotal,
-    nights: nightsFor(c.days),
+    nights: nightsOf(c),
     rooms: roomsFor(c.people),
     perRoomNight,
     perMeal,

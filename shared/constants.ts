@@ -50,4 +50,6 @@ export const MONEY_MAX = 10_000_000_000;
 
 /** The longest trip and the biggest group, when a trip is made and when it is changed. */
 export const DAYS_MAX = 365;
+/** Cities on one trip. */
+export const PLACES_MAX = 5;
 export const GROUP_MAX = 500;

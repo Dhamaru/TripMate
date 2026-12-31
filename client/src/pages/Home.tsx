@@ -1,3 +1,4 @@
+import { cityLine, hasCities, routeLine } from "@shared/places";
 import { useEffect, useMemo } from "react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -140,6 +141,7 @@ export default function Home() {
         <p className="stage-line">
           {when || "No dates yet"}
           <span>{tripDates(trip.days, trip.startDate, trip.endDate)}</span>
+          {hasCities(trip) && <span data-testid="trip-route">{routeLine(trip)}</span>}
         </p>
         <div className="stage-actions">
           <Link href={`/app/trips/${trip.id}`} className={isOwner ? "btn" : "btn btn-main"}>
@@ -165,7 +167,7 @@ export default function Home() {
 
         <section>
           <div className="side-head">
-            <DayName n={day?.day ?? dayIndex + 1} day={day} />
+            <DayName n={day?.day ?? dayIndex + 1} day={day} city={cityLine(trip, dayIndex)} />
             <p className="plan-date">{dayDate(trip.startDate, dayIndex)}</p>
           </div>
           {spots.length === 0 ? (

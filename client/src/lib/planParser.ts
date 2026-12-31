@@ -27,7 +27,8 @@ export function isValidPlanLike(obj: any): boolean {
   // (server-side bug, since fixed) silently render as "0 Activities" for
   // every day instead of surfacing a real error the user could retry from.
   // The exception is a plan that says it ran out of real places (`fewPlaces`).
-  if (obj.fewPlaces) return obj.itinerary.some((day: any) => day?.activities?.length > 0);
+  if (obj.fewPlaces || obj.undrafted?.length)
+    return obj.itinerary.some((day: any) => day?.activities?.length > 0);
   if (
     obj.itinerary.some((day: any) => !Array.isArray(day?.activities) || day.activities.length === 0)
   ) {

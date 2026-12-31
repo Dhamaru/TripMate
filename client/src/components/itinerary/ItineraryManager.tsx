@@ -28,6 +28,7 @@ import { isOtherPlace, type stopAt } from "@shared/dietCheck";
 import { isStay, stopLabel } from "@/lib/stopType";
 import { DAY_TRIP_KM, taxiMinutes } from "@shared/realPlaces";
 import { Edit2, GripVertical, MapPin, MoreHorizontal } from "lucide-react";
+import { cityDays, cityLine, placeOn } from "@shared/places";
 import { DayName, SpotTime, placeLine, sortByTime } from "@/components/room/RoomParts";
 import { apiRequest } from "@/lib/queryClient";
 import { ActivityFormDialog } from "./ActivityFormDialog";
@@ -342,6 +343,8 @@ export function ItineraryManager({
   }, [highlightActivityId, highlightNonce]);
   const [editingActivity, setEditingActivity] = useState<{
     dayIndex: number;
+    /** The cities when the form opened: its day number is from then. */
+    cities: string;
     activity: IItineraryActivity | null;
   } | null>(null);
 
@@ -486,7 +489,7 @@ export function ItineraryManager({
 
   const handleEditActivity = (dayIndex: number, actIndex: number) => {
     const activity = itinerary[dayIndex].activities[actIndex];
-    setEditingActivity({ dayIndex, activity });
+    setEditingActivity({ dayIndex, activity, cities: cityDays(trip) });
     setDialogOpen(true);
   };
 
@@ -497,7 +500,7 @@ export function ItineraryManager({
     nextAvailableTime((itinerary[dayIndex]?.activities ?? []).filter((a) => a.time));
 
   const handleAddActivity = (dayIndex: number) => {
-    setEditingActivity({ dayIndex, activity: null });
+    setEditingActivity({ dayIndex, activity: null, cities: cityDays(trip) });
     setDialogOpen(true);
   };
 
@@ -528,6 +531,7 @@ export function ItineraryManager({
       const response = await apiRequest("POST", `/api/v1/trips/${trip.id}/itinerary/activity`, {
         dayIndex,
         activity,
+        cities: editingActivity?.cities,
       });
       return parseOrThrow(response);
     },
@@ -568,6 +572,8 @@ export function ItineraryManager({
           data: updates,
           toDayIndex,
           replace,
+          // The form's day numbers are from when it opened.
+          cities: (dialogOpen && editingActivity?.cities) || cityDays(trip) || undefined,
         },
       );
       return parseOrThrow(response);
@@ -640,6 +646,7 @@ export function ItineraryManager({
     try {
       const response = await apiRequest("PUT", `/api/v1/trips/${trip.id}/itinerary/reorder`, {
         itinerary: updated,
+        cities: cityDays(trip),
         // Times as loaded from the server, so a collaborator's time change
         // made meanwhile is refused (409) rather than overwritten.
         baseTimes: Object.fromEntries(
@@ -735,7 +742,7 @@ export function ItineraryManager({
         return (
           <section key={dayIdx} className="plan-day" id={`day-${n}`} data-day={dayIdx}>
             <header>
-              <DayName n={n} day={day} />
+              <DayName n={n} day={day} city={cityLine(trip, dayIdx)} />
               <p className="plan-date">{getDayLabel(dayIdx, day)}</p>
             </header>
             {day.activities.length === 0 && !blank && (
@@ -778,7 +785,7 @@ export function ItineraryManager({
                       onViewInPlaces={onViewInPlaces}
                       money={fx.both}
                       solo={solo}
-                      destination={trip.destination}
+                      destination={placeOn(trip, dayIdx).name}
                       onReplace={(updates) =>
                         updateActivityMutation.mutate({
                           dayIndex: dayIdx,
@@ -816,7 +823,7 @@ export function ItineraryManager({
               {canEdit && day.activities.length > 0 && (
                 <AtlasDayButton
                   dayIndex={dayIdx}
-                  destination={trip.destination}
+                  destination={placeOn(trip, dayIdx).name}
                   activities={
                     (day.activities || []).map((a) => ({
                       id: String(a.id),
@@ -845,7 +852,7 @@ export function ItineraryManager({
         dayCount={itinerary.length}
         onSave={handleSaveActivity}
         currency={trip.currency}
-        destination={trip.destination}
+        destination={placeOn(trip, editingActivity?.dayIndex || 0).name}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { fetchWeather } from "@/lib/weather";
 import { safeParsePlan, isValidPlanLike } from "@/lib/planParser";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,14 @@ import {
 } from "@shared/tripCost";
 import { isFood } from "@shared/planned";
 import { TRIP_STYLES } from "@shared/tripStyles";
+import { cityLine, missingFares, routeLine, short, type Place } from "@shared/places";
+import {
+  PlacesEditor,
+  newRow,
+  placesProblem,
+  toPlaces,
+  type CityRow,
+} from "@/components/trip/PlacesEditor";
 
 const guessDefaultCurrency = guessHomeCurrency;
 
@@ -111,6 +119,8 @@ interface Ask {
   budget?: number;
   currency: string;
   styles: string[];
+  /** Two to five cities, in order. Then `destination` is the first and `days` is all of them. */
+  places?: Place[];
   /** They want a draft even though the budget won't cover it. */
   anyway?: boolean;
 }
@@ -126,7 +136,7 @@ interface Draft {
   ask: Ask;
 }
 
-const costInputsQuery = (t: Omit<Ask, "budget" | "styles" | "anyway">) => ({
+const costInputsQuery = (t: Omit<Ask, "budget" | "styles" | "places" | "anyway">) => ({
   queryKey: ["cost-inputs", t.destination, t.origin, t.days, t.people, t.currency],
   queryFn: () =>
     apiRequestJson<CostInputs | null>(
@@ -184,7 +194,19 @@ export default function TripPlanner() {
     notes: "",
     cuisinePreferences: [] as string[],
     dietaryPreferences: [] as string[],
+    /** Every city once there are two or more. Until then, the two fields above. */
+    cities: [] as CityRow[],
   });
+  const several = tripForm.cities.length > 1;
+  const setCities = (cities: CityRow[]) => {
+    setCityProblem("");
+    setTripForm((prev) =>
+      cities.length > 1
+        ? { ...prev, cities }
+        : { ...prev, cities: [], destination: cities[0].name, days: cities[0].days },
+    );
+  };
+  const [cityProblem, setCityProblem] = useState("");
 
   // Prefill from the profile's saved preferences (client/src/pages/Profile.tsx)
   // the first time they become available — a per-trip edit here doesn't
@@ -310,10 +332,21 @@ export default function TripPlanner() {
   const homeCity = String((user as any)?.homeCity || "").trim();
   const origin = typed.origin ? tripForm.origin : homeCity;
   const groupSize = typed.groupSize ? tripForm.groupSize : "1";
-  const trip = {
+  const trip: Omit<Ask, "budget" | "styles" | "anyway"> = {
     origin: origin.trim(),
-    destination: tripForm.destination.trim(),
-    days: wholeNumber(tripForm.days, 365),
+    ...(several
+      ? {
+          destination: tripForm.cities[0].name.trim(),
+          days: wholeNumber(
+            String(tripForm.cities.reduce((n, r) => n + (Math.floor(Number(r.days)) || 0), 0)),
+            365,
+          ),
+          places: toPlaces(tripForm.cities),
+        }
+      : {
+          destination: tripForm.destination.trim(),
+          days: wholeNumber(tripForm.days, 365),
+        }),
     people: wholeNumber(groupSize, MAX_PEOPLE),
     currency: tripForm.currency || "INR",
   };
@@ -325,11 +358,43 @@ export default function TripPlanner() {
     return () => clearTimeout(t);
   }, [tripKey]);
   const settled: typeof trip = JSON.parse(settledKey);
-  const { data: costInputs, isError: pricesFailed } = useQuery({
-    ...costInputsQuery(settled),
-    enabled: planMode === "ai" && !!tripForm.days && settled.destination.length >= 3,
+  const { costInputs, pricesFailed, suggestion } = useQueries({
+    // One per city. The way there and back is in the first one's.
+    queries: (settled.places ?? [settled]).map((p, i) => ({
+      ...costInputsQuery({
+        ...settled,
+        ...("name" in p
+          ? { destination: p.name, days: p.days, origin: i ? "" : settled.origin }
+          : {}),
+      }),
+      enabled:
+        planMode === "ai" &&
+        (settled.places ? placesProblem(tripForm.cities) === "" : !!tripForm.days) &&
+        ("name" in p ? p.name : settled.destination).length >= 3,
+    })),
+    combine: (all) => {
+      const inputs = all.map((q) => q.data);
+      return {
+        costInputs: inputs.some((c) => c === null) ? null : inputs[0],
+        pricesFailed: all.some((q) => q.isError),
+        suggestion: inputs.every(Boolean)
+          ? roundBudget(
+              inputs.reduce(
+                (n, c, i) =>
+                  n +
+                  suggestedBudget({
+                    ...c!,
+                    nights: i < inputs.length - 1 ? settled.places![i].days : undefined,
+                  }) +
+                  (settled.places?.[i].fare ?? 0),
+                0,
+              ),
+            )
+          : undefined,
+      };
+    },
   });
-  const suggested = settledKey === tripKey && costInputs ? suggestedBudget(costInputs) : undefined;
+  const suggested = settledKey === tripKey ? suggestion : undefined;
   const budget = typed.budget ? tripForm.budget : suggested ? String(suggested) : "";
   // The parsed plan, shown via ImportPlanPreview for review before it
   // becomes a real trip. null = still on the paste-your-schedule form.
@@ -354,7 +419,7 @@ export default function TripPlanner() {
           ...kept.form,
           // A place in the link is what they asked for just now.
           ...(new URLSearchParams(location.search).get("destination")
-            ? { destination: prev.destination }
+            ? { destination: prev.destination, cities: [] }
             : {}),
         }));
       } catch {
@@ -588,13 +653,16 @@ export default function TripPlanner() {
     const travelMedium: string = tripForm.transportMode || "road";
 
     // Offline we still know our own cities, just not the way there.
-    const inputs = await queryClient
-      .fetchQuery(costInputsQuery(ask))
-      .catch(() =>
-        isListedCity(dest) && currency === "INR"
-          ? { destination: dest, days, people: persons, currency, fx: 1, fares: null }
-          : null,
-      );
+    // Several cities are checked as a whole, on the server.
+    const inputs = ask.places
+      ? null
+      : await queryClient
+          .fetchQuery(costInputsQuery(ask))
+          .catch(() =>
+            isListedCity(dest) && currency === "INR"
+              ? { destination: dest, days, people: persons, currency, fx: 1, fares: null }
+              : null,
+          );
     const costs: CostInputs | null = inputs && { ...inputs, budget: ask.budget };
     const check = costs && checkBudget(costs);
     if (check && !check.fits && !ask.anyway) return { error: "budget_too_low", ...check };
@@ -611,6 +679,7 @@ export default function TripPlanner() {
       preferences: tripForm.notes || "",
       cuisinePreferences: tripForm.cuisinePreferences,
       dietaryPreferences: tripForm.dietaryPreferences,
+      places: ask.places,
       fresh: !!again,
       anyway: !!ask.anyway,
       stages: true,
@@ -655,7 +724,7 @@ export default function TripPlanner() {
     }
 
     try {
-      const res2 = nothingFound ? null : await send("/api/tools/planTrip");
+      const res2 = nothingFound || ask.places ? null : await send("/api/tools/planTrip");
       if (res2?.ok) {
         let data2: any = null;
         try {
@@ -713,11 +782,30 @@ export default function TripPlanner() {
         return [];
       }
     };
-    const [sights, eats] = await Promise.all([
-      fetchItems(`${dest} tourist attractions`),
-      fetchItems(`${dest} restaurants`),
-    ]);
-    const found = planFromPlaces(sights, eats, days);
+    const planFor = async (city: string, length: number) => {
+      const [sights, eats] = await Promise.all([
+        fetchItems(`${city} tourist attractions`),
+        fetchItems(`${city} restaurants`),
+      ]);
+      return planFromPlaces(sights, eats, length);
+    };
+    const cities = await Promise.all(
+      (ask.places ?? [{ name: dest, days }]).map(async (p) => ({
+        ...p,
+        found: await planFor(p.name, p.days),
+      })),
+    );
+    const found = !ask.places
+      ? cities[0].found
+      : cities.some((c) => c.found) && {
+          itinerary: cities
+            .flatMap((c) =>
+              Array.from({ length: c.days }, (_, i) => c.found?.itinerary[i] ?? { activities: [] }),
+            )
+            .map((day, i) => ({ ...day, day: i + 1, dayIndex: i })),
+          fewPlaces: cities.some((c) => (c.found as any)?.fewPlaces) || undefined,
+          undrafted: cities.filter((c) => !c.found).map((c) => short(c.name)),
+        };
     // Only the server saying so means there's nothing there; otherwise it's us.
     if (!found) throw new Error(nothingFound ? "no_places" : "draft_failed");
     // Generate contextual packing list based on trip details
@@ -876,6 +964,9 @@ export default function TripPlanner() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const wrong = several ? placesProblem(tripForm.cities) : "";
+    setCityProblem(wrong);
+    if (wrong) return;
     setTooLow(null);
     planTripMutation.mutate({ ask: askFor() });
   };
@@ -909,6 +1000,7 @@ export default function TripPlanner() {
     createTripMutation.mutate({
       origin: ask.origin,
       destination: ask.destination,
+      places: ask.places,
       currency: ask.currency,
       budget: planData.cost?.budget ?? ask.budget ?? 0,
       days: ask.days,
@@ -999,9 +1091,13 @@ export default function TripPlanner() {
   const plan = draft?.plan;
   const cost: PlanCost | undefined = plan?.cost;
   const showDraft = !!draft && !editing && !planning;
-  const place =
-    (planMode === "import" ? importPreview?.destination : tripForm.destination.trim()) || "";
-  const dayCount = planMode === "import" ? Number(importPreview?.days) : Number(tripForm.days);
+  const place = (planMode === "import" ? importPreview?.destination : trip.destination) || "";
+  const dayCount =
+    planMode === "import"
+      ? Number(importPreview?.days)
+      : several
+        ? trip.days
+        : Number(tripForm.days);
   return (
     <Room>
       {/* The poster sets whatever place you type. */}
@@ -1024,6 +1120,7 @@ export default function TripPlanner() {
       >
         <p className="stage-line">
           {place ? "Your next trip" : "Pick a place and it goes up here."}
+          {planMode === "ai" && several && <span>{routeLine(trip)}</span>}
           {place && dayCount > 0 && (
             <span>
               {[
@@ -1163,7 +1260,13 @@ export default function TripPlanner() {
         {planMode === "ai" && planning && (
           <div className="py-6" data-testid="drafting">
             {planTripMutation.variables && (
-              <DraftSteps ask={planTripMutation.variables.ask} seen={stages} />
+              <DraftSteps
+                ask={{
+                  ...planTripMutation.variables.ask,
+                  route: routeLine(planTripMutation.variables.ask) || undefined,
+                }}
+                seen={stages}
+              />
             )}
             <div className="mt-8">
               <PlaceFacts facts={facts} />
@@ -1200,33 +1303,64 @@ export default function TripPlanner() {
             className="grid gap-5 pt-6"
             data-testid="trip-planning-form"
           >
+            {several && (
+              <fieldset>
+                <legend className="mb-3 font-semibold">Where to, in order?</legend>
+                <PlacesEditor
+                  rows={tripForm.cities}
+                  onChange={setCities}
+                  currency={trip.currency}
+                  people={trip.people}
+                />
+                {cityProblem && (
+                  <p role="alert" className="mt-3 font-semibold" data-testid="cities-problem">
+                    {cityProblem}
+                  </p>
+                )}
+              </fieldset>
+            )}
             <div className="trip-form-pair">
-              <Field id="plan-destination" label="Where to?">
-                <div className="relative">
-                  <Input
-                    id="plan-destination"
-                    type="text"
-                    autoComplete="off"
-                    placeholder="City or region"
-                    value={tripForm.destination}
-                    onChange={(e) => {
-                      setTripForm((prev) => ({ ...prev, destination: e.target.value }));
-                      setShowDestSuggestions(e.target.value.trim().length >= 3);
-                    }}
-                    onKeyDown={destKeys.onKeyDown}
-                    onBlur={() => setTimeout(() => setShowDestSuggestions(false), 150)}
-                    required
-                    data-testid="input-destination"
-                  />
-                  <PlaceSearchDropdown
-                    suggestions={destSuggestions}
-                    isLoading={destLoading}
-                    visible={showDestSuggestions}
-                    activeIndex={destKeys.activeIndex}
-                    onSelect={selectDestination}
-                  />
-                </div>
-              </Field>
+              {!several && (
+                <Field id="plan-destination" label="Where to?">
+                  <div className="relative">
+                    <Input
+                      id="plan-destination"
+                      type="text"
+                      autoComplete="off"
+                      placeholder="City or region"
+                      value={tripForm.destination}
+                      onChange={(e) => {
+                        setTripForm((prev) => ({ ...prev, destination: e.target.value }));
+                        setShowDestSuggestions(e.target.value.trim().length >= 3);
+                      }}
+                      onKeyDown={destKeys.onKeyDown}
+                      onBlur={() => setTimeout(() => setShowDestSuggestions(false), 150)}
+                      required
+                      data-testid="input-destination"
+                    />
+                    <PlaceSearchDropdown
+                      suggestions={destSuggestions}
+                      isLoading={destLoading}
+                      visible={showDestSuggestions}
+                      activeIndex={destKeys.activeIndex}
+                      onSelect={selectDestination}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="link text-left"
+                    onClick={() =>
+                      setCities([
+                        newRow({ name: tripForm.destination.trim(), days: tripForm.days || "2" }),
+                        newRow({ days: "2" }),
+                      ])
+                    }
+                    data-testid="button-more-cities"
+                  >
+                    Going to more than one city?
+                  </button>
+                </Field>
+              )}
               <Field
                 id="plan-origin"
                 label="Starting from"
@@ -1260,28 +1394,30 @@ export default function TripPlanner() {
                   />
                 </div>
               </Field>
-              <Field id="plan-duration" label="How many days?">
-                <Input
-                  id="plan-duration"
-                  type="number"
-                  inputMode="numeric"
-                  min="1"
-                  max="365"
-                  placeholder="5"
-                  value={tripForm.days}
-                  onChange={(e) => setTripForm((prev) => ({ ...prev, days: e.target.value }))}
-                  required
-                  data-testid="input-duration"
-                />
-              </Field>
+              {!several && (
+                <Field id="plan-duration" label="How many days?">
+                  <Input
+                    id="plan-duration"
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    max="365"
+                    placeholder="5"
+                    value={tripForm.days}
+                    onChange={(e) => setTripForm((prev) => ({ ...prev, days: e.target.value }))}
+                    required
+                    data-testid="input-duration"
+                  />
+                </Field>
+              )}
               <Field
                 id="plan-start-date"
                 label="Start date (optional)"
                 hint={
                   tripForm.startDate &&
-                  tripForm.days &&
+                  dayCount > 0 &&
                   `Ends ${new Date(
-                    computeEndDate(tripForm.startDate, parseInt(tripForm.days) || 1)!,
+                    computeEndDate(tripForm.startDate, dayCount)!,
                   ).toLocaleDateString("en-IN", {
                     weekday: "long",
                     day: "numeric",
@@ -1325,7 +1461,7 @@ export default function TripPlanner() {
                       : suggested
                         ? "Our estimate for a mid-range trip. Change it to what you want to spend."
                         : settledKey === tripKey && costInputs === null
-                          ? `There's no cost estimate for ${trip.destination} yet. We only have prices for trips within India.`
+                          ? `There's no cost estimate for ${several ? "all of these cities" : trip.destination} yet. We only have prices for trips within India.`
                           : pricesFailed
                             ? "We couldn't look up prices just now, so we can't suggest one."
                             : "Leave it blank and we'll suggest one."
@@ -1417,10 +1553,17 @@ export default function TripPlanner() {
         {planMode === "ai" && showDraft && (
           <div aria-live="polite" role="region" aria-label="Trip plan" className="pt-6">
             <CostSummary plan={plan} ask={draft!.ask} />
+            {plan.undrafted?.length > 0 && (
+              <p role="alert" className="mt-3 font-semibold" data-testid="undrafted">
+                We couldn't draft {plan.undrafted.join(" or ")}, so those days are empty. Save the
+                trip and add your own stops, or try another draft.
+              </p>
+            )}
             {plan.fewPlaces && (
               <p className="mt-3" data-testid="few-places">
-                We only found so many real places in {draft!.ask.destination}, so some days have
-                fewer stops. You can add your own after you save.
+                We only found so many real places in{" "}
+                {routeLine(draft!.ask) || draft!.ask.destination}, so some days have fewer stops.
+                You can add your own after you save.
               </p>
             )}
 
@@ -1428,7 +1571,11 @@ export default function TripPlanner() {
               plan.itinerary.map((d: any) => (
                 <section key={`day-${d.day}`} className="plan-day">
                   <header>
-                    <DayName n={Number(d.day)} day={d} />
+                    <DayName
+                      n={Number(d.day)}
+                      day={d}
+                      city={cityLine(draft!.ask, Number(d.day) - 1)}
+                    />
                   </header>
                   <ol>
                     {sortByTime(Array.isArray(d.activities) ? d.activities : []).map(
@@ -1540,7 +1687,7 @@ export default function TripPlanner() {
             {(plan.accommodationSuggestions?.length > 0 || !!cost?.nights) && (
               <section className="mt-8">
                 <h2>Where to stay</h2>
-                {!!cost?.nights && (
+                {!!cost?.nights && !draft!.ask.places && (
                   <p className="mt-2">
                     Look for a room at up to {formatMoney(cost.perRoomNight, plan.currency)} a
                     night.
@@ -1691,6 +1838,7 @@ function TooLow({
   const enough = roundBudget(check.lowestTotal);
   const { cheapestFound } = ratesFor(ask.destination);
   const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+  const where = routeLine(ask) || ask.destination;
   return (
     <div
       role="alert"
@@ -1698,7 +1846,7 @@ function TooLow({
       data-testid="budget-too-low"
     >
       <h2>
-        {money(check.budget)} probably won't cover {days(ask.days)} in {ask.destination}
+        {money(check.budget)} probably won't cover {days(ask.days)} in {where}
       </h2>
       <p className="mt-2">
         {cheapestFound ? "Our lowest estimate" : "Our lowest estimate, only approximate here,"}
@@ -1710,7 +1858,7 @@ function TooLow({
         , with {cheapestFound ? "the cheapest room we found" : "a typical budget room"}, simple food
         and a 10% buffer.
       </p>
-      <PricesChecked destination={ask.destination} />
+      <PricesChecked ask={ask} />
       <div className="mt-4 grid gap-3 sm:flex sm:flex-wrap">
         {check.maxDays > 0 && (
           <Button onClick={() => onDays(check.maxDays)} data-testid="button-fewer-days">
@@ -1736,7 +1884,13 @@ function TooLow({
 }
 
 /** Which prices an estimate uses, and when they were checked. */
-function PricesChecked({ destination }: { destination: string }) {
+function PricesChecked({ ask }: { ask: Ask }) {
+  return (ask.places ?? [{ id: "one", name: ask.destination }]).map((p) => (
+    <PricesIn key={p.id} destination={short(p.name)} />
+  ));
+}
+
+function PricesIn({ destination }: { destination: string }) {
   const r = ratesFor(destination);
   const on = (date: string) =>
     new Date(date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
@@ -1760,7 +1914,18 @@ function CostSummary({ plan, ask }: { plan: any; ask: Ask }) {
 
   if (!cost || !parts) {
     // Null means we have no prices there; anything else, that we couldn't look them up.
-    const noPrices = queryClient.getQueryData(costInputsQuery(ask).queryKey) === null;
+    const noPrices = (ask.places ?? [{ name: ask.destination, days: ask.days }]).some(
+      (p, i) =>
+        queryClient.getQueryData(
+          costInputsQuery({
+            ...ask,
+            destination: p.name,
+            days: p.days,
+            origin: i ? "" : ask.origin,
+          }).queryKey,
+        ) === null,
+    );
+    const where = ask.places ? "all of these cities" : ask.destination;
     return (
       <div data-testid="cost-summary">
         <dl className="facts">
@@ -1771,17 +1936,20 @@ function CostSummary({ plan, ask }: { plan: any; ask: Ask }) {
         </dl>
         <p className="mt-2">
           {noPrices
-            ? `There's no cost estimate for ${ask.destination} yet. We only have prices for trips within India.`
-            : `We couldn't look up prices for ${ask.destination} just now, so there's no cost estimate here.`}
+            ? `There's no cost estimate for ${where} yet. We only have prices for trips within India.`
+            : `We couldn't look up prices for ${where} just now, so there's no cost estimate here.`}
         </p>
       </div>
     );
   }
 
+  // The budget counts these on their own, so they aren't in the plan's total.
+  const fares = cost.fares ?? 0;
+  const unknown = missingFares({ ...ask, itinerary: plan.itinerary }).length;
   const rows: [string, React.ReactNode][] = [
     [
       "Estimated cost",
-      `${money(parts.total)} of ${cost.budgetSuggested ? "the suggested" : "your"} ${money(cost.budget)}`,
+      `${money(parts.total + fares)} of ${cost.budgetSuggested ? "the suggested" : "your"} ${money(cost.budget)}`,
     ],
     ["For", who],
   ];
@@ -1805,6 +1973,17 @@ function CostSummary({ plan, ask }: { plan: any; ask: Ask }) {
         : "Not included: you didn't say where you're starting",
     ]);
   }
+  if (ask.places) {
+    const some = unknown > 0 && "some fares aren't included";
+    rows.push([
+      "Between cities",
+      fares
+        ? [money(fares), some].filter(Boolean).join(", ")
+        : unknown
+          ? "Fares not included"
+          : "Free",
+    ]);
+  }
   if (parts.activities > 0) rows.push(["Entry fees", money(parts.activities)]);
   rows.push(["10% buffer", money(parts.misc)]);
 
@@ -1812,7 +1991,7 @@ function CostSummary({ plan, ask }: { plan: any; ask: Ask }) {
     <div data-testid="cost-summary">
       {!cost.fits && (
         <p role="alert" className="mb-4 border-y-4 border-foreground py-3 font-semibold">
-          Likely over budget: we estimate {money(parts.total - cost.budget)} more than{" "}
+          Likely over budget: we estimate {money(parts.total + fares - cost.budget)} more than{" "}
           {cost.budgetSuggested ? "the suggested" : "your"} {money(cost.budget)}, even with the
           cheapest choices. Plan fewer days or raise the budget.
         </p>
@@ -1828,7 +2007,7 @@ function CostSummary({ plan, ask }: { plan: any; ask: Ask }) {
       {cost.swaps.length > 0 && (
         <p className="mt-3">To keep the cost down: {cost.swaps.join(", ")}.</p>
       )}
-      <PricesChecked destination={ask.destination} />
+      <PricesChecked ask={ask} />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import * as tripsController from "../controllers/trips.controller";
 import * as itineraryController from "../controllers/itinerary.controller";
 import * as expenseController from "../controllers/expense.controller";
 import * as collaboratorController from "../controllers/collaborator.controller";
+import { putPlaces } from "../controllers/places.controller";
 import * as votingController from "../controllers/voting.controller";
 import { validate } from "../middleware/validate";
 import { optionalAuth, requireAuth } from "../middleware/auth.middleware";
@@ -18,7 +19,12 @@ import {
   inviteTokenJoinLimiter,
   inviteIpJoinLimiter,
 } from "../middleware/rateLimit.middleware";
-import { createTripSchema, updateTripSchema, parseScheduleSchema } from "../schemas/trip.schemas";
+import {
+  createTripSchema,
+  updateTripSchema,
+  parseScheduleSchema,
+  putPlacesSchema,
+} from "../schemas/trip.schemas";
 import {
   addActivitySchema,
   updateActivitySchema,
@@ -61,6 +67,7 @@ router.post("/", validate(createTripSchema), tripsController.createTrip);
 router.get("/cost-inputs", apiProxyLimiter, tripsController.costInputs);
 router.get("/:id", tripsController.getTrip);
 router.put("/:id", validate(updateTripSchema), tripsController.updateTrip);
+router.put("/:id/places", validate(putPlacesSchema), putPlaces);
 router.delete("/:id", tripsController.deleteTrip);
 
 // Sharing & Invite Links

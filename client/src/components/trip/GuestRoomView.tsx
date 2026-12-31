@@ -1,3 +1,4 @@
+import { cityLine, hasCities, routeLine } from "@shared/places";
 import { Empty } from "@/components/page/PageParts";
 import { useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -8,6 +9,7 @@ import { GuestNotifications } from "@/components/room/GuestNotifications";
 import { NotifyPrompt } from "@/components/trip/NotifyPrompt";
 import { ScrollHero, useScrolledPast } from "@/components/room/ScrollHero";
 import {
+  DayName,
   Crew,
   Score,
   SpotTime,
@@ -171,7 +173,10 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
           </>
         }
       >
-        <p className="stage-line">{tripDates(trip.days, trip.startDate, trip.endDate)}</p>
+        <p className="stage-line">
+          {tripDates(trip.days, trip.startDate, trip.endDate)}
+          {hasCities(trip) && <span data-testid="trip-route">{routeLine(trip)}</span>}
+        </p>
       </ScrollHero>
 
       <main className="room-sheet">
@@ -225,7 +230,7 @@ export function GuestRoomView({ trip, presenceMembers }: GuestRoomViewProps) {
                 plan.map((d) => (
                   <div className="plan-day" id={`day-${d.label}`} data-day={d.index} key={d.index}>
                     <header>
-                      <h2>Day {d.label}</h2>
+                      <DayName n={d.label} city={cityLine(trip, d.index)} />
                       <p className="plan-date">{dayDate(trip.startDate, d.index)}</p>
                     </header>
                     {d.spots.length === 0 && <p className="plan-empty">Nothing planned yet.</p>}

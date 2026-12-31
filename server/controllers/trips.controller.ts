@@ -20,9 +20,10 @@ import {
   shouldSanitizeTripForUser,
   sanitizeTripForGuest,
   attachMyVoteToTrip,
+  citiesForGuest,
 } from "../utils/tripSanitizer";
 
-import { AppError, BadRequestError, NotFoundError, ForbiddenError } from "../errors";
+import { AppError, BadRequestError, ConflictError, NotFoundError, ForbiddenError } from "../errors";
 import { socketService } from "../services/SocketService";
 import {
   geocode,
@@ -40,8 +41,10 @@ import { requireConsent } from "../utils/consent";
 import { inReach } from "@shared/realPlaces";
 import { whenClosed } from "../services/untilCancelled";
 import { hearStages, stageStream } from "../services/draftStages";
+import { planPlaces } from "../services/planPlaces";
 import { config } from "../config";
-import { insertTripSchema } from "@shared/schema";
+import { insertTripSchema, placesSchema } from "@shared/schema";
+import { hasCities, placeOn, type Place } from "@shared/places";
 import { nanoid } from "nanoid";
 
 // AI-generated itineraries (planTrip pipeline) never assign an activity id —
@@ -80,6 +83,18 @@ function ensureDayIndexes(itinerary: any): any {
   return itinerary;
 }
 
+/** New cities get an id; the first has no journey before it. */
+export const withIds = (sent: (Omit<Place, "id"> & { id?: string })[]): Place[] =>
+  sent.map(({ fare, id, name, days }, i) => ({
+    id: id || nanoid(8),
+    name,
+    days,
+    ...(i && fare !== undefined ? { fare } : {}),
+  }));
+
+export const lastDay = (start: unknown, days: number) =>
+  new Date(new Date(start as any).getTime() + (days - 1) * 86_400_000);
+
 export const createTrip = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const userId = req.user?._id || req.user?.id;
   if (!userId) {
@@ -91,6 +106,13 @@ export const createTrip = asyncHandler(async (req: Request, res: Response, next:
     ...req.body,
     userId,
   });
+  if (tripData.places) {
+    const cities = withIds(tripData.places);
+    tripData.destination = cities[0].name;
+    tripData.days = cities.reduce((n, p) => n + p.days, 0);
+    tripData.places = cities.length > 1 ? cities : undefined;
+    if (tripData.startDate) tripData.endDate = lastDay(tripData.startDate, tripData.days);
+  }
   if (tripData.itinerary) {
     ensureActivityIds(tripData.itinerary);
     ensureDayIndexes(tripData.itinerary);
@@ -122,7 +144,7 @@ export const createTrip = asyncHandler(async (req: Request, res: Response, next:
 // approaches this.
 const MAX_TRIPS_RETURNED = 200;
 
-function stripOwnerInviteFields(doc: any, viewerUserId?: string) {
+export function stripOwnerInviteFields(doc: any, viewerUserId?: string) {
   const plain = typeof doc?.toJSON === "function" ? doc.toJSON() : { ...doc };
   if (String(plain.userId) !== String(viewerUserId || "")) {
     delete plain.inviteToken;
@@ -143,7 +165,7 @@ export const getTrips = asyncHandler(async (req: Request, res: Response, next: N
   // trip's itinerary, expenses and AI plan text.
   if (req.query.light === "true") {
     query.select(
-      "userId origin destination imageUrl imageCaption imageCredit currency budget days groupSize travelStyle status startDate endDate collaborators createdAt updatedAt",
+      "userId origin destination places imageUrl imageCaption imageCredit currency budget days groupSize travelStyle status startDate endDate collaborators createdAt updatedAt",
     );
   }
   const trips = await query;
@@ -364,9 +386,30 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
     const toDay = (v: unknown) => (v ? new Date(v as any).toISOString().slice(0, 10) : "");
     startDateChanged = !!prev && toDay(prev.startDate) !== toDay(updates.startDate);
   }
-  const before: any = await TripModel.findOne(canEdit, "startDate endDate days destination budget")
+  const before: any = await TripModel.findOne(
+    canEdit,
+    "startDate endDate days destination places budget groupSize currency",
+  )
     .lean()
     .catch(() => null);
+  // Several cities: what's in each day hangs on them, so they change in one place only.
+  const cities = before && hasCities(before);
+  if (cities) {
+    if (
+      ("destination" in updates && updates.destination !== before.destination) ||
+      ("days" in updates && Number(updates.days) !== before.days)
+    )
+      throw new ConflictError("This trip has several cities. Change them under Cities.");
+    delete updates.endDate;
+    const start = "startDate" in updates ? updates.startDate : before.startDate;
+    updates.endDate = start ? lastDay(start, before.days) : null;
+  }
+  // A fare is for this many people, in this money.
+  const faresStale =
+    cities &&
+    before.places.some((p: Place) => p.fare !== undefined) &&
+    (("groupSize" in updates && Number(updates.groupSize) !== before.groupSize) ||
+      ("currency" in updates && updates.currency !== before.currency));
   const plain = (v: unknown) =>
     v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? "").trim();
   // Another destination needs another photo.
@@ -401,8 +444,14 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
     costsStale =
       !!prev && COST_INPUTS.some((f) => f in updates && same(updates[f]) !== same(prev[f]));
   }
+  // Cities added since we looked would no longer match these days.
+  const settled = cities
+    ? { ...canEdit, days: before.days, "places.1": { $exists: true } }
+    : "destination" in updates || "days" in updates
+      ? { ...canEdit, "places.1": { $exists: false } }
+      : canEdit;
   const trip = await TripModel.findOneAndUpdate(
-    canEdit,
+    settled,
     {
       $set: {
         ...updates,
@@ -410,11 +459,12 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
         // date would otherwise block every reminder for the new one.
         ...(startDateChanged ? { remindersSent: [] } : {}),
       },
-      ...(routeChanged || placeChanged || costsStale
+      ...(routeChanged || placeChanged || costsStale || faresStale
         ? {
             $unset: {
               ...(routeChanged ? { transitEstimate: "" } : {}),
               ...(costsStale ? { costBreakdown: "" } : {}),
+              ...(faresStale ? { "places.$[].fare": "" } : {}),
               ...(placeChanged ? { imageUrl: "", imageCaption: "", imageCredit: "" } : {}),
             },
           }
@@ -422,6 +472,8 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
     },
     { returnDocument: "after", runValidators: true },
   );
+  if (!trip && settled !== canEdit && (await TripModel.exists(canEdit)))
+    throw new ConflictError("The cities on this trip just changed. Look again before you save.");
   if (!trip) throw new ForbiddenError("Trip not found or insufficient permissions");
   if (placeChanged) {
     setImmediate(() => fetchImageForTrip(String(trip.id), trip.destination, 0, req.user as any));
@@ -601,11 +653,22 @@ export const generateItinerary = asyncHandler(
         fresh: fresh === true,
         anyway: anyway === true,
       };
+      // Only checked when it's there: the other fields have always been taken as they come.
+      const cities = req.body.places ? withIds(placesSchema.parse(req.body.places)) : [];
+      const several = cities.length > 1;
       if (stream) {
         stream.tell("costs");
-        stream.finish(await hearStages(stream.tell, () => aiService.planTrip(request, closed)));
+        stream.finish(
+          several
+            ? await planPlaces(aiService, request, cities, closed, stream.tell)
+            : await hearStages(stream.tell, () => aiService.planTrip(request, closed)),
+        );
       } else {
-        res.json(await aiService.planTrip(request, closed));
+        res.json(
+          several
+            ? await planPlaces(aiService, request, cities, closed)
+            : await aiService.planTrip(request, closed),
+        );
       }
     } catch (error) {
       if (closed.aborted) return; // cancelled, so nobody is waiting for an answer
@@ -681,7 +744,7 @@ export const forceUpdateImage = asyncHandler(
 );
 
 /** Find and save a photo for a trip. Keeps what's there if nothing better turns up. */
-async function fetchImageForTrip(
+export async function fetchImageForTrip(
   tripId: string,
   destination: string,
   skipCount: number = 0,
@@ -732,11 +795,13 @@ export async function backfillActivityCoords(tripId: string, destination: string
     if (!trip || !Array.isArray(trip.itinerary)) return;
 
     const missing: any[] = [];
-    for (const day of trip.itinerary as any[]) {
+    const cityOf = new Map<any, string>();
+    for (const [i, day] of (trip.itinerary as any[]).entries()) {
       if (!Array.isArray(day?.activities)) continue;
       for (const act of day.activities) {
         if (act && (act.lat == null || act.lon == null) && (act.location || act.title)) {
           missing.push(act);
+          cityOf.set(act, hasCities(trip) ? placeOn(trip, i).name : destination);
         }
       }
     }
@@ -749,10 +814,12 @@ export async function backfillActivityCoords(tripId: string, destination: string
       return;
     }
 
-    const area = await geocode(destination).catch(() => null);
     for (const act of missing) {
       try {
-        const query = `${act.location || act.title}, ${destination}`;
+        const city = cityOf.get(act)!;
+        // Remembered after the first time.
+        const area = await geocode(city).catch(() => null);
+        const query = `${act.location || act.title}, ${city}`;
         const res = await nominatimSearch(query);
         if (res.ok) {
           const results = await res.json();
@@ -897,7 +964,7 @@ export const getPublicTrip = asyncHandler(
     // until someone deliberately opts it in here.
     const trip = await TripModel.findOne(
       { shareId, isPublic: true },
-      "destination days startDate endDate groupSize travelStyle currency itinerary imageUrl imageCaption imageCredit",
+      "destination places days startDate endDate groupSize travelStyle currency itinerary imageUrl imageCaption imageCredit",
     );
     if (!trip) throw new NotFoundError("Public trip not found");
 
@@ -929,6 +996,7 @@ export const getPublicTrip = asyncHandler(
     // was turned off; the share page doesn't need it.
     delete json.id;
     delete json._id;
+    Object.assign(json, citiesForGuest(json));
     res.json(json);
   },
 );
@@ -1001,7 +1069,7 @@ export const getInvitePreview = asyncHandler(
     const { inviteToken } = req.params;
     const trip = await TripModel.findOne(
       { inviteToken, inviteEnabled: true },
-      "userId destination days startDate endDate groupSize travelStyle currency itinerary collaborators inviteExpiresAt imageUrl imageCredit inviteToken left",
+      "userId destination places days startDate endDate groupSize travelStyle currency itinerary collaborators inviteExpiresAt imageUrl imageCredit inviteToken left",
     ).lean();
 
     if (!trip) throw new NotFoundError("Invite link not found or disabled");
@@ -1073,6 +1141,7 @@ export const getInvitePreview = asyncHandler(
       ...photo,
       destination: trip.destination,
       days: trip.days,
+      ...citiesForGuest(trip),
       ...(trip.startDate ? { startDate: trip.startDate } : {}),
       ...(trip.endDate ? { endDate: trip.endDate } : {}),
       groupSize: trip.groupSize,

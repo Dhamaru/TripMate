@@ -1,8 +1,10 @@
+import { cityLine, hasCities, routeLine, type Place } from "@shared/places";
 import { tripStyleName } from "@shared/tripStyles";
 import { Empty } from "@/components/page/PageParts";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
 import {
+  DayName,
   Room,
   RoomLoading,
   RoomNotice,
@@ -19,6 +21,7 @@ import type { ImageCredit } from "@/types/api.types";
 // allowlists what it sends (see trips.controller.ts).
 interface PublicTrip {
   destination: string;
+  places?: Place[];
   days: number;
   startDate?: string;
   endDate?: string;
@@ -86,6 +89,7 @@ export default function PublicTripPage() {
       <Stage destination={trip.destination} image={image}>
         <p className="stage-line">
           {tripDates(trip.days, trip.startDate, trip.endDate)}
+          {hasCities(trip) && <span data-testid="trip-route">{routeLine(trip)}</span>}
           <span>
             {group}
             {trip.travelStyle ? `, ${tripStyleName(trip).toLowerCase()} trip` : ""}
@@ -100,7 +104,7 @@ export default function PublicTripPage() {
               return (
                 <section key={i} className="plan-day">
                   <header>
-                    <h2>Day {index + 1}</h2>
+                    <DayName n={index + 1} city={cityLine(trip, index)} />
                     <span className="plan-date">{dayDate(trip.startDate, index)}</span>
                   </header>
                   {day.activities?.length ? (
