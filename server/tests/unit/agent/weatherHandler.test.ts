@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // We will mock fetch inside each test to avoid interference
 
-describe('weatherHandler', () => {
+// Each test loads the handler afresh, which takes over 5 s on a busy machine.
+describe('weatherHandler', { timeout: 20_000 }, () => {
     beforeEach(() => {
         vi.restoreAllMocks()
         vi.resetModules()

@@ -449,6 +449,26 @@ describe("Trip Room Permissions, Sanitization & Member Removal", () => {
       });
     }
 
+    it("the forecast reads a stored trip's expenses", async () => {
+      const s = await seedFriend();
+      await s.promote();
+      await TripModel.updateOne(
+        { _id: s.tripId },
+        {
+          $set: {
+            currency: "INR",
+            itinerary: [],
+            expenses: [{ amount: 700, currency: "INR", category: "Food", description: "Lunch" }],
+          },
+          $unset: { transitEstimate: "", costBreakdown: "" },
+        },
+      );
+      const res = await request(app)
+        .get(`/api/v1/trips/${s.tripId}/budget-forecast`)
+        .set("Authorization", `Bearer ${s.token}`);
+      expect(res.body.estimatedFinalCost).toBe(700);
+    });
+
     it("leaves the trip's packing list out of an invite viewer's own lists", async () => {
       const s = await seedFriend();
       const get = () =>

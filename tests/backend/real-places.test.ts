@@ -142,4 +142,48 @@ describe("budget of a saved trip", () => {
     const f = await new AiUtilitiesService().getBudgetForecast({ ...trip, expenses: [] });
     expect(f).toMatchObject({ burnRate: 0, estimatedFinalCost: 19085, alerts: [], pivots: [] });
   });
+
+  describe("how fast the money goes", () => {
+    const day = 86_400_000;
+    const from = (days: number) => new Date(Date.now() + days * day);
+    const going = { currency: "EUR", budget: 1000, days: 10, groupSize: 2, startDate: from(-1.5) };
+    const spent = (amount: number, more: object = {}) => ({
+      category: "Food",
+      amount,
+      currency: "EUR",
+      date: from(-1),
+      ...more,
+    });
+    const forecast = (expenses: object[], more: object = {}) =>
+      new AiUtilitiesService().getBudgetForecast({ ...going, ...more, expenses });
+
+    it("never adds rupees to euros", async () => {
+      const f = await forecast([spent(100), spent(5000, { currency: "INR" })]);
+      expect(f.alerts).toEqual([]);
+      expect(f.estimatedFinalCost).toBe(100);
+    });
+
+    it("leaves out the hotel and what was paid before the trip", async () => {
+      const f = await forecast([
+        spent(400, { category: "Accommodation" }),
+        spent(300, { category: "Transport", date: from(-30) }),
+        spent(60),
+      ]);
+      expect(f.burnRate).toBe(1);
+      expect(f.pivots).toEqual([]);
+    });
+
+    it("still says when daily spending is too fast", async () => {
+      const f = await forecast([spent(400)]);
+      expect(f.burnRate).toBe(2);
+      expect(f.alerts[0]).toBe("You are spending 100% faster than planned.");
+    });
+
+    it("counts a price per person for everyone", async () => {
+      const f = await forecast([], {
+        itinerary: [{ activities: [{ type: "museum", entryFee: 20 }] }],
+      });
+      expect(f.estimatedFinalCost).toBe(40);
+    });
+  });
 });

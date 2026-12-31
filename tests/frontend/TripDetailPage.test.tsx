@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import TripDetail from "../../client/src/pages/TripDetail";
 import { useTripStore, useAuthStore, useAgentStore } from "../../client/src/store";
@@ -180,5 +180,59 @@ describe("TripDetailPage", () => {
     renderTripDetail();
 
     expect(screen.getByText(/Opening your trip/i)).toBeInTheDocument();
+  });
+
+  it("the edit form keeps dates and days in step, and can clear the budget and dates", async () => {
+    vi.mocked(useAuthStore).mockReturnValue({
+      user: { id: "u1", firstName: "Asha" },
+      isLoading: false,
+      isAuthenticated: true,
+    } as any);
+    vi.mocked(useTripStore).mockReturnValue({
+      currentTrip: {
+        id: "trip-123",
+        userId: "u1",
+        destination: "Goa",
+        days: 3,
+        budget: 9000,
+        groupSize: 2,
+        travelStyle: "standard",
+        travelStyles: ["standard"],
+        startDate: "2027-03-01T00:00:00.000Z",
+        endDate: "2027-03-03T00:00:00.000Z",
+        itinerary: [],
+      },
+      fetchTrip: vi.fn(),
+      isLoading: false,
+      error: null,
+    } as any);
+    window.history.replaceState({}, "", "?edit=1");
+    const sent: any[] = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      if (init?.method === "PUT") sent.push(JSON.parse(String(init.body)));
+      return new Response("[]", { headers: { "Content-Type": "application/json" } });
+    });
+
+    renderTripDetail();
+    const field = (id: string) => screen.getByTestId<HTMLInputElement>(`input-edit-${id}`);
+    const type = (id: string, value: string) => fireEvent.change(field(id), { target: { value } });
+
+    type("start-date", "2027-03-10");
+    expect(field("end-date").value).toBe("2027-03-12");
+    type("duration", "5");
+    expect(field("end-date").value).toBe("2027-03-14");
+    type("duration", "99999999999");
+    expect(field("end-date").value).toBe("2027-03-14");
+    type("end-date", "2027-03-11");
+    expect(field("duration").value).toBe("2");
+
+    type("start-date", "");
+    type("budget", "");
+    expect(field("end-date").value).toBe("");
+    fireEvent.submit(screen.getByTestId("trip-edit-form"));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ budget: 0, startDate: null, endDate: null });
+    fetchSpy.mockRestore();
+    window.history.replaceState({}, "", "/");
   });
 });
