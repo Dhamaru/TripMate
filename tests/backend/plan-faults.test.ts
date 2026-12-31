@@ -13,6 +13,7 @@ import {
   kmBetween,
   placeTogether,
   sameName,
+  taxiMinutes,
 } from "@shared/realPlaces";
 import { tripMoney } from "@shared/tripMoney";
 
@@ -204,8 +205,73 @@ describe("places far away", () => {
     expect(stops[2].lat).toBeUndefined();
     expect(got.fewPlaces).toBe(true);
     for (const a of stops)
-      expect(a.routeFromPrevious?.travel_time_minutes ?? 0).toBeLessThanOrEqual(180);
+      expect(a.routeFromPrevious?.distance_km ?? 0).toBeLessThanOrEqual(DAY_TRIP_KM);
   }, 20000);
+
+  it("a flight doesn't cost the next stop its place in the plan", async () => {
+    const CANAIMA = { lat: 6.24, lon: -62.85 }; // 265 km from Santa Elena
+    map = {
+      "Salto Kamá": [hit("Salto Kamá", near(1))],
+      "Salto El Sapo": [hit("Salto El Sapo", CANAIMA)],
+      "Museo de Arte": [hit("Museo de Arte", CARACAS)],
+      "Flight to Canaima": [hit("Flight to Canaima", CARACAS)],
+    };
+    for (const type of ["travel", "flight", "sightseeing"]) {
+      const flight = { ...see("Flight to Canaima", 9000), type };
+      draft = [
+        [see("Salto Kamá"), flight, see("Salto El Sapo")],
+        [flight, see("Museo de Arte")],
+      ];
+      const got = await plan();
+      expect(got.planner, type).toBe("main");
+      const [one, two] = got.itinerary.map((d: any) => d.activities);
+      expect(one.map((a: any) => a.title)).toEqual([
+        "Salto Kamá",
+        "Flight to Canaima",
+        "Salto El Sapo",
+      ]);
+      expect(one[1].type).toBe("travel");
+      expect(one[1].lat).toBeUndefined();
+      expect(one[2]).toMatchObject(CANAIMA);
+      // Nobody takes a taxi across a flight, and its fare isn't an entry ticket.
+      expect(one[2].routeFromPrevious).toBeUndefined();
+      expect(one[1]).not.toHaveProperty("entryFee");
+      // Outside the trip's own area: it stays, without a pin we can't vouch for.
+      expect(two[1].title).toBe("Museo de Arte");
+      expect(two[1].lat).toBeUndefined();
+      expect(got.fewPlaces).toBeUndefined();
+    }
+  }, 30000);
+
+  it("keeps the draft when a day's only stop is far away", async () => {
+    map = { "El Fogón": [hit("El Fogón", CARACAS)] };
+    draft = [[see("Salto Kamá")], [eat("El Fogón")]];
+    const got = await plan();
+    expect(got.planner).toBe("main");
+    expect(got.itinerary[1].activities[0].lat).toBeUndefined();
+  }, 20000);
+
+  it("keeps the draft when it lists a hotel, night after night", async () => {
+    const stay = { ...see("Posada Los Pinos", 4000), type: "accommodation" };
+    draft = [
+      [see("Laxmi Vilas Palace", 50), stay],
+      [see("Sayaji Baug"), stay],
+    ];
+    const got = await plan({ destination: "Vadodara", budget: 20000 });
+    expect(got.planner).toBe("main");
+    for (const day of got.itinerary) {
+      expect(day.activities[1]).toMatchObject({ title: "Posada Los Pinos", type: "hotel" });
+      // Rooms are already in the estimate.
+      expect(day.activities[1]).not.toHaveProperty("entryFee");
+    }
+    expect(got.costBreakdown.activities).toBe(100);
+  }, 20000);
+
+  it("times a longer road at 50 km/h", () => {
+    expect(taxiMinutes(10)).toBe(35);
+    expect(taxiMinutes(30)).toBe(75);
+    expect(taxiMinutes(100)).toBe(135);
+  });
 
   it("gives an added stop no pin rather than a far one", async () => {
     map = { "El Fogón": [hit("El Fogón", CARACAS)], "Salto Kamá": [hit("Salto Kamá", near(1))] };

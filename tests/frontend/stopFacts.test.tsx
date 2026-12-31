@@ -5,10 +5,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ItineraryManager } from "@/components/itinerary/ItineraryManager";
 import { useAuthStore } from "@/store";
 
-const leg = (mode: string, travel_time_minutes: number) => ({
+const leg = (mode: string, travel_time_minutes: number, distance_km: number) => ({
   mode,
   travel_time_minutes,
-  distance_km: 1,
+  distance_km,
   from: "A",
   to: "B",
 });
@@ -40,24 +40,29 @@ it("says when a meal's price isn't known, and never that a stop is free", () => 
     { id: "a", title: "Nova Opção", type: "restaurant", cost: 0 },
     { id: "b", title: "Alfredo's", type: "cafe" },
     { id: "c", title: "Tumá Serö", type: "restaurant", cost: 650 },
+    { id: "e", title: "Added from Places", type: "food" },
     { id: "d", title: "Salto Kamá", type: "park", entryFee: 0 },
   ]);
   expect(text("a")).toContain("price not known");
   expect(text("b")).toContain("price not known");
+  expect(text("e")).toContain("price not known");
   expect(text("c")).toContain("650");
   expect(text("c")).not.toContain("not known");
   expect(text("d")).not.toContain("not known");
   expect(screen.queryByText(/\bfree\b/i)).toBeNull();
 });
 
-it("never shows a taxi ride over three hours", () => {
+it("asks to check a stop only when it's further than a day trip", () => {
   const text = show([
-    { id: "a", title: "A", type: "park", routeFromPrevious: leg("taxi", 1809) },
-    { id: "b", title: "B", type: "park", routeFromPrevious: leg("taxi", 180) },
-    { id: "c", title: "C", type: "park", routeFromPrevious: leg("walk", 9) },
+    { id: "a", title: "A", type: "park", routeFromPrevious: leg("taxi", 1809, 897) },
+    // Saved with the old estimate: 30 km/h all the way.
+    { id: "b", title: "B", type: "park", routeFromPrevious: leg("taxi", 371, 178) },
+    { id: "c", title: "C", type: "park", routeFromPrevious: leg("walk", 9, 0.7) },
+    { id: "d", title: "D", type: "park", routeFromPrevious: leg("taxi", 1809, 0) },
   ]);
   expect(text("a")).toContain("far from the last stop, check this place");
   expect(text("a")).not.toMatch(/1809|taxi/);
-  expect(text("b")).toContain("about 180 min by taxi from the last stop");
+  expect(text("d")).toContain("far from the last stop, check this place");
+  expect(text("b")).toContain("about 229 min by taxi from the last stop");
   expect(text("c")).toContain("about 9 min on foot from the last stop");
 });

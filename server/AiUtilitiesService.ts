@@ -19,6 +19,8 @@ import {
   sameName,
   spreadOver,
 } from "@shared/realPlaces";
+import { isStay, isTravel } from "@shared/planned";
+import { STOP_TYPES } from "./services/agents/FormattingAgent";
 import { AppError } from "./errors";
 
 type CacheEntry<T> = { data: T; expiresAt: number };
@@ -194,6 +196,9 @@ export class AiUtilitiesService {
    * of the day, is passed over for a nearer place of the same name. When the only place
    * with that name is far away, the stop isn't part of this trip and comes out. When the
    * match was some other place, the stop stays without a pin.
+   *
+   * A flight or other journey can really take them far, so the stops before and after one
+   * are held apart, and none after it comes out: at worst it has no pin.
    */
   private async locateStops(plan: any): Promise<any> {
     const area = await geocode(plan.destination).catch(() => null);
@@ -203,8 +208,9 @@ export class AiUtilitiesService {
       for (const stop of stops) {
         throwIfCancelled();
         const name = stop.placeName || stop.title;
-        const matches =
-          stop.lat !== undefined && stop.lon !== undefined
+        const matches = isTravel(stop)
+          ? []
+          : stop.lat !== undefined && stop.lon !== undefined
             ? [{ name, lat: stop.lat, lon: stop.lon }]
             : await this.findOnMap(name, plan.destination);
         found.push(
@@ -212,7 +218,14 @@ export class AiUtilitiesService {
         );
       }
       const near = found.map((matches) => matches.filter((m) => inReach(m, area)));
-      const spots = placeTogether(near, area);
+      const leaves = stops.findIndex(isTravel);
+      const spots: ({ lat: number; lon: number } | undefined)[] = [];
+      for (let from = 0; from < stops.length; ) {
+        const next = stops.findIndex((s, i) => i > from && isTravel(s));
+        const to = next < 0 ? stops.length : next;
+        spots.push(...placeTogether(near.slice(from, to), area));
+        from = to;
+      }
       const kept = stops.filter((stop, i) => {
         delete stop.lat;
         delete stop.lon;
@@ -220,10 +233,12 @@ export class AiUtilitiesService {
         if (spot) Object.assign(stop, { lat: spot.lat, lon: spot.lon });
         const best = found[i][0];
         const name = stop.placeName || stop.title;
-        return spot || !best || !sameName(name, best.name, plan.destination);
+        const travelled = leaves >= 0 && i > leaves;
+        return spot || travelled || !best || !sameName(name, best.name, plan.destination);
       });
       if (kept.length < stops.length) plan.fewPlaces = true;
-      day.activities = kept;
+      // A day with nothing left would throw the whole draft away: keep it, without pins.
+      if (kept.length) day.activities = kept;
     }
     return plan;
   }
@@ -1265,15 +1280,7 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
                   title: z.string(),
                   placeName: z.string().optional(),
                   address: z.string(),
-                  type: z.enum([
-                    "sightseeing",
-                    "restaurant",
-                    "cafe",
-                    "market",
-                    "museum",
-                    "temple",
-                    "park",
-                  ]),
+                  type: z.enum(STOP_TYPES),
                   // Left out when nobody knows it. 0 means free.
                   entryFee: z.number().optional(),
                   cost: z.number().optional(),
@@ -2001,7 +2008,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
           type === "cafe" ||
           title.toLowerCase().includes("lunch") ||
           title.toLowerCase().includes("dinner");
-        if (isFood || !title) continue;
+        // The same hotel each night isn't a sight said twice, nor is the flight back.
+        if (isFood || !title || isStay(activity) || isTravel(activity)) continue;
 
         const distinguishing = this.distinguishingTokens(title, destinationWords);
         if (distinguishing.size === 0) {
@@ -2088,6 +2096,8 @@ Now translate the following text from ${langName(from)} to ${langName(to)}, in t
 
           // A named place stays as it is, whether or not it's on our short list.
           if (!isStandIn(activity.placeName || activity.title, plan.destination)) continue;
+          // Nor does a hotel or a journey turn into a sight.
+          if (isStay(activity) || isTravel(activity)) continue;
 
           if (isFood && realRestaurants.length > 0) {
             // Pick next real restaurant

@@ -2,7 +2,7 @@
 // planner and the one that runs in the browser. Works in rupees; `fx` converts
 // the answer into the trip's currency.
 
-import { isFood } from "./planned";
+import { isFood, isStay, isTravel } from "./planned";
 import { CITY_ALIASES, CITY_PRICES, ROOM_PRICES_CHECKED, type CityPrices } from "./cityRates";
 
 /** Budget, mid-range, premium. */
@@ -287,6 +287,12 @@ function tidyPrices(a: Stop, mostPerMeal = Infinity) {
     const price = Number(a.cost) || 0;
     // Over the limit: no price rather than a smaller one for the same place.
     if (price <= 0 || price > mostPerMeal) delete a.cost;
+    return;
+  }
+  // Rooms and getting about are counted on their own, so here they'd count twice.
+  if (isStay(a) || isTravel(a)) {
+    delete a.entryFee;
+    delete a.cost;
     return;
   }
   const fee = feeOf(a);

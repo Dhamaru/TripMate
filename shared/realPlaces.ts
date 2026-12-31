@@ -150,6 +150,9 @@ export function placeTogether<T extends Point>(options: T[][], home?: Point | nu
   }
 }
 
+/** Minutes by taxi: 30 km/h around town, 50 on a longer road, plus 15 to find a ride and park. */
+export const taxiMinutes = (km: number) => Math.round((km / (km > 30 ? 50 : 30)) * 60 + 15);
+
 /**
  * How far each stop is from the one before, estimated in a straight line from
  * where the two are. A stop we couldn't find on the map gets no leg, and neither
@@ -165,8 +168,7 @@ export function addLegs(stops: LegStop[]) {
     to.routeFromPrevious = {
       mode: walk ? "walk" : "taxi",
       distance_km: Math.round(km * 100) / 100,
-      // 5 km/h on foot; 30 km/h in town, plus 15 minutes to find a ride and park.
-      travel_time_minutes: Math.max(1, Math.round((km / (walk ? 5 : 30)) * 60 + (walk ? 0 : 15))),
+      travel_time_minutes: walk ? Math.max(1, Math.round((km / 5) * 60)) : taxiMinutes(km),
       from: from.title || from.placeName,
       to: to.title || to.placeName,
     };

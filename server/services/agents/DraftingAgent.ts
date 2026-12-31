@@ -82,7 +82,7 @@ export class DraftingAgent {
       1. "title" and "placeName": the REAL NAME of the venue (e.g. "Kanaka Durga Temple", NOT "Temple Visit")
       2. "address": real street/area address
       3. "lat" and "lon": approximate GPS coordinates as floats
-      4. "type": one of sightseeing | restaurant | cafe | market | museum | temple | park
+      4. "type": one of sightseeing | restaurant | cafe | market | museum | temple | park | travel (a flight, train or other long journey)
       5. "duration_minutes" and "entryFee" as numbers ("entryFee" is the ticket price per person), and for a restaurant or cafe "cost", the price of one meal per person. Leave a price out if you don't know it: 0 means it is known to be free
       6. "time" in "HH:MM AM/PM" format
 
