@@ -545,6 +545,12 @@ html:has(.trip-page) {
   padding: 1rem 0;
   border-top: 1px solid var(--hair);
 }
+/* A country, under Money or Emergency numbers. */
+.ready-item h4 {
+  margin-top: 0.5rem;
+  font-weight: 600;
+  color: var(--soft);
+}
 .ready-item .link {
   display: inline-flex;
   align-items: center;
