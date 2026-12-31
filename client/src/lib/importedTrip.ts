@@ -1,3 +1,6 @@
+import { newRow, toPlaces, type CityRow } from "@/components/trip/PlacesEditor";
+import { placesFromDays } from "@shared/places";
+
 interface ImportForm {
   scheduleText: string;
   startDate: string;
@@ -6,11 +9,24 @@ interface ImportForm {
   currency: string;
 }
 
+/** A pasted plan with the cities found in it, to check before saving. Unchanged if there's one. */
+export function withCities(plan: any) {
+  const { places, others } = placesFromDays(plan.itinerary);
+  if (places.length < 2) return plan;
+  const cities: CityRow[] = places.map((p) => newRow({ name: p.name, days: String(p.days) }));
+  return { ...plan, cities, others, joined: places[places.length - 1].name };
+}
+
 /** A pasted plan, as read by Atlas, turned into the trip to save. */
 export const importedTrip = (parsed: any, form: ImportForm, dietaryPreferences: string[]) => ({
   // Names only: "from the hotel" isn't where they set off.
   origin: form.scheduleText.match(/\bfrom\s+((?:\p{Lu}[\p{L}\p{M}]+ ?)+)/u)?.[1].trim() || "",
-  destination: parsed.destination || "Multi-city Trip",
+  destination:
+    parsed.cities?.[0].name.trim() ||
+    parsed.destination ||
+    placesFromDays(parsed.itinerary).places[0]?.name ||
+    "Multi-city Trip",
+  places: parsed.cities?.length > 1 ? toPlaces(parsed.cities) : undefined,
   budget: form.budget ? parseFloat(form.budget) : undefined,
   days: parsed.itinerary.length,
   groupSize: parseInt(form.groupSize) || 1,

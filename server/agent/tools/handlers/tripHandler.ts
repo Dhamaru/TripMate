@@ -2,6 +2,7 @@
 
 import type { ToolResult } from "../../types";
 import { TripModel, UserModel } from "@shared/schema";
+import { hasCities, placeOn, placesOf } from "@shared/places";
 import { requireTripAccessAsync } from "../rbac";
 
 export async function tripHandler(
@@ -63,6 +64,14 @@ export async function tripHandler(
         data: {
           id: doc._id,
           destination: doc.destination,
+          // Which days are in which city, on a trip with several.
+          ...(hasCities(doc) && {
+            cities: placesOf(doc).map(({ name, days, fare }) => ({
+              name,
+              days,
+              fareToGetHere: fare,
+            })),
+          }),
           days: doc.days,
           groupSize: doc.groupSize,
           budget: doc.budget,
@@ -84,10 +93,11 @@ export async function tripHandler(
           endDate: doc.endDate,
           // Vote maps are keyed by account id (an email for Google sign-ups)
           // and this goes to Gemini, so they stay out.
-          itinerary: (doc.itinerary || []).map((day: any) => {
+          itinerary: (doc.itinerary || []).map((day: any, i: number) => {
             const plain = typeof day?.toObject === "function" ? day.toObject() : day;
             return {
               ...plain,
+              ...(hasCities(doc) && { city: placeOn(doc, i).name }),
               activities: (plain?.activities || []).map(
                 // Whether a stop is on the map is useful; the numbers only invite guesses.
                 ({ userVotes: _votes, lat, lon, latitude, longitude, ...activity }: any) => ({

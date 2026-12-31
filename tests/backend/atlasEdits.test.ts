@@ -8,6 +8,7 @@ import request from "supertest";
 import { SessionModel, TripModel, UserModel } from "@shared/schema";
 import { runAgentLoop } from "../../server/agent/agentLoop";
 import { executeTool } from "../../server/agent/tools/executor";
+import { tripsListHandler } from "../../server/agent/tools/handlers/tripsListHandler";
 import { config } from "../../server/config";
 import { app } from "../../server/index";
 import { PendingAgentActionModel } from "../../server/models/PendingAgentAction";
@@ -138,6 +139,54 @@ const press = (id: string, user = "asha") =>
 const trip = async () => (await TripModel.findById(tripId).lean()) as any;
 const stop = async (id: string) =>
   (await trip()).itinerary.flatMap((d: any) => d.activities).find((a: any) => a.id === id);
+
+describe("a trip through several cities", () => {
+  beforeEach(() =>
+    TripModel.updateOne(
+      { _id: tripId },
+      {
+        $set: {
+          days: 3,
+          places: [
+            { id: "g", name: "Goa, India", days: 1 },
+            { id: "h", name: "Hampi", days: 2, fare: 900 },
+          ],
+        },
+      },
+    ),
+  );
+
+  it("looks a stop up in the city of its own day", async () => {
+    await ask([[edit({ action: "fill_locations" })]]);
+    expect(resolveCoordinates.mock.calls).toEqual([["Dinner at Thalassa", "Hampi"]]);
+    resolveCoordinates.mockClear();
+    const add = (dayIndex: number, title: string) => ({
+      action: "add_activity",
+      dayIndex,
+      activity: { title },
+    });
+    await ask([[edit(add(0, "Baga"), add(2, "Virupaksha"))]]);
+    expect(resolveCoordinates.mock.calls).toEqual([
+      ["Baga", "Goa, India"],
+      ["Virupaksha", "Hampi"],
+    ]);
+  });
+
+  it("tells Atlas the cities and the city of each day", async () => {
+    const { told } = await ask([[["get_trip_details", {}]]]);
+    expect(told[0].data.cities).toEqual([
+      { name: "Goa, India", days: 1 },
+      { name: "Hampi", days: 2, fareToGetHere: 900 },
+    ]);
+    expect(told[0].data.itinerary.map((d: any) => d.city)).toEqual([
+      "Goa, India",
+      "Hampi",
+      "Hampi",
+    ]);
+    const list = await tripsListHandler({}, "asha");
+    expect((list.data as any).trips[0].cities).toEqual(["Goa, India", "Hampi"]);
+  });
+});
 
 describe("the twelve cases", () => {
   it("1. one new time is saved, said back, and can be undone", async () => {

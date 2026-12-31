@@ -6,7 +6,7 @@ import { config } from "../../server/config";
 import { connectDB, closeDB, clearDB } from "../helpers/db";
 import { createUser } from "../helpers/factories";
 import { tidyImportedPlan } from "../../server/services/importedPlan";
-import { importedTrip } from "@/lib/importedTrip";
+import { importedTrip, withCities } from "@/lib/importedTrip";
 
 const TEXT = "Day 1 - Baga Beach\nDay 2 - Fort Aguada, then the flight home";
 let token = "";
@@ -133,6 +133,40 @@ describe("a pasted plan", () => {
   ])("reads the price %s", (cost, amount) => {
     const plan = { itinerary: [{ activities: [{ title: "x", cost }] }] };
     expect(tidyImportedPlan(plan).itinerary[0].activities[0].cost).toBe(amount);
+  });
+  it("through several cities is saved with its cities, every stop on its own day", async () => {
+    const at = (location: string | null, title: string) => ({
+      location,
+      activities: [{ title, time: "10:00 AM" }],
+    });
+    const itinerary = [
+      at("Jaipur", "Hawa Mahal"),
+      at(null, "Amber Fort"),
+      at("Agra", "Taj Mahal"),
+      at("Delhi, India", "Red Fort"),
+      at("Delhi", "Lotus Temple"),
+    ];
+    model(says({ ...PLAN, destination: "Rajasthan", itinerary }));
+    const plan = withCities((await read()).body);
+    const { status, body } = await save(plan);
+    expect(status).toBe(201);
+    expect(body).toMatchObject({ destination: "Jaipur", days: 5 });
+    expect(body.places.map((p: any) => [p.name, p.days])).toEqual([
+      ["Jaipur", 2],
+      ["Agra", 1],
+      ["Delhi, India", 2],
+    ]);
+    expect(body.itinerary.map((d: any) => d.activities[0].title)).toEqual(
+      itinerary.map((d) => d.activities[0].title),
+    );
+  });
+  it("to one city is saved as it always was", async () => {
+    model(says(PLAN));
+    const plan = (await read()).body;
+    expect(withCities(plan)).toBe(plan);
+    const { body } = await save(plan);
+    expect(body.destination).toBe("Goa");
+    expect(body.places).toBeUndefined();
   });
   it("says so when there's no plan in the text", async () => {
     model(says({ destination: "", itinerary: [] }));

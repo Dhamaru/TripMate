@@ -1,3 +1,4 @@
+import { PLACES_MAX } from "./constants";
 import { isTravel, type PlannedStop } from "./planned";
 
 /** One of the cities on a trip, in the order they're visited. */
@@ -91,6 +92,31 @@ export const citiesSeen = (
     trip.currency || "INR",
     Number(trip.groupSize) || 1,
   ]);
+
+/**
+ * The cities of a pasted plan, from the city written on each day. A day without one
+ * takes the city before. `others` are the ones past the limit: their days go to the last.
+ */
+export function placesFromDays(days: { location?: unknown }[]): {
+  places: Omit<Place, "id">[];
+  others: string[];
+} {
+  const names = days.map((d) => (typeof d?.location === "string" ? d.location.trim() : ""));
+  const places: Omit<Place, "id">[] = [];
+  const others: string[] = [];
+  let now = names.find(Boolean) ?? "";
+  for (const name of names) {
+    if (name) now = name;
+    const last = places[places.length - 1];
+    if (last && sameCity(last.name, now)) last.days++;
+    else if (places.length < PLACES_MAX) places.push({ name: now.slice(0, 200), days: 1 });
+    else {
+      last.days++;
+      if (!others.some((o) => sameCity(o, now))) others.push(now);
+    }
+  }
+  return { places, others };
+}
 
 /** The city a day is in. `from` is set on the day you travel there. */
 export function placeOn(

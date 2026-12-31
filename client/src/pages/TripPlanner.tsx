@@ -1,4 +1,4 @@
-import { importedTrip } from "@/lib/importedTrip";
+import { importedTrip, withCities } from "@/lib/importedTrip";
 import { useState, useRef, useEffect } from "react";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
@@ -584,7 +584,7 @@ export default function TripPlanner() {
       // auto-creating the trip the instant the parse succeeds, with no
       // chance to see what the AI actually understood from the pasted
       // text before it becomes a real trip.
-      setImportPreview(parsed);
+      setImportPreview(withCities(parsed));
     } catch (err: any) {
       console.error("[ImportSchedule] Error:", err);
       toast({
@@ -1143,6 +1143,8 @@ export default function TripPlanner() {
           <ImportPlanPreview
             plan={importPreview}
             money={fx.both}
+            currency={importForm.currency}
+            people={Number(importForm.groupSize) || 1}
             isCreating={createTripMutation.isPending}
             onChange={setImportPreview}
             onConfirm={handleConfirmImportTrip}

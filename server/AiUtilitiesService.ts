@@ -2666,6 +2666,7 @@ Rules:
 - Extract each day as a separate entry. Lines like "27th ...", "Day 3 ...", "May 31 ..." each start a new day.
 - Build a time-blocked schedule (wake-up to dinner) from what the user described — don't invent a different trip, structure and enrich THEIRS.
 - Sequence a day's stops to avoid backtracking (furthest first, work back toward the stay) where the user's own text leaves the order ambiguous.
+- location: only the city or town that day belongs to, spelled the same way every time: where they sleep that night, so the arrival city on a travel day and the base city on a day trip. On the last day, the city they leave from. Never an area, sight or hotel.
 - Travel legs (flight/drive/train/trek): type "travel", include from/to, 15 min buffer added to any travel-time estimate.
 - Sightseeing/temple/museum/park/market: type matches; NEVER repeat the same landmark under a reworded title across days.
 - Meals: type "restaurant" or "cafe", a real specific place name (not "lunch" or "local restaurant"), with time and cost.

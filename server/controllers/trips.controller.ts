@@ -1361,13 +1361,13 @@ export const parseSchedule = asyncHandler(
       // otherwise get served to a user who asked for Nov-15.
       // The leading number is the prompt's: raise it when the instructions change what
       // is saved, so plans read under the old ones aren't handed back. 2: prices are
-      // for one person. Food needs are added only when there are some: they decide which
+      // for one person. 3: each day says which city it's in. Food needs are added only when there are some: they decide which
       // stops are marked.
       const diet = needs.length ? `|${needs.join(",").toLowerCase()}` : "";
       const hash = crypto
         .createHash("sha256")
         .update(
-          `2|${sanitizedScheduleText}|${groupSize}|${budgetBracket}|${normalizedCurrency.toUpperCase()}|${startDateStr || "none"}${diet}`,
+          `3|${sanitizedScheduleText}|${groupSize}|${budgetBracket}|${normalizedCurrency.toUpperCase()}|${startDateStr || "none"}${diet}`,
         )
         .digest("hex");
 

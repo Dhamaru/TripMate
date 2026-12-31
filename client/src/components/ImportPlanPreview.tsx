@@ -4,10 +4,21 @@ import { Button } from "@/components/ui/button";
 import { DietCheck } from "@/components/DietCheck";
 import { slotOf } from "@shared/dietCheck";
 import { SpotTime, sortByTime } from "@/components/room/RoomParts";
+import {
+  PlacesEditor,
+  placesProblem,
+  toPlaces,
+  type CityRow,
+} from "@/components/trip/PlacesEditor";
+import { PLACES_MAX } from "@shared/constants";
+import { cityLine, placeOn, routeLine, short } from "@shared/places";
 
 interface ImportPlanPreviewProps {
+  /** What was read. `cities` when there are several, `others` the ones past the limit. */
   plan: any;
   money: (amount: number) => string;
+  currency?: string;
+  people?: number;
   isCreating: boolean;
   onChange: (plan: any) => void;
   onConfirm: () => void;
@@ -22,12 +33,15 @@ function DayPlan({
   index,
   money,
   destination,
+  city,
   onStop,
 }: {
   day: any;
   index: number;
   money: ImportPlanPreviewProps["money"];
   destination?: string;
+  /** Which city it's in, on a trip with several. */
+  city: string;
   onStop: (old: any, next: any) => void;
 }) {
   const stops: any[] = Array.isArray(day.activities) ? sortByTime(day.activities) : [];
@@ -36,7 +50,7 @@ function DayPlan({
     <section className="plan-day">
       <header className="flex-wrap">
         <h2>Day {day.day || index + 1}</h2>
-        <p className="plan-date">{[day.location, day.theme].filter(Boolean).join(", ")}</p>
+        <p className="plan-date">{[city || day.location, day.theme].filter(Boolean).join(", ")}</p>
       </header>
       {day.headlineExperience && <p className="mt-1 font-semibold">{day.headlineExperience}</p>}
       {day.weatherNote && <p className="text-muted-foreground">{day.weatherNote}</p>}
@@ -83,6 +97,8 @@ function DayPlan({
 export function ImportPlanPreview({
   plan,
   money,
+  currency = "INR",
+  people = 1,
   isCreating,
   onChange,
   onConfirm,
@@ -90,6 +106,10 @@ export function ImportPlanPreview({
 }: ImportPlanPreviewProps) {
   const days = Array.isArray(plan?.itinerary) ? plan.itinerary : [];
   const count = plan?.days || days.length;
+  const rows: CityRow[] = plan?.cities ?? [];
+  const places = toPlaces(rows);
+  const problem = rows.length ? placesProblem(rows, days.length) : "";
+  const route = { destination: places[0]?.name ?? "", days: days.length, places };
   const changeStop = (old: any, next: any) =>
     onChange({
       ...plan,
@@ -103,7 +123,7 @@ export function ImportPlanPreview({
       <h2>Is this right?</h2>
       <p className="mt-1">
         {[
-          plan?.destination,
+          routeLine(route) || places[0]?.name || plan?.destination,
           `${count} ${count === 1 ? "day" : "days"}`,
           `${tripStyleName({ travelStyle: plan?.tripStyle })} trip`,
           BRACKET[plan?.budgetBracket],
@@ -112,8 +132,40 @@ export function ImportPlanPreview({
           .join(", ")}
       </p>
       {plan?.notes && <p className="mt-2 text-muted-foreground">{plan.notes}</p>}
+      {rows.length > 0 && (
+        <fieldset className="mt-6" data-testid="import-cities">
+          <legend className="font-semibold">Which days are in which city?</legend>
+          <p className="mb-3 mt-1 text-muted-foreground">
+            The days stay in the order you pasted. You can move a city after saving.
+          </p>
+          {plan.others?.length > 0 && (
+            <p className="mb-3 font-semibold" data-testid="import-others">
+              A trip can have {PLACES_MAX} cities, so the days in{" "}
+              {plan.others.map(short).join(", ")} are under {short(plan.joined)}. No day or stop is
+              left out.
+            </p>
+          )}
+          <PlacesEditor
+            rows={rows}
+            onChange={(cities) => onChange({ ...plan, cities })}
+            currency={currency}
+            people={people}
+            planned
+          />
+          {problem && (
+            <p role="alert" className="mt-3 font-semibold" data-testid="cities-problem">
+              {problem}
+            </p>
+          )}
+        </fieldset>
+      )}
       <div className="mt-5 flex flex-wrap gap-3">
-        <Button type="button" onClick={onConfirm} disabled={isCreating}>
+        <Button
+          type="button"
+          onClick={onConfirm}
+          disabled={isCreating || !!problem}
+          data-testid="button-save-import"
+        >
           {isCreating ? "Saving your trip" : "Save this trip"}
         </Button>
         <Button type="button" variant="outline" onClick={onCancel} disabled={isCreating}>
@@ -133,7 +185,8 @@ export function ImportPlanPreview({
           key={i}
           day={day}
           index={i}
-          destination={plan?.destination}
+          city={problem ? "" : cityLine(route, i)}
+          destination={rows.length ? placeOn(route, i).name : plan?.destination}
           onStop={changeStop}
         />
       ))}
