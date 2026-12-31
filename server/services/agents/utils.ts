@@ -4,7 +4,7 @@ export function isQuotaError(error: any): boolean {
   return (
     error?.status === 429 ||
     error?.status === 402 ||
-    /rate limit|quota|resource.?exhausted|prepayment|insufficient balance/i.test(
+    /status (402|429)|rate limit|quota|resource.?exhausted|prepayment|insufficient balance/i.test(
       error?.message || "",
     )
   );

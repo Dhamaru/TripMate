@@ -372,12 +372,12 @@ describe("Import My Plan — parse-schedule endpoint", () => {
       expect(res.body.error).toContain("3000");
     });
 
-    it("rejects scheduleText with no capitalized location word", async () => {
+    it("rejects the same word over and over", async () => {
       const res = await request(app)
         .post("/api/v1/trips/parse-schedule")
         .set("Authorization", `Bearer ${token}`)
         .send({
-          scheduleText: "day 1 go to the beach, day 2 visit some place, day 3 return home again",
+          scheduleText: "asdf asdf asdf asdf asdf asdf",
           groupSize: "1",
         });
       expect(res.status).toBe(400);
