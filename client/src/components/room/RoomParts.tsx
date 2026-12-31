@@ -261,10 +261,17 @@ export function SpotTime({ time }: { time?: string }) {
   );
 }
 
-/** Where a spot is, unless that's just its name again. */
+/** Where a spot is, unless its name already says so. */
 export function placeLine(spot: { title?: string; placeName?: string }): string {
-  const plain = (s?: string) => (s || "").trim().replace(/\s+/g, " ").toLowerCase();
-  return spot.title && plain(spot.title) !== plain(spot.placeName) ? spot.placeName || "" : "";
+  const words = (s?: string) =>
+    ` ${(s || "")
+      .toLowerCase()
+      .replace(/['’]/g, "")
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+      .trim()} `;
+  return spot.title && !words(spot.title).includes(words(spot.placeName))
+    ? spot.placeName || ""
+    : "";
 }
 
 interface ScoreProps {

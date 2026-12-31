@@ -804,6 +804,45 @@ html:has(.trip-page) {
     top: 116px;
   }
 }
+/* The trip page uses the width a big screen has: a wider sheet, and each day's name
+   beside its stops instead of above them. */
+@container room (min-width: 1200px) {
+  .trip-page :is(.hero-bar, .hero-open, .room-sheet) {
+    --pad: max(3rem, calc((100cqi - 84rem) / 2));
+  }
+  .trip-page .plan-day {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    column-gap: 2rem;
+    padding-top: 1.5rem;
+  }
+  .trip-page .plan-day > header {
+    display: block;
+    grid-row: 1 / span 4;
+    align-self: start;
+    position: sticky;
+    top: 8.25rem;
+  }
+  .trip-page .plan-day > :not(header) {
+    grid-column: 2;
+  }
+  .trip-page .plan-day > header + ol {
+    margin-top: 0;
+  }
+  .trip-page .plan-day > .plan-empty {
+    padding-top: 0.25rem;
+  }
+}
+/* An empty panel this wide says so in the middle. */
+@container room (min-width: 860px) {
+  .room-sheet .empty {
+    padding-block: 3rem;
+    text-align: center;
+  }
+  .room-sheet .empty :is(p, .trail) {
+    margin-inline: auto;
+  }
+}
 @container room (max-width: 599.98px) {
   .hero-bar:has([data-testid="vote-jump-bar"]) .bar-invite {
     display: none;

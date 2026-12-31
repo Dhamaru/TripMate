@@ -6,6 +6,7 @@ import {
   Room,
   RoomLoading,
   RoomNotice,
+  placeLine,
   SpotTime,
   Stage,
   dayDate,
@@ -110,9 +111,7 @@ export default function PublicTripPage() {
                           <SpotTime time={a.time} />
                           <div>
                             <h3>{a.title || a.placeName}</h3>
-                            {a.title && a.placeName && a.placeName !== a.title && (
-                              <p className="spot-place">{a.placeName}</p>
-                            )}
+                            {placeLine(a) && <p className="spot-place">{placeLine(a)}</p>}
                           </div>
                         </li>
                       ))}

@@ -742,6 +742,10 @@ html:not(.light) .stage-poster {
     width: 100%;
     max-width: 46rem;
   }
+  /* Pages that show a trip fill their half; forms stay easy to read. */
+  .room-main:has(> .glance, > .plan) {
+    max-width: 64rem;
+  }
   .join {
     padding: 2.5rem 3rem 2rem;
     gap: 1.5rem;
