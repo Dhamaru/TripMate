@@ -2014,8 +2014,8 @@ export default function TripDetail() {
                     setContext({ currentTripId: id, currentPage: "trip-detail" });
                     if (!isChatOpen) toggleChat();
                     void sendMessage(
-                      `Generate a packing list for my trip to ${trip.destination} and save it to this trip. ` +
-                        `Check the destination's weather for the trip dates first and tailor the list to it ` +
+                      `Generate a packing list for my trip to ${routeLine(trip) || trip.destination} and save it to this trip. ` +
+                        `Check ${cities.length ? "each city's" : "the destination's"} weather for the trip dates first and tailor the list to it ` +
                         `(rain gear, warm layers, sun protection as appropriate).`,
                     );
                     // The packing page opens on this trip, where the list will land.

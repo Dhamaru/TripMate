@@ -4,6 +4,7 @@
 
 import { nanoid } from "nanoid";
 import { TripModel } from "@shared/schema";
+import { placeOn, type PlacesTrip } from "@shared/places";
 import { FeasibilityModeler } from "../services/FeasibilityModeler";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants } from "../notifications";
@@ -242,7 +243,7 @@ export class TripEdits {
         try {
           // Each one is read against the trip as the ones before it leave it.
           const { plan } = replay(batch.base, [...batch.changes, ...changes], "");
-          changes.push(await this.read(plan, request, batch.trip.destination, missing, until));
+          changes.push(await this.read(plan, request, batch.trip, missing, until));
         } catch (err) {
           if (!(err instanceof ChangeError)) throw err;
           problems.push(requests.length > 1 ? `Change ${i + 1}: ${err.message}` : err.message);
@@ -345,13 +346,14 @@ export class TripEdits {
   private async read(
     plan: Plan,
     { action, dayIndex, toDayIndex, activityId, activity, activities }: StopRequest,
-    destination: string,
+    trip: PlacesTrip,
     missing: string[],
     until: number,
   ): Promise<Change> {
     if (action === "fill_locations") {
-      return this.pins(plan, dayIndex, destination, missing, until);
+      return this.pins(plan, dayIndex, trip, missing, until);
     }
+    const cityOf = (i: number) => placeOn(trip, i).name;
     if (dayIndex === undefined) throw new ChangeError("Which day? dayIndex is missing.");
     const day = dayIndex;
     const stops = plan.itinerary[day]?.activities ?? [];
@@ -364,7 +366,7 @@ export class TripEdits {
     if (action === "add_activity") {
       if (!activity?.title) throw new ChangeError("The new stop needs a name.");
       const stop = { ...tidy(activity), id: nanoid(8) };
-      await this.pin(stop, destination, missing, until);
+      await this.pin(stop, cityOf(day), missing, until);
       return { kind: "addStop", day, stop };
     }
     if (action === "replace_day") {
@@ -375,7 +377,7 @@ export class TripEdits {
       for (const [i, stop] of result.entries()) {
         // A stop that's staying put keeps its pin: looking it up again could move it.
         if (hasPin(stop)) continue;
-        await this.pin(stop, destination, missing, until);
+        await this.pin(stop, cityOf(day), missing, until);
         if (hasPin(stop)) Object.assign(next[i], { lat: stop.lat, lon: stop.lon });
       }
       const seen = fingerprint(stops);
@@ -408,7 +410,7 @@ export class TripEdits {
     if (replace || ["title", "placeName", "address", "location"].some((k) => k in set)) {
       const after = editStop(at.item, set);
       if (!hasPin(after)) {
-        await this.pin(after, destination, missing, until);
+        await this.pin(after, cityOf(at.day), missing, until);
         if (hasPin(after)) Object.assign(set, { lat: after.lat, lon: after.lon });
       }
     }
@@ -418,7 +420,7 @@ export class TripEdits {
   private async pins(
     plan: Plan,
     dayIndex: number | undefined,
-    destination: string,
+    trip: PlacesTrip,
     missing: string[],
     until: number,
   ): Promise<Change> {
@@ -434,7 +436,7 @@ export class TripEdits {
       await Promise.all(
         without.slice(i, i + 4).map(async ({ day, stop }) => {
           const copy: Record<string, any> = { ...stop };
-          await this.pin(copy, destination, missing, until);
+          await this.pin(copy, placeOn(trip, day).name, missing, until);
           if (hasPin(copy)) {
             found.push({ day, ref: stop.id || stop.title, lat: copy.lat, lon: copy.lon });
           }

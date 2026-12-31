@@ -194,13 +194,11 @@ export const parseScheduleSchema = z.object({
     })
     .superRefine((data, ctx) => {
       if (data.scheduleText.length < 20) return; // .min() above already reports this
-      // A real schedule reads out place names, which are near-universally
-      // capitalized in English text ("Goa", "Baga Beach", "Fort Aguada").
-      // Deliberately loose — this only needs to catch clearly-empty or
-      // gibberish input ("asdf asdf asdf"), not verify the location is
-      // real; AiUtilitiesService.parseSchedule and its downstream
-      // grounding pass are what actually verify real places.
-      if (!/[A-Z][a-zA-Z]{2,}/.test(data.scheduleText)) {
+      // Deliberately loose: it only catches empty or repeated input ("asdf asdf
+      // asdf"). No capitals needed: people type in lower case on a phone, and
+      // Hindi or Telugu has none.
+      const words = data.scheduleText.toLowerCase().match(/[\p{L}\p{M}]{3,}/gu) ?? [];
+      if (new Set(words).size < 3) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message:

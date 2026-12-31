@@ -3,6 +3,7 @@
 import { fullTripReadFilter } from "../utils/tripSanitizer";
 import { Request, Response, NextFunction } from "express";
 import { JournalEntryModel, TripModel } from "@shared/schema";
+import { routeLine } from "@shared/places";
 import { NotFoundError, InternalServerError, ForbiddenError, BadRequestError } from "../errors";
 import OpenAI from "openai";
 import { runAgentLoop } from "../agent/agentLoop";
@@ -215,7 +216,7 @@ export const generateRecap = async (req: Request, res: Response, next: NextFunct
     }));
 
     const prompt = buildRecapPrompt(entriesMapped, {
-      destination: trip.destination,
+      destination: routeLine(trip) || trip.destination,
       startDate: (trip.startDate ?? new Date()).toISOString(),
       endDate: (trip.endDate ?? new Date()).toISOString(),
     });

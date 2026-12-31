@@ -40,12 +40,18 @@ export const toPlaces = (rows: CityRow[]): Place[] =>
     ...(i && r.fare.trim() !== "" && Number(r.fare) >= 0 ? { fare: Number(r.fare) } : {}),
   }));
 
-/** What's still wrong with the list, in words for the person filling it in. "" when it's fine. */
-export function placesProblem(rows: CityRow[]): string {
+/**
+ * What's still wrong with the list, in words for the person filling it in. "" when it's fine.
+ * `planDays`: the days of a plan that's already written, which the cities have to share out.
+ */
+export function placesProblem(rows: CityRow[], planDays?: number): string {
   const places = toPlaces(rows);
   if (places.some((p) => !p.name)) return "Name every city, or remove the empty one.";
   if (places.some((p) => p.days < 1)) return "Give every city at least one day.";
-  if (places.reduce((n, p) => n + p.days, 0) > 365) return "A trip can be up to 365 days.";
+  const total = places.reduce((n, p) => n + p.days, 0);
+  if (total > 365) return "A trip can be up to 365 days.";
+  if (planDays !== undefined && total !== planDays)
+    return `The plan has ${planDays} ${planDays === 1 ? "day" : "days"}, and the cities add up to ${total}.`;
   if (rows.some((r, i) => i && Number(r.fare) < 0)) return "A fare can't be less than zero.";
   const twice = places.find((p, i) => i && sameCity(p.name, places[i - 1].name));
   return twice ? `${short(twice.name)} is there twice in a row. Give it more days instead.` : "";
@@ -62,11 +68,14 @@ export function PlacesEditor({
   onChange,
   currency,
   people,
+  planned,
 }: {
   rows: CityRow[];
   onChange: (rows: CityRow[]) => void;
   currency: string;
   people: number;
+  /** The days are written already: the list only says which city each one is in. */
+  planned?: boolean;
 }) {
   const list = useRef<HTMLOListElement>(null);
   const [said, setSaid] = useState("");
@@ -86,12 +95,12 @@ export function PlacesEditor({
     focus(`[data-city="${rows[i].id}"] [data-move="${edge ? -by : by}"]`);
   };
   const remove = (i: number) => {
-    onChange(
-      settle(
-        rows,
-        rows.filter((_, n) => n !== i),
-      ),
-    );
+    const left = rows.filter((_, n) => n !== i);
+    // Its days are still in the plan, so the city next to it takes them.
+    const heir = rows[i - 1] ?? rows[1];
+    const both = `${(Number(heir.days) || 0) + (Number(rows[i].days) || 0)}`;
+    const next = planned ? left.map((r) => (r === heir ? { ...r, days: both } : r)) : left;
+    onChange(settle(rows, next));
     setSaid(`${called(rows[i], i)} removed.`);
     focus(`[data-city="${(rows[i + 1] ?? rows[i - 1]).id}"] input`);
   };
@@ -157,7 +166,7 @@ export function PlacesEditor({
             </div>
             {rows.length > 1 && (
               <div className="city-tools">
-                {([-1, 1] as const).map((by) => (
+                {(planned ? [] : ([-1, 1] as const)).map((by) => (
                   <button
                     key={by}
                     type="button"

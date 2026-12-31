@@ -1,3 +1,4 @@
+import { importedTrip, withCities } from "@/lib/importedTrip";
 import { useState, useRef, useEffect } from "react";
 import { guessHomeCurrency } from "@/lib/homeCurrency";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
@@ -583,7 +584,7 @@ export default function TripPlanner() {
       // auto-creating the trip the instant the parse succeeds, with no
       // chance to see what the AI actually understood from the pasted
       // text before it becomes a real trip.
-      setImportPreview(parsed);
+      setImportPreview(withCities(parsed));
     } catch (err: any) {
       console.error("[ImportSchedule] Error:", err);
       toast({
@@ -596,50 +597,9 @@ export default function TripPlanner() {
     }
   };
 
-  // Builds the actual createTrip payload from a parsed plan — split out
-  // from handleImportSchedule since it now runs at confirm-time (after
-  // the preview), not immediately on parse success.
-  const buildImportTripData = (parsed: any) => ({
-    origin:
-      importForm.scheduleText
-        .match(/from\s+([A-Za-z ]+)/i)?.[1]
-        ?.split(" to ")[0]
-        ?.trim() || "",
-    destination: parsed.destination || "Multi-city Trip",
-    budget: importForm.budget ? parseFloat(importForm.budget) : undefined,
-    days: parsed.days || parsed.itinerary.length,
-    groupSize: parseInt(importForm.groupSize) || 1,
-    travelStyle: "standard" as const,
-    currency: importForm.currency || "INR",
-    dietaryPreferences: tripForm.dietaryPreferences,
-    status: "planning" as const,
-    startDate: parsed.startDate
-      ? new Date(parsed.startDate)
-      : importForm.startDate
-        ? new Date(importForm.startDate)
-        : undefined,
-    notes: parsed.notes || "",
-    // Spread ...day first so the enrichment pass's day-level fields
-    // (theme, location, wakeUpTime, headlineExperience,
-    // departureReminder, dayBudget, weatherNote) survive — the explicit
-    // fields after override only what needs a real transform
-    // (dayIndex/day/date), not a full field rename.
-    itinerary: parsed.itinerary.map((day: any, idx: number) => ({
-      ...day,
-      dayIndex: idx,
-      day: day.day || idx + 1,
-      date: day.date ? new Date(day.date) : undefined,
-      activities: (day.activities || []).map((act: any) => ({
-        ...act,
-        title: act.title || "Activity",
-        address: act.address || act.to || act.from || "",
-      })),
-    })),
-  });
-
   const handleConfirmImportTrip = () => {
     if (!importPreview) return;
-    createTripMutation.mutate(buildImportTripData(importPreview));
+    createTripMutation.mutate(importedTrip(importPreview, importForm, tripForm.dietaryPreferences));
   };
 
   const handleCancelImportPreview = () => {
@@ -1085,8 +1045,9 @@ export default function TripPlanner() {
         document.querySelector('[data-testid="budget-too-low"]') ?? titleRef.current
       )?.scrollIntoView({ block: "start" });
   }, [draft, editing, tooLow, planning]);
+  const importTo = importPreview?.cities?.[0]?.name || importPreview?.destination;
   const fx = useTripFx(
-    (planMode === "import" ? importPreview?.destination : draft?.ask.destination) ?? "",
+    (planMode === "import" ? importTo : draft?.ask.destination) ?? "",
     planMode === "import" ? importForm.currency : draft?.ask.currency,
   );
 
@@ -1101,7 +1062,7 @@ export default function TripPlanner() {
   const plan = draft?.plan;
   const cost: PlanCost | undefined = plan?.cost;
   const showDraft = !!draft && !editing && !planning;
-  const place = (planMode === "import" ? importPreview?.destination : trip.destination) || "";
+  const place = (planMode === "import" ? importTo : trip.destination) || "";
   const dayCount =
     planMode === "import"
       ? Number(importPreview?.days)
@@ -1173,6 +1134,7 @@ export default function TripPlanner() {
                 type="button"
                 aria-pressed={planMode === "import"}
                 onClick={() => setPlanMode("import")}
+                data-testid="button-have-plan"
               >
                 I have a plan
               </button>
@@ -1184,6 +1146,8 @@ export default function TripPlanner() {
           <ImportPlanPreview
             plan={importPreview}
             money={fx.both}
+            currency={importForm.currency}
+            people={Number(importForm.groupSize) || 1}
             isCreating={createTripMutation.isPending}
             onChange={setImportPreview}
             onConfirm={handleConfirmImportTrip}
@@ -1212,12 +1176,14 @@ export default function TripPlanner() {
                 }}
                 rows={8}
                 required
+                data-testid="textarea-import"
               />
             </Field>
             <div className="trip-form-pair">
               <Field id="import-group-size" label="How many of you?" error={importErrors.groupSize}>
                 <GroupSizeSelect
                   id="import-group-size"
+                  testId="select-import-group-size"
                   value={importForm.groupSize}
                   invalid={!!importErrors.groupSize}
                   options={[...GROUP_SIZES, ["15", "10 to 20 people"], ["30", "More than 20"]]}
@@ -1261,7 +1227,7 @@ export default function TripPlanner() {
                 />
               </div>
             </Field>
-            <Button type="submit" size="lg" disabled={isParsing}>
+            <Button type="submit" size="lg" disabled={isParsing} data-testid="button-read-plan">
               {isParsing ? "Reading your plan" : "Read my plan"}
             </Button>
           </form>
