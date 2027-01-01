@@ -49,10 +49,20 @@ export const deletePackingListTemplate = asyncHandler(
   },
 );
 
+// A list made for a trip goes with the trip and the people on it.
+async function isOwnList(list: { userId?: string; tripId?: unknown }, userId: string) {
+  if (String(list.userId) !== userId) return false;
+  return !list.tripId || !(await TripModel.exists({ _id: list.tripId, ...notOn(userId) }));
+}
+const notOn = (userId: string) => ({
+  userId: { $ne: userId },
+  "collaborators.userId": { $ne: userId },
+});
+
 // Who may change a list: its creator, the trip's owner, or an editor on the
 // trip. (The trip owner used to be refused on a list a collaborator made.)
 async function canEditList(list: { userId?: string; tripId?: unknown }, userId: string) {
-  if (list.userId === userId) return true;
+  if (await isOwnList(list, userId)) return true;
   if (!list.tripId) return false;
   return !!(await TripModel.exists({
     _id: list.tripId,
@@ -198,7 +208,14 @@ export const getPackingLists = asyncHandler(
       const tripIds = await TripModel.find({
         ...fullTripReadFilter(userId),
       }).distinct("_id");
-      query = { $or: [{ userId }, { tripId: { $in: tripIds.map(String) } }] };
+      const mine = await PackingListModel.find({ userId }).distinct("tripId");
+      const left = await TripModel.find({
+        _id: { $in: mine.filter(Boolean) },
+        ...notOn(String(userId)),
+      }).distinct("_id");
+      query = {
+        $or: [{ userId, tripId: { $nin: left } }, { tripId: { $in: tripIds.map(String) } }],
+      };
     }
 
     const lists = await PackingListModel.find(query).sort({ createdAt: -1 });
@@ -257,7 +274,7 @@ export const deletePackingList = asyncHandler(
 
     const trip = list.tripId ? await TripModel.findById(list.tripId) : null;
 
-    if (list.userId !== userId.toString() && trip?.userId !== userId.toString()) {
+    if (!(await isOwnList(list, String(userId))) && trip?.userId !== userId.toString()) {
       throw new ForbiddenError("Only the owner can delete this packing list");
     }
 
@@ -327,7 +344,7 @@ export const duplicatePackingList = asyncHandler(
     // Same read-access rule as getPackingLists: owner, or any collaborator
     // on the trip (not just editors — duplicating just makes you a new,
     // independent copy, it doesn't mutate the original).
-    if (source.userId !== userId.toString()) {
+    if (!(await isOwnList(source, String(userId)))) {
       if (source.tripId) {
         const trip = await TripModel.findOne({
           _id: source.tripId,
