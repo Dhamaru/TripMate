@@ -82,7 +82,7 @@ function hashFor(
   bracket: string,
   currency: string,
   startDate?: string,
-  prompt = "2|",
+  prompt = "3|",
 ) {
   return crypto
     .createHash("sha256")
@@ -168,7 +168,7 @@ describe("Import My Plan — parse-schedule endpoint", () => {
     it("doesn't reuse a plan read under the old instructions", async () => {
       const { token } = await signup();
       const bracket = new AiUtilitiesService().getBudgetBracket(undefined, 5, 1, "INR");
-      const old = hashFor(VALID_SCHEDULE, 1, bracket, "INR", undefined, "");
+      const old = hashFor(VALID_SCHEDULE, 1, bracket, "INR", undefined, "2|");
       await ImportPlanCacheModel.create({
         hash: old,
         structuredJson: { ...CANNED_PARSED, destination: "OLD_PRICES" },

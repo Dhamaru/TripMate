@@ -173,7 +173,10 @@ describe("a trip through several cities", () => {
   });
 
   it("tells Atlas the cities and the city of each day", async () => {
+    // What the pasted plan said, before the city was renamed.
+    await TripModel.updateOne({ _id: tripId }, { $set: { "itinerary.1.location": "Hospet" } });
     const { told } = await ask([[["get_trip_details", {}]]]);
+    expect(JSON.stringify(told[0])).not.toContain("Hospet");
     expect(told[0].data.cities).toEqual([
       { name: "Goa, India", days: 1 },
       { name: "Hampi", days: 2, fareToGetHere: 900 },

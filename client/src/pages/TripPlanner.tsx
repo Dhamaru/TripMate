@@ -1045,8 +1045,9 @@ export default function TripPlanner() {
         document.querySelector('[data-testid="budget-too-low"]') ?? titleRef.current
       )?.scrollIntoView({ block: "start" });
   }, [draft, editing, tooLow, planning]);
+  const importTo = importPreview?.cities?.[0]?.name || importPreview?.destination;
   const fx = useTripFx(
-    (planMode === "import" ? importPreview?.destination : draft?.ask.destination) ?? "",
+    (planMode === "import" ? importTo : draft?.ask.destination) ?? "",
     planMode === "import" ? importForm.currency : draft?.ask.currency,
   );
 
@@ -1061,7 +1062,7 @@ export default function TripPlanner() {
   const plan = draft?.plan;
   const cost: PlanCost | undefined = plan?.cost;
   const showDraft = !!draft && !editing && !planning;
-  const place = (planMode === "import" ? importPreview?.destination : trip.destination) || "";
+  const place = (planMode === "import" ? importTo : trip.destination) || "";
   const dayCount =
     planMode === "import"
       ? Number(importPreview?.days)

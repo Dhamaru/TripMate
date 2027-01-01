@@ -12,6 +12,7 @@ import { queryClient } from "@/lib/queryClient";
 import HelpCenter from "@/pages/support/HelpCenter";
 import NotFound from "@/pages/not-found";
 import { useAuthStore } from "@/store";
+import { placesFromDays } from "@shared/places";
 import { tripStyleName } from "@shared/tripStyles";
 
 vi.mock("@/components/layout/Layout", () => ({
@@ -123,6 +124,7 @@ describe("a pasted plan through several cities", () => {
     show("North Goa", "South Goa", "South Goa");
     fireEvent.click(screen.getByTestId("button-city-remove-1"));
     expect(plan.cities.map((c: any) => [c.name, c.days])).toEqual([["North Goa", "3"]]);
+    expect(headings()).toEqual(["North Goa", "North Goa", "North Goa"]);
     expect(screen.queryByTestId("cities-problem")).toBeNull();
     const trip = importedTrip(plan, form, []);
     expect(trip).toMatchObject({ destination: "North Goa", days: 3, places: undefined });
@@ -130,6 +132,21 @@ describe("a pasted plan through several cities", () => {
       "Stop 1",
       "Stop 2",
       "Stop 3",
+    ]);
+  });
+
+  it("knows one city by two spellings, and cuts a name too long to save", () => {
+    const long = "x".repeat(250);
+    const { places } = placesFromDays(
+      ["São Paulo", "Sao Paulo", long, long, "पुणे", "पणे", 7, null].map((location) => ({
+        location,
+      })),
+    );
+    expect(places.map((p) => [p.name.length, p.days])).toEqual([
+      [9, 2],
+      [200, 2],
+      [4, 1],
+      [3, 3],
     ]);
   });
 
@@ -147,7 +164,11 @@ describe("a pasted plan through several cities", () => {
     expect(screen.getByTestId("import-others")).toHaveTextContent(
       "the days in F, G are under E. No day or stop is left out.",
     );
-    expect(toPlaces(plan.cities).map((p) => [p.name, p.days])).toEqual([
+    const places = toPlaces(plan.cities).map((p) => [p.name, p.days]);
+    // Changed since: who's under whom isn't known any more.
+    fireEvent.click(screen.getByTestId("button-city-remove-4"));
+    expect(screen.queryByTestId("import-others")).toBeNull();
+    expect(places).toEqual([
       ["A", 1],
       ["B", 1],
       ["C", 1],

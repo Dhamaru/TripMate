@@ -10,6 +10,7 @@ import {
   toPlaces,
   type CityRow,
 } from "@/components/trip/PlacesEditor";
+import { citiesText } from "@/lib/importedTrip";
 import { PLACES_MAX } from "@shared/constants";
 import { cityLine, placeOn, routeLine, short } from "@shared/places";
 
@@ -138,11 +139,11 @@ export function ImportPlanPreview({
           <p className="mb-3 mt-1 text-muted-foreground">
             The days stay in the order you pasted. You can move a city after saving.
           </p>
-          {plan.others?.length > 0 && (
+          {plan.others?.length > 0 && citiesText(rows) === plan.asRead && (
             <p className="mb-3 font-semibold" data-testid="import-others">
               A trip can have {PLACES_MAX} cities, so the days in{" "}
-              {plan.others.map(short).join(", ")} are under {short(plan.joined)}. No day or stop is
-              left out.
+              {plan.others.map(short).join(", ")} are under {short(places[places.length - 1].name)}.
+              No day or stop is left out.
             </p>
           )}
           <PlacesEditor
@@ -185,7 +186,7 @@ export function ImportPlanPreview({
           key={i}
           day={day}
           index={i}
-          city={problem ? "" : cityLine(route, i)}
+          city={problem ? "" : cityLine(route, i) || short(route.destination)}
           destination={rows.length ? placeOn(route, i).name : plan?.destination}
           onStop={changeStop}
         />

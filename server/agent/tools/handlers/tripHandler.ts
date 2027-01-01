@@ -97,7 +97,8 @@ export async function tripHandler(
             const plain = typeof day?.toObject === "function" ? day.toObject() : day;
             return {
               ...plain,
-              ...(hasCities(doc) && { city: placeOn(doc, i).name }),
+              // `location` is what a pasted plan said, before anyone changed the cities.
+              ...(hasCities(doc) && { city: placeOn(doc, i).name, location: undefined }),
               activities: (plain?.activities || []).map(
                 // Whether a stop is on the map is useful; the numbers only invite guesses.
                 ({ userVotes: _votes, lat, lon, latitude, longitude, ...activity }: any) => ({
