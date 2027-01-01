@@ -843,8 +843,11 @@ export const planTrip = asyncHandler(async (req: Request, res: Response, next: N
 
 export const reverseGeocode = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
-    const { lat, lon } = req.query;
-    if (!lat || !lon) throw new BadRequestError("Missing lat or lon");
+    if (!req.query.lat || !req.query.lon) throw new BadRequestError("Missing lat or lon");
+    const lat = Number(req.query.lat);
+    const lon = Number(req.query.lon);
+    if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180))
+      throw new BadRequestError("Those aren't map coordinates");
 
     try {
       const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`;
