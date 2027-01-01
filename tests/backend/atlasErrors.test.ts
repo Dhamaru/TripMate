@@ -302,6 +302,8 @@ describe("what reaches the chat", () => {
     [["Try {", '"name": "Ri'], /^Try$/],
     [['Times: [["Louvre","9"],["Orsay","10"]] and ', "done."], /^Times:\s+and done\.$/],
     [["Pick [1,", '{"a":2}] now'], /^Pick\s+now$/],
+    [["Hours: ", `{"L'Orangerie":"9 AM"} as of today`], /^Hours:\s+as of today$/],
+    [["Open [9, 17) each day. Book first."], /^Open \[9, 17\) each day\. Book first\.$/],
     [["See {'name': 'Ritz'} there"], /^See\s+there$/],
     [
       ['The sign says ["Closed"] today, days [1, 2].'],
@@ -460,6 +462,18 @@ describe("changes that could be made twice, or lost", () => {
     expect(done.pendingConfirmations[0].summary).toBe(
       "Finalize the 3-day itinerary for Paris? These stops would go: Dinner, Louvre, Dinner and 3 more.",
     );
+    // Moved to another day, a stop keeps its price; a new ticket price is named.
+    const moved = await ask(
+      finalize(
+        { activities: [{ title: "Louvre", entryFee: 90 }] },
+        { activities: [{ title: "Dinner" }, { title: "Louvre" }, { title: "Dinner" }] },
+        { activities: [{ title: "Dinner" }, { title: "Louvre" }] },
+      ),
+      {},
+    );
+    expect(moved.done.pendingConfirmations[0].summary).toBe(
+      "Finalize the 3-day itinerary for Paris? These prices would change: Louvre ticket from none to ₹90.",
+    );
     const same = await ask(
       finalize(
         { activities: [{ title: "Dinner", cost: 400 }, { title: "Louvre" }] },
@@ -535,6 +549,23 @@ describe("changes that could be made twice, or lost", () => {
     const second = await ask(unpack(), {});
     expect((await press(first.done.pendingConfirmations[0].id)).status).toBe(404);
     expect((await press(second.done.pendingConfirmations[0].id)).body.success).toBe(true);
+  });
+
+  it("keeps the price of a stop a new plan moves to another day", async () => {
+    const { done } = await ask(
+      call("finalize_trip_plan", {
+        itinerary: [
+          { activities: [{ title: "Louvre" }] },
+          { activities: [{ title: "Dinner" }, { title: "Dinner" }, { title: "Louvre" }] },
+          { activities: [{ title: "Dinner" }, { title: "Louvre" }] },
+        ],
+      }),
+      {},
+    );
+    expect((await press(done.pendingConfirmations[0].id)).body.success).toBe(true);
+    const day2 = ((await TripModel.findById(tripId).lean()) as any).itinerary[1].activities;
+    expect(day2.map((s: any) => s.cost)).toEqual([900, 900, 1500]);
+    expect(new Set(day2.map((s: any) => s.id)).size).toBe(3);
   });
 
   it("puts two things to pack on one list", async () => {

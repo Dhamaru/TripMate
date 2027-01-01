@@ -26,6 +26,35 @@ const nameOf = (stop: any) =>
     .trim()
     .toLowerCase();
 
+/** The stops of each new day. One that was already in the plan, on that day or moved from
+ * another, keeps its map pin, price, notes and anything else left out. */
+function mergeDays(trip: any, next: any[]): any[][] {
+  const days: any[] = trip?.itinerary ?? [];
+  const stays = (stop: any, at: number) =>
+    next.some(
+      (day, i) =>
+        placeOf(day, i) === at &&
+        (day?.activities ?? []).some(
+          (s: any) => (s.id && s.id === stop.id) || nameOf(s) === nameOf(stop),
+        ),
+    );
+  const moved = days.flatMap((day, at) =>
+    (day?.activities ?? []).filter((stop: any) => nameOf(stop) && !stays(stop, at)),
+  );
+  return next.map((day, i) => {
+    const own = [...(days[placeOf(day, i)]?.activities ?? [])];
+    return (day?.activities ?? []).map((stop: any) => {
+      const [merged] = editDay([...own, ...moved], [stop]);
+      // Each old stop is used once: two dinners are two stops.
+      for (const list of [own, moved]) {
+        const taken = list.findIndex((s) => s.id && s.id === merged.id);
+        if (taken >= 0) list.splice(taken, 1);
+      }
+      return merged;
+    });
+  });
+}
+
 /** What a new plan takes away from the trip's: stops, and prices people have seen. */
 export function planLosses(trip: any, itinerary: unknown): { gone: string[]; prices: string[] } {
   const days: any[] = trip?.itinerary ?? [];
@@ -39,15 +68,19 @@ export function planLosses(trip: any, itinerary: unknown): { gone: string[]; pri
       return at < 0 && nameOf(stop);
     })
     .map((stop: any) => String(stop.title).trim());
-  const prices = next.flatMap((day, i) => {
-    const old: any[] = days[placeOf(day, i)]?.activities ?? [];
-    return editDay(old, day?.activities ?? []).flatMap((stop: any) => {
+  const old = days.flatMap((day) => day?.activities ?? []);
+  const prices = mergeDays(trip, next)
+    .flat()
+    .flatMap((stop: any) => {
       const was = old.find((s) => s.id && s.id === stop.id);
-      if (!was || (was.cost ?? null) === (stop.cost ?? null)) return [];
-      const price = (s: any) => (s.cost == null ? "none" : money(s.cost, trip.currency));
-      return [`${was.title} from ${price(was)} to ${price(stop)}`];
+      const price = (amount: unknown) => (amount == null ? "none" : money(amount, trip.currency));
+      return ["cost", "entryFee"]
+        .filter((k) => was && (was[k] ?? null) !== (stop[k] ?? null))
+        .map(
+          (k) =>
+            `${was.title}${k === "entryFee" ? " ticket" : ""} from ${price(was[k])} to ${price(stop[k])}`,
+        );
     });
-  });
   return { gone, prices };
 }
 
@@ -58,7 +91,7 @@ export const planMark = (trip: any): string =>
     .update(
       JSON.stringify(
         (trip?.itinerary ?? []).map((day: any) =>
-          (day?.activities ?? []).map((s: any) => [s.title, s.time, s.cost, s.notes]),
+          (day?.activities ?? []).map((s: any) => [s.title, s.time, s.cost, s.entryFee, s.notes]),
         ),
       ),
     )
@@ -106,15 +139,9 @@ export async function tripPlannerHandler(
         durationMs: Date.now() - start,
       };
 
-    // A stop already on that day keeps its map pin, price and anything else left out.
-    // New ones get theirs from the lookup getTrip starts.
-    const planned = itinerary.map((day: any, i: number) => ({
-      ...day,
-      activities: editDay(
-        doc.itinerary?.[day.dayIndex ?? i]?.activities || [],
-        day.activities || [],
-      ),
-    }));
+    // New stops get their map pin from the lookup getTrip starts.
+    const stops = mergeDays(doc, itinerary);
+    const planned = itinerary.map((day: any, i: number) => ({ ...day, activities: stops[i] }));
 
     const cleanedItinerary = planned.map((day: any, dIdx: number) => ({
       dayIndex: day.dayIndex ?? dIdx,

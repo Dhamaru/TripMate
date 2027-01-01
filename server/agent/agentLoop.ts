@@ -618,6 +618,7 @@ export async function runAgentLoop(
 
     // The raw provider error ("402 status code (no body)") used to be shown
     // to users; it's logged above, users get a plain message.
+    if (input.signal?.aborted) return dropped();
     const sorry = "Atlas is temporarily unavailable. Please try again in a few minutes.";
     unsay();
     say(sorry);
@@ -703,7 +704,7 @@ export async function runAgentLoop(
 
 /** A reply with a code block, or that turns into data: not shown until it has been checked. */
 const MAYBE_JSON = /^\s*[{[]|```|\{\s*(["']|$)|\[\s*([{["]|$)/;
-const DATA = /\{\s*(["'])[^"'\n]*\1\s*:|\[\s*(?:[{[]|"[^"]*"\s*[,\]]|-?\d[\d.]*\s*,)/g;
+const DATA = /\{\s*(?:"[^"\n]*"|'[^'\n]*')\s*:|\[\s*(?:[{[]|"[^"]*"\s*[,\]]|-?\d[\d.]*\s*,)/g;
 /** ["Closed"] and [1, 2] can be part of a sentence. */
 const inSentence = (v: unknown) =>
   Array.isArray(v) &&
@@ -735,7 +736,7 @@ export function withoutJson(text: string): string {
   for (let hit; (hit = DATA.exec(rest));) {
     const end = endOfJson(rest, hit.index);
     const part = rest.slice(hit.index, end < 0 ? undefined : end);
-    let data = end < 0 || /^\[?\s*\{/.test(part);
+    let data = end < 0 ? !/^\[\s*[-\d]/.test(part) : /^\[?\s*\{/.test(part);
     try {
       data = !inSentence(JSON.parse(part));
     } catch {

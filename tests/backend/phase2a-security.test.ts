@@ -19,6 +19,7 @@ vi.mock("../../server/models/PendingAgentAction", () => ({
     findOne: vi.fn(),
     findOneAndUpdate: vi.fn(),
     updateOne: vi.fn(),
+    updateMany: vi.fn(),
   },
 }));
 vi.mock("../../server/services/SocketService", () => ({
