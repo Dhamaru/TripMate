@@ -8,6 +8,7 @@ import {
   signinIpLimiter,
   signupLimiter,
   guestLimiter,
+  passwordCheckLimiter,
   passwordResetLimiter,
 } from "../middleware/rateLimit.middleware";
 import crypto from "crypto";
@@ -176,18 +177,20 @@ router.post("/google/disconnect", requireAuth, async (req, res, next) => {
 router.post(
   "/change-password",
   requireAuth,
+  passwordCheckLimiter,
   validate(changePasswordSchema),
   authController.changePassword,
 );
 router.put(
   "/change-password",
   requireAuth,
+  passwordCheckLimiter,
   validate(changePasswordSchema),
   authController.changePassword,
 ); // Support both
 router.get("/user/export", requireAuth, authController.exportUserData);
-router.post("/delete-account", requireAuth, authController.deleteAccount);
-router.delete("/delete-account", requireAuth, authController.deleteAccount); // Support both
+router.post("/delete-account", requireAuth, passwordCheckLimiter, authController.deleteAccount);
+router.delete("/delete-account", requireAuth, passwordCheckLimiter, authController.deleteAccount); // Support both
 
 router.get("/sessions", requireAuth, async (req, res) => {
   try {
