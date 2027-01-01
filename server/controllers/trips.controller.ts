@@ -31,6 +31,7 @@ import {
   refreshTransitEstimate,
 } from "../services/transitEstimate";
 import { googleFetch, type QuotaUser } from "../services/billedQuota";
+import { withoutVotes } from "../services/removeVotes";
 import { findPhoto } from "../services/tripPhoto";
 import { handPicked } from "@shared/handPicked";
 import { dietNeeds, dietNote, keepDietMarks } from "@shared/dietCheck";
@@ -92,6 +93,7 @@ export const createTrip = asyncHandler(async (req: Request, res: Response, next:
     userId,
   });
   if (tripData.itinerary) {
+    for (const day of tripData.itinerary) day.activities = day.activities.map(withoutVotes);
     ensureActivityIds(tripData.itinerary);
     ensureDayIndexes(tripData.itinerary);
   }
