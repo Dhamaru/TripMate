@@ -6,7 +6,7 @@ import { nanoid } from "nanoid";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants, tellGroupAboutVote } from "../notifications";
 import { votingClosed } from "../utils/votingView";
-import { countedVotes, voteKeyOf } from "../services/removeVotes";
+import { countedVotes, voteKeyOf, withoutVotes } from "../services/removeVotes";
 import { countTripEvent } from "../services/dailyCounts";
 import { ACTIVITY_FIELD_NAMES } from "../schemas/itinerary.schemas";
 import { slotOf } from "@shared/dietCheck";
@@ -410,7 +410,18 @@ export const reorderItinerary = asyncHandler(
               time: a.time,
             })),
           }))
-        : itinerary; // legacy activities without ids: nothing to match on
+        : // legacy activities without ids: nothing to match on, so take what was
+          // sent, but keep the votes we have on file
+          itinerary.map((day: any) => ({
+            ...day,
+            activities: (day?.activities || []).map((a: any) => {
+              const { votes, vibeSignals, userVotes } = ((a?.id && byId.get(a.id)) || {}) as any;
+              return {
+                ...withoutVotes(a),
+                ...(userVotes && { votes, vibeSignals, userVotes }),
+              };
+            }),
+          }));
 
       const trip = await TripModel.findOneAndUpdate(
         { ...accessFilter, updatedAt: current.updatedAt },

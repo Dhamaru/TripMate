@@ -5,6 +5,12 @@ export const voteKeyOf = (userId: unknown) => Buffer.from(String(userId)).toStri
 
 type Votes = Record<string, 1 | -1>;
 
+/** A stop without its votes. toggleVote looks after those. */
+export function withoutVotes<T extends object>(stop: T): T {
+  const { votes, vibeSignals, userVotes, myVote, ...rest } = stop as any;
+  return rest;
+}
+
 /**
  * The saved form of a spot's votes. Everyone's vote is kept; only people who
  * are going count in the score.
