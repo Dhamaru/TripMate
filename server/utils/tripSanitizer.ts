@@ -169,9 +169,16 @@ export function sanitizeTripForGuest(trip: any, viewerUserId?: string | null): a
   };
 }
 
+/** A trip as a member sees it. The invite link belongs to whoever organises the trip. */
 export function attachMyVoteToTrip(trip: any, viewerUserId?: string | null): any {
   const plain = toPlain(trip);
-  if (!plain || !viewerUserId) return plain;
+  if (!plain) return plain;
+  if (String(plain.userId) !== String(viewerUserId || "")) {
+    delete plain.inviteToken;
+    delete plain.inviteEnabled;
+    delete plain.inviteExpiresAt;
+  }
+  if (!viewerUserId) return plain;
   const out = isOut(plain, viewerUserId);
   const voteKey = Buffer.from(String(viewerUserId)).toString("base64url");
   const withMine = (a: any) => {

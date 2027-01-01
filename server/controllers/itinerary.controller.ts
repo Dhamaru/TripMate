@@ -117,7 +117,7 @@ export const addActivity = asyncHandler(async (req: Request, res: Response, next
     groupKey: `itinerary-updated:${tripId}`,
   });
 
-  res.status(201).json(trip);
+  res.status(201).json(attachMyVoteToTrip(trip, String(userId)));
 });
 
 /** Takes a stop out of one day and puts it in another, whole: votes, price and place go with it.
@@ -231,7 +231,7 @@ export const updateActivity = asyncHandler(
       groupKey: `itinerary-updated:${tripId}`,
     });
 
-    res.json(trip);
+    res.json(attachMyVoteToTrip(trip, String(userId)));
   },
 );
 
@@ -279,7 +279,7 @@ export const deleteActivity = asyncHandler(
       });
     }
 
-    res.json(trip);
+    res.json(attachMyVoteToTrip(trip, String(userId)));
   },
 );
 
@@ -334,7 +334,7 @@ export const trimItinerary = asyncHandler(
       });
     }
 
-    res.json(trip);
+    res.json(attachMyVoteToTrip(trip, String(userId)));
   },
 );
 

@@ -200,7 +200,7 @@ export const removeCollaborator = asyncHandler(
     res.json(
       shouldSanitize
         ? sanitizeTripForGuest(updatedTrip, userId ? String(userId) : undefined)
-        : updatedTrip,
+        : attachMyVoteToTrip(updatedTrip, String(userId)),
     );
   },
 );
