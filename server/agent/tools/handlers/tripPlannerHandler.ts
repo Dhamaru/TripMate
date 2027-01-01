@@ -2,9 +2,9 @@
 
 import type { ToolResult } from "../../types";
 import { TripModel } from "@shared/schema";
-import { hasCities } from "@shared/places";
 import { requireTripAccessAsync } from "../rbac";
-import { editDay } from "../../tripChanges";
+import crypto from "crypto";
+import { editDay, money } from "../../tripChanges";
 
 /** Which day of the trip this is, from 0. The model numbers them from 1, or not at all. */
 const placeOf = (day: any, i: number): number => day?.dayIndex ?? (day?.day ? day.day - 1 : i);
@@ -15,15 +15,61 @@ export function wrongDays(trip: any, itinerary: unknown): string {
   const has = Math.max(Number(trip.days) || 0, trip.itinerary?.length ?? 0);
   const at = new Set(sent.map(placeOf));
   const everyDayOnce = at.size === sent.length && sent.every((_, i) => at.has(i));
-  // More days than its cities have would belong to none of them.
-  if (everyDayOnce && (hasCities(trip) ? sent.length === has : sent.length >= has)) return "";
+  if (everyDayOnce && (!has || sent.length === has)) return "";
+  if (sent.length > has)
+    return `The trip has ${has} days and this plan has ${sent.length}. Nothing was changed. The person can add days on the trip page first.`;
   return `The trip has ${has} days and this plan has ${sent.length}. Nothing was changed. To change some of the days, use modify_itinerary. To replace the whole plan, send every day once.`;
 }
+
+const nameOf = (stop: any) =>
+  String(stop?.title ?? "")
+    .trim()
+    .toLowerCase();
+
+/** What a new plan takes away from the trip's: stops, and prices people have seen. */
+export function planLosses(trip: any, itinerary: unknown): { gone: string[]; prices: string[] } {
+  const days: any[] = trip?.itinerary ?? [];
+  const next: any[] = Array.isArray(itinerary) ? itinerary : [];
+  const left = next.flatMap((day) => (day?.activities ?? []).map(nameOf));
+  const gone = days
+    .flatMap((day) => day?.activities ?? [])
+    .filter((stop: any) => {
+      const at = left.indexOf(nameOf(stop));
+      if (at >= 0) left.splice(at, 1);
+      return at < 0 && nameOf(stop);
+    })
+    .map((stop: any) => String(stop.title).trim());
+  const prices = next.flatMap((day, i) => {
+    const old: any[] = days[placeOf(day, i)]?.activities ?? [];
+    return editDay(old, day?.activities ?? []).flatMap((stop: any) => {
+      const was = old.find((s) => s.id && s.id === stop.id);
+      if (!was || (was.cost ?? null) === (stop.cost ?? null)) return [];
+      const price = (s: any) => (s.cost == null ? "none" : money(s.cost, trip.currency));
+      return [`${was.title} from ${price(was)} to ${price(stop)}`];
+    });
+  });
+  return { gone, prices };
+}
+
+/** The plan a card was made for. Map pins and photos are filled in later, so they don't count. */
+export const planMark = (trip: any): string =>
+  crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify(
+        (trip?.itinerary ?? []).map((day: any) =>
+          (day?.activities ?? []).map((s: any) => [s.title, s.time, s.cost, s.notes]),
+        ),
+      ),
+    )
+    .digest("hex");
 
 export async function tripPlannerHandler(
   args: {
     tripId: string;
     itinerary: any[];
+    /** planMark() of the trip when the card was shown. */
+    basedOn?: string;
   },
   contextUserId?: string,
 ): Promise<ToolResult> {
@@ -53,6 +99,12 @@ export async function tripPlannerHandler(
     // Asked again here: the trip may have changed since the card was shown.
     const refused = wrongDays(doc, itinerary);
     if (refused) return { success: false, error: refused, durationMs: Date.now() - start };
+    if (args.basedOn && args.basedOn !== planMark(doc))
+      return {
+        success: false,
+        error: "The plan has changed since Atlas suggested this. Ask Atlas again.",
+        durationMs: Date.now() - start,
+      };
 
     // A stop already on that day keeps its map pin, price and anything else left out.
     // New ones get theirs from the lookup getTrip starts.

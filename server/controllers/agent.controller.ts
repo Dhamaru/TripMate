@@ -69,6 +69,7 @@ function logReply(
 
 export const chat = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const start = Date.now();
+  const signal = whenClosed(res); // before anything is waited for, or a hang-up is missed
   const { tripId, message, context: clientContext } = req.body;
   const userId = req.user?._id || req.user?.id;
   if (!userId) throw new UnauthorizedError();
@@ -106,7 +107,7 @@ export const chat = asyncHandler(async (req: Request, res: Response, next: NextF
       },
       conversationHistory: history,
       conversationKey,
-      signal: whenClosed(res),
+      signal,
     },
     {
       openai: emptyOpenai,
@@ -139,6 +140,7 @@ export const chat = asyncHandler(async (req: Request, res: Response, next: NextF
 
 export const stream = async (req: Request, res: Response, next: NextFunction) => {
   const start = Date.now();
+  const signal = whenClosed(res);
   try {
     const { tripId, message, context: clientContext } = req.query;
     const userId = req.user?._id || req.user?.id;
@@ -225,7 +227,7 @@ export const stream = async (req: Request, res: Response, next: NextFunction) =>
           tokensSent = true;
           res.write(`data: ${JSON.stringify({ type: "token", content: token })}\n\n`);
         },
-        signal: whenClosed(res),
+        signal,
         onReset: (text) => {
           res.write(`data: ${JSON.stringify({ type: "reset", content: text })}\n\n`);
         },

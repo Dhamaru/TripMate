@@ -10,13 +10,14 @@ import { requireTripAccessAsync } from "../rbac";
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Atlas can add several things in the same breath: each has to see the list the last one made. */
-export function packingListToolHandler(
-  ...call: Parameters<typeof changeList>
-): Promise<ToolResult> {
-  const next = queue.then(() => changeList(...call));
+export function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const next = queue.then(work);
   queue = next.catch(() => {});
   return next;
 }
+
+export const packingListToolHandler = (...call: Parameters<typeof changeList>) =>
+  oneAtATime(() => changeList(...call));
 
 async function changeList(
   args: {

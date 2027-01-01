@@ -300,6 +300,13 @@ describe("what reaches the chat", () => {
     [["Here you go: ", '{"hotels":[{"name":"Ritz"}]}'], /^I didn't get that/],
     [["Try the Ritz. [", '{"name":"Ritz"}] It has a view.'], /^Try the Ritz\.\s+It has a view\.$/],
     [["Try {", '"name": "Ri'], /^Try$/],
+    [['Times: [["Louvre","9"],["Orsay","10"]] and ', "done."], /^Times:\s+and done\.$/],
+    [["Pick [1,", '{"a":2}] now'], /^Pick\s+now$/],
+    [["See {'name': 'Ritz'} there"], /^See\s+there$/],
+    [
+      ['The sign says ["Closed"] today, days [1, 2].'],
+      /^The sign says \["Closed"\] today, days \[1, 2\]\.$/,
+    ],
     [
       ["Open 9 to 5 [closed Mondays] {ask first}."],
       /^Open 9 to 5 \[closed Mondays\] \{ask first\}\.$/,
@@ -307,6 +314,41 @@ describe("what reaches the chat", () => {
   ])("shows no data in the middle of a reply: %j", async (parts, shown) => {
     const { text } = await ask(parts.map((content) => ({ content })));
     expect(text).toMatch(shown);
+  });
+
+  it("loses nothing when a piece ends in a bracket before a lookup", async () => {
+    const { text } = await ask(
+      [{ content: "I'll read [" }, { content: "your plan] now." }, call("get_trip_details", {})],
+      { content: "Done." },
+    );
+    expect(text).toBe("I'll read [your plan] now.\n\nDone.");
+  });
+
+  it("says so when it gives up after it had started to answer", async () => {
+    const cut = () => [{ content: "Day 1" }, new Error("terminated")];
+    const used = Object.assign(new Error("quota"), { status: 429 });
+    for (const turns of [
+      [cut(), cut(), cut(), cut(), cut(), cut()],
+      [[{ content: "Let me see." }, call("get_trip_details", {})], used],
+    ]) {
+      const { text } = await ask(...turns);
+      expect(text).toMatch(
+        /Atlas is temporarily unavailable\. Please try again in a few minutes\.$/,
+      );
+      expect(text).not.toContain("Day 1");
+    }
+  }, 15_000);
+
+  it("asks once when the allowance runs out inside a tool", async () => {
+    const used = Object.assign(new Error("quota"), { status: 429 });
+    const { text } = await ask(
+      call("generate_packing_list", { destination: "Paris", days: 3, travelStyle: "mid" }),
+      used,
+      { content: "never asked" },
+    );
+    expect(model.create).toHaveBeenCalledTimes(2);
+    expect(model.plain).not.toHaveBeenCalled();
+    expect(text).toMatch(/temporarily unavailable/);
   });
 
   it("shows no data in the plain reply either", async () => {
@@ -418,8 +460,81 @@ describe("changes that could be made twice, or lost", () => {
     expect(done.pendingConfirmations[0].summary).toBe(
       "Finalize the 3-day itinerary for Paris? These stops would go: Dinner, Louvre, Dinner and 3 more.",
     );
+    const same = await ask(
+      finalize(
+        { activities: [{ title: "Dinner", cost: 400 }, { title: "Louvre" }] },
+        { activities: [{ title: "Louvre" }] },
+        { activities: [{ title: "Louvre" }] },
+      ),
+      {},
+    );
+    const card = same.done.pendingConfirmations[0];
+    expect(card.summary).toBe(
+      "Finalize the 3-day itinerary for Paris? These stops would go: Dinner, Dinner. These prices would change: Dinner from ₹900 to ₹400.",
+    );
+    // A friend changes the plan before the card is pressed.
+    await TripModel.updateOne(
+      { _id: tripId },
+      { $set: { "itinerary.2.activities.0.time": "8 PM" } },
+    );
+    expect((await press(card.id)).body).toMatchObject({
+      success: false,
+      error: expect.stringContaining("has changed"),
+    });
+    await TripModel.updateOne({ _id: tripId }, { $unset: { "itinerary.2.activities.0.time": 1 } });
     expect((await press(done.pendingConfirmations[0].id)).body.success).toBe(true);
     expect(await stops()).toEqual([["Orsay"], ["Seine"], ["Orsay"]]);
+  });
+
+  it("stops a lookup nobody is waiting for, and saves nothing from it", async () => {
+    const gone = new AbortController();
+    let listAsked = () => {};
+    const asked = new Promise<void>((done) => (listAsked = done));
+    let answer: (v: unknown) => void = () => {};
+    model.create = vi.fn(async (body: any) => {
+      if (!body.stream) {
+        listAsked();
+        return new Promise((done) => (answer = done));
+      }
+      const delta = call("generate_packing_list", {
+        destination: "Paris",
+        days: 3,
+        travelStyle: "mid",
+      });
+      return (async function* () {
+        yield { choices: [{ delta }] };
+      })();
+    });
+    const openai = { chat: { completions: { create: (b: any) => model.create(b) } } };
+    const run = runAgentLoop(
+      {
+        message: MESSAGE,
+        userId: "asha",
+        context: { userId: "asha", tripId },
+        signal: gone.signal,
+      } as any,
+      { openai, aiService: {} } as any,
+    );
+    await asked;
+    gone.abort();
+    expect((await run).outcome).toBe("dropped");
+    answer({ choices: [{ message: { content: '{"clothing":["Hat"]}' } }] });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await PackingListModel.countDocuments()).toBe(0);
+  });
+
+  it("leaves one card for the same thing to unpack", async () => {
+    await PackingListModel.create({
+      userId: "asha",
+      tripId,
+      name: "Packing List",
+      items: [{ name: "Hat" }, { name: "Hat" }],
+    } as any);
+    const unpack = () => call("manage_packing_list", { action: "remove_item", itemName: "Hat" });
+    const first = await ask(unpack(), {});
+    const second = await ask(unpack(), {});
+    expect((await press(first.done.pendingConfirmations[0].id)).status).toBe(404);
+    expect((await press(second.done.pendingConfirmations[0].id)).body.success).toBe(true);
   });
 
   it("puts two things to pack on one list", async () => {

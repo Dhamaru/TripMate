@@ -142,6 +142,14 @@ export async function runAgentLoop(
   };
   alive();
   const signal = input.signal ? AbortSignal.any([input.signal, quiet.signal]) : quiet.signal;
+  /** Stops waiting for `work` once the time is up or the person has gone. */
+  const orStop = <T>(work: Promise<T>) =>
+    new Promise<T>((resolve, reject) => {
+      const stop = () => reject(signal.reason);
+      if (signal.aborted) stop();
+      signal.addEventListener("abort", stop, { once: true });
+      work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+    });
 
   // The trip itself, not what the browser says about it.
   const trip = input.context.tripId
@@ -195,18 +203,31 @@ export async function runAgentLoop(
     if (shown) input.onReset?.(before);
     shown = "";
   };
+  const dropped = (): AgentResponse => {
+    clearTimeout(timer);
+    return {
+      outcome: "dropped",
+      message: "",
+      toolsUsed,
+      confidence: { score: 0, level: "low" },
+      tokensUsed: totalTokens,
+    };
+  };
   let finishReason: string | null | undefined;
   let currentFeasibilityScore: number | undefined = undefined;
   const pendingConfirmations: PendingConfirmation[] = [];
   const waitFor = (toolName: string, d: any) => {
     // Asked twice for the same change: one pair of buttons is enough.
-    if (pendingConfirmations.some((p) => p.summary === d.summary)) return;
-    pendingConfirmations.push({
+    // The newest, as the older one has stopped working.
+    const card = {
       id: d.pendingActionId,
       toolName,
       summary: d.summary,
       expiresAt: d.expiresAt,
-    });
+    };
+    const same = pendingConfirmations.findIndex((p) => p.summary === d.summary);
+    if (same < 0) pendingConfirmations.push(card);
+    else pendingConfirmations[same] = card;
   };
   const ran = new Set<string>();
   // Trip changes wait here until Atlas has asked for all of them. See tripEdits.ts.
@@ -217,7 +238,7 @@ export async function runAgentLoop(
     const settled = await edits.settle({ otherCards: pendingConfirmations.length, cardOnly });
     pendingConfirmations.push(...settled.cards);
     mutations.push(...settled.mutations);
-    if (settled.undo) for (const t of edits.tools) ran.add(t);
+    if (settled.mutations.length) for (const t of edits.tools) ran.add(t);
     return settled;
   };
   const mutations: Mutation[] = [];
@@ -380,6 +401,7 @@ export async function runAgentLoop(
       }
 
       let fullContent = "";
+      let sent = 0; // how much of it
       before += shown;
       shown = "";
       const toolCalls: any[] = [];
@@ -400,7 +422,8 @@ export async function runAgentLoop(
             // With a change waiting to be saved, what Atlas says about it is held back
             // until that has worked.
             if (!edits.count && !MAYBE_JSON.test(fullContent)) {
-              say(delta.content);
+              say(fullContent.slice(sent));
+              sent = fullContent.length;
             }
           }
 
@@ -498,11 +521,8 @@ export async function runAgentLoop(
           alive();
           input.onTool?.(toolName);
 
-          const toolResult = await executeTool(
-            toolName,
-            toolCall.function.arguments,
-            input.context,
-            { ...deps, edits },
+          const toolResult = await untilCancelled(signal, () =>
+            executeTool(toolName, toolCall.function.arguments, input.context, { ...deps, edits }),
           );
 
           if (toolResult.success) {
@@ -531,7 +551,7 @@ export async function runAgentLoop(
           };
         });
 
-        const toolMessages = await Promise.all(toolExecutionPromises);
+        const toolMessages = await orStop(Promise.all(toolExecutionPromises));
         messages.push(...toolMessages);
         continue;
       }
@@ -541,16 +561,7 @@ export async function runAgentLoop(
       break;
     }
   } catch (err: any) {
-    if (input.signal?.aborted) {
-      clearTimeout(timer);
-      return {
-        outcome: "dropped",
-        message: "",
-        toolsUsed,
-        confidence: { score: 0, level: "low" },
-        tokensUsed: totalTokens,
-      };
-    }
+    if (input.signal?.aborted) return dropped();
     logger.error("ATLAS_MODEL_ERROR", {
       requestId: input.context.requestId,
       model: MODELS[currentModelIndex],
@@ -605,11 +616,15 @@ export async function runAgentLoop(
       clearTimeout(timer);
     }
 
+    // The raw provider error ("402 status code (no body)") used to be shown
+    // to users; it's logged above, users get a plain message.
+    const sorry = "Atlas is temporarily unavailable. Please try again in a few minutes.";
+    unsay();
+    say(sorry);
+    clearTimeout(timer);
     return {
       outcome: "model_error",
-      // The raw provider error ("402 status code (no body)") used to be shown
-      // to users; it's logged above, users get a plain message.
-      message: "Atlas is temporarily unavailable. Please try again in a few minutes.",
+      message: sorry,
       toolsUsed,
       confidence: { score: 0.2, level: "low" },
       tokensUsed: totalTokens,
@@ -618,6 +633,7 @@ export async function runAgentLoop(
   }
 
   clearTimeout(timer);
+  if (input.signal?.aborted) return dropped();
   // Out of turns before it had finished: ask, rather than save half of a request.
   const structuredData = extractStructuredData(finalText);
   const held = shown !== finalText;
@@ -686,9 +702,15 @@ export async function runAgentLoop(
 }
 
 /** A reply with a code block, or that turns into data: not shown until it has been checked. */
-const MAYBE_JSON = /^\s*[{[]|```|\{\s*("|$)|\[\s*([{"]|$)/;
+const MAYBE_JSON = /^\s*[{[]|```|\{\s*(["']|$)|\[\s*([{["]|$)/;
+const DATA = /\{\s*(["'])[^"'\n]*\1\s*:|\[\s*(?:[{[]|"[^"]*"\s*[,\]]|-?\d[\d.]*\s*,)/g;
+/** ["Closed"] and [1, 2] can be part of a sentence. */
+const inSentence = (v: unknown) =>
+  Array.isArray(v) &&
+  !v.some((x) => x && typeof x === "object") &&
+  v.filter((x) => typeof x === "string").length < 2;
 
-/** Where the data opening at `from` ends, or the end of the text if it was cut off. */
+/** Where the data opening at `from` ends, or -1 if it was cut off. */
 function endOfJson(text: string, from: number): number {
   let depth = 0;
   let quoted = false;
@@ -701,20 +723,31 @@ function endOfJson(text: string, from: number): number {
     else if (c === "{" || c === "[") depth++;
     else if ((c === "}" || c === "]") && !--depth) return i + 1;
   }
-  return text.length;
+  return -1;
 }
 
 /** Nobody should be shown data. What is left is "" when the reply was nothing else. */
 export function withoutJson(text: string): string {
   let rest = text.replace(/```(?:json)?\s*[{[][\s\S]*?(?:```|$)/g, "");
-  let cut = rest !== text;
-  for (
-    let at;
-    (at = rest.search(/\{\s*"[^"]*"\s*:|\[\s*(\{\s*"|"[^"]*"\s*[,\]])/)) >= 0;
-    cut = true
-  )
-    rest = rest.slice(0, at) + rest.slice(endOfJson(rest, at));
-  rest = rest.trim();
+  let kept = "";
+  let from = 0;
+  DATA.lastIndex = 0;
+  for (let hit; (hit = DATA.exec(rest));) {
+    const end = endOfJson(rest, hit.index);
+    const part = rest.slice(hit.index, end < 0 ? undefined : end);
+    let data = end < 0 || /^\[?\s*\{/.test(part);
+    try {
+      data = !inSentence(JSON.parse(part));
+    } catch {
+      // Cut off, or not quite JSON: how it starts decides.
+    }
+    DATA.lastIndex = data ? (end < 0 ? rest.length : end) : hit.index + 1;
+    if (!data) continue;
+    kept += rest.slice(from, hit.index);
+    from = DATA.lastIndex;
+  }
+  const cut = rest !== text || from > 0;
+  rest = (kept + rest.slice(from)).trim();
   // "Here you go:" on its own introduces nothing.
   if (cut && /^[^\n]*:$/.test(rest)) return "";
   try {

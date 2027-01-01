@@ -533,7 +533,9 @@ export class TripEdits {
       try {
         const Model = this.deps.TripModel || TripModel;
         const { lines, undo } = await save(this.userId, tripId, changes, Model);
-        const { id, expiresAt } = await createPendingAction({
+        settled.mutations.push({ type: "itinerary_updated", tripId });
+        // It's saved: without its Undo it still isn't an error.
+        const card = await createPendingAction({
           userId: this.userId,
           tripId,
           toolName: APPLY_CHANGES,
@@ -541,9 +543,14 @@ export class TripEdits {
           args: { action: "undo", changes: [undo] },
           summary: lines[0],
           ttlMs: UNDO_FOR_MS,
-        });
-        settled.undo = { id, toolName: APPLY_CHANGES, summary: lines[0], expiresAt };
-        settled.mutations.push({ type: "itinerary_updated", tripId });
+        }).catch((err) => void logger.warn("ATLAS_UNDO_FAILED", { error: String(err) }));
+        if (card)
+          settled.undo = {
+            id: card.id,
+            toolName: APPLY_CHANGES,
+            summary: lines[0],
+            expiresAt: card.expiresAt,
+          };
       } catch (err) {
         if (!(err instanceof ChangeError)) throw err;
         settled.failed = `That wasn't saved. ${err.message}`;

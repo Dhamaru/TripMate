@@ -6,6 +6,7 @@ import { config } from "../../config";
 import { TRIPMATE_TOOLS } from "../tools/definitions";
 import { executeTool } from "../tools/executor";
 import { isQuotaError } from "../../services/agents/utils";
+import { throwIfCancelled } from "../../services/untilCancelled";
 
 export abstract class BaseAgent<T = any> {
   protected abstract agentName: AgentName;
@@ -105,6 +106,7 @@ export abstract class BaseAgent<T = any> {
     const maxIterations = availableTools.length > 0 ? 5 : 1;
 
     for (let iteration = 0; iteration < maxIterations; iteration++) {
+      throwIfCancelled();
       const response = await this.openai.chat.completions.create({
         model: "gemini-3.6-flash",
         messages: messages,
