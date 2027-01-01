@@ -27,6 +27,12 @@ interface AuthenticatedSocket extends Socket {
   userId?: string;
 }
 
+/** The trip a client's message names, if any. */
+const tripIdIn = (message: unknown): string | null => {
+  const id = (message as { tripId?: unknown } | null | undefined)?.tripId;
+  return typeof id === "string" ? id : null;
+};
+
 export class SocketService {
   private static instance: SocketService;
   private io: SocketIOServer | null = null;
@@ -114,7 +120,8 @@ export class SocketService {
         socket.join(`session:${socket.data.sessionId}`);
       }
 
-      socket.on("join-trip", async ({ tripId }) => {
+      socket.on("join-trip", async (message) => {
+        const tripId = tripIdIn(message);
         // Always use server-verified userId from JWT — never trust client payload
         const userId = socket.userId;
         if (!userId) {
@@ -127,7 +134,7 @@ export class SocketService {
         // who learned a tripId (a shared link, a screenshot) could listen
         // to another trip's live itinerary/expense/collaborator events.
         // Can't write anything through sockets, but it leaked activity.
-        if (!isValidObjectId(tripId)) {
+        if (!tripId || !isValidObjectId(tripId)) {
           socket.emit("error", { message: "Not authorized to join this trip" });
           return;
         }
@@ -179,7 +186,9 @@ export class SocketService {
         this.broadcastPresence(tripId);
       });
 
-      socket.on("leave-trip", ({ tripId }) => {
+      socket.on("leave-trip", (message) => {
+        const tripId = tripIdIn(message);
+        if (!tripId) return;
         const userId = socket.userId;
         socket.leave(`trip:${tripId}`);
 
