@@ -10,7 +10,7 @@ import {
   sendAgentTriagePlanEmail,
 } from "../email";
 import { requireAdminSecret } from "../middleware/adminAuth.middleware";
-import { requireAuth } from "../middleware/auth.middleware";
+import { optionalAuth, requireAuth } from "../middleware/auth.middleware";
 import { feedbackLimiter } from "../middleware/rateLimit.middleware";
 import { NotFoundError, BadRequestError } from "../errors";
 import { imageFileFilter, validateUploadedImages } from "../middleware/imageUpload";
@@ -34,6 +34,7 @@ const upload = multer({
 router.post(
   "/",
   feedbackLimiter,
+  optionalAuth, // so it's theirs to see, export and delete with their account
   upload.array("attachments", 3),
   validateUploadedImages,
   async (req, res, next) => {
