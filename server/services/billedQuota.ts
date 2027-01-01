@@ -52,7 +52,7 @@ export async function takeGoogleQuota(user?: QuotaUser): Promise<boolean> {
     if (uid) {
       const max = user?.isGuest ? config.GOOGLE_DAILY_GUEST_MAX : config.GOOGLE_DAILY_USER_MAX;
       if ((await bump(`google:user:${String(uid)}`)) > max) return false;
-    }
+    } else if ((await bump("google:anon")) > config.GOOGLE_DAILY_ANON_MAX) return false;
     return (await bump("google:global")) <= config.GOOGLE_DAILY_GLOBAL_MAX;
   } catch (err) {
     console.warn("[billedQuota] counter failed, refusing billed call:", (err as Error).message);
