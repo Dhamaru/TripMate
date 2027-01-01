@@ -1,5 +1,8 @@
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import type { NextFunction, Request, Response } from "express";
+import mongoose from "mongoose";
 import { config } from "../config";
+import { bump } from "../services/billedQuota";
 
 const rateLimitResponse = (retryAfter: number) => ({
   success: false,
@@ -118,17 +121,37 @@ export const signupLimiter = authLimit(60, 10);
 export const guestLimiter = authLimit(60, 10);
 export const passwordResetLimiter = authLimit(15, 5);
 
-export const aiLimiter = rateLimit({
+/** Each account's daily share of Atlas. */
+const dailyAi = (cost: number) => async (req: Request, res: Response, next: NextFunction) => {
+  const userId = req.user?._id;
+  if (!userId || mongoose.connection.readyState !== 1) return next();
+  try {
+    if ((await bump(`ai:user:${userId}`, cost)) <= config.AI_DAILY_USER_MAX) return next();
+  } catch (err) {
+    return next(err);
+  }
+  const day = 24 * 60 * 60;
+  res.status(429).json({
+    ...rateLimitResponse(day - (Math.floor(Date.now() / 1000) % day)),
+    error: "You've reached today's limit for Atlas. Please try again tomorrow.",
+  });
+};
+
+const aiPerMinute = rateLimit({
   windowMs: config.AI_RATE_LIMIT_WINDOW_MS ?? 60 * 1000,
   max: testMultiplier(config.AI_RATE_LIMIT_MAX ?? 20),
   handler: (req, res) => res.status(429).json(rateLimitResponse(60)),
 });
 
-export const generationLimiter = rateLimit({
+export const aiLimiter = [aiPerMinute, dailyAi(1)];
+
+const generationPerHour = rateLimit({
   windowMs: config.GENERATION_RATE_LIMIT_WINDOW_MS ?? 60 * 60 * 1000,
   max: testMultiplier(config.GENERATION_RATE_LIMIT_MAX ?? 5),
   handler: (req, res) => res.status(429).json(rateLimitResponse(60 * 60)),
 });
+
+export const generationLimiter = [generationPerHour, dailyAi(10)];
 
 // /places/photo makes one billed Google Places Photo call per request, on
 // an unauthenticated route — sharing the 60/min apiProxyLimiter with plain
@@ -152,7 +175,7 @@ export const placesPhotoLimiter = rateLimit({
 // per network address (two users behind one office/campus NAT would
 // otherwise share one 3-request budget; one user across two devices
 // would get two). Keyed on the authenticated user id instead.
-export const importPlanLimiter = rateLimit({
+const importPerMinute = rateLimit({
   windowMs: 60 * 1000,
   max: testMultiplier(3),
   standardHeaders: true,
@@ -172,6 +195,8 @@ export const importPlanLimiter = rateLimit({
       retryAfter: 60,
     }),
 });
+
+export const importPlanLimiter = [importPerMinute, dailyAi(5)];
 
 // POST /feedback is unauthenticated by design (a bug reporter shouldn't need
 // an account) and accepts an arbitrary `email` it then sends a confirmation
