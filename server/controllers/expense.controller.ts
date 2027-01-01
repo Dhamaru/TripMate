@@ -5,6 +5,7 @@ import { NotFoundError, BadRequestError } from "../errors";
 import { nanoid } from "nanoid";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants } from "../notifications";
+import { attachMyVoteToTrip } from "../utils/tripSanitizer";
 
 const UPDATABLE_EXPENSE_FIELDS = ["amount", "currency", "category", "description", "date"] as const;
 
@@ -54,7 +55,7 @@ export const addExpense = asyncHandler(async (req: Request, res: Response, next:
     groupKey: `expense-updated:${tripId}`,
   });
 
-  res.status(201).json(trip);
+  res.status(201).json(attachMyVoteToTrip(trip, String(userId)));
 });
 
 export const updateExpense = asyncHandler(
@@ -93,7 +94,7 @@ export const updateExpense = asyncHandler(
       groupKey: `expense-updated:${tripId}`,
     });
 
-    res.json(trip);
+    res.json(attachMyVoteToTrip(trip, String(userId)));
   },
 );
 

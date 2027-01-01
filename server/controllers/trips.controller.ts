@@ -122,16 +122,6 @@ export const createTrip = asyncHandler(async (req: Request, res: Response, next:
 // approaches this.
 const MAX_TRIPS_RETURNED = 200;
 
-function stripOwnerInviteFields(doc: any, viewerUserId?: string) {
-  const plain = typeof doc?.toJSON === "function" ? doc.toJSON() : { ...doc };
-  if (String(plain.userId) !== String(viewerUserId || "")) {
-    delete plain.inviteToken;
-    delete plain.inviteEnabled;
-    delete plain.inviteExpiresAt;
-  }
-  return plain;
-}
-
 export const getTrips = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   const userId = req.user?._id || req.user?.id;
   const query = TripModel.find({
@@ -151,10 +141,7 @@ export const getTrips = asyncHandler(async (req: Request, res: Response, next: N
   const out = trips.map((t: any) =>
     shouldSanitizeTripForUser(t, userId ? String(userId) : undefined, isRoomGuest)
       ? sanitizeTripForGuest(t, userId ? String(userId) : undefined)
-      : attachMyVoteToTrip(
-          stripOwnerInviteFields(t, userId ? String(userId) : undefined),
-          userId ? String(userId) : undefined,
-        ),
+      : attachMyVoteToTrip(t, userId ? String(userId) : undefined),
   );
   res.json(out);
 });
@@ -290,10 +277,7 @@ export const getTrip = asyncHandler(async (req: Request, res: Response, next: Ne
   }
 
   res.json({
-    ...attachMyVoteToTrip(
-      stripOwnerInviteFields(trip, userId ? String(userId) : undefined),
-      userId ? String(userId) : undefined,
-    ),
+    ...attachMyVoteToTrip(trip, userId ? String(userId) : undefined),
     ...named,
   });
 });
@@ -465,12 +449,7 @@ export const updateTrip = asyncHandler(async (req: Request, res: Response, next:
     return;
   }
 
-  res.json(
-    attachMyVoteToTrip(
-      stripOwnerInviteFields(trip, userId ? String(userId) : undefined),
-      userId ? String(userId) : undefined,
-    ),
-  );
+  res.json(attachMyVoteToTrip(trip, userId ? String(userId) : undefined));
 });
 
 export const deleteTrip = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
@@ -545,12 +524,7 @@ export const shareTrip = asyncHandler(async (req: Request, res: Response, next: 
     return;
   }
 
-  res.json(
-    attachMyVoteToTrip(
-      stripOwnerInviteFields(trip, userId ? String(userId) : undefined),
-      userId ? String(userId) : undefined,
-    ),
-  );
+  res.json(attachMyVoteToTrip(trip, userId ? String(userId) : undefined));
 });
 
 export const generateItinerary = asyncHandler(
