@@ -117,6 +117,11 @@ export const signinIpLimiter = authLimit(15, 30, { skipSuccessfulRequests: true 
 export const signupLimiter = authLimit(60, 10);
 export const guestLimiter = authLimit(60, 10);
 export const passwordResetLimiter = authLimit(15, 5);
+// Tries at the current password, per account.
+export const passwordCheckLimiter = authLimit(15, 10, {
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => String(req.user?._id || ipKeyGenerator(req.ip || "unknown")),
+});
 
 export const aiLimiter = rateLimit({
   windowMs: config.AI_RATE_LIMIT_WINDOW_MS ?? 60 * 1000,
