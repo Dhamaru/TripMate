@@ -402,6 +402,9 @@ export const resetPassword = asyncHandler(
     user.password = await hashPassword(password);
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
+    // A finished reset also ends a lockout.
+    user.failedLoginAttempts = 0;
+    user.lockUntil = undefined;
     await user.save();
     // changePassword already revokes the old session on rotation — a
     // forgot-password reset is the same kind of credential rotation and
@@ -462,6 +465,9 @@ export const changePassword = asyncHandler(
     const isMatch = await comparePasswords(currentPassword, user.password);
     if (!isMatch) throw new UnauthorizedError("Incorrect current password");
     user.password = await hashPassword(newPassword);
+    // A new password also ends an open reset link.
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
     await user.save();
     // Sign out everywhere, same as a reset: someone holding a stolen session
     // on another device must not keep access after the user changes their
