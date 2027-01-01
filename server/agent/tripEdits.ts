@@ -8,6 +8,8 @@ import { placeOn, type PlacesTrip } from "@shared/places";
 import { FeasibilityModeler } from "../services/FeasibilityModeler";
 import { socketService } from "../services/SocketService";
 import { notifyTripParticipants } from "../notifications";
+import { PendingAgentActionModel } from "../models/PendingAgentAction";
+import logger from "../logger";
 import { createPendingAction } from "./pendingActions";
 import { requireTripAccessAsync } from "./tools/rbac";
 import {
@@ -130,7 +132,10 @@ async function save(userId: string, tripId: string, changes: Change[], Model: an
       { returnDocument: "after" },
     );
     if (!written) continue;
-    await tell(written, userId, tripId, set);
+    // It's saved: a notification that fails doesn't make that untrue.
+    await tell(written, userId, tripId, set).catch((err) =>
+      logger.error("ATLAS_NOTIFY_FAILED", { tripId, error: String(err?.message ?? err) }),
+    );
     return { lines, undo: undoFor(before, plan), warnings: newProblems(before, plan, trip) };
   }
   throw new ChangeError("Someone else kept changing this trip at the same moment. Try again.");
@@ -192,6 +197,35 @@ export async function applyChanges(
     if (!(err instanceof ChangeError)) throw err;
     return { success: false, error: `${err.message} Nothing was changed.` };
   }
+}
+
+/** For telling the same changes asked for again: something new gets another id each time. */
+const asked = (changes: Change[]) =>
+  JSON.stringify(
+    changes.map((c) =>
+      c.kind === "addStop"
+        ? { ...c, stop: { ...c.stop, id: "" } }
+        : c.kind === "addExpense"
+          ? { ...c, expense: { ...c.expense, id: "", date: "" } }
+          : c,
+    ),
+  );
+
+/** Asked for twice, the older card stops working, or pressing both would do it twice. */
+async function dropSame(userId: string, tripId: string, changes: Change[]) {
+  const waiting = await PendingAgentActionModel.find({
+    userId,
+    tripId,
+    toolName: APPLY_CHANGES,
+    action: "save",
+    status: "pending",
+  }).lean();
+  const same = waiting.filter((p) => asked((p.args as any).changes) === asked(changes));
+  if (same.length)
+    await PendingAgentActionModel.updateMany(
+      { _id: { $in: same.map((p) => p._id) }, status: "pending" },
+      { $set: { status: "rejected" } },
+    );
 }
 
 export interface Settled {
@@ -478,6 +512,7 @@ export class TripEdits {
           lines.length > 1
             ? `Make these ${lines.length} changes to your ${place} trip?`
             : `${lines[0]}, on your ${place} trip?`;
+        await dropSame(this.userId, tripId, changes);
         const { id, expiresAt } = await createPendingAction({
           userId: this.userId,
           tripId,
@@ -498,7 +533,9 @@ export class TripEdits {
       try {
         const Model = this.deps.TripModel || TripModel;
         const { lines, undo } = await save(this.userId, tripId, changes, Model);
-        const { id, expiresAt } = await createPendingAction({
+        settled.mutations.push({ type: "itinerary_updated", tripId });
+        // It's saved: without its Undo it still isn't an error.
+        const card = await createPendingAction({
           userId: this.userId,
           tripId,
           toolName: APPLY_CHANGES,
@@ -506,9 +543,14 @@ export class TripEdits {
           args: { action: "undo", changes: [undo] },
           summary: lines[0],
           ttlMs: UNDO_FOR_MS,
-        });
-        settled.undo = { id, toolName: APPLY_CHANGES, summary: lines[0], expiresAt };
-        settled.mutations.push({ type: "itinerary_updated", tripId });
+        }).catch((err) => void logger.warn("ATLAS_UNDO_FAILED", { error: String(err) }));
+        if (card)
+          settled.undo = {
+            id: card.id,
+            toolName: APPLY_CHANGES,
+            summary: lines[0],
+            expiresAt: card.expiresAt,
+          };
       } catch (err) {
         if (!(err instanceof ChangeError)) throw err;
         settled.failed = `That wasn't saved. ${err.message}`;

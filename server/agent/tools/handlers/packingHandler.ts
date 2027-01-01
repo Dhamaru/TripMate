@@ -6,6 +6,9 @@ import OpenAI from "openai";
 import { PackingListModel } from "@shared/schema";
 import { socketService } from "../../../services/SocketService";
 import { requireTripAccessAsync } from "../rbac";
+import { isQuotaError } from "../../../services/agents/utils";
+import { throwIfCancelled } from "../../../services/untilCancelled";
+import { oneAtATime } from "./packingListToolHandler";
 
 export async function packingHandler(
   args: {
@@ -84,32 +87,34 @@ Example format:
       })),
     );
 
+    throwIfCancelled(); // nobody is waiting for it any more
     let saved = false;
     let addedCount = 0;
     if (tripId && userId && items.length > 0) {
       const access = await requireTripAccessAsync(userId, tripId, "editor");
-      if (access) {
-        let list = await PackingListModel.findOne({ tripId }).sort({ createdAt: -1 });
-        if (!list) {
-          list = new PackingListModel({
-            userId: String(access.trip.userId),
-            tripId,
-            name: "Packing List",
-            items: [],
+      if (access)
+        await oneAtATime(async () => {
+          let list = await PackingListModel.findOne({ tripId }).sort({ createdAt: -1 });
+          if (!list) {
+            list = new PackingListModel({
+              userId: String(access.trip.userId),
+              tripId,
+              name: "Packing List",
+              items: [],
+            });
+          }
+          const existing = new Set(list.items.map((it: any) => it.name?.toLowerCase()));
+          const added = items.filter((it) => !existing.has(it.name.toLowerCase()));
+          list.items.push(...(added as any));
+          await list.save();
+          saved = true;
+          addedCount = added.length;
+          socketService.broadcastMutation(String(tripId), {
+            type: "packing-updated",
+            data: list,
+            actorId: String(userId),
           });
-        }
-        const existing = new Set(list.items.map((it: any) => it.name?.toLowerCase()));
-        const added = items.filter((it) => !existing.has(it.name.toLowerCase()));
-        list.items.push(...(added as any));
-        await list.save();
-        saved = true;
-        addedCount = added.length;
-        socketService.broadcastMutation(String(tripId), {
-          type: "packing-updated",
-          data: list,
-          actorId: String(userId),
         });
-      }
       // if no access, do not save; still return generated list
     }
 
@@ -128,6 +133,7 @@ Example format:
       durationMs: Date.now() - start,
     };
   } catch (err: any) {
+    if (isQuotaError(err)) throw err;
     return {
       success: false,
       error: err.message || "Packing list generation failed",

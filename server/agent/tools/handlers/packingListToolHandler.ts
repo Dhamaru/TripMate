@@ -6,7 +6,20 @@ import { PackingListModel } from "@shared/schema";
 import { socketService } from "../../../services/SocketService";
 import { requireTripAccessAsync } from "../rbac";
 
-export async function packingListToolHandler(
+// ponytail: one at a time in this process. With several servers, a unique index on tripId instead.
+let queue: Promise<unknown> = Promise.resolve();
+
+/** Atlas can add several things in the same breath: each has to see the list the last one made. */
+export function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const next = queue.then(work);
+  queue = next.catch(() => {});
+  return next;
+}
+
+export const packingListToolHandler = (...call: Parameters<typeof changeList>) =>
+  oneAtATime(() => changeList(...call));
+
+async function changeList(
   args: {
     tripId?: string;
     action: "add_item" | "remove_item" | "toggle_packed" | "list";

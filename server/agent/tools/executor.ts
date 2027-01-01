@@ -13,6 +13,8 @@ import {
   translateHandler,
   budgetHandler,
   tripPlannerHandler,
+  wrongDays,
+  planMark,
   userPreferencesHandler,
   updateUserPreferencesHandler,
   packingListToolHandler,
@@ -33,6 +35,8 @@ import { requireTripAccessAsync } from "./rbac";
 import { APPLY_CHANGES, TripEdits, applyChanges } from "../tripEdits";
 import type { Change } from "../tripChanges";
 import logger from "../../logger";
+import { isQuotaError } from "../../services/agents/utils";
+import { throwIfCancelled } from "../../services/untilCancelled";
 
 export interface ExecutorDeps {
   /** This question's trip changes, saved or asked about once Atlas has finished. */
@@ -82,13 +86,24 @@ export interface ExecutorDeps {
   };
 }
 
-/** Runs a tool call from the model. Never throws: one bad call must not end the chat. */
+// A used-up allowance ends the answer: asking the model again would only fail again.
+const ASKS_MODEL = new Set([
+  "generate_packing_list",
+  "augment_journal",
+  "get_travel_hacks",
+  "collaborate_with_agents",
+]);
+const usedUp = (name: string, err: unknown) => ASKS_MODEL.has(name) && isQuotaError(err);
+
+/** Runs a tool call from the model. Throws only when the allowance is used up or nobody is
+ * waiting any more: one bad call must not end the chat. */
 export async function executeTool(
   name: string,
   argsJson: string,
   context: AgentContext,
   deps: ExecutorDeps,
 ): Promise<ToolResult> {
+  throwIfCancelled();
   const start = Date.now();
   const failed = (error: unknown, stack?: string) =>
     logger.warn("ATLAS_TOOL_FAILED", {
@@ -102,6 +117,7 @@ export async function executeTool(
     if (!result.success && !(result.data as any)?.requiresConfirmation) failed(result.error);
     return result;
   } catch (err: any) {
+    if (usedUp(name, err)) throw err;
     failed(err?.message ?? err, err?.stack);
     // A made-up trip id fails as a cast error: to the person it's a trip that isn't there.
     const error =
@@ -187,6 +203,9 @@ async function checkAndRunTool(
       };
     }
 
+    const refused = name === "finalize_trip_plan" && wrongDays(access.trip, parsedArgs.itinerary);
+    if (refused) return { success: false, error: refused, durationMs: Date.now() - start };
+
     // Server-generated from validated args + the trip doc we just authorized,
     // never from model text. Only Zod-parsed args are persisted.
     const summary = await buildPendingSummary(name, gated.action, parsedArgs, access.trip);
@@ -195,7 +214,10 @@ async function checkAndRunTool(
       tripId,
       toolName: name,
       action: gated.action,
-      args: parsedArgs,
+      args:
+        name === "finalize_trip_plan"
+          ? { ...parsedArgs, basedOn: planMark(access.trip) }
+          : parsedArgs,
       summary,
     });
     return {
@@ -233,6 +255,7 @@ async function changeTrip(
   const { undo, cards, failed, mutations } = await edits.settle();
   if (failed) return { success: false, error: failed };
   if (undo) return { success: true, data: { message: `${undo.summary}.`, undo, mutations } };
+  if (!cards.length) return { success: true, data: { message: "Saved.", mutations } };
   const { id, ...card } = cards[0];
   return {
     success: false,
@@ -296,6 +319,7 @@ export async function dispatchTool(
             durationMs: Date.now() - hackStart,
           };
         } catch (err: any) {
+          if (usedUp(name, err)) throw err;
           result = {
             success: false,
             error: err.message || "Travel hacks failed",
@@ -322,6 +346,7 @@ export async function dispatchTool(
           );
           result = { success: true, data: augmented, durationMs: Date.now() - augStart };
         } catch (err: any) {
+          if (usedUp(name, err)) throw err;
           result = {
             success: false,
             error: err.message || "Journal augmentation failed",
@@ -339,9 +364,7 @@ export async function dispatchTool(
         break;
 
       case "list_trips":
-        result = await tripsListHandler({
-          userId: context.userId || "",
-        });
+        result = await tripsListHandler({}, context.userId || "");
         break;
 
       case "get_trip_details":
@@ -421,6 +444,7 @@ export async function dispatchTool(
             durationMs: Date.now() - collStart,
           };
         } catch (err: any) {
+          if (usedUp(name, err)) throw err;
           result = {
             success: false,
             error: err.message || "Collaboration failed",
@@ -434,6 +458,7 @@ export async function dispatchTool(
         result = { success: false, error: `Unknown tool: ${name}`, durationMs: Date.now() - start };
     }
   } catch (err: any) {
+    if (usedUp(name, err)) throw err;
     result = {
       success: false,
       error: `Tool ${name} threw: ${err.message}`,

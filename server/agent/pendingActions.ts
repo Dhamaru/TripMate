@@ -17,6 +17,7 @@ import crypto from "crypto";
 import { PackingListModel, UserModel } from "@shared/schema";
 import { PendingAgentActionModel } from "../models/PendingAgentAction";
 import type { TripRole } from "./tools/rbac";
+import { planLosses } from "./tools/handlers/tripPlannerHandler";
 
 export const PENDING_ACTION_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const GENERIC_PENDING_ERROR = "This confirmation is invalid, expired, or already used";
@@ -176,7 +177,12 @@ export async function buildPendingSummary(
 
   if (toolName === "finalize_trip_plan") {
     const days = Array.isArray(args.itinerary) ? args.itinerary.length : 0;
-    return oneLine(`Finalize the ${days}-day itinerary for ${destination}?`);
+    const { gone, prices } = planLosses(trip, args.itinerary);
+    const few = (list: string[]) =>
+      list.slice(0, 3).join(", ") + (list.length > 3 ? ` and ${list.length - 3} more` : "");
+    return oneLine(
+      `Finalize the ${days}-day itinerary for ${destination}?${gone.length ? ` These stops would go: ${few(gone)}.` : ""}${prices.length ? ` These prices would change: ${few(prices)}.` : ""}`,
+    );
   }
 
   return oneLine(`Confirm this action on ${destination}?`);
@@ -196,6 +202,11 @@ export async function createPendingAction(input: {
   // As the database gives it back: an undefined left in would fail the hash check.
   const args = JSON.parse(JSON.stringify(input.args));
   const actionHash = computeActionHash({ ...input, args });
+  // Asked for twice, the older card stops working, or pressing both would do it twice.
+  await PendingAgentActionModel.updateMany(
+    { userId: input.userId, actionHash, status: "pending" },
+    { $set: { status: "rejected" } },
+  );
   const doc = await PendingAgentActionModel.create({
     userId: input.userId,
     tripId: input.tripId,

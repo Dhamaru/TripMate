@@ -19,7 +19,7 @@ interface StreamDonePayload {
 }
 
 interface SSEMessage {
-  type: "token" | "tool" | "done" | "error";
+  type: "token" | "reset" | "tool" | "done" | "error";
   content?: string;
   tool?: string;
   conversationId?: string;
@@ -38,6 +38,7 @@ const NO_ANSWER = "Atlas isn't answering right now. Wait a minute, then ask agai
 function streamAgentChat(
   data: AgentChatRequest,
   onToken: (token: string) => void,
+  onReset: (text: string) => void,
   onTool: (tool: string) => void,
   onDone: (meta: StreamDonePayload) => void,
   onError: (error: string) => void,
@@ -56,9 +57,8 @@ function streamAgentChat(
   // watchdog, a hung backend request leaves the UI's isLoading stuck true
   // forever. Reset this on every event received; fire once if the gap
   // since the last event (or connection open) exceeds STALL_TIMEOUT_MS.
-  // Must comfortably exceed the server's per-model timeout (25s) plus room
-  // for a fallback attempt, or this fires before the backend's own
-  // model-fallback chain gets a chance.
+  // The server stops itself after 40 seconds without a sign of life
+  // (agentLoop.ts), so its own message gets here first.
   const STALL_TIMEOUT_MS = 45_000;
   let stallTimer: ReturnType<typeof setTimeout>;
   let settled = false;
@@ -82,6 +82,7 @@ function streamAgentChat(
       return; // a malformed frame shouldn't kill the whole reply
     }
     if (parsed.type === "token" && parsed.content) onToken(parsed.content);
+    if (parsed.type === "reset") onReset(parsed.content ?? "");
     if (parsed.type === "tool" && parsed.tool) onTool(parsed.tool);
     if (parsed.type === "done") {
       settled = true;
@@ -389,6 +390,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             messages: state.messages.map((m) =>
               m.id === streamingId ? { ...m, content: m.content + token } : m,
             ),
+          }));
+        },
+        (content) => {
+          set((state) => ({
+            messages: state.messages.map((m) => (m.id === streamingId ? { ...m, content } : m)),
           }));
         },
         (tool) => {

@@ -11,15 +11,12 @@ export function buildSystemPrompt(context: AgentContext, today: string): string 
 CURRENT TRIP CONTEXT:
 - Trip ID: ${context.tripId}
 - Destination: ${context.tripDestination || "Unknown"}
-- Duration: ${context.tripDays || "?"} days
+- Duration: ${context.tripDays || "?"} days${context.tripStart ? `, from ${context.tripStart}` : ", no dates yet"}
 - Budget: ${context.tripBudget ? `${context.tripBudget} ${context.tripCurrency || "INR"}` : "Not set"}
 - Style: ${context.tripStyle || "standard"}
 - Status: ${context.tripStatus || "planning"}
-${
-  context.collaborators && context.collaborators.length > 0
-    ? `- Team: ${context.collaborators.length} collaborators (${context.collaborators.map((c) => `${c.name || "User"} [${c.role}]`).join(", ")})`
-    : "- Team: Solo traveler"
-}
+- People going: ${context.tripPeople || "Unknown"}. On the trip here: ${context.tripMembers || "unknown"}
+These are the whole trip's details. For its stops, expenses or notes, read the trip.
 `
     : `
 No active trip selected. The user may ask general travel questions or start planning a new trip.
